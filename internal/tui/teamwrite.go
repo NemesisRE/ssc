@@ -66,18 +66,23 @@ func (m *model) shareHost() tea.Cmd {
 		m.say(err.Error(), true)
 		return nil
 	}
-	switch len(m.team.lists) {
-	case 0:
-		m.say(i18n.T("There is no team list yet, g adds one."), false)
-		return nil
-	case 1:
-		return m.teamHostForm(0, nil, h)
-	}
 	d := &menu{title: i18n.Tf("Add %s to a team list", m.survey.Hosts[i].Name), help: menuHelp()}
 	for at, l := range m.team.lists {
+		if l.source.SSH != "" {
+			continue // ssc only reads these
+		}
 		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return m.teamHostForm(at, nil, h) }})
 	}
-	m.openMenu(d)
+	switch {
+	case len(m.team.lists) == 0:
+		m.say(i18n.T("There is no team list yet, g adds one."), false)
+	case len(d.items) == 0:
+		m.say(i18n.T("ssc only reads lists on other computers. An export writes a new file."), false)
+	case len(d.items) == 1:
+		return d.items[0].run()
+	default:
+		m.openMenu(d)
+	}
 	return nil
 }
 
@@ -122,6 +127,10 @@ func (m *model) changeTeamHost(host int, remove bool) tea.Cmd {
 		return nil
 	}
 	l := m.team.lists[at]
+	if l.source.SSH != "" {
+		m.say(i18n.Tf("This comes from the list on %s, please change it there.", l.source.SSH), true)
+		return nil
+	}
 	i := slices.IndexFunc(l.used.Hosts, func(o team.Host) bool { return strings.EqualFold(o.Name, h.Name) })
 	old := l.used.Hosts[i]
 	if remove {

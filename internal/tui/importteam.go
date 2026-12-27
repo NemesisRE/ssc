@@ -57,8 +57,8 @@ func (m *model) askTarget() {
 	}
 	add("", i18n.T("your SSH config"))
 	for _, l := range m.team.lists {
-		if l.next == nil && l.since.IsZero() {
-			continue // never fetched, so nobody knows what it lacks
+		if l.source.SSH != "" || l.next == nil && l.since.IsZero() {
+			continue // ssc does not write there, or nobody knows what it lacks
 		}
 		add(l.source.Name, i18n.Tf("team list %s", l.source.Name))
 	}

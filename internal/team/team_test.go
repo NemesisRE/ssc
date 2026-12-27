@@ -479,3 +479,46 @@ func TestAdditions(t *testing.T) {
 		t.Error("nothing to add must be an error")
 	}
 }
+
+func TestRemote(t *testing.T) {
+	for address, want := range map[string]string{
+		"bastion:/srv/hosts.yaml":        "bastion /srv/hosts.yaml",
+		"me@bastion:lists/hosts.yml":     "me@bastion lists/hosts.yml",
+		`C:\lists\hosts.yaml`:            "",
+		"C:/lists/hosts.yaml":            "",
+		"./a:b/hosts.yaml":               "",
+		"/srv/hosts.yaml":                "",
+		"git@example.com:team/hosts.git": "",
+		"ssh://git@example.com/x.yaml":   "",
+	} {
+		host, path, ok := SplitRemote(address)
+		if got := strings.TrimSpace(host + " " + path); got != want || ok != (want != "") {
+			t.Errorf("%s: %q, want %q", address, got, want)
+		}
+	}
+	for _, s := range []Source{
+		{Name: "a", SSH: "-oProxyCommand=x", Path: "/x"},
+		{Name: "a", SSH: "a b", Path: "/x"},
+		{Name: "a", SSH: "gate"},
+		{Name: "a", SSH: "gate", Path: "/x\ny"},
+		{Name: "a", SSH: "gate", Path: "/x", File: "y"},
+	} {
+		if s.Check() == nil {
+			t.Errorf("%+v must be refused", s)
+		}
+	}
+	s := Source{Name: "a", SSH: "gate", Path: "~/it's $(x).yaml", Dir: t.TempDir()}
+	cmd, out, err := s.RemoteCommand(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(cmd.Args[len(cmd.Args)-3:], "|"), `--|gate|cat -- 'it'\''s $(x).yaml'`; got != want {
+		t.Errorf("command %s, want %s", got, want)
+	}
+	if _, err := out.Write(make([]byte, maxFile+1)); err == nil {
+		t.Error("a list without end must stop")
+	}
+	if err := s.Publish(t.Context(), Additions{}, "", nil, nil, nil); err == nil {
+		t.Error("ssc must not write there")
+	}
+}
