@@ -404,7 +404,7 @@ func (m *model) enter() tea.Cmd {
 	}
 	switch m.tab {
 	case tabHosts:
-		return m.connect(m.survey.Hosts[i].Name)
+		return m.connect(m.survey.Hosts[i].Name, m.survey.Settings[i])
 	case tabBastions:
 		return m.toggleBastion(m.survey.Bastions[i])
 	case tabTunnels:
@@ -548,8 +548,9 @@ func (m *model) selectedHost() (sshconfig.Host, bool) {
 }
 
 // connect hands the terminal to ssh until the session ends.
-func (m *model) connect(host string) tea.Cmd {
-	cmd := exec.CommandContext(m.ctx, m.resolver.Program(), m.resolver.Args(host)...) //nolint:gosec // no shell, host follows "--"
+func (m *model) connect(host string, s sshconfig.Settings) tea.Cmd {
+	args := m.resolver.Args(host, m.control.Via(m.ctx, s)...)
+	cmd := exec.CommandContext(m.ctx, m.resolver.Program(), args...) //nolint:gosec // no shell, host follows "--"
 	return m.foreground(&session{cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
 }
 

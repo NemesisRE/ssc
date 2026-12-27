@@ -22,6 +22,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/inventory` | Finds hosts in `known_hosts`, the hosts file and Ansible inventories |
 | `internal/control` | Shared connections to jump hosts, and tunnels |
 | `internal/reach` | Checks whether the SSH server of a host answers |
+| `internal/hold` | Keeps the login to a jump host open on Windows |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.toml` |
 | `internal/state` | Filter and sorting of the last session, may be lost |

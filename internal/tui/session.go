@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"time"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
@@ -19,6 +20,8 @@ const sshFailed = 255
 type session struct {
 	cmd    *exec.Cmd
 	detach bool // the command moves to the background after the login
+	// ready reports that a command which never ends by itself has done its work.
+	ready func() bool
 }
 
 func (s *session) SetStdin(r io.Reader)  { s.cmd.Stdin = r }
@@ -30,12 +33,34 @@ func (s *session) Run() error {
 	if s.detach {
 		run = func() error { return runDetached(s.cmd) }
 	}
+	if s.ready != nil {
+		run = s.untilReady
+	}
 	err := run()
 	var exit *exec.ExitError
-	if err == nil || (errors.As(err, &exit) && exit.ExitCode() != sshFailed) {
+	if err == nil || (errors.As(err, &exit) && s.ready == nil && exit.ExitCode() != sshFailed) {
 		return nil
 	}
 	_, _ = fmt.Fprintf(s.cmd.Stdout, "\n%s", i18n.T("Press Enter to return to ssc."))
 	_, _ = bufio.NewReader(s.cmd.Stdin).ReadString('\n')
 	return err
+}
+
+// untilReady leaves the command running once it is ready.
+func (s *session) untilReady() error {
+	if err := s.cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.cmd.Wait() }()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(100 * time.Millisecond):
+			if s.ready() {
+				return nil
+			}
+		}
+	}
 }

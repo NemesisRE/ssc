@@ -3,8 +3,9 @@
 //
 // On Linux and macOS ssh does the work itself, through its control sockets. An
 // open connection therefore outlives ssc and is found again after a restart.
-// OpenSSH for Windows has no control sockets, so there a tunnel is a child
-// process of ssc that ends with it.
+// OpenSSH for Windows has no control sockets. There a process of ssc keeps the
+// login to a jump host (see package hold), and a tunnel is a child process that
+// ends with ssc.
 package control
 
 import (
@@ -22,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
@@ -32,8 +34,10 @@ const commandTimeout = 5 * time.Second
 type Manager struct {
 	SSH sshconfig.Resolver
 	Dir string // folder for the control sockets of tunnels
-	// Children starts tunnels as child processes instead of using sockets.
+	// Children uses processes of ssc instead of control sockets.
 	Children bool
+	// Self is the program that holds logins, ssc itself.
+	Self string
 
 	mu       sync.Mutex
 	children map[string]*child
@@ -51,18 +55,79 @@ func New(r sshconfig.Resolver) *Manager {
 	if err != nil {
 		dir = "" // OpenTunnel reports it
 	}
-	return &Manager{SSH: r, Dir: dir, Children: runtime.GOOS == "windows"}
+	self, err := os.Executable()
+	if err != nil {
+		self = os.Args[0]
+	}
+	return &Manager{SSH: r, Dir: dir, Children: runtime.GOOS == "windows", Self: self}
 }
 
-// CanShare reports whether ssh can keep a connection to a jump host open.
+// CanShare reports whether a connection to a jump host can be kept open.
 func (m *Manager) CanShare(s sshconfig.Settings) bool {
-	return !m.Children && s.ControlPath != ""
+	if m.Children {
+		return hold.Supported(s)
+	}
+	return s.ControlPath != ""
+}
+
+// The commands with which ssc starts itself. They are not for users.
+const (
+	HoldCommand  = "internal-hold"
+	ProxyCommand = "internal-proxy"
+)
+
+// held returns the name under which a login to a jump host is held.
+func (m *Manager) held(dest string) (string, error) {
+	return hold.Name(m.Dir, fingerprint(m.SSH.Config, "bastion", strings.ToLower(dest)))
+}
+
+// Via returns the options that lead ssh through a login that ssc holds. There
+// are none if ssh finds the shared connection itself, or if there is no login.
+func (m *Manager) Via(ctx context.Context, s sshconfig.Settings) []string {
+	name, ok := m.heldFor(s)
+	if !ok || !hold.Alive(ctx, name) {
+		return nil
+	}
+	command := strings.Join([]string{quote(m.Self), ProxyCommand, quote(name)}, " ")
+	return []string{"-o", "ProxyCommand=" + escape(command) + " %h %p"}
+}
+
+func (m *Manager) heldFor(s sshconfig.Settings) (string, bool) {
+	if !m.Children || len(sshconfig.JumpHosts(s.ProxyJump)) != 1 {
+		return "", false
+	}
+	name, err := m.held(sshconfig.FirstHop(s.ProxyJump))
+	return name, err == nil
+}
+
+// Dial connects to a host through a login that ssc holds. ok is false if ssh
+// has to do it.
+func (m *Manager) Dial(ctx context.Context, s sshconfig.Settings) (conn net.Conn, ok bool, err error) {
+	name, ok := m.heldFor(s)
+	if !ok || !hold.Alive(ctx, name) {
+		return nil, false, nil
+	}
+	conn, err = hold.Dial(ctx, name, net.JoinHostPort(s.HostName, s.Port))
+	return conn, true, err
+}
+
+// quote protects a path from the shell that runs a ProxyCommand.
+func quote(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 // OpenBastion returns the command that logs in to a jump host and then moves to
 // the background. It may ask for a passphrase or a code, so it needs the
 // terminal. Every later ssh through this jump host uses the same connection.
 func (m *Manager) OpenBastion(ctx context.Context, b sshconfig.Bastion) *exec.Cmd {
+	if m.Children {
+		name, _ := m.held(b.Dest) // without a name, the process reports it
+		// Not tied to ctx: like ssh -f, it outlives ssc.
+		return exec.Command(m.Self, "-F", m.SSH.Config, HoldCommand, b.Dest, name) //nolint:gosec,noctx // ssc itself, no shell
+	}
 	return m.command(ctx, b.Dest, "-f", "-N", "-T",
 		"-o", "ControlMaster=auto",
 		"-o", "ControlPersist=no", // stay open until closed, not only while in use
@@ -71,11 +136,22 @@ func (m *Manager) OpenBastion(ctx context.Context, b sshconfig.Bastion) *exec.Cm
 
 // BastionOpen reports whether a shared connection is up.
 func (m *Manager) BastionOpen(ctx context.Context, b sshconfig.Bastion) bool {
+	if m.Children {
+		name, err := m.held(b.Dest)
+		return err == nil && hold.Alive(ctx, name)
+	}
 	return m.CanShare(b.Settings) && m.alive(ctx, b.Dest, b.Settings.ControlPath)
 }
 
 // CloseBastion ends the shared connection and everything that runs through it.
 func (m *Manager) CloseBastion(ctx context.Context, b sshconfig.Bastion) error {
+	if m.Children {
+		name, err := m.held(b.Dest)
+		if err != nil {
+			return err
+		}
+		return hold.Exit(ctx, name)
+	}
 	return m.exit(ctx, b.Dest, b.Settings.ControlPath)
 }
 
@@ -115,13 +191,14 @@ func (m *Manager) OpenTunnel(ctx context.Context, host string) (*exec.Cmd, error
 }
 
 // SpawnTunnel starts a tunnel as a child process. It cannot ask anything.
-func (m *Manager) SpawnTunnel(host string) error {
+func (m *Manager) SpawnTunnel(host string, s sshconfig.Settings) error {
 	c := &child{done: make(chan struct{})}
-	c.cmd = m.command(context.Background(), host, "-N", "-T",
+	options := append(m.Via(context.Background(), s), "-N", "-T",
 		"-o", "BatchMode=yes",
 		"-o", "ControlMaster=no",
 		"-o", "ControlPath=none",
 		"-o", "ExitOnForwardFailure=yes")
+	c.cmd = m.command(context.Background(), host, options...)
 	c.cmd.Stderr = &c.stderr
 	if err := c.cmd.Start(); err != nil {
 		return err
@@ -199,8 +276,12 @@ func (m *Manager) command(ctx context.Context, dest string, options ...string) *
 }
 
 func (m *Manager) socket(host string) string {
-	sum := sha256.Sum256([]byte(m.SSH.Config + "\x00" + host))
-	return filepath.Join(m.Dir, hex.EncodeToString(sum[:8]))
+	return filepath.Join(m.Dir, hex.EncodeToString(fingerprint(m.SSH.Config, host)))
+}
+
+func fingerprint(parts ...string) []byte {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return sum[:8]
 }
 
 func (m *Manager) alive(ctx context.Context, dest, socket string) bool {

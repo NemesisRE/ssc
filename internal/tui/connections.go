@@ -82,12 +82,15 @@ func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 		return nil
 	}
 	login := &session{cmd: m.control.OpenBastion(m.ctx, b), detach: true}
+	if m.control.Children {
+		login.ready = func() bool { return m.control.BastionOpen(m.ctx, b) }
+	}
 	return m.foreground(login, i18n.Tf("%s connected, further connections need no new login", b.Name), b.Name)
 }
 
 func (m *model) whyNotShared() string {
 	if m.control.Children {
-		return i18n.T("The ssh of Windows cannot keep a connection open. ssc will do that itself in a later version.")
+		return i18n.T("ssc cannot keep this connection open, because it leads through another jump host or a ProxyCommand.")
 	}
 	return i18n.T("Your SSH config has no ControlPath for this jump host, so ssh cannot keep the connection open.")
 }
@@ -112,10 +115,12 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 	if m.open.tunnels[host] {
 		return quietly(i18n.Tf("Tunnel %s stopped", host), func() error { return m.control.CloseTunnel(m.ctx, host) })
 	}
+	var settings sshconfig.Settings
 	for _, i := range m.tunnels() {
 		if m.survey.Hosts[i].Name != host {
 			continue
 		}
+		settings = m.survey.Settings[i]
 		if port := control.BusyPort(m.survey.Settings[i].Forwards); port != "" {
 			m.say(i18n.Tf("Port %s is already in use on this computer", port), true)
 			return nil
@@ -124,7 +129,7 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 	started := i18n.Tf("Tunnel %s is running", host)
 	if m.control.Children {
 		m.say(i18n.Tf("Starting tunnel %s …", host), false)
-		return quietly(started, func() error { return m.control.SpawnTunnel(host) })
+		return quietly(started, func() error { return m.control.SpawnTunnel(host, settings) })
 	}
 	cmd, err := m.control.OpenTunnel(m.ctx, host)
 	if err != nil {

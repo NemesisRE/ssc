@@ -404,7 +404,7 @@ Host *
 	m := control.New(sshconfig.Resolver{Config: config})
 	m.Children = true
 	defer m.Close()
-	if err := m.SpawnTunnel("web01"); err != nil {
+	if err := m.SpawnTunnel("web01", sshconfig.Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	if !m.TunnelOpen(t.Context(), "web01") || !reachable(local) {
@@ -416,7 +416,7 @@ Host *
 	if m.TunnelOpen(t.Context(), "web01") || reachable(local) {
 		t.Error("the tunnel is still open")
 	}
-	if err := m.SpawnTunnel("web02"); err == nil || !strings.Contains(err.Error(), "denied") {
+	if err := m.SpawnTunnel("web02", sshconfig.Settings{}); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Errorf("a failed login must be reported, got %v", err)
 	}
 }
