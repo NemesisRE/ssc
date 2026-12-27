@@ -219,6 +219,7 @@ func (c *Config) shortNameFile() string {
 		return ""
 	}
 	for _, pattern := range c.includes {
+		pattern = filepath.FromSlash(pattern) // Windows accepts both
 		file := filepath.Join(filepath.Dir(pattern), ShortNameFile)
 		if ok, err := filepath.Match(pattern, file); err != nil || !ok {
 			continue
