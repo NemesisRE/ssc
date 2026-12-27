@@ -371,22 +371,22 @@ func TestChildTunnel(t *testing.T) {
 	}
 	key := keygen(t, dir, "id", "")
 	target := sshd(t, dir, "target", key+".pub")
-	local, busy := freePort(t), sshd(t, dir, "busy", key+".pub")
+	local := freePort(t)
 	config := filepath.Join(dir, "config")
 	writeFile(t, config, fmt.Sprintf(`
 Host web01
   LocalForward %d 127.0.0.1:%d
+  IdentityFile %s
 Host web02
-  LocalForward %d 127.0.0.1:%d
+  IdentityFile %s
 Host *
   HostName 127.0.0.1
   Port %d
   User %s
-  IdentityFile %s
   IdentitiesOnly yes
   UserKnownHostsFile %s
   StrictHostKeyChecking accept-new
-`, local, target, busy, target, target, me.Username, key, filepath.Join(dir, "known_hosts")))
+`, local, target, key, keygen(t, dir, "wrong", ""), target, me.Username, filepath.Join(dir, "known_hosts")))
 
 	m := control.New(sshconfig.Resolver{Config: config})
 	m.Children = true
@@ -403,8 +403,8 @@ Host *
 	if m.TunnelOpen(t.Context(), "web01") || reachable(local) {
 		t.Error("the tunnel is still open")
 	}
-	if err := m.SpawnTunnel("web02"); err == nil || !strings.Contains(err.Error(), "cannot listen") {
-		t.Errorf("a busy port must be reported, got %v", err)
+	if err := m.SpawnTunnel("web02"); err == nil || !strings.Contains(err.Error(), "denied") {
+		t.Errorf("a failed login must be reported, got %v", err)
 	}
 }
 

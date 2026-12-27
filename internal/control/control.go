@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,6 +77,27 @@ func (m *Manager) BastionOpen(ctx context.Context, b sshconfig.Bastion) bool {
 // CloseBastion ends the shared connection and everything that runs through it.
 func (m *Manager) CloseBastion(ctx context.Context, b sshconfig.Bastion) error {
 	return m.exit(ctx, b.Dest, b.Settings.ControlPath)
+}
+
+// BusyPort returns the first local address of the forwards that another program
+// already uses, or "". ssh is not enough here: if only IPv6 is free, it reports
+// success, and 127.0.0.1 leads to the other program.
+func BusyPort(forwards []sshconfig.Forward) string {
+	for _, f := range forwards {
+		if f.Kind == sshconfig.RemoteForward || strings.HasPrefix(f.Listen, "/") {
+			continue
+		}
+		address := f.Listen
+		if !strings.Contains(address, ":") {
+			address = "127.0.0.1:" + address
+		}
+		l, err := net.Listen("tcp", strings.TrimPrefix(address, "*"))
+		if err != nil {
+			return f.Listen
+		}
+		_ = l.Close()
+	}
+	return ""
 }
 
 // OpenTunnel returns the command that starts all forwards of a host and then

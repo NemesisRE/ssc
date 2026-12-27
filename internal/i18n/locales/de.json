@@ -48,6 +48,7 @@
   "Path": "Weg",
   "Patterns": "Muster",
   "Port": "Port",
+  "Port %s is already in use on this computer": "Port %s ist auf diesem Rechner schon belegt",
   "Press Enter to return to ssc.": "Enter drücken, um zu ssc zurückzukehren.",
   "Remove a tag from %s": "Tag von %s entfernen",
   "Replace %s with %s": "%s durch %s ersetzen",

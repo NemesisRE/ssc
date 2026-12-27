@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -110,6 +111,15 @@ func (m *model) toggleHostBastion() tea.Cmd {
 func (m *model) toggleTunnel(host string) tea.Cmd {
 	if m.open.tunnels[host] {
 		return quietly(i18n.Tf("Tunnel %s stopped", host), func() error { return m.control.CloseTunnel(m.ctx, host) })
+	}
+	for _, i := range m.tunnels() {
+		if m.survey.Hosts[i].Name != host {
+			continue
+		}
+		if port := control.BusyPort(m.survey.Settings[i].Forwards); port != "" {
+			m.say(i18n.Tf("Port %s is already in use on this computer", port), true)
+			return nil
+		}
 	}
 	started := i18n.Tf("Tunnel %s is running", host)
 	if m.control.Children {
