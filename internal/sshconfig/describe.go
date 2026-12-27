@@ -24,6 +24,10 @@ func (p Problem) Message() string {
 		return i18n.Tf("ssh cannot use %q: %s", p.Subject, p.Detail)
 	case AliasDiffers:
 		return i18n.Tf("%s and %s are the same host, but ssh uses different values: %s", p.Subject, p.Detail, strings.Join(p.Suggestions, ", "))
+	case ShortNamesDiffer:
+		return i18n.Tf("these names miss settings that ssh uses for their full names: %s", p.Subject)
+	case JumpLoop:
+		return i18n.Tf("the jump host %s leads back to itself, ssh would start itself without end", p.Subject)
 	}
 	return string(p.Kind)
 }
@@ -42,7 +46,18 @@ func (p Problem) Advice() []string {
 	case BackupLoaded:
 		return []string{i18n.T("move backups to a folder that no Include covers, e.g. ~/.ssh/config.backup")}
 	case AliasDiffers:
-		return []string{i18n.T("set these values in the Host block itself, a pattern only matches the name as typed")}
+		return []string{
+			i18n.T("set HostName to the full name in the Host block"),
+			i18n.T("if a general Host * sets the value, write Match final all in its place"),
+		}
+	case JumpLoop:
+		return []string{i18n.Tf("set ProxyJump none for %s, before the pattern that sets the jump host", p.Subject)}
+	case ShortNamesDiffer:
+		var out []string
+		if len(p.Suggestions) > 0 {
+			out = append(out, i18n.Tf("set ProxyJump none for %s first, or it would lead to itself", strings.Join(p.Suggestions, ", ")))
+		}
+		return append(out, i18n.T("press a in the check view of ssc, or add the line Match final all to your SSH config"))
 	}
 	return nil
 }

@@ -1,0 +1,69 @@
+# A short name misses what the patterns say about its full name.
+exec ssc -F config check
+stdout 'warning: these names miss settings .*: own, web01$'
+! stdout 'same host'
+
+# "Match final all" solves it, also in plain ssh. Own values win.
+exec ssc -F fixed check
+stdout 'no problems found'
+exec ssh -G -F fixed web01
+stdout '^user admin'
+stdout '^proxyjump gate'
+exec ssh -G -F fixed own
+stdout '^user me'
+
+# The jump host would then match the pattern as well.
+exec ssc -F loop check
+stdout 'set ProxyJump none for gate first'
+
+# ssh does not notice this loop by itself.
+! exec ssc -F looping check
+stdout 'error: the jump host gate leads back to itself'
+
+# A general value is set before the second pass, so it still wins.
+exec ssc -F general check
+stdout 'web01 and web01\.example\.com are the same host.*: ForwardAgent'
+stdout 'write Match final all in its place'
+exec ssc -F better check
+stdout 'no problems found'
+
+-- config --
+Include @WORK@/hosts
+-- fixed --
+Include @WORK@/hosts
+Match final all
+-- hosts --
+Host web01 web01.example.com
+  HostName web01.example.com
+Host own
+  HostName own.example.com
+  User me
+Host gate
+  HostName 192.0.2.1
+Host *.example.com
+  User admin
+  ProxyJump gate
+-- loop --
+Host web01
+  HostName web01.example.com
+Host gate
+  HostName gate.example.com
+Host *.example.com
+  ProxyJump gate
+-- looping --
+Include @WORK@/loop
+Match final all
+-- general --
+Host web01 web01.example.com
+  HostName web01.example.com
+Host *.example.com
+  ForwardAgent yes
+Host *
+  ForwardAgent no
+-- better --
+Host web01 web01.example.com
+  HostName web01.example.com
+Host *.example.com
+  ForwardAgent yes
+Match final all
+  ForwardAgent no

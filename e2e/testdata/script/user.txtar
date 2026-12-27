@@ -1,22 +1,8 @@
-# Without a User, ssh takes the local one. That is no problem to report, also
-# not if only one name of a host gets a user from a pattern.
+# Without a User, ssh takes the local one. That is no problem to report.
 exec ssc -F config check
-stdout '3 hosts, 1 patterns, no problems found'
-
-# Two users that are both set, but differ, still are.
-exec ssc -F differ check
-stdout 'web01 and web01\.example\.com are the same host, but ssh uses different values: User'
+stdout '2 hosts, 0 patterns, no problems found'
 
 -- config --
 Host plain
 Host gate
   HostName 192.0.2.1
-Host web01 web01.example.com
-Host *.example.com
-  User admin
--- differ --
-Host web01 web01.example.com
-Host *.example.com
-  User admin
-Host web*
-  User operator

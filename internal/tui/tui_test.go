@@ -392,3 +392,31 @@ func TestLanguageMenu(t *testing.T) {
 		t.Error("the first entry must follow the system again")
 	}
 }
+
+func TestFixShortNames(t *testing.T) {
+	m := start(t, 160, 24)
+	file := filepath.Join(t.TempDir(), "zz-ssc.conf")
+	m.survey.ShortNames = &sshconfig.ShortNames{
+		File:    file,
+		Changes: []sshconfig.Change{{Name: "web01", Options: []string{"User admin"}}},
+	}
+	press(m, "5", "a")
+	if m.menu == nil || !strings.Contains(m.View().Content, "web01: User admin") {
+		t.Fatal("the changes must be shown first")
+	}
+	press(m, "esc")
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("Esc must not create the file")
+	}
+	if cmd := press(m, "a", "enter"); cmd == nil {
+		t.Error("the config must be read again")
+	}
+	if data, _ := os.ReadFile(file); string(data) != sshconfig.ShortNameText {
+		t.Errorf("file: %q", data)
+	}
+	m.survey.ShortNames.Loops = []string{"gate"}
+	press(m, "a")
+	if m.menu != nil || !m.statusBad {
+		t.Error("a loop must be solved first")
+	}
+}

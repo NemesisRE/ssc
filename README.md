@@ -5,7 +5,8 @@ ssc builds on the config you already have: whatever works in ssc also works with
 plain `ssh`.
 
 > **Early version.** ssc reads and checks your config and connects to hosts. It
-> does not change your SSH config yet.
+> can create one small file for [short names](#short-names); it does not edit your
+> SSH config yet.
 
 ## What it does today
 
@@ -20,7 +21,7 @@ plain `ssh`.
 - Finds mistakes that `ssh` accepts silently:
   - patterns that never match, such as `web0[1-2]`
   - an `Include` that only applies inside a `Host` block
-  - short names that miss the jump host their FQDN gets
+  - short names that miss the settings of their full name, which ssc can fix
   - jump hosts that lead back to themselves
   - backup files that an `Include` loads as well
 - Runs on Linux, macOS and Windows as a single file
@@ -59,12 +60,29 @@ ssc -F file     # use another config
 | `f`, `F` | Filter, clear the filter |
 | `t`, `x` | Add a tag, remove a tag |
 | `b` | Connect or disconnect the jump host of the selected host |
+| `a` | In the check view: fix short names |
 | `r` | Read the config again |
 | `l` | Change the language |
 | `q` | Quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
 also works with the mouse.
+
+### Short names
+
+`ssh` compares patterns with the name you type. With `Host web01` and `HostName
+web01.example.com`, a jump host from `Host *.example.com` does not apply to
+`ssh web01`. ssc finds such names. Press `a` in the check view to fix them: ssc
+shows what changes and then creates `~/.ssh/config.d/zz-ssc.conf` with
+
+```text
+Match final all
+```
+
+`ssh` then reads the config a second time with the full name and fills in what is
+still missing. This works in plain `ssh` too, and values of the short name itself
+win. A general `Host *` also counts as set; write `Match final all` in its place if
+it must not win over your patterns.
 
 ### Jump hosts
 

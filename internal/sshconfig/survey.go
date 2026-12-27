@@ -15,6 +15,8 @@ type Survey struct {
 	Patterns []Block
 	Bastions []Bastion
 	Problems []Problem
+
+	ShortNames *ShortNames // nil if short names already work like full names
 }
 
 // Bastion is a jump host that the config sends connections through.
@@ -35,7 +37,25 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	s.Settings = r.ResolveAll(ctx, s.Hosts)
 	s.Bastions = s.findBastions(ctx, r)
 	s.Problems = append(slices.Clone(cfg.Problems), s.resolveProblems(ctx, r)...)
-	s.Problems = append(s.Problems, s.aliasProblems(ctx, r)...)
+	short, twice, done, err := s.checkShortNames(ctx, r)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range s.jumpLoops(ctx, r, s.Settings) {
+		s.Problems = append(s.Problems, Problem{Kind: JumpLoop, Severity: Error, File: path, Subject: name})
+	}
+	if s.ShortNames = short; short != nil {
+		p := Problem{Kind: ShortNamesDiffer, Severity: Warning, File: path, Suggestions: short.Loops}
+		names := make([]string, 0, len(short.Changes))
+		for _, c := range short.Changes {
+			names = append(names, c.Name)
+		}
+		p.Subject = strings.Join(names, ", ")
+		s.Problems = append(s.Problems, p)
+	}
+	// Only what a second pass does not solve is worth a warning for each host.
+	s.Problems = append(s.Problems, s.aliasProblems(ctx, twice)...)
 	slices.SortStableFunc(s.Problems, func(a, b Problem) int { return cmp.Compare(b.Severity, a.Severity) })
 	return s, nil
 }
@@ -128,7 +148,7 @@ func (s *Survey) resolveProblems(ctx context.Context, r Resolver) []Problem {
 // of their names is used. ssh matches patterns against the name as typed, so
 // "Host *.example.com" does not apply to the short name of the same host.
 func (s *Survey) aliasProblems(ctx context.Context, r Resolver) []Problem {
-	var aliases []Host
+	var aliases, hosts []Host
 	var owner []int
 	for i, h := range s.Hosts {
 		if s.Settings[i].Err != nil {
@@ -136,18 +156,17 @@ func (s *Survey) aliasProblems(ctx context.Context, r Resolver) []Problem {
 		}
 		for _, a := range h.Aliases {
 			aliases = append(aliases, Host{Name: a})
+			hosts = append(hosts, h)
 			owner = append(owner, i)
 		}
 	}
-	// Where nothing sets a user, ssh takes the local one. That is a normal choice
-	// and not worth a warning, so ask ssh for that name without any config.
-	local := Resolver{SSH: r.SSH, Config: "none"}.Resolve(ctx, "localhost").User
+	first := r.ResolveAll(ctx, hosts)
 	var out []Problem
 	reported := map[int]bool{}
 	for j, set := range r.ResolveAll(ctx, aliases) {
 		i := owner[j]
-		diff := differences(s.Settings[i], set, local)
-		if set.Err != nil || len(diff) == 0 || reported[i] {
+		diff := differences(first[j], set)
+		if first[j].Err != nil || set.Err != nil || len(diff) == 0 || reported[i] {
 			continue
 		}
 		reported[i] = true
@@ -161,9 +180,8 @@ func (s *Survey) aliasProblems(ctx context.Context, r Resolver) []Problem {
 }
 
 // differences names the directives in which a and b differ. HostName is left
-// out: without a fixed one it always equals the name that was asked for. A user
-// counts only if both sides set one, that is, neither is the local user.
-func differences(a, b Settings, local string) []string {
+// out: without a fixed one it always equals the name that was asked for.
+func differences(a, b Settings) []string {
 	var out []string
 	add := func(name string, differ bool) {
 		if differ {
@@ -172,7 +190,7 @@ func differences(a, b Settings, local string) []string {
 	}
 	add("ProxyJump", a.ProxyJump != b.ProxyJump)
 	add("ProxyCommand", a.ProxyCommand != b.ProxyCommand)
-	add("User", a.User != b.User && a.User != local && b.User != local)
+	add("User", a.User != b.User)
 	add("Port", a.Port != b.Port)
 	add("ForwardAgent", a.ForwardAgent != b.ForwardAgent)
 	return out

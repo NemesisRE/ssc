@@ -232,6 +232,9 @@ func (m *model) hintPieces() []piece {
 				hint{char('x'), "x", i18n.T("remove tag")}, hint{char('b'), "b", i18n.T("jump host on or off")})
 		}
 	}
+	if m.tab == tabCheck && m.hasShortNameProblem() {
+		hints = append(hints, hint{char('a'), "a", i18n.T("fix short names")})
+	}
 	hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyTab}, "Tab", i18n.T("view")})
 	if !m.searching {
 		hints = append(hints, hint{char('r'), "r", i18n.T("reload")}, hint{char('q'), "q", i18n.T("quit")},

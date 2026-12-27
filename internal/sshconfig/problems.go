@@ -34,6 +34,10 @@ const (
 	ResolveFailed Kind = "resolve-failed"
 	// AliasDiffers is a host whose names lead to different settings.
 	AliasDiffers Kind = "alias-differs"
+	// ShortNamesDiffer means that short names miss settings of their full names.
+	ShortNamesDiffer Kind = "short-names-differ"
+	// JumpLoop is a jump host that ssh would reach through itself.
+	JumpLoop Kind = "jump-loop"
 )
 
 // Problem is something in the configuration that does not work as it looks.
@@ -44,7 +48,7 @@ type Problem struct {
 	Line        int
 	Subject     string
 	Detail      string
-	Suggestions []string // replacements, or for AliasDiffers the differing directives
+	Suggestions []string // replacements, the directives for AliasDiffers, or the loops for ShortNamesDiffer
 }
 
 func checkBlocks(blocks []Block) []Problem {

@@ -276,6 +276,10 @@ func (m *model) command(name string) tea.Cmd {
 		m.openMenu(m.languageMenu())
 	case "q":
 		return tea.Quit
+	case "a":
+		if m.tab == tabCheck && m.survey != nil {
+			m.askShortNames()
+		}
 	default:
 		if m.tab == tabHosts && m.survey != nil {
 			return m.hostCommand(name)
@@ -314,6 +318,10 @@ func (m *model) enter() tea.Cmd {
 		return m.toggleBastion(m.survey.Bastions[i])
 	case tabTunnels:
 		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
+	case tabCheck:
+		if m.survey.Problems[i].Kind == sshconfig.ShortNamesDiffer {
+			m.askShortNames()
+		}
 	}
 	return nil
 }

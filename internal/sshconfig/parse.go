@@ -58,6 +58,8 @@ type Config struct {
 	Files    []string
 	Blocks   []Block
 	Problems []Problem
+
+	includes []string // absolute patterns of the Includes that always apply
 }
 
 // HomeDir returns the home directory that ssh uses. ssh asks the user database
@@ -159,6 +161,9 @@ func (l *loader) include(from string, line int, args []string, depth int, outer 
 			return
 		}
 		pattern := l.expand(arg)
+		if outer == nil || appliesToAll(*outer) {
+			l.cfg.includes = append(l.cfg.includes, pattern)
+		}
 		matches, err := filepath.Glob(pattern)
 		if err != nil {
 			continue
