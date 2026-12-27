@@ -179,7 +179,7 @@ func TestOtherForms(t *testing.T) {
 }
 
 func TestSetupInTheInterface(t *testing.T) {
-	m, dir := realConfig(t, "", "")
+	m, _ := realConfig(t, "", "")
 	if m.menu == nil || !strings.Contains(screen(m), "No SSH config found") {
 		t.Fatalf("a config must be offered\n%s", screen(m))
 	}
@@ -198,7 +198,7 @@ func TestSetupInTheInterface(t *testing.T) {
 		t.Error("without a config ssc has to end")
 	}
 
-	m, dir = realConfig(t, "Host x\n  User y\n", "")
+	m, dir := realConfig(t, "Host x\n  User y\n", "")
 	typed(m, "n", "down", "enter", "n")
 	data, _ := os.ReadFile(filepath.Join(dir, "config"))
 	if m.form == nil || !strings.HasPrefix(string(data), "Include ") {

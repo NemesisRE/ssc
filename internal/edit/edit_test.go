@@ -41,7 +41,7 @@ Host *.example.com
 `
 
 // setup writes a config with one included file and returns an editor for it.
-func setup(t *testing.T, content string) (Editor, string) {
+func setup(t *testing.T) (Editor, string) {
 	t.Helper()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("needs ssh")
@@ -49,7 +49,7 @@ func setup(t *testing.T, content string) (Editor, string) {
 	dir := t.TempDir()
 	put(t, filepath.Join(dir, "config"), "Include \""+filepath.ToSlash(dir)+"/config.d/*\"\nMatch final all\n")
 	file := filepath.Join(dir, "config.d", "10-work.conf")
-	put(t, file, content)
+	put(t, file, work)
 	return editor(t, filepath.Join(dir, "config")), file
 }
 
@@ -108,7 +108,7 @@ func (e Editor) must(t *testing.T, p *Plan, err error) (Editor, *Result) {
 }
 
 func TestNewHost(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	p, err := e.NewHost(ctx, Entry{Address: "web01.example.com"}, false)
 	e, res := e.must(t, p, err)
 	if len(res.Backups) != 0 || get(t, file) != work {
@@ -164,7 +164,7 @@ Host web01_example web01.example.net
 
 // Without a second pass, ssc writes out what the short name would miss.
 func TestNewHostWithoutSecondPass(t *testing.T) {
-	e, _ := setup(t, work)
+	e, _ := setup(t)
 	put(t, e.Path, strings.ReplaceAll(get(t, e.Path), "Match final all\n", ""))
 	e = editor(t, e.Path)
 	p, err := e.NewHost(ctx, Entry{Address: "web01.example.com"}, false)
@@ -175,7 +175,7 @@ func TestNewHostWithoutSecondPass(t *testing.T) {
 }
 
 func TestInvalidOptionIsTakenBack(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	h, _ := e.host(t, "db01")
 	b := e.Blocks(h)[0]
 	v, err := e.Read(ctx, b)
@@ -196,7 +196,7 @@ func TestInvalidOptionIsTakenBack(t *testing.T) {
 }
 
 func TestEditHost(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(file, 0o640); err != nil {
 			t.Fatal(err)
@@ -231,7 +231,7 @@ func TestEditHost(t *testing.T) {
 }
 
 func TestFileChangedMeanwhile(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	h, _ := e.host(t, "db01")
 	p, err := e.DeleteHost(ctx, h)
 	if err != nil {
@@ -247,7 +247,7 @@ func TestFileChangedMeanwhile(t *testing.T) {
 }
 
 func TestDeleteHost(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	h, _ := e.host(t, "gate")
 	if _, err := e.DeleteHost(ctx, h); err == nil {
 		t.Error("a jump host in use must stay")
@@ -266,7 +266,7 @@ func TestDeleteHost(t *testing.T) {
 }
 
 func TestBastion(t *testing.T) {
-	e, _ := setup(t, work)
+	e, _ := setup(t)
 	p, err := e.NewHost(ctx, Entry{Name: "gate2", Address: "gate2.example.net", Domains: "*.example.net"}, true)
 	e, _ = e.must(t, p, err)
 	if _, s := e.host(t, "gate2"); s.ProxyJump != "" && s.ProxyJump != "none" {
@@ -283,7 +283,7 @@ func TestBastion(t *testing.T) {
 }
 
 func TestPatterns(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	// Would send the jump host through itself.
 	put(t, file, strings.Replace(work, "\tProxyJump none\n", "", 1))
 	put(t, file, strings.Replace(get(t, file), "Host *.example.com\n  ProxyJump gate\n", "", 1))
@@ -318,7 +318,7 @@ func TestPatterns(t *testing.T) {
 }
 
 func TestFixPattern(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	at := slices.IndexFunc(e.Survey.Problems, func(p sshconfig.Problem) bool { return p.Kind == sshconfig.BracketPattern })
 	problem := e.Survey.Problems[at]
 	p, err := e.FixPattern(ctx, problem, problem.Suggestions[0])
@@ -332,7 +332,7 @@ func TestFixPattern(t *testing.T) {
 }
 
 func TestTunnel(t *testing.T) {
-	e, file := setup(t, work)
+	e, file := setup(t)
 	p, _, err := e.NewTunnel(ctx, Tunnel{Host: "db01", Kind: sshconfig.LocalForward, Listen: "8080", Target: "localhost:80"})
 	if err != nil || p.Note == "" {
 		t.Errorf("the forward of db01 itself needs a note: %+v, %v", p, err)
@@ -374,7 +374,7 @@ func TestTunnel(t *testing.T) {
 }
 
 func TestSetup(t *testing.T) {
-	e, _ := setup(t, work)
+	e, _ := setup(t)
 	if p, err := e.Setup(ctx); p != nil || err != nil {
 		t.Errorf("nothing to do: %+v, %v", p, err)
 	}
@@ -406,7 +406,7 @@ func TestSetup(t *testing.T) {
 }
 
 func TestFilesOfOthers(t *testing.T) {
-	e, _ := setup(t, work)
+	e, _ := setup(t)
 	outside := filepath.Join(t.TempDir(), "config")
 	if err := e.Editable(ctx, outside); err == nil {
 		t.Error("a file elsewhere must be left alone")

@@ -160,7 +160,7 @@ func tabKey(t tab) rune {
 	if t == tabCheck {
 		return '0'
 	}
-	return '1' + rune(t)
+	return rune("123456789"[t])
 }
 
 // bastionPieces shows the state of all jump hosts at the right edge, as long as
