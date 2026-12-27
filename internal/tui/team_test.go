@@ -62,13 +62,6 @@ hosts:
 	if got := strings.Join(m.tagsOf(host), "|"); got != "ENV::prod|SVC:db" {
 		t.Errorf("tags %q", got)
 	}
-	for _, key := range []string{"e", "d"} {
-		typed(m, key)
-		if m.form != nil || m.menu != nil || !strings.Contains(m.status, "comes from a team list") {
-			t.Errorf("%s: status %q", key, m.status)
-		}
-	}
-
 	// A mistake keeps the last state.
 	write(strings.Replace(first, "port:", "prot:", 1))
 	typed(m, "g", "r")
@@ -117,5 +110,68 @@ func TestLongPreviewScrolls(t *testing.T) {
 	}
 	if s := screen(m); !strings.Contains(s, "Cancel") || d.cursor != 0 {
 		t.Errorf("not at the top:\n%s", s)
+	}
+}
+
+func TestWriteTeamList(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  ProxyJump gate\n  User me\nHost gate\n  HostName gate.example.com\n  Port 2222\n")
+	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	list := filepath.Join(dir, "hosts.yaml")
+	if err := os.WriteFile(list, []byte("# Ours\nversion: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+
+	// An own host, with the jump host that the list lacks.
+	m.selectHost("web01")
+	typed(m, "l")
+	if m.form == nil || m.form.err != "" {
+		t.Fatalf("no form, status %q", m.status)
+	}
+	typed(m, "enter")
+	if s := screen(m); !strings.Contains(s, "+ gate: gate.example.com:2222") || !strings.Contains(s, "+ web01.example.com: ProxyJump gate") || strings.Contains(read(), "web01") {
+		t.Fatalf("no question:\n%s", s)
+	}
+	typed(m, "down", "enter")
+	want := "# Ours\nversion: 1\njump_hosts:\n  - name: gate\n    address: gate.example.com\n    port: 2222\nhosts:\n  - name: web01.example.com\n    jump: gate\n"
+	if got := read(); got != want {
+		t.Fatalf("list is now:\n%s", got)
+	}
+	if m.menu == nil || !strings.Contains(m.menu.title, "Use the new version") {
+		t.Fatal("the new state must be shown before it is used")
+	}
+	typed(m, "down", "enter")
+
+	// One that comes from the list.
+	if err := os.WriteFile(list, []byte(want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "g", "r", "g", "enter", "down", "enter")
+	m.selectHost("db01")
+	typed(m, "e")
+	if m.form == nil {
+		t.Fatalf("no form, status %q", m.status)
+	}
+	typed(m, "tab", "tab", "nobody")
+	if !strings.Contains(m.form.err, "nobody") {
+		t.Errorf("an unknown jump host must be reported: %q", m.form.err)
+	}
+	typed(m, "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "tab", "tab", "tab", "SVC:db", "enter", "down", "enter")
+	if got := read(); got != want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n    tags: ['SVC:db']\n" && got != want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n    tags: [SVC:db]\n" {
+		t.Errorf("list is now:\n%s", got)
+	}
+	typed(m, "down", "enter")
+	m.selectHost("db01")
+	typed(m, "d", "down", "enter")
+	if got := read(); got != want+"  # the big one\n" {
+		t.Errorf("list is now:\n%s", got)
 	}
 }

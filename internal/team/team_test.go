@@ -350,3 +350,113 @@ func TestFromAnsible(t *testing.T) {
 		t.Error("an inventory without hosts must be reported")
 	}
 }
+
+func TestChange(t *testing.T) {
+	const list = "version: 1\nhosts:\n- name: a # first\n  # why\n  port: 22 # odd\n- name: b\n\n# end\n"
+	a, b := Host{Name: "a", Port: 22}, Host{Name: "b"}
+	for _, c := range []struct {
+		change Change
+		want   string
+	}{
+		{Change{New: &Host{Name: "c", Tags: []string{"x"}}}, strings.Replace(list, "- name: b\n", "- name: b\n- name: c\n  tags: [x]\n", 1)},
+		{Change{Old: &a, New: &Host{Name: "a", Port: 23, User: "u"}}, strings.Replace(list, "22 # odd\n", "23 # odd\n  user: u\n", 1)},
+		{Change{Old: &a}, "version: 1\nhosts:\n- name: b\n\n# end\n"},
+		{Change{Old: &b}, strings.Replace(list, "- name: b\n", "", 1)},
+		{Change{Old: &b, New: &b, Jump: &JumpHost{Name: "j", Address: "j.example.com"}}, list + "jump_hosts:\n  - name: j\n    address: j.example.com\n"},
+	} {
+		got, err := c.change.Apply([]byte(list))
+		if err != nil || string(got) != c.want {
+			t.Errorf("%s: %v\n%s", c.change.Title(), err, got)
+		}
+	}
+	for text, c := range map[string]Change{
+		list:            {New: &a},               // twice
+		list + "x: 1\n": {New: &Host{Name: "c"}}, // not valid before
+		"version: 1\nhosts: [{name: a, port: 22}]\n": {Old: &a},                        // by hand
+		"version: 1\nhosts:\n- name: b\n":            {Old: &a},                        // gone
+		"version: 1\nhosts:\n- name: a\n":            {Old: &a, New: &Host{Name: "a"}}, // changed by somebody else
+		"version: 1\n":                               {New: &Host{Name: "-x"}},
+	} {
+		if got, err := c.Apply([]byte(text)); err == nil {
+			t.Errorf("%q: want an error, got\n%s", text, got)
+		}
+	}
+}
+
+func TestPublish(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git")
+	}
+	for k, v := range map[string]string{
+		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com",
+	} {
+		t.Setenv(k, v)
+	}
+	ctx, dir := context.Background(), t.TempDir()
+	repo, work := filepath.Join(dir, "team.git"), filepath.Join(dir, "work")
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", args, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "--bare", "-b", "trunk", repo)
+	git("clone", "-q", repo, work)
+	git("-C", work, "checkout", "-q", "-B", "trunk")
+	if err := os.MkdirAll(filepath.Join(work, "ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"ssh/list.yaml": "version: 1\n", "README": "keep me\n"} {
+		if err := os.WriteFile(filepath.Join(work, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("-C", work, "add", "-A")
+	git("-C", work, "-c", "commit.gpgsign=false", "commit", "-qm", "Start")
+	git("-C", work, "push", "-q", "origin", "trunk")
+
+	s := Source{Name: "team", Git: repo, Path: "ssh/list.yaml", Dir: filepath.Join(dir, "state")}
+	var out strings.Builder
+	publish := func(c Change, branch string) error { return s.Publish(ctx, c, branch, nil, &out, &out) }
+	if err := publish(Change{New: &Host{Name: "a.example.com"}}, ""); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if l, err := s.Read(ctx); err != nil || len(l.Hosts) != 1 {
+		t.Errorf("own state: %+v, %v", l, err)
+	}
+	if err := publish(Change{New: &Host{Name: "b.example.com"}}, "ssc/b"); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	show := func(ref string) string { return git("--git-dir="+repo, "show", ref+":ssh/list.yaml") }
+	if text := show("trunk"); !strings.Contains(text, "a.example.com") || strings.Contains(text, "b.example.com") {
+		t.Errorf("trunk: %s", text)
+	}
+	if text := show("ssc/b"); !strings.Contains(text, "a.example.com") || !strings.Contains(text, "b.example.com") {
+		t.Errorf("branch: %s", text)
+	}
+	if text := git("--git-dir="+repo, "show", "trunk:README"); text != "keep me" {
+		t.Errorf("other files: %s", text)
+	}
+	if text := git("--git-dir="+repo, "log", "--format=%s", "trunk"); text != "Add a.example.com\nStart" {
+		t.Errorf("history: %s", text)
+	}
+	if err := publish(Change{Old: &Host{Name: "a.example.com", Port: 7}}, ""); err == nil {
+		t.Error("an entry that is different by now must be reported")
+	}
+	// A protected branch.
+	hook := filepath.Join(repo, "hooks", "update")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(Change{New: &Host{Name: "c.example.com"}}, ""); err == nil || !strings.Contains(err.Error(), "branch of its own") {
+		t.Errorf("a refused push: %v", err)
+	}
+	if l, _ := s.Read(ctx); len(l.Hosts) != 1 {
+		t.Error("a refused change must not count")
+	}
+}

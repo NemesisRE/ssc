@@ -1,0 +1,262 @@
+package tui
+
+import (
+	"bufio"
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/team"
+)
+
+// publishedMsg tells how saving a change in a team list went.
+type publishedMsg struct {
+	name   string // of the list
+	branch string
+	err    error
+}
+
+// publishing changes a list in the foreground, where Git can ask for a login and
+// the server can answer with a link.
+type publishing struct {
+	run         func(in io.Reader, out, errOut io.Writer) error
+	wait        bool // also after success
+	in          io.Reader
+	out, errOut io.Writer
+}
+
+func (p *publishing) SetStdin(r io.Reader)  { p.in = r }
+func (p *publishing) SetStdout(w io.Writer) { p.out = w }
+func (p *publishing) SetStderr(w io.Writer) { p.errOut = w }
+
+func (p *publishing) Run() error {
+	err := p.run(p.in, p.out, p.errOut)
+	if err != nil {
+		_, _ = fmt.Fprintln(p.out, sshconfig.Clean(oneLine(err.Error())))
+	}
+	if err != nil || p.wait {
+		_, _ = fmt.Fprintf(p.out, "\n%s", i18n.T("Press Enter to return to ssc."))
+		_, _ = bufio.NewReader(p.in).ReadString('\n')
+	}
+	return err
+}
+
+// shareHost offers to write the selected host to a team list.
+func (m *model) shareHost() tea.Cmd {
+	i, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	if sshconfig.IsTeamFile(m.survey.Hosts[i].File) {
+		return m.changeTeamHost(i, false)
+	}
+	switch len(m.team.lists) {
+	case 0:
+		m.say(i18n.T("There is no team list yet, g adds one."), false)
+		return nil
+	case 1:
+		return m.teamHostForm(0, nil, m.shared(i))
+	}
+	d := &menu{title: i18n.Tf("Add %s to a team list", m.survey.Hosts[i].Name), help: menuHelp()}
+	for at, l := range m.team.lists {
+		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return m.teamHostForm(at, nil, m.shared(i)) }})
+	}
+	m.openMenu(d)
+	return nil
+}
+
+// shared is what others need to know of a host. The user is left out: everybody
+// has their own.
+func (m *model) shared(host int) team.Host {
+	h, s := m.survey.Hosts[host], m.survey.Settings[host]
+	out := team.Host{Name: s.HostName, Tags: slices.Clone(m.ownTags(host))}
+	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
+		out.Name = slices.MaxFunc(h.Names(), func(a, b string) int { return cmp.Compare(len(a), len(b)) })
+		if out.Name != s.HostName {
+			out.Address = s.HostName
+		}
+	}
+	if hops := sshconfig.JumpHosts(s.ProxyJump); len(hops) == 1 {
+		out.Jump = hops[0]
+	}
+	if port, err := strconv.Atoi(s.Port); err == nil && port != 22 {
+		out.Port = port
+	}
+	return out
+}
+
+// changeTeamHost edits or deletes a host in the list that it comes from.
+func (m *model) changeTeamHost(host int, remove bool) tea.Cmd {
+	h, ok := m.teamHost(host)
+	at := slices.IndexFunc(m.team.lists, func(l teamList) bool {
+		return l.source.Name == m.team.combined.From[strings.ToLower(h.Name)]
+	})
+	if !ok || at < 0 {
+		m.say(i18n.T("This comes from a team list, please change it there."), true)
+		return nil
+	}
+	l := m.team.lists[at]
+	i := slices.IndexFunc(l.used.Hosts, func(o team.Host) bool { return strings.EqualFold(o.Name, h.Name) })
+	old := l.used.Hosts[i]
+	if remove {
+		m.askPublish(at, team.Change{Old: &old})
+		return nil
+	}
+	return m.teamHostForm(at, &old, old)
+}
+
+// teamHostForm asks for the values of a host in a list.
+func (m *model) teamHostForm(at int, old *team.Host, v team.Host) tea.Cmd {
+	l := m.team.lists[at]
+	f := &form{title: i18n.Tf("New host in the team list %s", l.source.Name), info: i18n.T("Everybody who uses the list gets this host. Your own entry stays.")}
+	if old != nil {
+		f.title, f.info = i18n.Tf("Edit %s in the team list %s", old.Name, l.source.Name), i18n.T("Everybody who uses the list gets the change.")
+	}
+	port := ""
+	if v.Port != 0 {
+		port = strconv.Itoa(v.Port)
+	}
+	var (
+		name    = newInput(i18n.T("Full name"), "web03.example.com", v.Name)
+		address = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
+		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("direct"), v.Jump)
+		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
+		portIn  = newInput(i18n.T("Port"), "22", port)
+		tagsIn  = newInput(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
+	)
+	f.fields = []*input{name, address, jumpTo, user, portIn, tagsIn}
+	var change team.Change
+	f.read = func() func() (*edit.Plan, error) {
+		c, err := m.teamChange(l, old, team.Host{
+			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
+			Jump: strings.TrimSpace(jumpTo.value()), User: strings.TrimSpace(user.value()), Tags: splitTags(tagsIn.value()),
+		}, strings.TrimSpace(portIn.value()))
+		change = c
+		return func() (*edit.Plan, error) { return &edit.Plan{Preview: changePreview(c)}, err }
+	}
+	f.then = func() { m.askPublish(at, change) }
+	return m.openForm(f)
+}
+
+func splitTags(text string) []string {
+	var out []string
+	for t := range strings.SplitSeq(text, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// teamChange puts the values of the form together. A jump host that the list
+// does not know yet comes along, because nobody else could use the host.
+func (m *model) teamChange(l teamList, old *team.Host, now team.Host, port string) (team.Change, error) {
+	c := team.Change{Old: old, New: &now}
+	if port != "" {
+		var err error
+		if now.Port, err = strconv.Atoi(port); err != nil || now.Port < 1 {
+			return c, errors.New(i18n.T("The port must be a number."))
+		}
+	}
+	if now.Jump != "" && !slices.ContainsFunc(l.used.JumpHosts, func(j team.JumpHost) bool { return strings.EqualFold(j.Name, now.Jump) }) {
+		at := slices.IndexFunc(m.survey.Bastions, func(b sshconfig.Bastion) bool { return strings.EqualFold(b.Name, now.Jump) })
+		if at < 0 {
+			return c, errors.New(i18n.Tf("Neither the list nor your config has the jump host %s.", now.Jump))
+		}
+		s := m.survey.Bastions[at].Settings
+		c.Jump = &team.JumpHost{Name: now.Jump, Address: s.HostName}
+		if p, err := strconv.Atoi(s.Port); err == nil && p != 22 {
+			c.Jump.Port = p
+		}
+	}
+	// The same check as when saving, on the last known state.
+	data, err := l.used.Encode()
+	if err == nil {
+		_, err = c.Apply(data)
+	}
+	return c, err
+}
+
+func changePreview(c team.Change) string {
+	var before, after team.List
+	if c.Old != nil {
+		before.Hosts = []team.Host{*c.Old}
+	}
+	if c.New != nil {
+		after.Hosts = []team.Host{*c.New}
+	}
+	if c.Jump != nil {
+		after.JumpHosts = []team.JumpHost{*c.Jump}
+	}
+	jumps, hosts := after.Diff(before)
+	return strings.Join(slices.Concat(jumps, hosts), "\n")
+}
+
+// askPublish asks where to save a change. Nothing leaves the computer before.
+func (m *model) askPublish(at int, c team.Change) {
+	l := m.team.lists[at]
+	preview := changePreview(c)
+	if preview == "" {
+		m.say(i18n.T("Nothing has changed."), false)
+		return
+	}
+	d := &menu{title: i18n.Tf("Change the team list %s?", l.source.Name), help: menuHelp(), items: []menuItem{
+		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
+	}}
+	if l.source.Git == "" {
+		d.items = append(d.items, menuItem{label: i18n.T("Save in the file"), run: func() tea.Cmd { return m.publish(l.source, c, "") }})
+	} else {
+		host := cmp.Or(c.New, c.Old).Name
+		branch := "ssc/" + strings.Trim(strings.ReplaceAll(host, ":", "-"), "-.") + "-" + m.now().Format("20060102-150405")
+		d.items = append(d.items,
+			menuItem{label: i18n.T("Save for everybody at once"), run: func() tea.Cmd { return m.publish(l.source, c, "") }},
+			menuItem{label: i18n.T("Save on a branch of its own, for a review"), run: func() tea.Cmd { return m.publish(l.source, c, branch) }})
+	}
+	d.items = append(d.items, menuItem{heading: true}, menuItem{label: cmp.Or(l.source.Git, l.source.File), heading: true})
+	for line := range strings.SplitSeq(preview, "\n") {
+		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
+	}
+	m.openMenu(d)
+}
+
+func (m *model) publish(s team.Source, c team.Change, branch string) tea.Cmd {
+	m.status = ""
+	p := &publishing{in: os.Stdin, out: os.Stdout, errOut: os.Stderr, wait: branch != ""}
+	p.run = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
+	done := func(err error) tea.Msg { return publishedMsg{name: s.Name, branch: branch, err: err} }
+	if s.Git == "" { // needs no terminal
+		return func() tea.Msg { return done(p.run(nil, io.Discard, io.Discard)) }
+	}
+	return tea.Exec(p, done)
+}
+
+// published takes the new state over, which again shows what it changes here.
+func (m *model) published(msg publishedMsg) tea.Cmd {
+	if msg.err != nil {
+		m.say(oneLine(msg.err.Error()), true)
+		return nil
+	}
+	if msg.branch != "" {
+		m.say(i18n.Tf("Saved on the branch %s. It counts once it is merged.", msg.branch), false)
+		return nil
+	}
+	at := slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == msg.name })
+	if at < 0 {
+		return nil
+	}
+	var f fetched
+	f.list, f.err = m.team.lists[at].source.Read(m.ctx)
+	m.fetchedTeam(teamMsg{found: map[string]fetched{msg.name: f}, loud: true})
+	return m.takeOver(at)
+}

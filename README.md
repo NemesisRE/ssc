@@ -68,6 +68,7 @@ ssc -F file     # use another config
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
+| `l` | Write the selected host to a team list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
 | `Enter`, `a` | In the check view: correct the selected problem |
@@ -218,6 +219,9 @@ hosts:
   last one stays in use. The same happens without a network.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
   list in the terminal, where Git can ask for one.
+- **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
+  come from one. ssc shows the change and commits it with your `git`, either for everybody
+  at once or on a branch of its own for a review. Comments in the file stay.
 - **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
   Raw SSH options such as `ProxyCommand` are not possible in a list.
 

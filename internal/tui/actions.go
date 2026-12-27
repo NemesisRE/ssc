@@ -63,6 +63,7 @@ func (m *model) actions() []action {
 	letter(true, ':', false, i18n.T("commands"))
 	letter(hosts, 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'w', true, i18n.T("tunnel"))
+	letter(hosts && len(m.team.lists) > 0, 'l', true, i18n.T("write to a team list"))
 	letter(true, 'q', false, i18n.T("quit"))
 	letter(true, 'r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all hosts in the list"))
