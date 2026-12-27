@@ -239,6 +239,8 @@ Host *
 	term := openSSC(t, dir, config)
 
 	term.expect("3 of 3")
+	term.send("P")
+	term.expect("2 reachable, 1 not")
 	term.send("sweb")
 	term.expect("1 of 3")
 	term.send("\r")
@@ -322,12 +324,17 @@ Host *
 
 	term := openSSC(t, dir, config)
 	term.expect("2 of 2")
+	term.send("\x1b[Bp")
+	term.expect("Connect gate first, with b.")
 	term.send("3")
 	term.expect("disconnected")
 	term.send("\r")
 	term.expect("Enter passphrase")
 	term.send("secret\r")
 	term.expect("gate connected")
+	term.send("1p")
+	term.expect("web01 reachable: yes")
+	term.send("3")
 
 	term.send("4")
 	term.expect("stopped")

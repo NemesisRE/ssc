@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -375,5 +377,39 @@ func TestImport(t *testing.T) {
 	typed(m, "enter")
 	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") {
 		t.Errorf("status %q", m.status)
+	}
+}
+
+func TestReach(t *testing.T) {
+	m, _ := realConfig(t, "Host a\n  HostName 192.0.2.1\nHost b\n  HostName 192.0.2.2\n  ProxyJump gate\nHost c\n  HostName 192.0.2.3\n  ProxyJump gate\nHost gate\n  HostName 192.0.2.9\n  ControlPath /tmp/none-%C\n", "")
+	if !m.control.CanShare(m.survey.Bastions[0].Settings) {
+		t.Fatal("the jump host must be shareable")
+	}
+	press(m, "down")
+	if cmd := press(m, "p"); cmd != nil || m.status != "Connect gate first, with b." {
+		t.Errorf("a jump host that may need a code must not be asked: %q", m.status)
+	}
+
+	// Without shared connections, only one host asks the jump host at first.
+	m.control.Children = true
+	m.reach = reachState{}
+	press(m, "P")
+	if len(m.reach.waiting) != 4 || m.status != "Checking hosts, 0 of 4 done …" {
+		t.Errorf("waiting for %v, status %q", m.reach.waiting, m.status)
+	}
+	if press(m, "P") != nil {
+		t.Error("a host must not be checked twice at once")
+	}
+	m.Update(reachMsg{host: "a", result: reach.Result{State: reach.Up, Server: "OpenSSH_9.6"}})
+	m.Update(reachMsg{host: "gate", result: reach.Result{State: reach.Down, Err: reach.ErrNoAnswer}})
+	_, cmd := m.Update(reachMsg{
+		host: "b", result: reach.Result{Err: errors.New("Permission denied")},
+		rest: []reachTarget{{name: "c"}},
+	})
+	if cmd != nil || m.status != "1 reachable, 1 not, 2 unknown" {
+		t.Errorf("status %q", m.status)
+	}
+	if s := screen(m); !strings.Contains(s, "✓ a") || !strings.Contains(s, "× gate") || !strings.Contains(s, "Permission denied") {
+		t.Errorf("screen:\n%s", s)
 	}
 }

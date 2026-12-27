@@ -15,6 +15,7 @@ plain `ssh`.
 - Connects with Enter or a double click, then returns to the list
 - Keeps a login to a jump host open, so that further connections through it ask
   no new password or one-time code (not on Windows yet)
+- Checks whether a host can be reached, also through a jump host, without a ping
 - Starts and stops the port forwards of your config
 - Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
 - Imports hosts from `known_hosts`, the hosts file and Ansible inventories
@@ -28,7 +29,7 @@ plain `ssh`.
 - Runs on Linux, macOS and Windows as a single file
 - Speaks English and German, and is ready for more languages
 
-Planned for 1.0: a check whether a host can be reached, and the shared login on Windows.
+Planned for 1.0: the shared login on Windows.
 
 ## Install
 
@@ -66,6 +67,7 @@ ssc -F file     # use another config
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
 | `b` | Connect or disconnect the jump host of the selected host |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `Space`, `a`, `i` | In the import view: select, all or none, Ansible inventory |
 | `C` | Check whether your SSH config is set up for ssc |
@@ -127,6 +129,18 @@ Host *
 A jump host that you connect in ssc stays connected until you disconnect it,
 also after you leave ssc. The same is true for tunnels. On Windows, tunnels end
 with ssc, and they cannot ask for a password.
+
+### Reachability
+
+`p` checks the selected host and `P` all hosts in the list. ssc uses no ping, because many
+networks block it. It opens a connection to the SSH port, through the jump host if there
+is one (`ssh -W`), and waits for the server to name its version. It does not log in to
+the host, but the server may log a connection without a login.
+
+A jump host with a shared login has to be connected first, with `b`: ssc never sends a
+login in the background that may need a code. ssc also never checks by itself. Newer
+versions of OpenSSH block an address for a while if too many connections end without a
+login, and behind a jump host all of them come from the same address.
 
 ### Import
 
