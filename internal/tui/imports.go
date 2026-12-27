@@ -36,7 +36,8 @@ type importRow struct {
 	inventory.Host
 	picked   bool
 	settings sshconfig.Settings
-	own      *team.Host // from the user's config, for a team list
+	own      *team.Host // from the user's config, for a team list or a file
+	ofTeam   bool       // own comes from a team list, so its user is meant for all
 }
 
 type (
@@ -137,7 +138,11 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 		return nil
 	}
 	text := i18n.Tf("%d new, %d in your config already", len(m.imports.rows), m.imports.known)
-	if t := m.target(); t != "" {
+	switch t := m.target(); t {
+	case "":
+	case fileTarget:
+		text = i18n.Tf("%d hosts can go to a file", len(m.imports.rows))
+	default:
 		text = i18n.Tf("%d hosts are missing in the team list %s", len(m.imports.rows), t)
 	}
 	if m.imports.skipped > 0 {

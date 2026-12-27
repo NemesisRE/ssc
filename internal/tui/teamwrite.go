@@ -220,6 +220,11 @@ func hasJump(l team.List, name string) bool {
 
 // jumpFor describes a jump host of the user's config for a list.
 func (m *model) jumpFor(name string) (*team.JumpHost, error) {
+	for _, j := range m.team.combined.JumpHosts {
+		if strings.EqualFold(j.Name, name) {
+			return &j, nil
+		}
+	}
 	at := slices.IndexFunc(m.survey.Bastions, func(b sshconfig.Bastion) bool { return strings.EqualFold(b.Name, name) })
 	if at < 0 {
 		return nil, errors.New(i18n.Tf("Neither the list nor your config has the jump host %s.", name))

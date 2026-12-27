@@ -61,7 +61,7 @@ ssc -F file     # use another config
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `5`, `0` | Hosts, patterns, jump hosts, tunnels, import, check |
+| `Tab` or `1` to `5`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, check |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
@@ -72,7 +72,7 @@ ssc -F file     # use another config
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
 | `Enter`, `a` | In the check view: correct the selected problem |
-| `Space`, `a`, `i` | In the import view: select, all or none, Ansible inventory |
+| `Space`, `a`, `l`, `i` | In the import view: select, all or none, target, Ansible inventory |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
@@ -180,7 +180,7 @@ Windows, `ssc ssh` also uses the login to the jump host that ssc keeps open.
 
 The names and times are in [a file of their own](#files). Delete it whenever you like.
 
-### Import
+### Import and export
 
 The view `5` lists hosts that you already use but that are missing in your SSH config:
 
@@ -193,12 +193,18 @@ The list shows the jump host and user that your patterns give each host. `Space`
 a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
 no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
 
-`l` chooses where the hosts go: into your SSH config or into a [team list](#team-lists).
+`l` chooses where the hosts go: into your SSH config, into a [team list](#team-lists) or
+into a file.
 For a team list, the view shows what the list lacks, including hosts of your own config,
 and selects nothing by itself. `Enter` writes all selected hosts in one commit, together
 with the jump hosts that they need. The preview also offers to write the users that differ
 from your local one. Hosts behind several jump hosts are not offered,
 because a list cannot describe them.
+
+For a file, the view shows all hosts, also those from team lists. The file is a team list
+in YAML that you can put on a jump host, for example with `scp`. Only you can read it at
+first, so give others access there with `chmod`. A later export replaces the file, but
+ssc never replaces one that it did not export.
 
 ### Team lists
 
@@ -230,7 +236,7 @@ hosts:
   come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
   has another user than your local one, you choose whether the list gets it. The
-  [import](#import) view adds many hosts at once.
+  [import](#import-and-export) view adds many hosts at once.
 - **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
   Raw SSH options such as `ProxyCommand` are not possible in a list.
 
