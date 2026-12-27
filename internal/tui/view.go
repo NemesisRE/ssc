@@ -311,39 +311,28 @@ func (m *model) hintPieces() []piece {
 		}
 		add(true, escKey, "Esc", i18n.T("close"))
 	case m.prompt != nil:
-		add(true, enterKey, "Enter", i18n.T("save"))
+		enter := m.prompt.enter
+		if enter == "" {
+			enter = i18n.T("save")
+		}
+		add(true, enterKey, "Enter", enter)
 		add(len(m.prompt.matches()) > 0, tabKey, "Tab", i18n.T("take over"))
 		add(true, escKey, "Esc", i18n.T("cancel"))
 	default:
-		enter := map[tab]string{
-			tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
-			tabImport: i18n.T("create selected"),
-		}[m.tab]
-		if i, ok := m.selected(); ok && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
-			enter = i18n.T("fix")
-		}
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
-		idle, hosts := !m.searching, m.tab == tabHosts && !m.searching
-		add(enter != "", enterKey, "Enter", enter)
-		add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
-		letter(hosts && !buttons, 'f', i18n.T("filter"))
-		letter(hosts, 'o', i18n.T("sort"))
-		letter(idle && !buttons && m.editable(), 'n', i18n.T("new"))
-		letter(idle && m.editable(), 'e', i18n.T("edit"))
-		letter(idle && m.editable(), 'd', i18n.T("delete"))
-		add(idle && m.tab == tabImport, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("select"))
-		letter(idle && m.tab == tabImport, 'a', i18n.T("all or none"))
-		letter(idle && m.tab == tabImport, 'i', i18n.T("Ansible inventory"))
-		letter(hosts, 't', i18n.T("tags"))
-		letter(hosts, 'p', i18n.T("reachable?"))
-		letter(hosts, 'b', i18n.T("jump host on or off"))
-		letter(idle && m.tab == tabPatterns, 'c', i18n.T("correct"))
-		add(true, tabKey, "Tab", i18n.T("view"))
-		letter(idle, 'q', i18n.T("quit"))
-		letter(hosts, 'w', i18n.T("tunnel"))
-		letter(idle, 'r', i18n.T("reload"))
-		if idle {
+		for _, a := range m.actions() {
+			switch {
+			case a.quiet, buttons && (a.name == "f" || a.name == "n"), m.searching && a.key.Text != "":
+			default:
+				add(true, a.key, a.name, a.text)
+			}
+			if a.name == "Enter" {
+				add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
+			}
+		}
+		add(m.searching, tabKey, "Tab", i18n.T("view"))
+		if !m.searching {
 			last = &hint{char(','), ",", i18n.T("settings")}
 		}
 	}
@@ -435,7 +424,7 @@ func (m *model) listWidth() int {
 func (m *model) header(t tab) []string {
 	switch t {
 	case tabPatterns:
-		return []string{i18n.T("PATTERN"), i18n.T("SETTINGS"), i18n.T("SOURCE")}
+		return []string{i18n.T("PATTERN"), i18n.T("SETTINGS"), i18n.T("HOSTS"), i18n.T("SOURCE")}
 	case tabBastions:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("ADDRESS"), i18n.T("USER"), i18n.T("HOSTS")}
 	case tabTunnels:
@@ -445,7 +434,7 @@ func (m *model) header(t tab) []string {
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
-	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE"), i18n.T("LAST CONNECTED")}
+	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE"), i18n.T("LAST")}
 	head[m.sortColumn()] += map[bool]string{false: " ▲", true: " ▼"}[m.descending]
 	return head
 }
@@ -458,12 +447,16 @@ func (m *model) cells(t tab) [][]string {
 	}
 	switch t {
 	case tabPatterns:
-		for _, b := range m.survey.Patterns {
+		for i, b := range m.survey.Patterns {
+			count := "?"
+			if hosts, known := m.appliesTo(i); known {
+				count = strconv.Itoa(len(hosts))
+			}
 			title := strings.Join(b.Patterns, " ")
 			if b.Match {
 				title = b.Title()
 			}
-			out = append(out, []string{title, optionSummary(b), baseName(b.File)})
+			out = append(out, []string{title, optionSummary(b), count, baseName(b.File)})
 		}
 	case tabBastions:
 		for _, b := range m.survey.Bastions {
@@ -649,6 +642,17 @@ func (m *model) detail() []string {
 		}
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
+		inherited := false
+		for _, o := range m.survey.Config.Origins(h, s) {
+			if o.Block.File == h.File && o.Block.Line == h.Line {
+				continue
+			}
+			if !inherited {
+				title(iconPattern, i18n.T("Set by a pattern"))
+				inherited = true
+			}
+			lines = append(lines, dim.Render(sshconfig.Clean(o.Key))+" "+base.Render(sshconfig.Clean(o.Block.Title())))
+		}
 		title(iconApp, i18n.T("Without ssc"))
 		lines = append(lines, accent.Render("ssh "+sshconfig.Clean(h.Name)))
 	case m.tab == tabBastions:
@@ -706,6 +710,16 @@ func (m *model) detail() []string {
 		lines = append(lines, strong.Render(sshconfig.Clean(b.Title())), "")
 		for _, o := range b.Options {
 			lines = append(lines, dim.Render(sshconfig.Clean(o.Key))+" "+base.Render(sshconfig.Clean(o.Value)))
+		}
+		if hosts, known := m.appliesTo(i); known {
+			title(iconHost, i18n.T("Applies to")+" ("+strconv.Itoa(len(hosts))+")")
+			shown := min(len(hosts), maxApplies)
+			for _, h := range hosts[:shown] {
+				lines = append(lines, base.Render(sshconfig.Clean(m.survey.Hosts[h].Name)))
+			}
+			if more := len(hosts) - shown; more > 0 {
+				lines = append(lines, dim.Render(i18n.Tf("and %d more", more)))
+			}
 		}
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
