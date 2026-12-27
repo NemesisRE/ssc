@@ -1,0 +1,410 @@
+// Package team reads lists of hosts that teams share, from Git repositories or
+// files, and turns them into one file for ssh.
+//
+// Whoever may change a list could lead others to a foreign jump host. So only
+// checked fields count, never raw options of ssh, and ssc shows every change
+// before it takes it over.
+package team
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/yamlfile"
+)
+
+const version = 1
+
+// List is what a file contains.
+type List struct {
+	Version   int        `yaml:"version"`
+	JumpHosts []JumpHost `yaml:"jump_hosts,omitempty"`
+	Hosts     []Host     `yaml:"hosts,omitempty"`
+}
+
+// JumpHost is a way to other hosts.
+type JumpHost struct {
+	Name    string   `yaml:"name"`
+	Address string   `yaml:"address"`
+	Port    int      `yaml:"port,omitempty"`
+	Domains []string `yaml:"domains,omitempty,flow"` // everything below goes through it, also hosts that are not listed
+}
+
+// Host is a machine, by its full name.
+type Host struct {
+	Name    string   `yaml:"name"`
+	Address string   `yaml:"address,omitempty"` // if it differs from the name
+	Port    int      `yaml:"port,omitempty"`
+	User    string   `yaml:"user,omitempty"` // only for one that everybody shares
+	Jump    string   `yaml:"jump,omitempty"`
+	Tags    []string `yaml:"tags,omitempty,flow"`
+}
+
+var (
+	validName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+	validUser = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@\\-]*$`)
+)
+
+func isAddress(s string) bool {
+	if _, err := netip.ParseAddr(s); err == nil {
+		return !strings.Contains(s, "%")
+	}
+	return validName.MatchString(s)
+}
+
+func validPort(p int) bool { return p >= 0 && p < 65536 }
+
+// Parse reads a list. One error refuses the whole list: a host that is left out
+// because of a typo would look like one that was removed.
+func Parse(data []byte) (List, error) {
+	var l List
+	if _, err := yamlfile.Decode(data, &l); err != nil {
+		return List{}, err
+	}
+	if l.Version != version {
+		return List{}, errors.New(i18n.Tf("ssc does not know version %d of the team list", l.Version))
+	}
+	var wrong []error
+	seen := map[string]bool{}
+	once := func(name string) {
+		if key := strings.ToLower(name); seen[key] {
+			wrong = append(wrong, errors.New(i18n.Tf("%s is listed twice", name)))
+		} else {
+			seen[key] = true
+		}
+	}
+	for _, j := range l.JumpHosts {
+		once(j.Name)
+		for n, d := range j.Domains {
+			j.Domains[n] = strings.TrimPrefix(d, "*.")
+		}
+		wrong = append(wrong, j.check()...)
+	}
+	for _, h := range l.Hosts {
+		once(h.Name)
+		wrong = append(wrong, h.check()...)
+	}
+	if len(wrong) > 0 {
+		return List{}, errors.Join(wrong...)
+	}
+	return l, nil
+}
+
+// checker collects the values of an entry that are not valid.
+type checker struct {
+	name  string
+	wrong []error
+}
+
+func (c *checker) want(ok bool, field, value string) {
+	if !ok {
+		c.wrong = append(c.wrong, errors.New(i18n.Tf("%s: %s %q is not valid", c.name, field, value)))
+	}
+}
+
+func (j JumpHost) check() []error {
+	c := checker{name: j.Name}
+	c.want(validName.MatchString(j.Name), "name", j.Name)
+	c.want(isAddress(j.Address), "address", j.Address)
+	c.want(validPort(j.Port), "port", fmt.Sprint(j.Port))
+	for _, d := range j.Domains {
+		c.want(validName.MatchString(d), "domains", d)
+	}
+	return c.wrong
+}
+
+func (h Host) check() []error {
+	c := checker{name: h.Name}
+	c.want(isAddress(h.Name), "name", h.Name)
+	c.want(h.Address == "" || isAddress(h.Address), "address", h.Address)
+	c.want(validPort(h.Port), "port", fmt.Sprint(h.Port))
+	c.want(h.User == "" || validUser.MatchString(h.User), "user", h.User)
+	c.want(h.Jump == "" || validName.MatchString(h.Jump), "jump", h.Jump)
+	for _, t := range h.Tags {
+		c.want(tags.Valid(t), "tags", t)
+	}
+	return c.wrong
+}
+
+// Encode writes a list in the form that Parse reads.
+func (l List) Encode() ([]byte, error) {
+	l.Version = version
+	var b bytes.Buffer
+	e := yaml.NewEncoder(&b)
+	e.SetIndent(2)
+	err := e.Encode(l)
+	return b.Bytes(), errors.Join(err, e.Close())
+}
+
+// Named is a list and the name of its source.
+type Named struct {
+	Name string
+	List List
+}
+
+// Combined is the sum of all lists.
+type Combined struct {
+	List
+	From  map[string]string // host in lower case -> source that named it first
+	Notes []string          // what the lists disagree about
+}
+
+// Combine merges lists. The first one that sets a value wins. own tells whether
+// the user's config has a name.
+func Combine(lists []Named, own func(name string) bool) Combined {
+	out := Combined{Version: version, From: map[string]string{}}
+	note := func(text string) { out.Notes = append(out.Notes, text) }
+	jumps, hosts, domains := map[string]int{}, map[string]int{}, map[string]string{}
+	jumpFrom := map[string]string{}
+	for _, src := range lists {
+		foreign := map[string]bool{} // names that mean another machine here
+		for _, j := range src.List.JumpHosts {
+			key := strings.ToLower(j.Name)
+			at, ok := jumps[key]
+			if !ok {
+				at = len(out.JumpHosts)
+				jumps[key], jumpFrom[key] = at, src.Name
+				out.JumpHosts = append(out.JumpHosts, JumpHost{Name: j.Name, Address: j.Address, Port: j.Port})
+			} else if o := out.JumpHosts[at]; !strings.EqualFold(o.Address, j.Address) || cmp.Or(o.Port, 22) != cmp.Or(j.Port, 22) {
+				foreign[key] = true
+				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", j.Name, src.Name, jumpFrom[key], src.Name))
+				continue
+			}
+			for _, d := range j.Domains {
+				switch before, taken := domains[strings.ToLower(d)]; {
+				case !taken:
+					domains[strings.ToLower(d)] = j.Name
+					out.JumpHosts[at].Domains = append(out.JumpHosts[at].Domains, d)
+				case !strings.EqualFold(before, j.Name):
+					note(i18n.Tf("%s: %s is %q in %s, %q from another list wins.", d, "ProxyJump", j.Name, src.Name, before))
+				}
+			}
+		}
+		for _, h := range src.List.Hosts {
+			key := strings.ToLower(h.Name)
+			if foreign[strings.ToLower(h.Jump)] {
+				continue
+			}
+			at, ok := hosts[key]
+			if !ok {
+				hosts[key], out.From[key] = len(out.Hosts), src.Name
+				h.Tags = slices.Clone(h.Tags)
+				out.Hosts = append(out.Hosts, h)
+				continue
+			}
+			o := &out.Hosts[at]
+			keep := func(field, first, second string) string {
+				if first != "" && second != "" && !strings.EqualFold(first, second) {
+					note(i18n.Tf("%s: %s is %q in %s, %q from another list wins.", h.Name, field, second, src.Name, first))
+				}
+				return cmp.Or(first, second)
+			}
+			o.Address, o.User, o.Jump = keep("HostName", o.Address, h.Address), keep("User", o.User, h.User), keep("ProxyJump", o.Jump, h.Jump)
+			if o.Port != 0 && h.Port != 0 {
+				keep("Port", fmt.Sprint(o.Port), fmt.Sprint(h.Port))
+			}
+			o.Port = cmp.Or(o.Port, h.Port)
+			var lost []string
+			o.Tags, lost = JoinTags(o.Tags, h.Tags)
+			for _, t := range lost {
+				note(i18n.Tf("%s: the tag %s from %s conflicts with another list and is left out.", h.Name, t, src.Name))
+			}
+		}
+	}
+	out.Hosts = slices.DeleteFunc(out.Hosts, func(h Host) bool {
+		_, known := jumps[strings.ToLower(h.Jump)]
+		_, isJump := jumps[strings.ToLower(h.Name)]
+		if h.Jump != "" && !known && !own(h.Jump) {
+			note(i18n.Tf("%s is missing: no list has its jump host %s.", h.Name, h.Jump))
+			return true
+		}
+		return isJump
+	})
+	slices.SortFunc(out.Hosts, func(a, b Host) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out
+}
+
+// JoinTags adds the tags of more to list. Of a scoped group, the value in list
+// stays, and the other one is returned as lost.
+func JoinTags(list, more []string) (joined, lost []string) {
+	for _, t := range more {
+		next, err := tags.Add(list, t, false)
+		if err != nil {
+			lost = append(lost, t)
+			continue
+		}
+		list = next
+	}
+	return list, lost
+}
+
+// Render writes the file for ssh. It is read after the user's own files, so what
+// they say wins. own reports names that the user's config has already; these
+// hosts are left out.
+func (l List) Render(own func(name string) bool) string {
+	var b strings.Builder
+	b.WriteString("# Created by ssc from the team lists. ssc replaces this file, so do not edit it.\n")
+	short := l.shortNames(own)
+	for _, j := range l.JumpHosts {
+		if own(j.Name) {
+			continue
+		}
+		names := []string{j.Name}
+		if !strings.EqualFold(j.Name, j.Address) && !own(j.Address) {
+			names = append(names, j.Address)
+		}
+		fmt.Fprintf(&b, "\nHost %s\n  HostName %s\n", strings.Join(names, " "), j.Address)
+		if j.Port != 0 {
+			fmt.Fprintf(&b, "  Port %d\n", j.Port)
+		}
+		b.WriteString("  ProxyJump none\n")
+	}
+	for _, h := range l.Hosts {
+		if own(h.Name) {
+			continue
+		}
+		names := []string{h.Name}
+		if s := short[h.Name]; s != "" {
+			names = []string{s, h.Name}
+		}
+		fmt.Fprintf(&b, "\nHost %s\n  HostName %s\n", strings.Join(names, " "), cmp.Or(h.Address, h.Name))
+		// In the final reading, so that the user's patterns for the domain have
+		// their say before, also for the short name.
+		if h.Port != 0 || h.User != "" || h.Jump != "" {
+			fmt.Fprintf(&b, "Match final originalhost %s\n", strings.Join(names, ","))
+			if h.Port != 0 {
+				fmt.Fprintf(&b, "  Port %d\n", h.Port)
+			}
+			if h.User != "" {
+				fmt.Fprintf(&b, "  User %s\n", h.User)
+			}
+			if h.Jump != "" {
+				fmt.Fprintf(&b, "  ProxyJump %s\n", h.Jump)
+			}
+		}
+	}
+	for _, j := range l.JumpHosts {
+		if len(j.Domains) == 0 {
+			continue
+		}
+		var words []string
+		for _, d := range j.Domains {
+			words = append(words, "*."+d)
+		}
+		for _, other := range l.JumpHosts { // a jump host never goes through another one
+			words = append(words, "!"+other.Address)
+		}
+		fmt.Fprintf(&b, "\nMatch final host %s\n  ProxyJump %s\n", strings.Join(words, ","), j.Name)
+	}
+	return b.String()
+}
+
+// shortNames gives hosts their first label as a name. If it is not clear which
+// host is meant, all of them get the next label as well, such as web01_example.
+func (l List) shortNames(own func(string) bool) map[string]string {
+	count := map[string]int{}
+	name := func(h Host, labels int) string {
+		parts := strings.Split(h.Name, ".")
+		if _, err := netip.ParseAddr(h.Name); err == nil || len(parts) < 2 || labels > len(parts) {
+			return ""
+		}
+		if labels == 1 {
+			return parts[0]
+		}
+		return parts[0] + "_" + strings.Join(parts[1:labels], ".")
+	}
+	most := 0
+	for _, h := range l.Hosts {
+		parts := strings.Count(h.Name, ".") + 1
+		most = max(most, parts)
+		count[strings.ToLower(h.Name)]++
+		for n := 1; n <= parts; n++ {
+			if s := name(h, n); s != "" {
+				count[strings.ToLower(s)]++
+			}
+		}
+	}
+	for _, j := range l.JumpHosts {
+		count[strings.ToLower(j.Name)]++
+	}
+	out := map[string]string{}
+	for _, h := range l.Hosts {
+		for n := 1; n <= most; n++ {
+			if s := name(h, n); s != "" && count[strings.ToLower(s)] == 1 && !own(s) {
+				out[h.Name] = s
+				break
+			}
+		}
+	}
+	return out
+}
+
+// Diff describes what changes from old to l. Jump hosts come first: a wrong one
+// is the only entry that could do harm.
+func (l List) Diff(old List) (jumps, hosts []string) {
+	describe := func(j JumpHost) string {
+		text := j.Address
+		if j.Port != 0 {
+			text += fmt.Sprintf(":%d", j.Port)
+		}
+		if len(j.Domains) > 0 {
+			text += " (*." + strings.Join(j.Domains, " *.") + ")"
+		}
+		return text
+	}
+	jumps = diff(old.JumpHosts, l.JumpHosts, func(j JumpHost) string { return j.Name }, describe)
+	hosts = diff(old.Hosts, l.Hosts, func(h Host) string { return h.Name }, func(h Host) string {
+		var parts []string
+		add := func(name, value string) {
+			if value != "" {
+				parts = append(parts, name+" "+value)
+			}
+		}
+		add("HostName", h.Address)
+		if h.Port != 0 {
+			add("Port", fmt.Sprint(h.Port))
+		}
+		add("User", h.User)
+		add("ProxyJump", h.Jump)
+		return strings.Join(append(parts, h.Tags...), ", ")
+	})
+	return jumps, hosts
+}
+
+func diff[T any](old, now []T, name, describe func(T) string) []string {
+	var out []string
+	line := func(sign string, x T) {
+		text := sign + " " + name(x)
+		if d := describe(x); d != "" {
+			text += ": " + d
+		}
+		out = append(out, text)
+	}
+	find := func(list []T, x T) int {
+		return slices.IndexFunc(list, func(y T) bool { return name(x) == name(y) })
+	}
+	for _, x := range now {
+		switch i := find(old, x); {
+		case i < 0:
+			line("+", x)
+		case describe(old[i]) != describe(x):
+			out = append(out, fmt.Sprintf("~ %s: %s → %s", name(x), cmp.Or(describe(old[i]), "-"), cmp.Or(describe(x), "-")))
+		}
+	}
+	for _, x := range old {
+		if find(now, x) < 0 {
+			line("-", x)
+		}
+	}
+	return out
+}

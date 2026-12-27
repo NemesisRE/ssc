@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const app = "ssc"
@@ -54,6 +55,16 @@ func dir(variable, windows string, fallback ...string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(append(append([]string{home}, fallback...), app)...), nil
+}
+
+// Expand replaces a leading ~ in a path from the settings.
+func Expand(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~"); ok && (rest == "" || rest[0] == '/' || rest[0] == filepath.Separator) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
 }
 
 // WriteFile replaces a file in one step, so a crash never leaves half a file.

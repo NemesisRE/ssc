@@ -1,4 +1,4 @@
-package reach
+package detach
 
 import (
 	"os/exec"
@@ -7,9 +7,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// withoutTerminal keeps ssh from asking on the terminal, which shows the
+// FromTerminal keeps a program from asking on the terminal, which shows the
 // interface.
-func withoutTerminal(cmd *exec.Cmd) {
+func FromTerminal(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	cmd.Env = append(cmd.Environ(), "SSH_ASKPASS_REQUIRE=never")
 }

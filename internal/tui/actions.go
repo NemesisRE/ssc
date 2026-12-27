@@ -69,6 +69,7 @@ func (m *model) actions() []action {
 	quiet(hosts && len(m.filter) > 0, 'F', i18n.T("clear filter"))
 	quiet(true, 's', i18n.T("search"))
 	quiet(true, 'C', i18n.T("check the setup of the SSH config"))
+	quiet(true, 'g', i18n.T("team lists"))
 	quiet(true, ',', i18n.T("settings"))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab, tabKey(tab(t)), i18n.Tf("view: %s", title.name))

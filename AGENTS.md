@@ -24,6 +24,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/reach` | Checks whether the SSH server of a host answers |
 | `internal/connect` | `ssc ssh`: starts the real `ssh` and learns of successful logins |
 | `internal/hold` | Keeps the login to a jump host open on Windows |
+| `internal/team` | Lists of hosts that teams share: fetch, check, combine, write for `ssh` |
+| `internal/detach` | Runs programs that must not use the terminal |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |

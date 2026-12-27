@@ -21,6 +21,7 @@ plain `ssh`.
 - Starts and stops the port forwards of your config
 - Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
 - Imports hosts from `known_hosts`, the hosts file and Ansible inventories
+- Uses lists of hosts that your team shares in Git, from one or several sources
 - Tags hosts and filters them by tag, jump host and source
 - Finds mistakes that `ssh` accepts silently, and corrects most of them:
   - patterns that never match, such as `web0[1-2]`
@@ -75,6 +76,7 @@ ssc -F file     # use another config
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
 | `:` | All commands by name, type to find one |
+| `g` | Team lists |
 | `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 
@@ -190,6 +192,42 @@ The list shows the jump host and user that your patterns give each host. `Space`
 a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
 no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
 
+### Team lists
+
+A team can share its hosts and jump hosts in a YAML file, in a Git repository such as
+one on GitLab or GitHub, or in a local file. `g` shows your lists, `n` adds one:
+
+```yaml
+# hosts.yaml
+version: 1
+jump_hosts:
+  - name: bastion
+    address: bastion.example.com
+    domains: [example.com]     # everything below goes through it, also unlisted hosts
+hosts:
+  - name: web01.example.com
+    jump: bastion              # also possible: address, port, user
+    tags: [ENV::prod, SVC:web]
+```
+
+- **Several lists:** Your own config always wins. After that, the order in the
+  [settings](#settings) counts. ssc shows where the lists disagree.
+- **Changes:** ssc looks for a new version when it starts, but uses it only after you
+  have seen what changes. Jump hosts come first, because your logins go through them.
+- **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
+  last one stays in use. The same happens without a network.
+- **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
+  list in the terminal, where Git can ask for one.
+- **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
+  Raw SSH options such as `ProxyCommand` are not possible in a list.
+
+A list from Ansible has the groups as tags such as `Ansible:web`. ssc only takes over
+names, addresses, ports and groups, no other variables:
+
+```bash
+ansible-inventory --list | ssc export-ansible > ansible.yaml
+```
+
 ### Tags
 
 A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A host can
@@ -215,6 +253,12 @@ theme: frames             # frames, p10k or plain
 color_theme: one-dark-pro # see below
 nerd_font: false          # icons, arrows and round ends
 ansible_inventory: ""     # file or folder for the import
+team_lists:               # the first one wins
+  - name: infra
+    git: https://git.example.com/infra/hosts.git
+    path: hosts.yaml      # file in the repository, this is the default
+  - name: lab
+    file: ~/lab.yaml
 ```
 
 A change made in ssc shows at once and keeps your comments. The first previews used a
@@ -240,6 +284,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | :--- | :--- | :--- |
 | Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
+| Team lists in use | `$XDG_DATA_HOME/ssc/team` | as above |
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |

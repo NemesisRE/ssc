@@ -15,6 +15,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
 	"github.com/NemesisRE/ssc/internal/yamlfile"
@@ -31,6 +32,21 @@ type Config struct {
 	SuggestedTags []string `yaml:"suggested_tags"`
 
 	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
+
+	TeamLists []TeamList `yaml:"team_lists"` // the first one wins
+}
+
+// TeamList is where a list of hosts comes from, either Git or File.
+type TeamList struct {
+	Name string `yaml:"name"`
+	Git  string `yaml:"git,omitempty"`
+	Path string `yaml:"path,omitempty"` // the file in the repository
+	File string `yaml:"file,omitempty"`
+}
+
+// Source returns the list as one that keeps its state below dir.
+func (t TeamList) Source(dir string) team.Source {
+	return team.Source{Name: t.Name, Git: t.Git, Path: t.Path, File: xdg.Expand(t.File), Dir: filepath.Join(dir, t.Name)}
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -108,6 +124,18 @@ func Load(path string) (Config, error) {
 		err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, "suggested_tags"))
 		return true
 	})
+	names := map[string]bool{}
+	c.TeamLists = slices.DeleteFunc(c.TeamLists, func(t TeamList) bool {
+		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
+		if wrong == nil && names[key] {
+			wrong = errors.New(i18n.Tf("There are two team lists with the name %s", t.Name))
+		}
+		names[key] = true
+		if wrong != nil {
+			err = errors.New(i18n.Tf("%s: %v", path, wrong))
+		}
+		return wrong != nil
+	})
 	return c, err
 }
 
@@ -143,13 +171,16 @@ func Set(path, key string, value any) error {
 		}
 		text += comments[key] + key + ": " + literal + "\n"
 	}
-	return write(path, text, key, func(all map[string]any) bool { return all[key] == value })
+	return write(path, text, key, func(Config) bool {
+		var all map[string]any
+		return yaml.Unmarshal([]byte(text), &all) == nil && all[key] == value
+	})
 }
 
 // write replaces the file if it then says what it should. It never writes one
 // that ssc could not read again.
-func write(path, text, key string, ok func(all map[string]any) bool) error {
-	var all map[string]any
+func write(path, text, key string, ok func(Config) bool) error {
+	var all Config
 	if err := yaml.Unmarshal([]byte(text), &all); err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NemesisRE/ssc/internal/detach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -125,7 +126,7 @@ func (c Checker) through(ctx context.Context, proxyJump, address string) Result 
 	options = append(options, "-W", address)
 
 	cmd := exec.CommandContext(ctx, c.SSH.Program(), c.SSH.Args(last, options...)...) //nolint:gosec // no shell, the host follows "--"
-	withoutTerminal(cmd)
+	detach.FromTerminal(cmd)
 	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

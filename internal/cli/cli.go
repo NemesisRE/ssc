@@ -101,6 +101,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	case connect.ConnectedCommand:
 		connect.Connected()
 		return exitOK
+	case "export-ansible":
+		return exportAnsible(os.Stdin, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "ssc", version)
 		return exitOK

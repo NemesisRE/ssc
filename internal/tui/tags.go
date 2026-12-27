@@ -10,6 +10,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // field is something the filter can select by.
@@ -20,6 +21,12 @@ type field struct {
 }
 
 func (m *model) tagsOf(host int) []string {
+	list, _ := team.JoinTags(m.teamTags(host), m.ownTags(host))
+	return list
+}
+
+// ownTags are those that the user has set.
+func (m *model) ownTags(host int) []string {
 	if m.tags == nil {
 		return nil
 	}
@@ -72,23 +79,25 @@ func (m *model) tagMenu() {
 		m.say(m.tagsErr, true)
 		return
 	}
-	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
+	names, list := m.survey.Hosts[host].Names(), m.ownTags(host)
 	create := func() { m.askTagText(names, "") }
 	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: i18n.T("n new, e edit, d delete, Esc closes")}
-	d.keys = []menuKey{{'n', i18n.T("new"), func(int) { create() }}}
+	d.keys = []menuKey{{key: 'n', text: i18n.T("new"), run: func(int) { create() }}}
 	if len(list) == 0 {
 		d.items = []menuItem{{label: i18n.T("No tags yet, n creates one"), run: func() tea.Cmd { create(); return nil }}}
+		m.addTeamTags(d, host)
 		m.openMenu(d)
 		return
 	}
 	change := func(i int) { m.askTagText(names, list[i]) }
-	d.keys = append(d.keys, menuKey{'e', i18n.T("edit"), change}, menuKey{'d', i18n.T("delete"), func(i int) {
+	d.keys = append(d.keys, menuKey{key: 'e', text: i18n.T("edit"), run: change}, menuKey{key: 'd', text: i18n.T("delete"), run: func(i int) {
 		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
 		m.reopenTags(names, i)
 	}})
 	for i, t := range list {
 		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd { change(i); return nil }})
 	}
+	m.addTeamTags(d, host)
 	m.openMenu(d)
 }
 
@@ -115,6 +124,10 @@ func (m *model) askTagText(names []string, old string) {
 
 // setTag adds a tag, or changes the tag old if there is one.
 func (m *model) setTag(names []string, old, text string, replace bool) {
+	if fixed := m.teamConflict(names, text); fixed != "" {
+		m.prompt.err = i18n.Tf("A team list already sets %s.", fixed)
+		return
+	}
 	list, err := tags.Change(m.tags.Get(names), old, text, replace)
 	var conflict *tags.ConflictError
 	switch {
@@ -170,7 +183,7 @@ func (m *model) tagSummary(host int) string {
 func (m *model) fields() []field {
 	out := []field{
 		{"jump", i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
-		{"source", i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Hosts[i].File)} }},
+		{"source", i18n.T("Source"), func(i int) []string { return []string{m.sourceName(i)} }},
 	}
 	group := func(name string) func(int) []string {
 		return func(i int) []string {

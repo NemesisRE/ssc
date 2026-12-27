@@ -20,6 +20,7 @@ const sshFailed = 255
 type session struct {
 	cmd    *exec.Cmd
 	detach bool // the command moves to the background after the login
+	strict bool // every exit code but 0 is a failure
 	// ready reports that a command which never ends by itself has done its work.
 	ready func() bool
 }
@@ -38,7 +39,7 @@ func (s *session) Run() error {
 	}
 	err := run()
 	var exit *exec.ExitError
-	if err == nil || (errors.As(err, &exit) && s.ready == nil && exit.ExitCode() != sshFailed) {
+	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
 		return nil
 	}
 	_, _ = fmt.Fprintf(s.cmd.Stdout, "\n%s", i18n.T("Press Enter to return to ssc."))

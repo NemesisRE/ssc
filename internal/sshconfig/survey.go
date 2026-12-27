@@ -23,6 +23,19 @@ type Survey struct {
 // BastionFile is the file in which ssc creates jump hosts.
 const BastionFile = "00-ssc-bastions.conf"
 
+// TeamFile is the file that ssc creates from the team lists. ssh reads it after
+// all others but ShortNameFile, so that the user's own patterns win.
+const TeamFile = "zz-ssc-team.conf"
+
+// IsTeamFile reports whether a path is that of the TeamFile.
+func IsTeamFile(path string) bool { return filepath.Base(path) == TeamFile }
+
+// OfTeamHost reports whether a block holds the values of a single host from a
+// team list. It is a Match block, but nothing that a user would call a pattern.
+func (b Block) OfTeamHost() bool {
+	return b.Match && IsTeamFile(b.File) && slices.Contains(b.Patterns, "originalhost")
+}
+
 // Bastion is a jump host that the config sends connections through.
 type Bastion struct {
 	Name     string

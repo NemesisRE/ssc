@@ -11,6 +11,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -482,7 +483,7 @@ func (m *model) cells(t tab) [][]string {
 	default:
 		for i, h := range m.survey.Hosts {
 			s := m.survey.Settings[i]
-			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), m.tagSummary(i), s.User, baseName(h.File), m.lastConnected(i)})
+			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), m.tagSummary(i), s.User, m.sourceName(i), m.lastConnected(i)})
 		}
 	}
 	for _, row := range out {
@@ -633,6 +634,9 @@ func (m *model) detail() []string {
 				parts[i] = renderTag(t)
 			}
 			lines = append(lines, flow(parts, detailInner)...)
+		}
+		if _, lost := team.JoinTags(m.teamTags(i), m.ownTags(i)); len(lost) > 0 {
+			lines = append(lines, bad.Render(sshconfig.Clean(i18n.Tf("A team list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
 		if len(h.Aliases) > 0 {
 			title(iconName, i18n.T("Also known as"))
