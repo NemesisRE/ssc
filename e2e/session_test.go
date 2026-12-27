@@ -403,7 +403,7 @@ Host *
 	if m.TunnelOpen(t.Context(), "web01") || reachable(local) {
 		t.Error("the tunnel is still open")
 	}
-	if err := m.SpawnTunnel("web02"); err == nil || !strings.Contains(err.Error(), "in use") {
+	if err := m.SpawnTunnel("web02"); err == nil || !strings.Contains(err.Error(), "cannot listen") {
 		t.Errorf("a busy port must be reported, got %v", err)
 	}
 }
