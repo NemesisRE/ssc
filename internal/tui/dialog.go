@@ -20,6 +20,14 @@ type menu struct {
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
+	keys   []menuKey      // more actions for the current item
+}
+
+// menuKey is a letter that does something with the item under the cursor.
+type menuKey struct {
+	key  rune
+	text string
+	run  func(item int)
 }
 
 type menuItem struct {
@@ -30,8 +38,7 @@ type menuItem struct {
 
 // prompt asks for one line of text in the status line.
 type prompt struct {
-	label    string
-	text     string
+	*input
 	err      string
 	complete func(string) string
 	submit   func(string) tea.Cmd
@@ -58,6 +65,14 @@ func (d *menu) step(delta int) {
 }
 
 func (m *model) menuKey(name string) tea.Cmd {
+	for _, k := range m.menu.keys {
+		if name == string(k.key) {
+			d := m.menu
+			m.menu = nil
+			k.run(d.cursor)
+			return nil
+		}
+	}
 	switch name {
 	case "up", "k":
 		m.menu.step(-1)
@@ -81,7 +96,7 @@ func (m *model) closeMenu() tea.Cmd {
 
 func (m *model) choose() tea.Cmd {
 	d := m.menu
-	if d.cursor >= len(d.items) {
+	if d.cursor >= len(d.items) || d.items[d.cursor].run == nil {
 		m.menu = nil
 		return nil
 	}
@@ -104,30 +119,24 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	case "esc":
 		m.prompt = nil
 	case "enter":
-		return p.submit(p.text)
+		return p.submit(p.value())
 	case "tab":
 		if p.complete != nil {
-			p.text = p.complete(p.text)
+			p.input = newInput(p.label, "", p.complete(p.value()))
 		}
 	default:
-		p.text, p.err = editText(p.text, msg, name), ""
+		if p.key(msg, name) {
+			p.err = ""
+		}
 	}
 	return nil
 }
 
-// editText applies a key to a one-line input.
+// editText applies a key at the end of a text.
 func editText(text string, msg tea.KeyPressMsg, name string) string {
-	switch name {
-	case "backspace":
-		if r := []rune(text); len(r) > 0 {
-			return string(r[:len(r)-1])
-		}
-	case "ctrl+u":
-		return ""
-	default:
-		return text + msg.Text
-	}
-	return text
+	in := newInput("", "", text)
+	in.key(msg, name)
+	return in.value()
 }
 
 // menuBox returns the menu's position and how many items fit.

@@ -166,7 +166,7 @@ func TestLoadMissing(t *testing.T) {
 
 func TestParseSettings(t *testing.T) {
 	got := parseSettings("host web\nhostname web01.example.com\r\nuser me\nport 22\nproxyjump gate\nforwardagent yes\n")
-	want := Settings{HostName: "web01.example.com", User: "me", Port: "22", ProxyJump: "gate", ForwardAgent: true}
+	want := Settings{HostName: "web01.example.com", User: "me", Port: "22", ProxyJump: "gate", ForwardAgent: true, Options: map[string]string{"forwardagent": "yes"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}

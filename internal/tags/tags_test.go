@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -82,5 +83,29 @@ func TestStoreRefusesUnknownFiles(t *testing.T) {
 		if _, err := Open(path); err == nil {
 			t.Errorf("%q must not open: the next change would overwrite it", text)
 		}
+	}
+}
+
+func TestChange(t *testing.T) {
+	list := []string{"a", "Env::Prod", "b", "Tier::1"}
+	for _, c := range []struct{ old, text, want string }{
+		{"env::prod", "Env::Test", "a|Env::Test|b|Tier::1"},
+		{"a", "A", "A|Env::Prod|b|Tier::1"},
+		{"a", "b", "Env::Prod|b|Tier::1"},
+		{"b", "c", "a|Env::Prod|c|Tier::1"},
+	} {
+		if got, err := Change(list, c.old, c.text, false); err != nil || strings.Join(got, "|") != c.want {
+			t.Errorf("%s to %s: %q, %v", c.old, c.text, got, err)
+		}
+	}
+	var conflict *ConflictError
+	if got, err := Change(list, "a", "Env::Test", false); !errors.As(err, &conflict) || len(got) != 4 {
+		t.Errorf("no conflict: %q, %v", got, err)
+	}
+	if got, _ := Change(list, "a", "Env::Test", true); strings.Join(got, "|") != "Env::Test|b|Tier::1" {
+		t.Errorf("replaced: %q", got)
+	}
+	if strings.Join(list, "|") != "a|Env::Prod|b|Tier::1" {
+		t.Error("the list itself must not change")
 	}
 }

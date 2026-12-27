@@ -116,11 +116,14 @@ func (m *model) render() string {
 
 func (m *model) renderStatus() string {
 	if p := m.prompt; p != nil {
-		pieces := []piece{{text: p.label + " ", style: heading}, {text: p.text + "█", style: strong}}
-		if p.err != "" {
-			pieces = append(pieces, piece{text: "  " + p.err, style: bad})
+		// The end of a long text stays visible, also in a narrow window.
+		label := ansi.Truncate(p.label, max(0, m.width-30), "…") + " "
+		left := m.width - ansi.StringWidth(label)
+		line := heading.Render(label) + p.render(true, left)
+		if left -= max(ansi.StringWidth(p.value()), p.pos+1); p.err != "" && left > 0 {
+			line += bad.Render(ansi.Truncate("  "+p.err, left, "…"))
 		}
-		return m.renderPieces(pieces)
+		return line
 	}
 	style := good
 	if m.statusBad {
@@ -237,11 +240,21 @@ func (m *model) hintPieces() []piece {
 	}
 	letter := func(on bool, key rune, text string) { add(on, char(key), string(key), text) }
 	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
-	if m.form != nil {
+	switch {
+	case m.form != nil:
 		add(true, enterKey, "Enter", i18n.T("save"))
 		add(true, tabKey, "Tab", i18n.T("next field"))
+		if m.form.fields[m.form.cursor].choices != nil {
+			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
+		}
 		add(true, escKey, "Esc", i18n.T("cancel"))
-	} else {
+	case m.menu != nil:
+		add(true, enterKey, "Enter", i18n.T("select"))
+		for _, k := range m.menu.keys {
+			letter(true, k.key, k.text)
+		}
+		add(true, escKey, "Esc", i18n.T("close"))
+	default:
 		enter := map[tab]string{
 			tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		}[m.tab]
@@ -256,13 +269,12 @@ func (m *model) hintPieces() []piece {
 		letter(hosts, 'o', i18n.T("sort"))
 		letter(idle && m.tab != tabCheck, 'n', i18n.T("new"))
 		letter(idle && m.tab != tabCheck, 'e', i18n.T("edit"))
-		letter(hosts, 't', i18n.T("tag"))
+		letter(idle && m.tab != tabCheck, 'd', i18n.T("delete"))
+		letter(hosts, 't', i18n.T("tags"))
 		letter(hosts, 'b', i18n.T("jump host on or off"))
 		letter(idle && m.tab == tabPatterns, 'c', i18n.T("correct"))
 		add(true, tabKey, "Tab", i18n.T("view"))
 		letter(idle, 'q', i18n.T("quit"))
-		add(idle && m.tab != tabCheck, tea.KeyPressMsg{Code: tea.KeyDelete}, i18n.T("Del"), i18n.T("delete"))
-		letter(hosts, 'x', i18n.T("remove tag"))
 		letter(hosts, 'w', i18n.T("tunnel"))
 		letter(idle, 'r', i18n.T("reload"))
 		letter(idle, 'l', i18n.T("language"))

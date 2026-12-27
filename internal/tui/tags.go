@@ -40,7 +40,9 @@ func (m *model) allTags() []string {
 	return out
 }
 
-func (m *model) askTag() {
+// tagMenu lists the tags of the selected host, with the same keys for new, edit
+// and delete as everywhere else.
+func (m *model) tagMenu() {
 	host, ok := m.selected()
 	if !ok {
 		return
@@ -49,8 +51,42 @@ func (m *model) askTag() {
 		m.say(m.tagsErr, true)
 		return
 	}
-	names := m.survey.Hosts[host].Names()
-	p := &prompt{label: i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])}
+	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
+	create := func() { m.askTagText(names, "") }
+	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: i18n.T("n new, e edit, d delete, Esc closes")}
+	d.keys = []menuKey{{'n', i18n.T("new"), func(int) { create() }}}
+	if len(list) == 0 {
+		d.items = []menuItem{{label: i18n.T("No tags yet, n creates one"), run: func() tea.Cmd { create(); return nil }}}
+		m.openMenu(d)
+		return
+	}
+	change := func(i int) { m.askTagText(names, list[i]) }
+	d.keys = append(d.keys, menuKey{'e', i18n.T("edit"), change}, menuKey{'d', i18n.T("delete"), func(i int) {
+		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
+		m.reopenTags(names, i)
+	}})
+	for i, t := range list {
+		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd { change(i); return nil }})
+	}
+	m.openMenu(d)
+}
+
+// reopenTags shows the menu again after a change, unless the filter now hides the
+// host and another one is selected.
+func (m *model) reopenTags(names []string, at int) {
+	if h, ok := m.selectedHost(); ok && h.Name == names[0] {
+		m.tagMenu()
+		m.menu.cursor = min(at, len(m.menu.items)-1)
+	}
+}
+
+// askTagText asks for a new tag, or for a new text of the tag old.
+func (m *model) askTagText(names []string, old string) {
+	label := i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])
+	if old != "" {
+		label = i18n.Tf("Edit tag %s:", old)
+	}
+	p := &prompt{input: newInput(label, "", old)}
 	p.complete = func(text string) string {
 		for _, t := range m.allTags() {
 			if text != "" && len(t) > len(text) && strings.EqualFold(t[:len(text)], text) {
@@ -60,14 +96,15 @@ func (m *model) askTag() {
 		return text
 	}
 	p.submit = func(text string) tea.Cmd {
-		m.addTag(names, strings.TrimSpace(text), false)
+		m.setTag(names, old, strings.TrimSpace(text), false)
 		return nil
 	}
 	m.prompt = p
 }
 
-func (m *model) addTag(names []string, text string, replace bool) {
-	list, err := tags.Add(m.tags.Get(names), text, replace)
+// setTag adds a tag, or changes the tag old if there is one.
+func (m *model) setTag(names []string, old, text string, replace bool) {
+	list, err := tags.Change(m.tags.Get(names), old, text, replace)
 	var conflict *tags.ConflictError
 	switch {
 	case errors.As(err, &conflict):
@@ -77,7 +114,7 @@ func (m *model) addTag(names []string, text string, replace bool) {
 			help:  menuHelp(),
 			items: []menuItem{
 				{label: i18n.Tf("Replace %s with %s", conflict.Old, conflict.New), run: func() tea.Cmd {
-					m.addTag(names, text, true)
+					m.setTag(names, old, text, true)
 					return nil
 				}},
 				{label: i18n.Tf("Keep %s", conflict.Old), run: func() tea.Cmd { return nil }},
@@ -90,30 +127,7 @@ func (m *model) addTag(names []string, text string, replace bool) {
 	}
 	m.prompt = nil
 	m.saveTags(names, list, i18n.Tf("Tag %s set", text))
-}
-
-func (m *model) askUntag() {
-	host, ok := m.selected()
-	if !ok {
-		return
-	}
-	if m.tags == nil {
-		m.say(m.tagsErr, true)
-		return
-	}
-	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
-	if len(list) == 0 {
-		m.say(i18n.Tf("%s has no tags", names[0]), false)
-		return
-	}
-	d := &menu{title: i18n.Tf("Remove a tag from %s", names[0]), help: menuHelp()}
-	for _, t := range list {
-		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd {
-			m.saveTags(names, tags.Remove(list, t), i18n.Tf("Tag %s removed", t))
-			return nil
-		}})
-	}
-	m.openMenu(d)
+	m.reopenTags(names, max(0, slices.IndexFunc(list, func(t string) bool { return strings.EqualFold(t, text) })))
 }
 
 func (m *model) saveTags(names, list []string, done string) {

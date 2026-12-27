@@ -20,7 +20,10 @@ type Settings struct {
 	ForwardAgent bool
 	ControlPath  string // socket of the shared connection, empty if there is none
 	Forwards     []Forward
-	Err          error
+	// Options has the values of further options that forms offer, by the keyword in
+	// lower case.
+	Options map[string]string
+	Err     error
 }
 
 // Resolver asks the installed ssh for effective settings.
@@ -87,6 +90,13 @@ func parseSettings(s string) Settings {
 		if f, ok := parseForward(key, value); ok {
 			out.Forwards = addForward(out.Forwards, f)
 			continue
+		}
+		switch key {
+		case "forwardagent", "compression", "identitiesonly", "serveraliveinterval":
+			if out.Options == nil {
+				out.Options = map[string]string{}
+			}
+			out.Options[key] = value
 		}
 		switch key {
 		case "hostname":
