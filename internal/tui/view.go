@@ -237,11 +237,17 @@ func (m *model) hintPieces() []piece {
 	}
 	hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyTab}, "Tab", i18n.T("view")})
 	if !m.searching {
-		hints = append(hints, hint{char('r'), "r", i18n.T("reload")}, hint{char('q'), "q", i18n.T("quit")},
+		hints = append(hints, hint{char('q'), "q", i18n.T("quit")}, hint{char('r'), "r", i18n.T("reload")},
 			hint{char('l'), "l", i18n.T("language")})
 	}
 	var out []piece
+	used := 0
 	for _, h := range hints {
+		// Leave out what does not fit, instead of showing half of it.
+		if used += ansi.StringWidth(h.name + " " + h.text); used > m.width {
+			break
+		}
+		used += 3
 		out = append(out, piece{text: h.name, style: accent, key: h.key},
 			piece{text: " " + h.text, style: base, key: h.key}, piece{text: "   "})
 	}
