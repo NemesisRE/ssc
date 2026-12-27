@@ -25,13 +25,18 @@ func Config() (string, error) {
 	return dir("XDG_CONFIG_HOME", "APPDATA", ".config")
 }
 
+// State returns the folder for what ssc remembers between two starts.
+func State() (string, error) {
+	return dir("XDG_STATE_HOME", "LOCALAPPDATA", ".local", "state")
+}
+
 // Runtime returns the folder for sockets. XDG_RUNTIME_DIR has no default, so
 // the state folder takes its place where it is not set.
 func Runtime() (string, error) {
 	if base := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(base) {
 		return filepath.Join(base, app), nil
 	}
-	return dir("XDG_STATE_HOME", "LOCALAPPDATA", ".local", "state")
+	return State()
 }
 
 // dir follows the rule of the specification that relative paths are ignored.

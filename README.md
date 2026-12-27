@@ -58,6 +58,7 @@ ssc -F file     # use another config
 | `s` | Search, `Esc` clears it |
 | `Tab` or `1` to `5` | Hosts, patterns, jump hosts, tunnels, check |
 | `f`, `F` | Filter, clear the filter |
+| `o` | Sort, or click a column title |
 | `t`, `x` | Add a tag, remove a tag |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `a` | In the check view: fix short names |
@@ -126,6 +127,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | :--- | :--- | :--- |
 | Settings | `$XDG_CONFIG_HOME/ssc/config.toml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
+| Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
 
 ## Contribute

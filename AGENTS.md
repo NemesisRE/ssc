@@ -21,6 +21,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/control` | Shared connections to jump hosts, and tunnels |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.toml` |
+| `internal/state` | Filter and sorting of the last session, may be lost |
 | `internal/xdg` | Folders for ssc's own files |
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/i18n` | Texts, English is the key, translations in `locales` |

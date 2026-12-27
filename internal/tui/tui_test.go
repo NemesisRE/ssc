@@ -420,3 +420,43 @@ func TestFixShortNames(t *testing.T) {
 		t.Error("a loop must be solved first")
 	}
 }
+
+func TestSortAndRemember(t *testing.T) {
+	m := start(t, 160, 24)
+	file := filepath.Join(t.TempDir(), "ssc", "state.json")
+	m.loadView(file)
+	press(m, "down") // gate
+	press(m, "o", "down", "enter")
+	if names(m) != "gate db01 web01_example" || current(m) != "gate" {
+		t.Errorf("by address: %q, selected %s", names(m), current(m))
+	}
+	press(m, "enter", "esc") // again: the other way round
+	if names(m) != "web01_example db01 gate" {
+		t.Errorf("by address, descending: %q", names(m))
+	}
+	head := strings.Split(ansi.Strip(m.render()), "\n")[headerLine]
+	if !strings.Contains(head, "ADDRESS ▼") {
+		t.Errorf("header %q", head)
+	}
+	m.toggleFilter("jump", "gate")
+	m.toggleFilter("jump", "removed")
+
+	i18n.SetLanguage("de") // the state does not depend on the language
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	next := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
+	next.control.Children = false
+	next.loadView(file)
+	next.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
+	next.Update(surveyMsg{survey: survey()})
+	if names(next) != "web01_example db01" {
+		t.Errorf("after a restart: %q", names(next))
+	}
+	if got := next.filterText(); got != "Jumphost: gate" {
+		t.Errorf("filter %q", got)
+	}
+	i18n.SetLanguage("en")
+	next.Update(tea.MouseClickMsg{X: 3, Y: headerLine, Button: tea.MouseLeft})
+	if names(next) != "db01 web01_example" {
+		t.Errorf("a click on NAME: %q", names(next))
+	}
+}

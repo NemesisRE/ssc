@@ -14,6 +14,7 @@ import (
 
 // field is something the filter can select by.
 type field struct {
+	key    string // the same in every language, for the state file
 	name   string
 	values func(host int) []string
 }
@@ -143,8 +144,8 @@ func (m *model) tagSummary(host int) string {
 
 func (m *model) fields() []field {
 	out := []field{
-		{i18n.T("Jump host"), func(i int) []string { return []string{jumpLabel(m.survey.Settings[i])} }},
-		{i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Hosts[i].File)} }},
+		{"jump", i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
+		{"source", i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Hosts[i].File)} }},
 	}
 	group := func(name string) func(int) []string {
 		return func(i int) []string {
@@ -165,19 +166,19 @@ func (m *model) fields() []field {
 			plain = true
 		case !containsFold(groups, t.Group):
 			groups = append(groups, t.Group)
-			out = append(out, field{"# " + t.Group, group(t.Group)})
+			out = append(out, field{"tag:" + strings.ToLower(t.Group), "# " + t.Group, group(t.Group)})
 		}
 	}
 	if plain {
-		out = append(out, field{i18n.T("Tags without a group"), group("")})
+		out = append(out, field{"tag:", i18n.T("Tags without a group"), group("")})
 	}
 	return out
 }
 
 // passesFilter combines values of one field with "or", and fields with "and".
 func (m *model) passesFilter(host int, fields []field) bool {
-	for name, wanted := range m.filter {
-		i := slices.IndexFunc(fields, func(f field) bool { return strings.EqualFold(f.name, name) })
+	for key, wanted := range m.filter {
+		i := slices.IndexFunc(fields, func(f field) bool { return f.key == key })
 		if i < 0 {
 			return false
 		}
@@ -210,43 +211,57 @@ func (m *model) filterMenu() *menu {
 		d.items = append(d.items, menuItem{label: f.name, heading: true})
 		for _, v := range values {
 			mark := "○ "
-			if containsFold(m.filter[f.name], v) {
+			if containsFold(m.filter[f.key], v) {
 				mark = "● "
 			}
 			d.items = append(d.items, menuItem{
-				label: mark + v + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
-				run:   func() tea.Cmd { m.toggleFilter(f.name, v); return nil },
+				label: mark + valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
+				run:   func() tea.Cmd { m.toggleFilter(f.key, v); return nil },
 			})
 		}
 	}
 	return d
 }
 
-func (m *model) toggleFilter(name, value string) {
+func (m *model) toggleFilter(key, value string) {
 	keep, had := m.selectedHost()
-	if old := m.filter[name]; containsFold(old, value) {
-		m.filter[name] = slices.DeleteFunc(old, func(v string) bool { return strings.EqualFold(v, value) })
+	if old := m.filter[key]; containsFold(old, value) {
+		m.filter[key] = slices.DeleteFunc(old, func(v string) bool { return strings.EqualFold(v, value) })
 	} else {
-		m.filter[name] = append(old, value)
+		m.filter[key] = append(old, value)
 	}
-	if len(m.filter[name]) == 0 {
-		delete(m.filter, name)
+	if len(m.filter[key]) == 0 {
+		delete(m.filter, key)
 	}
 	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
 	if had {
 		m.selectHost(keep.Name)
 	}
 	m.clamp()
+	m.saveView()
 }
 
 // filterText describes the active filter in the order of the menu.
 func (m *model) filterText() string {
 	var parts []string
-	for name, values := range m.filter {
-		parts = append(parts, name+": "+strings.Join(values, ", "))
+	for _, f := range m.fields() {
+		var values []string
+		for _, v := range m.filter[f.key] {
+			values = append(values, valueLabel(f.key, v))
+		}
+		if len(values) > 0 {
+			parts = append(parts, f.name+": "+strings.Join(values, ", "))
+		}
 	}
-	slices.Sort(parts)
 	return strings.Join(parts, "   ")
+}
+
+// valueLabel translates the only value that is a text of ssc.
+func valueLabel(key, value string) string {
+	if key == "jump" && value == noJump {
+		return i18n.T("direct")
+	}
+	return value
 }
 
 func containsFold(list []string, s string) bool {

@@ -182,7 +182,7 @@ func piecesWidth(pieces []piece) int {
 }
 
 func (m *model) filterPieces() []piece {
-	if len(m.filter) == 0 {
+	if len(m.filter) == 0 || m.survey == nil {
 		return nil
 	}
 	return []piece{
@@ -228,7 +228,7 @@ func (m *model) hintPieces() []piece {
 	if !m.searching {
 		hints = append(hints, hint{char('s'), "s", i18n.T("search")})
 		if m.tab == tabHosts {
-			hints = append(hints, hint{char('f'), "f", i18n.T("filter")}, hint{char('t'), "t", i18n.T("tag")},
+			hints = append(hints, hint{char('f'), "f", i18n.T("filter")}, hint{char('o'), "o", i18n.T("sort")}, hint{char('t'), "t", i18n.T("tag")},
 				hint{char('x'), "x", i18n.T("remove tag")}, hint{char('b'), "b", i18n.T("jump host on or off")})
 		}
 	}
@@ -260,7 +260,7 @@ func (m *model) renderPieces(pieces []piece) string {
 }
 
 func (m *model) zones() []zone {
-	var out []zone
+	out := m.headerZones()
 	lines := map[int][]piece{
 		0: m.tabPieces(), searchLine: m.searchPieces(), filterLine: m.filterPieces(), m.height - 1: m.hintPieces(),
 	}
@@ -281,6 +281,23 @@ func (m *model) zones() []zone {
 	return out
 }
 
+// headerZones makes the column titles of the host list sort it.
+func (m *model) headerZones() []zone {
+	if m.tab != tabHosts || m.survey == nil {
+		return nil
+	}
+	var out []zone
+	x := len(noMarker)
+	for i, w := range columnWidths(m.header(tabHosts), m.cells(tabHosts), m.listWidth()-len(noMarker)) {
+		if w == 0 {
+			continue
+		}
+		out = append(out, zone{y: headerLine, from: x, to: x + w, click: func() tea.Cmd { m.sortBy(i); return nil }})
+		x += w + columnGap
+	}
+	return out
+}
+
 func (m *model) rowsHeight() int { return max(1, m.height-firstRow-footerLines) }
 
 func (m *model) listWidth() int {
@@ -290,7 +307,7 @@ func (m *model) listWidth() int {
 	return m.width
 }
 
-func header(t tab) []string {
+func (m *model) header(t tab) []string {
 	switch t {
 	case tabPatterns:
 		return []string{i18n.T("PATTERN"), i18n.T("SETTINGS"), i18n.T("SOURCE")}
@@ -301,7 +318,9 @@ func header(t tab) []string {
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
-	return []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE")}
+	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE")}
+	head[m.sortColumn()] += map[bool]string{false: " ▲", true: " ▼"}[m.descending]
+	return head
 }
 
 // cells returns the text of all rows of a tab, before the search.
@@ -354,7 +373,7 @@ func (m *model) renderList() string {
 	width, height := m.listWidth(), m.rowsHeight()
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
-	head := header(m.tab)
+	head := m.header(m.tab)
 	widths := columnWidths(head, all, width-len(noMarker))
 	lines = append(lines, heading.Render(m.fit(noMarker+joinCells(head, widths), width)))
 
@@ -612,6 +631,13 @@ func (m *model) isOpen(row int) bool {
 }
 
 func jumpLabel(s sshconfig.Settings) string {
+	return valueLabel("jump", jumpValue(s))
+}
+
+// noJump is what ssh calls a direct connection.
+const noJump = "none"
+
+func jumpValue(s sshconfig.Settings) string {
 	switch {
 	case s.Err != nil:
 		return "?"
@@ -620,7 +646,7 @@ func jumpLabel(s sshconfig.Settings) string {
 	case s.ProxyCommand != "" && s.ProxyCommand != "none":
 		return "ProxyCommand"
 	}
-	return i18n.T("direct")
+	return noJump
 }
 
 func optionSummary(b sshconfig.Block) string {

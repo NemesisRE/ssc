@@ -13,6 +13,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
 )
 
@@ -43,7 +44,11 @@ type model struct {
 	// settings is ssc's own config file, empty if there is no place for it.
 	settings    string
 	settingsErr string
-	filter      map[string][]string // field name -> wanted values
+	filter      map[string][]string // field key -> wanted values
+	// sort is the key of the column that sorts the hosts, empty for the name.
+	sort       string
+	descending bool
+	stateFile  string // remembers filter and sorting, empty if there is no place
 
 	width, height int
 	tab           tab
@@ -90,6 +95,9 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	defer m.control.Close()
 	if file, err := tags.DefaultPath(); err == nil {
 		m.openTags(file)
+	}
+	if file, err := state.DefaultPath(); err == nil {
+		m.loadView(file)
 	}
 	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	if err != nil {
@@ -189,7 +197,10 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	}
 	// Keep the selected host selected, even if the list has changed.
 	keep, had := m.selectedHost()
-	m.survey = msg.survey
+	first := m.survey == nil
+	if m.survey = msg.survey; first {
+		m.pruneFilter()
+	}
 	if had {
 		m.selectHost(keep.Name)
 	}
@@ -301,6 +312,9 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "F":
 		m.filter = map[string][]string{}
 		m.clamp()
+		m.saveView()
+	case "o":
+		m.openMenu(m.sortMenu())
 	}
 	return nil
 }
@@ -389,7 +403,8 @@ func (m *model) visible(t tab) []int {
 	}
 	words := strings.Fields(strings.ToLower(m.query))
 	fields := m.fields()
-	for i, cells := range m.cells(t) {
+	all := m.cells(t)
+	for i, cells := range all {
 		text := strings.ToLower(strings.Join(cells, "\n"))
 		if t == tabHosts {
 			if !m.passesFilter(i, fields) {
@@ -401,6 +416,9 @@ func (m *model) visible(t tab) []int {
 		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
 			out = append(out, i)
 		}
+	}
+	if t == tabHosts {
+		m.sortHosts(out, all)
 	}
 	return out
 }
