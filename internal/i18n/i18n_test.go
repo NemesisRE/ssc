@@ -13,6 +13,23 @@ import (
 	"testing"
 )
 
+// languages returns the texts of every translation.
+func languages(t *testing.T) map[string]map[string]string {
+	t.Helper()
+	files, err := locales.ReadDir("locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]string{}
+	for _, f := range files {
+		lang := strings.TrimSuffix(f.Name(), ".json")
+		if out[lang] = load(lang); len(out[lang]) == 0 {
+			t.Errorf("%s is empty or not valid", f.Name())
+		}
+	}
+	return out
+}
+
 // TestEveryTextIsTranslated finds all literals passed to T and Tf in the code.
 func TestEveryTextIsTranslated(t *testing.T) {
 	used := map[string]bool{Usage: true}
@@ -42,9 +59,6 @@ func TestEveryTextIsTranslated(t *testing.T) {
 				t.Error(err)
 			}
 			used[text] = true
-			if _, ok := de[text]; !ok {
-				t.Errorf("%s: no German text for %q", path, text)
-			}
 			return true
 		})
 		return nil
@@ -52,26 +66,38 @@ func TestEveryTextIsTranslated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for text := range de {
-		if !used[text] {
-			t.Errorf("unused translation %q", text)
+	for lang, texts := range languages(t) {
+		for text := range used {
+			if _, ok := texts[text]; !ok {
+				t.Errorf("%s: no translation for %q", lang, text)
+			}
+		}
+		for text := range texts {
+			if !used[text] {
+				t.Errorf("%s: unused translation %q", lang, text)
+			}
 		}
 	}
 }
 
 func TestSamePlaceholders(t *testing.T) {
 	verb := regexp.MustCompile(`%[a-z]`)
-	for en, german := range de {
-		if a, b := verb.FindAllString(en, -1), verb.FindAllString(german, -1); !slices.Equal(a, b) {
-			t.Errorf("%q has %v, its translation has %v", en, a, b)
+	for lang, texts := range languages(t) {
+		for en, text := range texts {
+			if a, b := verb.FindAllString(en, -1), verb.FindAllString(text, -1); !slices.Equal(a, b) {
+				t.Errorf("%s: %q has %v, its translation has %v", lang, en, a, b)
+			}
 		}
 	}
 }
 
-func TestIsGerman(t *testing.T) {
-	for lang, want := range map[string]bool{"de_DE.UTF-8": true, "de-AT": true, "en_US.UTF-8": false, "C": false, "": false} {
-		if isGerman(lang) != want {
-			t.Errorf("isGerman(%q) = %v", lang, !want)
+func TestCode(t *testing.T) {
+	for lang, want := range map[string]string{"de_DE.UTF-8": "de", "de-AT": "de", "DE": "de", "C": "c", "C.UTF-8": "c", "": ""} {
+		if got := code(lang); got != want {
+			t.Errorf("code(%q) = %q, want %q", lang, got, want)
 		}
+	}
+	if load("en_US.UTF-8") != nil || load("../de") != nil {
+		t.Error("English and unknown languages have no file")
 	}
 }

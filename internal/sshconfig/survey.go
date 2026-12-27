@@ -13,7 +13,16 @@ type Survey struct {
 	Hosts    []Host
 	Settings []Settings // same order as Hosts
 	Patterns []Block
+	Bastions []Bastion
 	Problems []Problem
+}
+
+// Bastion is a jump host that the config sends connections through.
+type Bastion struct {
+	Name     string
+	Dest     string // what to pass to ssh, which can include a user and a port
+	Settings Settings
+	Hosts    int // hosts that use it
 }
 
 // Take loads path and resolves every host in it.
@@ -24,10 +33,62 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	}
 	s := &Survey{Config: cfg, Hosts: cfg.Hosts(), Patterns: cfg.Patterns()}
 	s.Settings = r.ResolveAll(ctx, s.Hosts)
+	s.Bastions = s.findBastions(ctx, r)
 	s.Problems = append(slices.Clone(cfg.Problems), s.resolveProblems(ctx, r)...)
 	s.Problems = append(s.Problems, s.aliasProblems(ctx, r)...)
 	slices.SortStableFunc(s.Problems, func(a, b Problem) int { return cmp.Compare(b.Severity, a.Severity) })
 	return s, nil
+}
+
+// findBastions collects the first hop of every ProxyJump, from the hosts and
+// from patterns that match none of them yet. Further hops of a chain can only
+// be reached through the first one, so ssh has to open them itself.
+func (s *Survey) findBastions(ctx context.Context, r Resolver) []Bastion {
+	var out []Bastion
+	add := func(proxyJump string, hosts int) {
+		dest := FirstHop(proxyJump)
+		if dest == "" {
+			return
+		}
+		for i := range out {
+			if strings.EqualFold(out[i].Dest, dest) {
+				out[i].Hosts += hosts
+				return
+			}
+		}
+		out = append(out, Bastion{Name: JumpHosts(proxyJump)[0], Dest: dest, Hosts: hosts})
+	}
+	for _, set := range s.Settings {
+		add(set.ProxyJump, 1)
+	}
+	for _, b := range s.Config.Blocks {
+		if jump, ok := b.Option("ProxyJump"); ok && !strings.Contains(jump, "%") {
+			add(jump, 0)
+		}
+	}
+	slices.SortFunc(out, func(a, b Bastion) int { return cmp.Compare(a.Dest, b.Dest) })
+	targets := make([]Host, len(out))
+	for i, b := range out {
+		targets[i].Name = b.Dest
+	}
+	for i, set := range r.ResolveAll(ctx, targets) {
+		out[i].Settings = set
+	}
+	return out
+}
+
+// FirstHop returns the first jump host in a form that ssh accepts as a
+// destination, or "" without a jump host.
+func FirstHop(proxyJump string) string {
+	if len(JumpHosts(proxyJump)) == 0 {
+		return ""
+	}
+	hop, _, _ := strings.Cut(proxyJump, ",")
+	hop = strings.TrimSpace(hop)
+	if !strings.HasPrefix(hop, "ssh://") && hop != JumpHosts(hop)[0] {
+		hop = "ssh://" + hop
+	}
+	return hop
 }
 
 // resolveProblems reports hosts and jump hosts that ssh rejects. The same

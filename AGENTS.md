@@ -18,8 +18,11 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `cmd/ssc` | Entry point |
 | `internal/cli` | Commands without interface: `check`, `list`, `version` |
 | `internal/sshconfig` | Reads config files, finds problems, asks `ssh -G` |
+| `internal/control` | Shared connections to jump hosts, and tunnels |
+| `internal/tags` | Tags and their file |
+| `internal/xdg` | Folders for ssc's own files |
 | `internal/tui` | Interface (Bubble Tea v2) |
-| `internal/i18n` | Texts, English is the key |
+| `internal/i18n` | Texts, English is the key, translations in `locales` |
 | `e2e` | Tests with real OpenSSH |
 
 ## Rules with a reason
@@ -30,6 +33,10 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - Patterns match the name as typed. A short name and its FQDN can therefore get
   different settings.
 - Pass host names to `ssh` after `--`, never through a shell.
+- Everything in the repository is in English, except `internal/i18n/locales`.
+- ssc's own files go to the folders from `internal/xdg`.
+- Start `ssh -f` in its own process group (`runDetached`). Otherwise the `ssh` it
+  starts for a `ProxyJump` dies with the terminal, and the tunnel with it.
 - Run text from files through `sshconfig.Clean` before showing it.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.

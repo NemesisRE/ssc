@@ -1,6 +1,7 @@
 # Contributing
 
-Issues and pull requests are welcome in English or German.
+Issues and pull requests are welcome. Everything in this repository is in English,
+except for the translations of the interface.
 
 ## Principles
 
@@ -27,12 +28,19 @@ golangci-lint fmt           # format
 
 The end-to-end tests in `e2e/` start real OpenSSH servers on localhost and drive
 ssc in a pseudo terminal. They are skipped if `sshd` is not installed; CI always
-runs them. The session test does not run on Windows, the command line tests do.
+runs them. The tests with `sshd` do not run on Windows, the command line tests do.
 
 ## Texts
 
-Texts are written in English in the code, wrapped in `i18n.T`, and translated in
-`internal/i18n/de.go`. A test finds missing translations.
+Texts are written in English in the code and wrapped in `i18n.T`. Translations are
+in `internal/i18n/locales`, one JSON file per language with the English text as the
+key. To add a language, copy `de.json` to, for example, `fr.json` and translate the
+values. A test finds missing and unused texts.
+
+## Files
+
+ssc's own files go to the folders from `internal/xdg`. Only the SSH config and its
+backups are in `~/.ssh`.
 
 ## Pull requests
 

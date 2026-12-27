@@ -167,7 +167,7 @@ func TestLoadMissing(t *testing.T) {
 func TestParseSettings(t *testing.T) {
 	got := parseSettings("host web\nhostname web01.example.com\r\nuser me\nport 22\nproxyjump gate\nforwardagent yes\n")
 	want := Settings{HostName: "web01.example.com", User: "me", Port: "22", ProxyJump: "gate", ForwardAgent: true}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
@@ -209,6 +209,38 @@ func TestEveryKindHasText(t *testing.T) {
 	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers} {
 		if (Problem{Kind: k}).Message() == string(k) {
 			t.Errorf("no text for %s", k)
+		}
+	}
+}
+
+func TestParseForwards(t *testing.T) {
+	got := parseSettings(`dynamicforward /tmp/s.sock
+dynamicforward 1080
+localforward 8200 [localhost]:8201
+localforward [127.0.0.1]:99 [::1]:80
+localforward /tmp/s.sock /run/x.sock
+remoteforward 9100 [socks]:0
+controlpath none
+`)
+	want := Settings{Forwards: []Forward{
+		{DynamicForward, "1080", ""},
+		{LocalForward, "8200", "localhost:8201"},
+		{LocalForward, "127.0.0.1:99", "[::1]:80"},
+		{LocalForward, "/tmp/s.sock", "/run/x.sock"},
+		{RemoteForward, "9100", ""},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestFirstHop(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "none": "", "gate": "gate", "gate,second": "gate",
+		"me@gate:2222,b": "ssh://me@gate:2222", "ssh://gate:22": "ssh://gate:22",
+	} {
+		if got := FirstHop(in); got != want {
+			t.Errorf("FirstHop(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

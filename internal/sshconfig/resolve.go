@@ -18,6 +18,8 @@ type Settings struct {
 	ProxyJump    string
 	ProxyCommand string
 	ForwardAgent bool
+	ControlPath  string // socket of the shared connection, empty if there is none
+	Forwards     []Forward
 	Err          error
 }
 
@@ -81,7 +83,12 @@ func parseSettings(s string) Settings {
 	var out Settings
 	for line := range strings.Lines(s) {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
-		switch strings.ToLower(key) {
+		key = strings.ToLower(key)
+		if f, ok := parseForward(key, value); ok {
+			out.Forwards = addForward(out.Forwards, f)
+			continue
+		}
+		switch key {
 		case "hostname":
 			out.HostName = value
 		case "user":
@@ -94,6 +101,10 @@ func parseSettings(s string) Settings {
 			out.ProxyCommand = value
 		case "forwardagent":
 			out.ForwardAgent = value != "no"
+		case "controlpath":
+			if value != "none" {
+				out.ControlPath = value
+			}
 		}
 	}
 	return out

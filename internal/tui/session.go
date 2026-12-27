@@ -17,7 +17,8 @@ const sshFailed = 255
 // session runs ssh in the foreground. If ssh itself fails, it waits for Enter:
 // the interface would otherwise cover the error message at once.
 type session struct {
-	cmd *exec.Cmd
+	cmd    *exec.Cmd
+	detach bool // the command moves to the background after the login
 }
 
 func (s *session) SetStdin(r io.Reader)  { s.cmd.Stdin = r }
@@ -25,7 +26,11 @@ func (s *session) SetStdout(w io.Writer) { s.cmd.Stdout = w }
 func (s *session) SetStderr(w io.Writer) { s.cmd.Stderr = w }
 
 func (s *session) Run() error {
-	err := s.cmd.Run()
+	run := s.cmd.Run
+	if s.detach {
+		run = func() error { return runDetached(s.cmd) }
+	}
+	err := run()
 	var exit *exec.ExitError
 	if err == nil || (errors.As(err, &exit) && exit.ExitCode() != sshFailed) {
 		return nil

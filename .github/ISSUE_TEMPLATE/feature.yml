@@ -1,19 +1,19 @@
-name: Idea / Idee
-description: Suggest an improvement / Eine Verbesserung vorschlagen
+name: Idea
+description: Suggest an improvement
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: What do you want to do, and what is in the way? / Was möchtest du tun, und was steht im Weg?
+      label: What do you want to do, and what is in the way?
     validations:
       required: true
   - type: textarea
     id: today
     attributes:
-      label: How do you do it today? / Wie machst du es heute?
+      label: How do you do it today?
   - type: textarea
     id: idea
     attributes:
-      label: Your idea / Deine Idee
-      description: Would the result still work with plain ssh? / Bliebe das Ergebnis mit reinem ssh nutzbar?
+      label: Your idea
+      description: Would the result still work with plain ssh?

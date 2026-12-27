@@ -11,5 +11,5 @@
 - [ ] The title follows [Conventional Commits](https://www.conventionalcommits.org), e.g. `fix: keep the selection after a reload`
 - [ ] Everything ssc writes still works with plain `ssh`
 - [ ] Every action works without a mouse
-- [ ] New texts are translated in `internal/i18n/de.go`
+- [ ] New texts have translations in `internal/i18n/locales`
 - [ ] No real host names, IP addresses or user names in code, tests or screenshots

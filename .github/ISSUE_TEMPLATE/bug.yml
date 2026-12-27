@@ -1,24 +1,21 @@
-name: Bug report / Fehler melden
-description: Something does not work / Etwas funktioniert nicht
+name: Bug report
+description: Something does not work
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        English or German, as you like. / Deutsch oder Englisch, wie du magst.
-
         **Replace real host names, IP addresses and user names** with examples such as `web01.example.com`.
-        **Echte Hostnamen, IP-Adressen und Benutzernamen bitte ersetzen**, zum Beispiel durch `web01.example.com`.
   - type: textarea
     id: what
     attributes:
-      label: What happens, and what did you expect? / Was passiert, was hast du erwartet?
+      label: What happens, and what did you expect?
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: How can we reproduce it? / Wie lässt es sich nachstellen?
+      label: How can we reproduce it?
       placeholder: |
         1. ssc
         2. …
@@ -27,29 +24,29 @@ body:
   - type: dropdown
     id: plain-ssh
     attributes:
-      label: Does it work with plain ssh? / Funktioniert es mit reinem ssh?
+      label: Does it work with plain ssh?
       options:
-        - "Yes / Ja"
-        - "No / Nein"
-        - "Not tried, or not applicable / Nicht probiert oder trifft nicht zu"
+        - "Yes"
+        - "No"
+        - "Not tried, or not applicable"
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: "Output of `ssc version` and `ssh -V` / Ausgabe von `ssc version` und `ssh -V`"
+      label: "Output of `ssc version` and `ssh -V`"
     validations:
       required: true
   - type: input
     id: system
     attributes:
-      label: System and terminal / System und Terminal
+      label: System and terminal
       placeholder: Windows 11, Windows Terminal
     validations:
       required: true
   - type: textarea
     id: config
     attributes:
-      label: Relevant part of the SSH config / Passender Teil der SSH-Config
-      description: Without real names and without keys. / Ohne echte Namen und ohne Schlüssel.
+      label: Relevant part of the SSH config
+      description: Without real names and without keys.
       render: text
