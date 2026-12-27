@@ -315,7 +315,7 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.askSetup()
 		}
-	case "n", "e", "delete", "D":
+	case "n", "e", "d":
 		if m.survey != nil {
 			return m.editCommand(name)
 		}
@@ -332,9 +332,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "b":
 		return m.toggleHostBastion()
 	case "t":
-		m.askTag()
-	case "x":
-		m.askUntag()
+		m.tagMenu()
 	case "w":
 		if h, ok := m.selectedHost(); ok {
 			if m.survey.Config.IncludedFile(edit.TunnelFile) == "" {
@@ -375,6 +373,11 @@ func (m *model) enter() tea.Cmd {
 
 func (m *model) click(x, y int) tea.Cmd {
 	if m.menu != nil {
+		for _, z := range m.pieceZones(map[int][]piece{m.height - 1: m.hintPieces()}) {
+			if y == z.y && x >= z.from && x < z.to {
+				return z.click()
+			}
+		}
 		return m.clickMenu(x, y)
 	}
 	m.prompt = nil

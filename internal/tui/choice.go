@@ -1,0 +1,135 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+)
+
+// switches are the options that a form offers without typing. Everything else
+// goes into the field for further options.
+type switches struct {
+	inputs []*input
+	raw    []string // how each option is written in the file so far
+	more   string   // the options without a switch
+}
+
+// newSwitches takes the options with a switch out of more. now are the settings
+// in effect, to show what an option that is not set leads to.
+func newSwitches(more string, now map[string]string) switches {
+	s := switches{inputs: []*input{
+		{label: "ForwardAgent", choices: []string{"", "yes", "no"}, note: i18n.T("Use your SSH keys on the target as well. Its administrators can then use them too while you are connected, so turn this on only for hosts you trust.")},
+		{label: "Compression", choices: []string{"", "yes", "no"}, note: i18n.T("Compress the connection. Helps on slow lines, slows down fast ones.")},
+		{label: "IdentitiesOnly", choices: []string{"", "yes", "no"}, note: i18n.T("Offer only the key file from the config, not every key of the agent. Helps against \"Too many authentication failures\".")},
+		{label: "ServerAliveInterval", choices: []string{"", "30", "60", "0"}, note: i18n.T("Send a sign of life every so many seconds, so that firewalls keep an idle connection. 0 turns it off.")},
+	}}
+	s.raw = make([]string, len(s.inputs))
+	var rest []string
+	for o := range strings.SplitSeq(more, ";") {
+		o = strings.TrimSpace(o)
+		key, args := sshconfig.SplitLine(o)
+		at := slices.IndexFunc(s.inputs, func(in *input) bool { return strings.EqualFold(in.label, key) })
+		if at < 0 || s.raw[at] != "" || len(args) != 1 {
+			if o != "" {
+				rest = append(rest, o)
+			}
+			continue
+		}
+		in, value := s.inputs[at], args[0]
+		if i := slices.IndexFunc(in.choices, func(c string) bool { return strings.EqualFold(c, value) }); i >= 0 {
+			in.chosen = i
+		} else { // such as a socket for ForwardAgent
+			in.choices = append(in.choices, value)
+			in.chosen = len(in.choices) - 1
+		}
+		s.raw[at] = o
+	}
+	for i, in := range s.inputs {
+		if s.raw[i] == "" {
+			in.hint = now[strings.ToLower(in.label)]
+		}
+	}
+	s.more = strings.Join(rest, "; ")
+	return s
+}
+
+// join adds the switches to the text of the further options.
+func (s switches) join(more string) (string, error) {
+	var out []string
+	for i, in := range s.inputs {
+		value := in.choices[in.chosen]
+		if value == "" {
+			continue
+		}
+		for o := range strings.SplitSeq(more, ";") {
+			if key, _ := sshconfig.SplitLine(o); strings.EqualFold(key, in.label) {
+				return "", errors.New(i18n.Tf("%s has a field of its own", in.label))
+			}
+		}
+		text := in.label + " " + value
+		if _, args := sshconfig.SplitLine(s.raw[i]); len(args) == 1 && strings.EqualFold(args[0], value) {
+			text = s.raw[i] // unchanged, so leave the line as it is
+		}
+		out = append(out, text)
+	}
+	return strings.Join(append(out, more), "; "), nil
+}
+
+// choose handles a key for a field with fixed values.
+func (f *input) choose(msg tea.KeyPressMsg, name string) bool {
+	n := len(f.choices)
+	switch {
+	case name == "left":
+		f.chosen = (f.chosen + n - 1) % n
+	case name == "right", msg.Code == tea.KeySpace:
+		f.chosen = (f.chosen + 1) % n
+	case msg.Code == tea.KeyBackspace, msg.Code == tea.KeyDelete:
+		changed := f.chosen != 0
+		f.chosen = 0
+		return changed
+	default:
+		return false
+	}
+	return true
+}
+
+// choicePieces shows all values, with a mark that also works without colours.
+func (m *model) choicePieces(i int) []piece {
+	in := m.form.fields[i]
+	out := make([]piece, 0, len(in.choices))
+	for c, text := range in.choices {
+		if text == "" {
+			if text = i18n.T("not set"); in.hint != "" {
+				text += " (" + sshconfig.Clean(in.hint) + ")"
+			}
+		}
+		mark, style := "○ ", dim
+		if c == in.chosen {
+			if mark, style = "● ", strong; i == m.form.cursor {
+				style = selected
+			}
+		}
+		out = append(out, piece{text: mark + sshconfig.Clean(text), style: style, click: func() tea.Cmd {
+			m.form.cursor, in.chosen = i, c
+			return m.replan()
+		}}, piece{text: "  "})
+	}
+	return out
+}
+
+func renderChoice(pieces []piece, width int) string {
+	var b strings.Builder
+	for _, p := range pieces {
+		text := ansi.Truncate(p.text, width, "")
+		width -= ansi.StringWidth(text)
+		b.WriteString(p.style.Render(text))
+	}
+	return b.String()
+}

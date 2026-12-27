@@ -91,7 +91,7 @@ func TestCreateEditDelete(t *testing.T) {
 	if m.form != nil || current(m) != "web01" || m.statusBad {
 		t.Fatalf("selected %q, status %q", current(m), m.status)
 	}
-	typed(m, "t", "Env::Prod", "enter")
+	typed(m, "t", "n", "Env::Prod", "enter", "esc")
 	typed(m, "e", "tab") // the short name
 	m.form.fields[1].text, m.form.fields[1].pos = nil, 0
 	typed(m, "www", "enter")
@@ -101,11 +101,11 @@ func TestCreateEditDelete(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(dir, "config.backup")); len(entries) != 1 {
 		t.Errorf("%d backups", len(entries))
 	}
-	typed(m, "D", "enter") // the first choice is to cancel
+	typed(m, "d", "enter") // the first choice is to cancel
 	if !strings.Contains(hostNames(m), "www") {
 		t.Error("deleted without a yes")
 	}
-	typed(m, "D", "down", "enter")
+	typed(m, "d", "down", "enter")
 	if hostNames(m) != "db01 gate" {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
@@ -166,7 +166,7 @@ func TestOtherForms(t *testing.T) {
 	if m.tab != tabTunnels || !strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "D", "down", "enter")
+	typed(m, "d", "down", "enter")
 	if strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("status %q", m.status)
 	}
@@ -216,7 +216,7 @@ func TestBackspace(t *testing.T) {
 	}
 	for name, key := range keys {
 		m := start(t, 120, 20)
-		press(m, "t", "abc")
+		press(m, "t", "n", "abc")
 		m.Update(key)
 		if got := m.prompt.value(); got != "ab" {
 			t.Errorf("%s: the tag is %q", name, got)
@@ -240,12 +240,72 @@ func TestBackspace(t *testing.T) {
 
 func TestPromptInNarrowWindow(t *testing.T) {
 	m := start(t, 50, 20)
-	press(m, "t", "a-rather-long-tag-name-that-does-not-fit-here")
+	press(m, "t", "n", "a-rather-long-tag-name-that-does-not-fit-here")
 	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
 		t.Errorf("the end must be visible: %q", line)
 	}
 	press(m, "backspace")
 	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-her ") {
 		t.Errorf("the change must be visible: %q", line)
+	}
+}
+
+func TestSwitches(t *testing.T) {
+	work := strings.Replace(workText, "  HostName db01.example.com\n", "  HostName db01.example.com\n  forwardagent=yes\n  Compression yes\n  ServerAliveInterval 7\n  LogLevel ERROR\n", 1)
+	m, dir := realConfig(t, mainText, work)
+	typed(m, "e")
+	field := func(label string) *input {
+		t.Helper()
+		for i, in := range m.form.fields {
+			if in.label == label {
+				m.form.cursor = i
+				return in
+			}
+		}
+		t.Fatalf("no field %s", label)
+		return nil
+	}
+	if in := field("ServerAliveInterval"); in.choices[in.chosen] != "7" {
+		t.Errorf("a value of its own must stay: %+v", in)
+	}
+	if got := field("Further options").value(); got != "LogLevel ERROR" {
+		t.Errorf("further options: %q", got)
+	}
+	if in := field("IdentitiesOnly"); in.chosen != 0 || in.hint != "no" {
+		t.Errorf("not set, and ssh says no: %+v", in)
+	}
+	typed(m, "right") // yes
+	field("Compression")
+	if s := screen(m); !strings.Contains(s, "○ not set  ● yes  ○ no") || !strings.Contains(s, "slow lines") {
+		t.Errorf("screen:\n%s", s)
+	}
+	settle(m, press(m, "backspace")) // not set
+	typed(m, "enter")
+	data, _ := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf"))
+	want := strings.Replace(work, "  Compression yes\n", "", 1)
+	want = strings.Replace(want, "  LogLevel ERROR\n", "  LogLevel ERROR\n  IdentitiesOnly yes\n", 1)
+	if string(data) != want {
+		t.Errorf("status %q, file\n%s", m.status, data)
+	}
+
+	// The same option twice is a mistake.
+	typed(m, "e")
+	field("Further options").insert("; IdentitiesOnly no")
+	typed(m, "enter")
+	if m.form == nil || !strings.Contains(m.form.err, "IdentitiesOnly") {
+		t.Error("the option is set twice")
+	}
+
+	// With the mouse.
+	typed(m, "esc", "n", "web01.example.com")
+	for y, l := range strings.Split(screen(m), "\n") {
+		if before, _, ok := strings.Cut(l, "○ yes"); ok && strings.Contains(l, "ForwardAgent ") {
+			_, cmd := m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
+			settle(m, cmd)
+			break
+		}
+	}
+	if s := screen(m); !strings.Contains(s, "  ForwardAgent yes") || !strings.Contains(s, "administrators") {
+		t.Errorf("the click must turn it on and show the risk:\n%s", s)
 	}
 }

@@ -52,6 +52,7 @@ func press(m *model, keys ...string) (cmd tea.Cmd) {
 	special := map[string]rune{
 		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
 		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd,
+		"right": tea.KeyRight,
 	}
 	for _, k := range keys {
 		if code, ok := special[k]; ok {
@@ -234,7 +235,7 @@ func names(m *model) string {
 
 func TestTags(t *testing.T) {
 	m := start(t, 120, 30)
-	press(m, "t", "Env::Prod", "enter", "t", "enter", "Service:Web", "enter")
+	press(m, "t", "n", "Env::Prod", "enter", "n", "Service:Web", "enter", "esc")
 	if got := m.tagsOf(0); strings.Join(got, "|") != "Env::Prod|Service:Web" {
 		t.Fatalf("tags = %q, status %q", got, m.status)
 	}
@@ -243,7 +244,7 @@ func TestTags(t *testing.T) {
 	}
 
 	// A second value of a scoped group asks first.
-	press(m, "t", "enter", "env::Test", "enter")
+	press(m, "t", "n", "env::Test", "enter")
 	if m.menu == nil || !strings.Contains(m.menu.title, "Env::Prod") {
 		t.Fatal("no question about the conflict")
 	}
@@ -251,13 +252,13 @@ func TestTags(t *testing.T) {
 	if m.tagsOf(0)[0] != "Env::Prod" {
 		t.Error("the tag changed although it should be kept")
 	}
-	press(m, "t", "enter", "env::Test", "enter", "enter")
-	if m.tagsOf(0)[0] != "env::Test" || m.menu != nil {
+	press(m, "t", "n", "env::Test", "enter", "enter")
+	if m.tagsOf(0)[0] != "env::Test" || m.menu == nil {
 		t.Errorf("not replaced: %q", m.tagsOf(0))
 	}
 
 	// Editing keeps the place, and a tag does not conflict with itself.
-	press(m, "t", "down", "enter")
+	press(m, "e")
 	if m.prompt == nil || m.prompt.value() != "env::Test" {
 		t.Fatal("the old text must be offered for editing")
 	}
@@ -266,16 +267,16 @@ func TestTags(t *testing.T) {
 		t.Errorf("after editing: %q, status %q", got, m.status)
 	}
 
-	press(m, "t", "enter", "a:", "enter")
+	press(m, "n", "a:", "enter")
 	if m.prompt == nil || m.prompt.err == "" {
 		t.Error("an invalid tag needs an explanation")
 	}
-	press(m, "esc", "x", "enter")
+	press(m, "esc", "t", "d")
 	if got := m.tagsOf(0); len(got) != 1 || got[0] != "Service:Web" {
 		t.Errorf("after removal: %q", got)
 	}
 
-	press(m, "down", "t", "ser", "tab", "enter")
+	press(m, "esc", "down", "t", "n", "ser", "tab", "enter", "esc")
 	if got := m.tagsOf(1); len(got) != 1 || got[0] != "Service:Web" {
 		t.Errorf("Tab must complete a known tag: %q", got)
 	}
@@ -287,7 +288,7 @@ func TestTags(t *testing.T) {
 
 func TestFilter(t *testing.T) {
 	m := start(t, 120, 30)
-	press(m, "t", "Env::Prod", "enter", "down", "down", "t", "Env::Test", "enter")
+	press(m, "t", "n", "Env::Prod", "enter", "esc", "down", "down", "t", "n", "Env::Test", "enter", "esc")
 	pick := func(label string) {
 		t.Helper()
 		for i, it := range m.menu.items {

@@ -40,7 +40,9 @@ func (m *model) allTags() []string {
 	return out
 }
 
-func (m *model) askTag() {
+// tagMenu lists the tags of the selected host, with the same keys for new, edit
+// and delete as everywhere else.
+func (m *model) tagMenu() {
 	host, ok := m.selected()
 	if !ok {
 		return
@@ -50,19 +52,32 @@ func (m *model) askTag() {
 		return
 	}
 	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
+	create := func() { m.askTagText(names, "") }
+	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: i18n.T("n new, e edit, d delete, Esc closes")}
+	d.keys = []menuKey{{'n', i18n.T("new"), func(int) { create() }}}
 	if len(list) == 0 {
-		m.askTagText(names, "")
+		d.items = []menuItem{{label: i18n.T("No tags yet, n creates one"), run: func() tea.Cmd { create(); return nil }}}
+		m.openMenu(d)
 		return
 	}
-	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: menuHelp()}
-	item := func(label string, run func()) {
-		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { run(); return nil }})
-	}
-	item(i18n.T("New tag"), func() { m.askTagText(names, "") })
-	for _, t := range list {
-		item(i18n.Tf("Edit %s", t), func() { m.askTagText(names, t) })
+	change := func(i int) { m.askTagText(names, list[i]) }
+	d.keys = append(d.keys, menuKey{'e', i18n.T("edit"), change}, menuKey{'d', i18n.T("delete"), func(i int) {
+		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
+		m.reopenTags(names, i)
+	}})
+	for i, t := range list {
+		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd { change(i); return nil }})
 	}
 	m.openMenu(d)
+}
+
+// reopenTags shows the menu again after a change, unless the filter now hides the
+// host and another one is selected.
+func (m *model) reopenTags(names []string, at int) {
+	if h, ok := m.selectedHost(); ok && h.Name == names[0] {
+		m.tagMenu()
+		m.menu.cursor = min(at, len(m.menu.items)-1)
+	}
 }
 
 // askTagText asks for a new tag, or for a new text of the tag old.
@@ -112,30 +127,7 @@ func (m *model) setTag(names []string, old, text string, replace bool) {
 	}
 	m.prompt = nil
 	m.saveTags(names, list, i18n.Tf("Tag %s set", text))
-}
-
-func (m *model) askUntag() {
-	host, ok := m.selected()
-	if !ok {
-		return
-	}
-	if m.tags == nil {
-		m.say(m.tagsErr, true)
-		return
-	}
-	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
-	if len(list) == 0 {
-		m.say(i18n.Tf("%s has no tags", names[0]), false)
-		return
-	}
-	d := &menu{title: i18n.Tf("Remove a tag from %s", names[0]), help: menuHelp()}
-	for _, t := range list {
-		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd {
-			m.saveTags(names, tags.Remove(list, t), i18n.Tf("Tag %s removed", t))
-			return nil
-		}})
-	}
-	m.openMenu(d)
+	m.reopenTags(names, max(0, slices.IndexFunc(list, func(t string) bool { return strings.EqualFold(t, text) })))
 }
 
 func (m *model) saveTags(names, list []string, done string) {

@@ -20,6 +20,14 @@ type menu struct {
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
+	keys   []menuKey      // more actions for the current item
+}
+
+// menuKey is a letter that does something with the item under the cursor.
+type menuKey struct {
+	key  rune
+	text string
+	run  func(item int)
 }
 
 type menuItem struct {
@@ -57,6 +65,14 @@ func (d *menu) step(delta int) {
 }
 
 func (m *model) menuKey(name string) tea.Cmd {
+	for _, k := range m.menu.keys {
+		if name == string(k.key) {
+			d := m.menu
+			m.menu = nil
+			k.run(d.cursor)
+			return nil
+		}
+	}
 	switch name {
 	case "up", "k":
 		m.menu.step(-1)
@@ -80,7 +96,7 @@ func (m *model) closeMenu() tea.Cmd {
 
 func (m *model) choose() tea.Cmd {
 	d := m.menu
-	if d.cursor >= len(d.items) {
+	if d.cursor >= len(d.items) || d.items[d.cursor].run == nil {
 		m.menu = nil
 		return nil
 	}

@@ -42,6 +42,10 @@ type input struct {
 	hint  string // shown while the field is empty
 	text  []rune
 	pos   int
+
+	choices []string // fixed values instead of a text, the first is "not set"
+	chosen  int
+	note    string // explains the field while it is selected
 }
 
 func newInput(label, hint, value string) *input {
@@ -52,6 +56,9 @@ func newInput(label, hint, value string) *input {
 func (f *input) value() string { return string(f.text) }
 
 func (f *input) insert(s string) {
+	if f.choices != nil {
+		return
+	}
 	r := []rune(s)
 	f.text = slices.Insert(f.text, f.pos, r...)
 	f.pos += len(r)
@@ -59,6 +66,9 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
+	if f.choices != nil {
+		return f.choose(msg, name)
+	}
 	// Terminals report these keys in several ways, for example with Shift or with
 	// a text. Only the code is always the same.
 	switch {
@@ -243,13 +253,18 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	return cmd
 }
 
-// formLines returns the visible lines and the line of each field in them.
-func (m *model) formLines() (lines []string, at []int) {
-	f, height := m.form, m.height-headerLine-footerLines
+func (f *form) labelWidth() int {
 	width := 0
 	for _, in := range f.fields {
 		width = max(width, ansi.StringWidth(in.label))
 	}
+	return width
+}
+
+// formLines returns the visible lines and the line of each field in them.
+func (m *model) formLines() (lines []string, at []int) {
+	f, height := m.form, m.height-headerLine-footerLines
+	width := f.labelWidth()
 	lines = append(lines, heading.Render(m.fit(f.title, m.width)), "")
 	at = make([]int, len(f.fields))
 	for i, in := range f.fields {
@@ -258,7 +273,11 @@ func (m *model) formLines() (lines []string, at []int) {
 		if i == f.cursor {
 			mark, label = marker, accent
 		}
-		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+in.render(i == f.cursor, m.width-width-6))
+		value := in.render(i == f.cursor, m.width-width-6)
+		if in.choices != nil {
+			value = renderChoice(m.choicePieces(i), m.width-width-6)
+		}
+		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
 	}
 	wrap := func(text string, style lipgloss.Style) {
 		for l := range strings.SplitSeq(lipgloss.Wrap(sshconfig.Clean(oneLine(text)), m.width-4, "/"), "\n") {
@@ -273,6 +292,8 @@ func (m *model) formLines() (lines []string, at []int) {
 		wrap(f.err, bad)
 	case f.err != "":
 		wrap(f.err, dim)
+	case f.fields[f.cursor].note != "":
+		wrap(f.fields[f.cursor].note, dim)
 	case f.info != "":
 		wrap(f.info, dim)
 	}
@@ -335,6 +356,12 @@ func (m *model) formZones() []zone {
 	var out []zone
 	for i, y := range at {
 		if y >= 0 && y < m.height-headerLine-footerLines {
+			if m.form.fields[i].choices != nil {
+				for _, z := range m.pieceZones(map[int][]piece{headerLine + y: m.choicePieces(i)}) {
+					z.from, z.to = z.from+m.form.labelWidth()+4, z.to+m.form.labelWidth()+4
+					out = append(out, z)
+				}
+			}
 			out = append(out, zone{y: headerLine + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
 		}
 	}

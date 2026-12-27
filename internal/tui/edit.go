@@ -34,12 +34,12 @@ func (m *model) editCommand(name string) tea.Cmd {
 		case tabTunnels:
 			m.askTunnelKind("")
 		}
-	case "e", "delete", "D":
+	case "e", "d":
 		i, ok := m.selected()
 		if !ok {
 			return nil
 		}
-		return m.changeRow(i, name != "e")
+		return m.changeRow(i, name == "d")
 	}
 	return nil
 }
@@ -140,6 +140,13 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			f.info = i18n.Tf("This block applies to several hosts: %s", strings.Join(block.Patterns, " "))
 		}
 	}
+	var now map[string]string
+	if h != nil {
+		if at := slices.IndexFunc(m.survey.Hosts, func(o sshconfig.Host) bool { return o.Name == h.Name }); at >= 0 {
+			now = m.survey.Settings[at].Options
+		}
+	}
+	extra := newSwitches(v.More, now)
 	var (
 		addr    = newInput(i18n.T("Full name or IP"), "web03.example.com", v.Address)
 		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
@@ -148,7 +155,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		port    = newInput(i18n.T("Port"), "22", v.Port)
 		key     = newInput(i18n.T("Key file"), i18n.T("default of ssh"), v.Key)
 		domains = newInput(i18n.T("Domains behind it"), "*.example.com", "")
-		more    = newInput(i18n.T("Further options"), "ForwardAgent yes; Compression yes", v.More)
+		more    = newInput(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	if !several {
 		f.fields = append(f.fields, addr, short)
@@ -160,11 +167,15 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	if bastion && h == nil {
 		f.fields = append(f.fields, domains)
 	}
-	f.fields = append(f.fields, more)
+	f.fields = append(append(f.fields, extra.inputs...), more)
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{
 			Name: short.value(), Address: addr.value(), Jump: jumpTo.value(), User: user.value(),
-			Port: port.value(), Key: key.value(), Domains: domains.value(), More: more.value(),
+			Port: port.value(), Key: key.value(), Domains: domains.value(),
+		}
+		var err error
+		if n.More, err = extra.join(more.value()); err != nil {
+			return func() (*edit.Plan, error) { return nil, err }
 		}
 		if h == nil {
 			return func() (*edit.Plan, error) { return e.NewHost(m.ctx, n, bastion) }
@@ -178,6 +189,9 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		short.hint = p.Names[0]
 		if s := p.Inherited; s.Err == nil {
 			user.hint, port.hint, jumpTo.hint = s.User, s.Port, jumpLabel(s)
+			for _, in := range extra.inputs {
+				in.hint = s.Options[strings.ToLower(in.label)]
+			}
 		}
 	}
 	f.saved = func() string {
@@ -268,20 +282,25 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 			return nil
 		}
 	}
+	extra := newSwitches(v.More, nil)
 	var (
 		words  = newInput(i18n.T("Pattern"), "*.example.com", v.Name)
 		jumpTo = newInput(i18n.T("Jump host"), "", v.Jump)
 		user   = newInput(i18n.T("User"), "", v.User)
 		port   = newInput(i18n.T("Port"), "", v.Port)
 		key    = newInput(i18n.T("Key file"), "", v.Key)
-		more   = newInput(i18n.T("Further options"), "ForwardAgent yes; Compression yes", v.More)
+		more   = newInput(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	if !global {
 		f.fields = append(f.fields, words)
 	}
-	f.fields = append(f.fields, jumpTo, user, port, key, more)
+	f.fields = append(append(append(f.fields, jumpTo, user, port, key), extra.inputs...), more)
 	f.read = func() func() (*edit.Plan, error) {
-		n := edit.Entry{Name: words.value(), Jump: jumpTo.value(), User: user.value(), Port: port.value(), Key: key.value(), More: more.value()}
+		n := edit.Entry{Name: words.value(), Jump: jumpTo.value(), User: user.value(), Port: port.value(), Key: key.value()}
+		var err error
+		if n.More, err = extra.join(more.value()); err != nil {
+			return func() (*edit.Plan, error) { return nil, err }
+		}
 		switch {
 		case global:
 			return func() (*edit.Plan, error) { return e.EditGlobal(m.ctx, n) }
