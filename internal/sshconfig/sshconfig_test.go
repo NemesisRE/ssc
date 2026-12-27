@@ -49,9 +49,9 @@ func TestSplitLine(t *testing.T) {
 		{"Compression", "Compression", nil},
 	}
 	for _, tt := range tests {
-		key, args := splitLine(tt.in)
+		key, args := SplitLine(tt.in)
 		if key != tt.key || !reflect.DeepEqual(args, tt.args) {
-			t.Errorf("splitLine(%q) = %q, %q; want %q, %q", tt.in, key, args, tt.key, tt.args)
+			t.Errorf("SplitLine(%q) = %q, %q; want %q, %q", tt.in, key, args, tt.key, tt.args)
 		}
 	}
 }
@@ -175,7 +175,7 @@ func TestParseSettings(t *testing.T) {
 func FuzzSplitLine(f *testing.F) {
 	f.Add(`Host "a b" c\ d # x`)
 	f.Fuzz(func(_ *testing.T, line string) {
-		_, args := splitLine(line)
+		_, args := SplitLine(line)
 		for _, a := range args {
 			if hasBracketSet(a) {
 				bracketSuggestions(a)
@@ -206,7 +206,7 @@ func TestClean(t *testing.T) {
 }
 
 func TestEveryKindHasText(t *testing.T) {
-	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, ShortNamesDiffer, JumpLoop} {
+	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, ShortNamesDiffer, JumpLoop, IncludeLate} {
 		if (Problem{Kind: k}).Message() == string(k) {
 			t.Errorf("no text for %s", k)
 		}

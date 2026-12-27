@@ -105,14 +105,21 @@ func sameMachine(a, b string) bool {
 func concreteNames(b Block) []string {
 	var out []string
 	for _, p := range b.Patterns {
-		if p == "" || strings.HasPrefix(p, "!") || strings.HasPrefix(p, "-") ||
-			strings.ContainsAny(p, "*?") || hasBracketSet(p) {
-			continue
+		if IsName(p) {
+			out = append(out, p)
 		}
-		out = append(out, p)
 	}
 	return out
 }
+
+// IsName reports whether a word of a Host line names one host.
+func IsName(p string) bool {
+	return p != "" && !strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "-") &&
+		!strings.ContainsAny(p, "*?") && !hasBracketSet(p)
+}
+
+// Machines tells how many different hosts a block names.
+func (b Block) Machines() int { return len(groupNames(b)) }
 
 // compareNames puts short names before FQDNs and shorter before longer ones.
 func compareNames(a, b string) int {

@@ -4,9 +4,8 @@ All hosts, patterns and jump hosts of your SSH config in one terminal window.
 ssc builds on the config you already have: whatever works in ssc also works with
 plain `ssh`.
 
-> **Early version.** ssc reads and checks your config and connects to hosts. It
-> can create one small file for [short names](#short-names); it does not edit your
-> SSH config yet.
+> **Early version.** ssc makes a [backup](#changes-to-your-ssh-config) before it
+> changes a file. Editing has not been tried by hand on Windows and macOS yet.
 
 ## What it does today
 
@@ -17,18 +16,18 @@ plain `ssh`.
 - Keeps a login to a jump host open, so that further connections through it ask
   no new password or one-time code (not on Windows yet)
 - Starts and stops the port forwards of your config
+- Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
 - Tags hosts and filters them by tag, jump host and source
-- Finds mistakes that `ssh` accepts silently:
+- Finds mistakes that `ssh` accepts silently, and corrects most of them:
   - patterns that never match, such as `web0[1-2]`
-  - an `Include` that only applies inside a `Host` block
-  - short names that miss the settings of their full name, which ssc can fix
+  - an `Include` inside a `Host` block, or behind general settings that then win
+  - short names that miss the settings of their full name
   - jump hosts that lead back to themselves
   - backup files that an `Include` loads as well
 - Runs on Linux, macOS and Windows as a single file
 - Speaks English and German, and is ready for more languages
 
-Planned for 1.0: add and edit hosts, patterns, jump hosts and tunnels, import from
-`known_hosts`, Ansible and `/etc/hosts`, and the shared login on Windows.
+Planned for 1.0: import from `known_hosts`, Ansible and `/etc/hosts`, and the shared login on Windows.
 
 ## Install
 
@@ -56,12 +55,16 @@ ssc -F file     # use another config
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `5` | Hosts, patterns, jump hosts, tunnels, check |
+| `Tab` or `1` to `4`, `0` | Hosts, patterns, jump hosts, tunnels, check |
+| `n`, `e`, `Del` or `D` | Create, edit, delete an entry of the current view |
+| `w` | Create a tunnel through the selected host |
+| `c` | Correct the selected pattern |
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t`, `x` | Add a tag, remove a tag |
 | `b` | Connect or disconnect the jump host of the selected host |
-| `a` | In the check view: fix short names |
+| `Enter`, `a` | In the check view: correct the selected problem |
+| `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `l` | Change the language |
 | `q` | Quit |
@@ -69,12 +72,33 @@ ssc -F file     # use another config
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
 also works with the mouse.
 
+### Changes to your SSH config
+
+New entries go to files of their own in `~/.ssh/config.d`, and existing ones are
+edited where they are. Comments, order and permissions of a file stay as they are.
+
+| File | Content |
+| :--- | :--- |
+| `00-ssc-bastions.conf`, `00-ssc-hosts.conf`, `00-ssc-tunnels.conf` | New entries, read first |
+| `zz-ssc-patterns.conf` | New patterns, read last, so that yours win |
+| `zz-ssc.conf` | The second pass for [short names](#short-names) |
+
+Before each change, ssc copies the file to `~/.ssh/config.backup`, which keeps the
+last 20 versions. Afterwards it asks `ssh` for the settings of all hosts. If `ssh`
+reports an error or a host changes that you did not edit, ssc puts the old content
+back. For patterns, the message names how many hosts have changed.
+
+ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers to
+add the line, or to create the file if you have none. It leaves files alone that
+[chezmoi](https://www.chezmoi.io) manages, and files outside of `~/.ssh`.
+
 ### Short names
 
 `ssh` compares patterns with the name you type. With `Host web01` and `HostName
 web01.example.com`, a jump host from `Host *.example.com` does not apply to
-`ssh web01`. ssc finds such names. Press `a` in the check view to fix them: ssc
-shows what changes and then creates `~/.ssh/config.d/zz-ssc.conf` with
+`ssh web01`. ssc finds such names. Press `0` and open the entry with `Enter` to
+fix them: ssc shows what changes and then creates `~/.ssh/config.d/zz-ssc.conf`
+with
 
 ```text
 Match final all

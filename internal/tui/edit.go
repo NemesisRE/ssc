@@ -1,0 +1,479 @@
+package tui
+
+import (
+	"errors"
+	"io/fs"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+)
+
+func (m *model) editor() edit.Editor {
+	return edit.Editor{Survey: m.survey, Path: m.path, Resolver: m.resolver}
+}
+
+// editCommand runs the keys that create, change and delete.
+func (m *model) editCommand(name string) tea.Cmd {
+	switch name {
+	case "n":
+		if m.survey.Config.IncludedFile(edit.HostFile) == "" {
+			return m.askSetup()
+		}
+		switch m.tab {
+		case tabHosts:
+			return m.hostForm(nil, false, "")
+		case tabPatterns:
+			return m.patternForm(nil)
+		case tabBastions:
+			return m.hostForm(nil, true, "")
+		case tabTunnels:
+			m.askTunnelKind("")
+		}
+	case "e", "delete", "D":
+		i, ok := m.selected()
+		if !ok {
+			return nil
+		}
+		return m.changeRow(i, name != "e")
+	}
+	return nil
+}
+
+func (m *model) changeRow(i int, remove bool) tea.Cmd {
+	switch m.tab {
+	case tabHosts:
+		h := m.survey.Hosts[i]
+		if remove {
+			return m.askDeleteHost(h)
+		}
+		return m.hostForm(&h, false, "")
+	case tabPatterns:
+		b := m.survey.Patterns[i]
+		if !remove {
+			return m.patternForm(&b)
+		}
+		p, err := m.editor().DeletePattern(m.ctx, b)
+		return m.confirm(i18n.Tf("Really delete %s?", b.Title()), i18n.T("Delete"), p, err, func() string { return i18n.Tf("%s deleted", b.Title()) })
+	case tabBastions:
+		b := m.survey.Bastions[i]
+		at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return containsFold(h.Names(), b.Name) })
+		switch {
+		case at < 0 && remove:
+			m.say(i18n.Tf("%s has no entry of its own", b.Name), false)
+			return nil
+		case at < 0:
+			return m.hostForm(nil, true, b.Name)
+		case remove:
+			return m.askDeleteHost(m.survey.Hosts[at])
+		}
+		return m.hostForm(&m.survey.Hosts[at], true, "")
+	case tabTunnels:
+		return m.changeTunnel(m.survey.Hosts[m.tunnels()[i]], remove)
+	}
+	return nil
+}
+
+// confirm shows a change and makes it after a yes.
+func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func() string) tea.Cmd {
+	if err != nil {
+		m.say(oneLine(err.Error()), true)
+		return nil
+	}
+	d := &menu{title: title, help: menuHelp(), items: []menuItem{
+		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
+		{label: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
+		{heading: true},
+	}}
+	for _, c := range p.Changes {
+		d.items = append(d.items, menuItem{label: c.Path, heading: true})
+	}
+	if p.Preview != "" {
+		for l := range strings.SplitSeq(p.Preview, "\n") {
+			d.items = append(d.items, menuItem{label: "  " + l, heading: true})
+		}
+	}
+	m.openMenu(d)
+	return nil
+}
+
+func (m *model) askDeleteHost(h sshconfig.Host) tea.Cmd {
+	p, err := m.editor().DeleteHost(m.ctx, h)
+	return m.confirm(i18n.Tf("Really delete %s?", h.Name), i18n.T("Delete"), p, err, func() string {
+		if m.tags != nil && len(m.tags.Get(h.Names())) > 0 {
+			if err := m.tags.Set(h.Names(), nil); err != nil {
+				return i18n.Tf("The tags could not be saved: %v", err)
+			}
+		}
+		return i18n.Tf("%s deleted", h.Name)
+	})
+}
+
+// hostForm creates or changes a host or a jump host.
+func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
+	e := m.editor()
+	v := edit.Entry{Name: name}
+	f := &form{title: i18n.T("New host"), info: i18n.T("Only the full name is needed. Your patterns provide the rest.")}
+	if bastion {
+		f.title = i18n.T("New jump host")
+		f.info = i18n.T("ssh asks for passwords and one-time codes when you connect.")
+	}
+	var block sshconfig.Block
+	several := false
+	if h != nil {
+		blocks := e.Blocks(*h)
+		if len(blocks) == 0 {
+			return nil
+		}
+		block = blocks[0]
+		var err error
+		if v, err = e.Read(m.ctx, block); err != nil {
+			m.say(oneLine(err.Error()), true)
+			return nil
+		}
+		f.title, f.info = i18n.Tf("Edit %s", h.Name), i18n.T("ssc makes a backup before it saves.")
+		if several = block.Machines() > 1; several {
+			f.info = i18n.Tf("This block applies to several hosts: %s", strings.Join(block.Patterns, " "))
+		}
+	}
+	var (
+		addr    = newInput(i18n.T("Full name or IP"), "web03.example.com", v.Address)
+		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
+		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("from your patterns, or direct"), v.Jump)
+		user    = newInput(i18n.T("User"), i18n.T("from your patterns, or your local user"), v.User)
+		port    = newInput(i18n.T("Port"), "22", v.Port)
+		key     = newInput(i18n.T("Key file"), i18n.T("default of ssh"), v.Key)
+		domains = newInput(i18n.T("Domains behind it"), "*.example.com", "")
+		more    = newInput(i18n.T("Further options"), "ForwardAgent yes; Compression yes", v.More)
+	)
+	if !several {
+		f.fields = append(f.fields, addr, short)
+	}
+	if !bastion {
+		f.fields = append(f.fields, jumpTo)
+	}
+	f.fields = append(f.fields, user, port, key)
+	if bastion && h == nil {
+		f.fields = append(f.fields, domains)
+	}
+	f.fields = append(f.fields, more)
+	f.read = func() func() (*edit.Plan, error) {
+		n := edit.Entry{
+			Name: short.value(), Address: addr.value(), Jump: jumpTo.value(), User: user.value(),
+			Port: port.value(), Key: key.value(), Domains: domains.value(), More: more.value(),
+		}
+		if h == nil {
+			return func() (*edit.Plan, error) { return e.NewHost(m.ctx, n, bastion) }
+		}
+		return func() (*edit.Plan, error) { return e.EditHost(m.ctx, *h, block, n) }
+	}
+	f.show = func(p *edit.Plan) {
+		if h != nil || p == nil {
+			return
+		}
+		short.hint = p.Names[0]
+		if s := p.Inherited; s.Err == nil {
+			user.hint, port.hint, jumpTo.hint = s.User, s.Port, jumpLabel(s)
+		}
+	}
+	f.saved = func() string {
+		saved := strings.TrimSpace(short.value())
+		if saved == "" {
+			saved = short.hint
+		}
+		if several {
+			saved = h.Name
+		}
+		if h != nil {
+			m.moveTags(h.Names(), saved)
+		}
+		if !bastion {
+			m.reveal(saved)
+		}
+		if h == nil {
+			return i18n.Tf("%s created, also usable without ssc: ssh %s", saved, saved)
+		}
+		return i18n.Tf("%s saved", saved)
+	}
+	return m.openForm(f)
+}
+
+// moveTags keeps the tags of a host whose names have changed.
+func (m *model) moveTags(old []string, name string) {
+	if m.tags == nil || len(m.tags.Get(old)) == 0 {
+		return
+	}
+	for _, h := range m.survey.Hosts {
+		if !containsFold(h.Names(), name) || slices.Equal(h.Names(), old) {
+			continue
+		}
+		list := m.tags.Get(old)
+		if m.tags.Set(h.Names(), list) == nil && !slices.ContainsFunc(old, func(o string) bool { return containsFold(h.Names(), o) }) {
+			_ = m.tags.Set(old, nil) // at worst, tags of a name that is gone remain
+		}
+	}
+}
+
+// reveal selects a host, even if search or filter would hide it.
+func (m *model) reveal(name string) {
+	m.show(tabHosts)
+	m.searching = false
+	m.setQuery("")
+	for _, h := range m.survey.Hosts {
+		if !containsFold(h.Names(), name) {
+			continue
+		}
+		if m.selectHost(h.Name); m.isSelected(h.Name) {
+			break
+		}
+		m.filter = map[string][]string{}
+		m.saveView()
+		m.selectHost(h.Name)
+	}
+	m.clamp()
+}
+
+func (m *model) isSelected(name string) bool {
+	h, ok := m.selectedHost()
+	return ok && h.Name == name
+}
+
+func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
+	e := m.editor()
+	var v edit.Entry
+	f := &form{title: i18n.T("New pattern"), info: i18n.T("* and ? are allowed, several patterns with spaces, exceptions with ! in front. Values of your existing patterns win.")}
+	global := false
+	if b != nil {
+		f.title, f.info = i18n.Tf("Edit %s", b.Title()), i18n.T("ssc makes a backup before it saves.")
+		if b.Match {
+			m.say(i18n.T("ssc cannot change Match blocks, please use an editor."), true)
+			return nil
+		}
+		var err error
+		v, err = e.Read(m.ctx, *b)
+		if path, own := e.Global(); err != nil && path != "" && slices.Equal(b.Patterns, []string{"*"}) {
+			// The main file is taboo, but the override file wins over it.
+			global, err, v = true, nil, edit.Entry{}
+			f.info = i18n.Tf("ssc leaves %s alone. Values in %s win over it.", b.File, path)
+			if own != nil {
+				v, err = e.Read(m.ctx, *own)
+			}
+		}
+		if err != nil {
+			m.say(oneLine(err.Error()), true)
+			return nil
+		}
+	}
+	var (
+		words  = newInput(i18n.T("Pattern"), "*.example.com", v.Name)
+		jumpTo = newInput(i18n.T("Jump host"), "", v.Jump)
+		user   = newInput(i18n.T("User"), "", v.User)
+		port   = newInput(i18n.T("Port"), "", v.Port)
+		key    = newInput(i18n.T("Key file"), "", v.Key)
+		more   = newInput(i18n.T("Further options"), "ForwardAgent yes; Compression yes", v.More)
+	)
+	if !global {
+		f.fields = append(f.fields, words)
+	}
+	f.fields = append(f.fields, jumpTo, user, port, key, more)
+	f.read = func() func() (*edit.Plan, error) {
+		n := edit.Entry{Name: words.value(), Jump: jumpTo.value(), User: user.value(), Port: port.value(), Key: key.value(), More: more.value()}
+		switch {
+		case global:
+			return func() (*edit.Plan, error) { return e.EditGlobal(m.ctx, n) }
+		case b == nil:
+			return func() (*edit.Plan, error) { return e.NewPattern(m.ctx, n) }
+		}
+		return func() (*edit.Plan, error) { return e.EditPattern(m.ctx, *b, n) }
+	}
+	f.saved = func() string {
+		if global {
+			return i18n.Tf("%s saved", "Host *")
+		}
+		return i18n.Tf("%s saved", words.value())
+	}
+	return m.openForm(f)
+}
+
+// askTunnelKind is the first step for a new tunnel.
+func (m *model) askTunnelKind(host string) {
+	d := &menu{title: i18n.T("New tunnel"), help: menuHelp()}
+	for _, k := range []sshconfig.ForwardKind{sshconfig.LocalForward, sshconfig.RemoteForward, sshconfig.DynamicForward} {
+		d.items = append(d.items, menuItem{label: tunnelTitle(k), run: func() tea.Cmd {
+			return m.tunnelForm(nil, nil, edit.Tunnel{Host: host, Kind: k})
+		}})
+	}
+	m.openMenu(d)
+}
+
+func tunnelTitle(k sshconfig.ForwardKind) string {
+	switch k {
+	case sshconfig.RemoteForward:
+		return i18n.T("Open a local service on the target (-R)")
+	case sshconfig.DynamicForward:
+		return i18n.T("SOCKS proxy through the target (-D)")
+	}
+	return i18n.T("Open a service of the target here (-L)")
+}
+
+// tunnelForm creates a tunnel, or changes the forward old in a block of h.
+func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.Tunnel) tea.Cmd {
+	e := m.editor()
+	f := &form{title: tunnelTitle(old.Kind), info: i18n.T("ssc makes a backup before it saves.")}
+	host := newInput(i18n.T("Host"), "web01", old.Host)
+	listenAt := newInput(i18n.T("Port on your computer"), "8080", old.Listen)
+	target := newInput(i18n.T("Service, seen from the target"), "localhost:8080", old.Target)
+	if old.Kind == sshconfig.RemoteForward {
+		listenAt.label, target.label = i18n.T("Port on the target"), i18n.T("Service, seen from your computer")
+	}
+	if h == nil {
+		f.info = i18n.T("The tunnel gets an entry of its own and also works without ssc: ssh -N name")
+		f.fields = append(f.fields, host)
+		if old.Host != "" {
+			f.cursor = 1
+		}
+	}
+	f.fields = append(f.fields, listenAt)
+	if old.Kind != sshconfig.DynamicForward {
+		f.fields = append(f.fields, target)
+	}
+	name := ""
+	f.read = func() func() (*edit.Plan, error) {
+		n := edit.Tunnel{Host: host.value(), Kind: old.Kind, Listen: listenAt.value(), Target: target.value()}
+		if h == nil {
+			return func() (*edit.Plan, error) { p, _, err := e.NewTunnel(m.ctx, n); return p, err }
+		}
+		return func() (*edit.Plan, error) { return e.EditTunnel(m.ctx, *h, *block, old, &n) }
+	}
+	f.show = func(p *edit.Plan) {
+		if p != nil {
+			name = p.Names[0]
+		}
+	}
+	f.saved = func() string {
+		m.show(tabTunnels)
+		for pos, i := range m.visible(tabTunnels) {
+			if m.survey.Hosts[m.tunnels()[i]].Name == name {
+				m.cursor[tabTunnels] = pos
+			}
+		}
+		m.clamp()
+		return i18n.Tf("%s saved, Enter starts it", name)
+	}
+	return m.openForm(f)
+}
+
+func (m *model) changeTunnel(h sshconfig.Host, remove bool) tea.Cmd {
+	if m.open.tunnels[h.Name] {
+		m.say(i18n.Tf("Tunnel %s is running, stop it with Enter first", h.Name), true)
+		return nil
+	}
+	e := m.editor()
+	list, blocks := e.ReadTunnels(h)
+	change := func(i int) tea.Cmd {
+		if !remove {
+			return m.tunnelForm(&h, &blocks[i], list[i])
+		}
+		p, err := e.EditTunnel(m.ctx, h, blocks[i], list[i], nil)
+		return m.confirm(i18n.Tf("Really delete %s?", list[i].Listen+" "+list[i].Target), i18n.T("Delete"), p, err,
+			func() string { return i18n.Tf("%s deleted", list[i].Listen) })
+	}
+	switch len(list) {
+	case 0:
+		m.say(i18n.T("This forward comes from a pattern, change it there"), true)
+		return nil
+	case 1:
+		return change(0)
+	}
+	d := &menu{title: i18n.Tf("Forwards of %s", h.Name), help: menuHelp()}
+	for i, t := range list {
+		d.items = append(d.items, menuItem{label: strings.TrimSpace(t.Kind.Keyword() + " " + t.Listen + " " + t.Target), run: func() tea.Cmd { return change(i) }})
+	}
+	m.openMenu(d)
+	return nil
+}
+
+// fixProblem solves the selected problem, if ssc can do that.
+func (m *model) fixProblem() tea.Cmd {
+	i, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	switch p := m.survey.Problems[i]; p.Kind {
+	case sshconfig.ShortNamesDiffer:
+		m.askShortNames()
+	case sshconfig.BracketPattern:
+		m.askPatternFix(p)
+	case sshconfig.IncludeInBlock, sshconfig.IncludeLate:
+		return m.askSetup()
+	default:
+		m.say(i18n.T("ssc cannot fix this by itself, see the suggestion"), false)
+	}
+	return nil
+}
+
+func fixable(p sshconfig.Problem) bool {
+	return slices.Contains([]sshconfig.Kind{sshconfig.ShortNamesDiffer, sshconfig.BracketPattern, sshconfig.IncludeInBlock, sshconfig.IncludeLate}, p.Kind)
+}
+
+// fixSelectedPattern is the same from the view of the patterns.
+func (m *model) fixSelectedPattern() {
+	i, ok := m.selected()
+	if !ok {
+		return
+	}
+	b := m.survey.Patterns[i]
+	for _, p := range m.survey.Problems {
+		if p.Kind == sshconfig.BracketPattern && p.File == b.File && p.Line == b.Line {
+			m.askPatternFix(p)
+			return
+		}
+	}
+	m.say(i18n.T("This pattern needs no correction"), false)
+}
+
+func (m *model) askPatternFix(problem sshconfig.Problem) {
+	d := &menu{title: i18n.Tf("Replace %s by", problem.Subject), help: menuHelp()}
+	for _, s := range problem.Suggestions {
+		label := i18n.Tf("Hosts: %s", s)
+		if strings.Contains(s, "?") {
+			label = i18n.Tf("Pattern, also matches other hosts: %s", s)
+		}
+		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd {
+			p, err := m.editor().FixPattern(m.ctx, problem, s)
+			return m.confirm(i18n.Tf("Replace %s by", problem.Subject), i18n.T("Save"), p, err, func() string { return i18n.Tf("%s saved", s) })
+		}})
+	}
+	m.openMenu(d)
+}
+
+// askSetup offers what is missing for ssh to read the files of ssc.
+func (m *model) askSetup() tea.Cmd {
+	p, err := m.editor().Setup(m.ctx)
+	if err == nil && p == nil {
+		m.say(i18n.T("Your SSH config is set up for ssc"), false)
+		return nil
+	}
+	if err != nil && m.survey != nil {
+		m.say(i18n.T("The config needs this line at its top: Include ~/.ssh/config.d/*")+". "+oneLine(err.Error()), true)
+		return nil
+	}
+	if m.survey != nil {
+		return m.confirm(i18n.T("Put at the top of your SSH config"), i18n.T("Save"), p, err, func() string { return i18n.T("Include set up") })
+	}
+	cmd := m.confirm(i18n.T("No SSH config found. Create this one?"), i18n.T("Create"), p, err, func() string { return i18n.Tf("%s created", m.path) })
+	quit := func() tea.Cmd {
+		m.loadErr = fs.ErrNotExist
+		return tea.Quit
+	}
+	if m.menu != nil {
+		m.menu.items[0].run, m.menu.cancel = quit, quit
+	}
+	return cmd
+}
+
+func missing(err error) bool { return errors.Is(err, fs.ErrNotExist) }

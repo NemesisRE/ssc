@@ -46,7 +46,7 @@ type Change struct {
 // pass. It returns nil if there is nothing to gain, and always a resolver for
 // the config with a second pass and a function that removes its temporary file.
 func (s *Survey) checkShortNames(ctx context.Context, r Resolver) (*ShortNames, Resolver, func(), error) {
-	file, err := twoPassConfig(s.Config.Path, r.Config == "")
+	file, err := wrap("", s.Config.Path, r.Config == "", "Match final all\n")
 	if err != nil {
 		return nil, r, func() {}, err
 	}
@@ -60,7 +60,7 @@ func (s *Survey) checkShortNames(ctx context.Context, r Resolver) (*ShortNames, 
 			hosts, before = append(hosts, h), append(before, set)
 		}
 	}
-	out := &ShortNames{File: s.Config.shortNameFile()}
+	out := &ShortNames{File: s.Config.IncludedFile(ShortNameFile)}
 	after := twice.ResolveAll(ctx, hosts)
 	for i, set := range after {
 		if set.Err != nil {
@@ -93,14 +93,24 @@ func isAddress(name string) bool {
 	return err == nil
 }
 
-// twoPassConfig writes a config that includes path and asks for a second pass.
-// Because -F turns the system-wide file off, that has to be included as well.
-func twoPassConfig(path string, system bool) (string, error) {
+// With returns a resolver for the config with an additional block in front of it,
+// and a function that removes its temporary file.
+func (r Resolver) With(block, path string) (Resolver, func(), error) {
+	file, err := wrap(block+"\nMatch all\n", path, r.Config == "", "")
+	if err != nil {
+		return r, func() {}, err
+	}
+	return Resolver{SSH: r.SSH, Config: file}, func() { _ = os.Remove(file) }, nil
+}
+
+// wrap writes a config that includes path between two other texts. Because -F
+// turns the system-wide file off, that has to be included as well.
+func wrap(before, path string, system bool, after string) (string, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
 	}
-	text := "Include \"" + filepath.ToSlash(path) + "\"\n"
+	text := before + "Include \"" + filepath.ToSlash(path) + "\"\n"
 	if system {
 		file := "/etc/ssh/ssh_config"
 		if runtime.GOOS == "windows" {
@@ -112,7 +122,7 @@ func twoPassConfig(path string, system bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = f.WriteString(text + "Match final all\n")
+	_, err = f.WriteString(text + after)
 	if err := errors.Join(err, f.Close()); err != nil {
 		_ = os.Remove(f.Name())
 		return "", err
@@ -211,23 +221,25 @@ func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(v string) bool { return strings.EqualFold(v, s) })
 }
 
-// shortNameFile finds a folder next to the main file that is included as a
-// whole, such as ~/.ssh/config.d/*.
-func (c *Config) shortNameFile() string {
+// IncludedFile returns the path for a new file of ssc: in a folder next to the
+// main file that is included as a whole, such as ~/.ssh/config.d/*. It returns
+// "" if there is none, because ssh would not read the file.
+func (c *Config) IncludedFile(name string) string {
 	main, err := filepath.Abs(filepath.Dir(c.Path))
 	if err != nil {
 		return ""
 	}
 	for _, pattern := range c.includes {
 		pattern = filepath.FromSlash(pattern) // Windows accepts both
-		file := filepath.Join(filepath.Dir(pattern), ShortNameFile)
+		file := filepath.Join(filepath.Dir(pattern), name)
 		if ok, err := filepath.Match(pattern, file); err != nil || !ok {
 			continue
 		}
-		if inside, err := filepath.Rel(main, file); err != nil || !filepath.IsLocal(inside) {
+		inside, err := filepath.Rel(main, file)
+		if err != nil || !filepath.IsLocal(inside) {
 			continue
 		}
-		if info, err := os.Stat(filepath.Dir(file)); err == nil && info.IsDir() {
+		if !strings.ContainsAny(filepath.Dir(inside), "*?[") {
 			return file
 		}
 	}
@@ -239,6 +251,9 @@ func (n *ShortNames) Enable() error {
 	if n.File == "" || len(n.Loops) > 0 {
 		return fs.ErrInvalid
 	}
+	if err := os.MkdirAll(filepath.Dir(n.File), 0o700); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(n.File, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
@@ -248,4 +263,15 @@ func (n *ShortNames) Enable() error {
 		_ = os.Remove(n.File)
 	}
 	return err
+}
+
+// Included returns the path of a file that an Include names directly and that
+// always applies, or "".
+func (c *Config) Included(name string) string {
+	for _, pattern := range c.includes {
+		if filepath.Base(filepath.FromSlash(pattern)) == name {
+			return filepath.FromSlash(pattern)
+		}
+	}
+	return ""
 }

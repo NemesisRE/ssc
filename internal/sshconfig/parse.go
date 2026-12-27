@@ -120,7 +120,7 @@ func (l *loader) file(path string, depth int, outer *Block) error {
 		if n == 1 {
 			line = strings.TrimPrefix(line, "\ufeff")
 		}
-		key, args := splitLine(line)
+		key, args := SplitLine(line)
 		switch strings.ToLower(key) {
 		case "":
 			continue
@@ -139,6 +139,12 @@ func (l *loader) file(path string, depth int, outer *Block) error {
 				l.cfg.Problems = append(l.cfg.Problems, Problem{
 					Kind: IncludeInBlock, Severity: Warning, File: path, Line: n,
 					Subject: strings.Join(args, " "), Detail: enclosing.Title(),
+				})
+			}
+			if current >= 0 && appliesToAll(l.cfg.Blocks[current]) && len(l.cfg.Blocks[current].Options) > 0 && depth == 0 {
+				l.cfg.Problems = append(l.cfg.Problems, Problem{
+					Kind: IncludeLate, Severity: Warning, File: path, Line: n,
+					Subject: strings.Join(args, " "), Detail: l.cfg.Blocks[current].Title(),
 				})
 			}
 			l.include(path, n, args, depth, enclosing)
@@ -203,9 +209,9 @@ func skipGlobMatch(pattern, match string) bool {
 	return strings.HasPrefix(filepath.Base(match), ".") && !strings.HasPrefix(filepath.Base(pattern), ".")
 }
 
-// splitLine splits a configuration line into its keyword and arguments, with
+// SplitLine splits a configuration line into its keyword and arguments, with
 // OpenSSH's rules for quotes, escapes, comments and the optional "=".
-func splitLine(line string) (key string, args []string) {
+func SplitLine(line string) (key string, args []string) {
 	line = strings.TrimSpace(line)
 	if line == "" || line[0] == '#' {
 		return "", nil

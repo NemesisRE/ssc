@@ -65,3 +65,8 @@ func addForward(list []Forward, f Forward) []Forward {
 	}
 	return append(list, f)
 }
+
+// Keyword returns the option in the config.
+func (k ForwardKind) Keyword() string {
+	return [...]string{LocalForward: "LocalForward", RemoteForward: "RemoteForward", DynamicForward: "DynamicForward"}[k]
+}

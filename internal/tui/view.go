@@ -95,8 +95,14 @@ func (m *model) render() string {
 	}
 	lines := make([]string, 0, m.height)
 	lines = append(lines, m.renderPieces(m.tabPieces()), "", m.renderPieces(m.searchPieces()), m.renderPieces(m.filterPieces()))
-	body := m.renderList()
-	if m.width >= detailFrom {
+	body := ""
+	switch {
+	case m.form != nil:
+		body = m.renderForm()
+	default:
+		body = m.renderList()
+	}
+	if m.form == nil && m.width >= detailFrom {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, body, m.renderDetail())
 	}
 	lines = append(lines, strings.Split(body, "\n")...)
@@ -143,10 +149,18 @@ func (m *model) tabPieces() []piece {
 			style = bad
 		}
 		out = append(out, piece{text: "  "}, piece{
-			text: strconv.Itoa(i+1) + " " + name, style: style, key: char(rune('1' + i)),
+			text: string(tabKey(tab(i))) + " " + name, style: style, key: char(tabKey(tab(i))),
 		})
 	}
 	return append(out, m.bastionPieces(piecesWidth(out))...)
+}
+
+// tabKey is the key of a view. The check stays on 0 when views are added.
+func tabKey(t tab) rune {
+	if t == tabCheck {
+		return '0'
+	}
+	return rune("123456789"[t])
 }
 
 // bastionPieces shows the state of all jump hosts at the right edge, as long as
@@ -216,29 +230,42 @@ func (m *model) hintPieces() []piece {
 		text string
 	}
 	var hints []hint
-	enter := map[tab]string{
-		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
-	}[m.tab]
-	if enter != "" {
-		hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyEnter}, "Enter", enter})
-	}
-	if m.searching || m.query != "" {
-		hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", i18n.T("clear")})
-	}
-	if !m.searching {
-		hints = append(hints, hint{char('s'), "s", i18n.T("search")})
-		if m.tab == tabHosts {
-			hints = append(hints, hint{char('f'), "f", i18n.T("filter")}, hint{char('o'), "o", i18n.T("sort")}, hint{char('t'), "t", i18n.T("tag")},
-				hint{char('x'), "x", i18n.T("remove tag")}, hint{char('b'), "b", i18n.T("jump host on or off")})
+	add := func(on bool, key tea.KeyPressMsg, name, text string) {
+		if on {
+			hints = append(hints, hint{key, name, text})
 		}
 	}
-	if m.tab == tabCheck && m.hasShortNameProblem() {
-		hints = append(hints, hint{char('a'), "a", i18n.T("fix short names")})
-	}
-	hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyTab}, "Tab", i18n.T("view")})
-	if !m.searching {
-		hints = append(hints, hint{char('q'), "q", i18n.T("quit")}, hint{char('r'), "r", i18n.T("reload")},
-			hint{char('l'), "l", i18n.T("language")})
+	letter := func(on bool, key rune, text string) { add(on, char(key), string(key), text) }
+	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
+	if m.form != nil {
+		add(true, enterKey, "Enter", i18n.T("save"))
+		add(true, tabKey, "Tab", i18n.T("next field"))
+		add(true, escKey, "Esc", i18n.T("cancel"))
+	} else {
+		enter := map[tab]string{
+			tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
+		}[m.tab]
+		if i, ok := m.selected(); ok && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
+			enter = i18n.T("fix")
+		}
+		idle, hosts := !m.searching, m.tab == tabHosts && !m.searching
+		add(enter != "", enterKey, "Enter", enter)
+		add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
+		letter(idle, 's', i18n.T("search"))
+		letter(hosts, 'f', i18n.T("filter"))
+		letter(hosts, 'o', i18n.T("sort"))
+		letter(idle && m.tab != tabCheck, 'n', i18n.T("new"))
+		letter(idle && m.tab != tabCheck, 'e', i18n.T("edit"))
+		letter(hosts, 't', i18n.T("tag"))
+		letter(hosts, 'b', i18n.T("jump host on or off"))
+		letter(idle && m.tab == tabPatterns, 'c', i18n.T("correct"))
+		add(true, tabKey, "Tab", i18n.T("view"))
+		letter(idle, 'q', i18n.T("quit"))
+		add(idle && m.tab != tabCheck, tea.KeyPressMsg{Code: tea.KeyDelete}, i18n.T("Del"), i18n.T("delete"))
+		letter(hosts, 'x', i18n.T("remove tag"))
+		letter(hosts, 'w', i18n.T("tunnel"))
+		letter(idle, 'r', i18n.T("reload"))
+		letter(idle, 'l', i18n.T("language"))
 	}
 	var out []piece
 	used := 0
@@ -266,10 +293,16 @@ func (m *model) renderPieces(pieces []piece) string {
 }
 
 func (m *model) zones() []zone {
-	out := m.headerZones()
-	lines := map[int][]piece{
-		0: m.tabPieces(), searchLine: m.searchPieces(), filterLine: m.filterPieces(), m.height - 1: m.hintPieces(),
+	if m.form != nil {
+		return append(m.formZones(), m.pieceZones(map[int][]piece{m.height - 1: m.hintPieces()})...)
 	}
+	return append(m.headerZones(), m.pieceZones(map[int][]piece{
+		0: m.tabPieces(), searchLine: m.searchPieces(), filterLine: m.filterPieces(), m.height - 1: m.hintPieces(),
+	})...)
+}
+
+func (m *model) pieceZones(lines map[int][]piece) []zone {
+	var out []zone
 	for y, pieces := range lines {
 		x := 0
 		for _, p := range pieces {

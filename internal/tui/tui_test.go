@@ -400,7 +400,8 @@ func TestFixShortNames(t *testing.T) {
 		File:    file,
 		Changes: []sshconfig.Change{{Name: "web01", Options: []string{"User admin"}}},
 	}
-	press(m, "5", "a")
+	m.survey.Problems = []sshconfig.Problem{{Kind: sshconfig.ShortNamesDiffer}}
+	press(m, "0", "a")
 	if m.menu == nil || !strings.Contains(m.View().Content, "web01: User admin") {
 		t.Fatal("the changes must be shown first")
 	}

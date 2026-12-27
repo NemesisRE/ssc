@@ -1,0 +1,14 @@
+# General settings in front of an Include win over the included files.
+exec ssc -F config check
+stdout 'config:4: warning: '
+stdout 'config.d'
+
+-- config --
+Host *
+  User general
+
+Include config.d/*
+-- config.d/work.conf --
+Host web web.example.com
+  HostName web.example.com
+  User special

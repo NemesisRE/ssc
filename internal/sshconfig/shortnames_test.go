@@ -58,7 +58,8 @@ func TestShortNameFileNeedsAnInclude(t *testing.T) {
 		"config.d/*":      "config.d/zz-ssc.conf",
 		"config.d/*.conf": "config.d/zz-ssc.conf",
 		"config.d/10-*":   "",
-		"missing/*":       "",
+		"missing/*":       "missing/zz-ssc.conf",
+		"many*/*":         "",
 		"config.override": "",
 		"../elsewhere/*":  "",
 	} {
@@ -66,7 +67,7 @@ func TestShortNameFileNeedsAnInclude(t *testing.T) {
 		if want != "" {
 			want = filepath.Join(dir, want)
 		}
-		if got := c.shortNameFile(); got != want {
+		if got := c.IncludedFile(ShortNameFile); got != want {
 			t.Errorf("%s: %q, want %q", pattern, got, want)
 		}
 	}

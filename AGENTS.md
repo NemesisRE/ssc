@@ -18,6 +18,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `cmd/ssc` | Entry point |
 | `internal/cli` | Commands without interface: `check`, `list`, `version` |
 | `internal/sshconfig` | Reads config files, finds problems, asks `ssh -G` |
+| `internal/edit` | Changes config files: plan, backup, write, check, undo |
 | `internal/control` | Shared connections to jump hosts, and tunnels |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.toml` |
@@ -40,6 +41,10 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - Start `ssh -f` in its own process group (`runDetached`). Otherwise the `ssh` it
   starts for a `ProxyJump` dies with the terminal, and the tunnel with it.
 - Run text from files through `sshconfig.Clean` before showing it.
+- Change SSH config files only through `internal/edit`. It keeps every line that is
+  not affected and takes a change back if other hosts change without warning.
+- Never connect with a config whose jump host leads back to itself, not even in a
+  test: `ssh` then starts itself without end. `ssh -G` is safe.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.
 - Say in the pull request what was not tested, for example on real Windows.

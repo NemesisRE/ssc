@@ -19,6 +19,7 @@ type menu struct {
 	cursor int
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
+	cancel func() tea.Cmd // instead of only closing it
 }
 
 type menuItem struct {
@@ -63,9 +64,17 @@ func (m *model) menuKey(name string) tea.Cmd {
 	case "down", "j":
 		m.menu.step(1)
 	case "esc", "q":
-		m.menu = nil
+		return m.closeMenu()
 	case "enter", "space":
 		return m.choose()
+	}
+	return nil
+}
+
+func (m *model) closeMenu() tea.Cmd {
+	cancel := m.menu.cancel
+	if m.menu = nil; cancel != nil {
+		return cancel()
 	}
 	return nil
 }
@@ -171,8 +180,7 @@ func (m *model) clickMenu(x, y int) tea.Cmd {
 	left, top, width, rows, first := m.menuBox()
 	row := y - top - 2 + first // border and title
 	if x < left || x >= left+width+4 || y < top || y >= top+rows+4 {
-		m.menu = nil
-		return nil
+		return m.closeMenu()
 	}
 	if y < top+2 || row >= first+rows || row >= len(m.menu.items) || m.menu.items[row].heading {
 		return nil
