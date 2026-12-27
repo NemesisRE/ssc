@@ -84,7 +84,12 @@ func (m *model) render() string {
 	draw(m.hints())
 	screen := strings.Join(lines, "\n")
 	if m.menu != nil {
-		return m.renderMenu(screen)
+		return m.renderMenu(m.menu, screen)
+	}
+	if m.prompt != nil {
+		if d := m.prompt.menu(); d != nil {
+			return m.renderMenu(d, screen)
+		}
 	}
 	return screen
 }
@@ -302,6 +307,10 @@ func (m *model) hintPieces() []piece {
 			letter(true, k.key, k.text)
 		}
 		add(true, escKey, "Esc", i18n.T("close"))
+	case m.prompt != nil:
+		add(true, enterKey, "Enter", i18n.T("save"))
+		add(len(m.prompt.matches()) > 0, tabKey, "Tab", i18n.T("take over"))
+		add(true, escKey, "Esc", i18n.T("cancel"))
 	default:
 		enter := map[tab]string{
 			tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),

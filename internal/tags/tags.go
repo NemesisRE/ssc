@@ -55,7 +55,16 @@ func Colour(group string, n int) int {
 	return int(sum % uint32(n)) //nolint:gosec // n is a small constant
 }
 
-func valid(text string) bool {
+// Standard returns the tags that ssc suggests without other settings.
+func Standard() []string {
+	return []string{
+		"ENV::prod", "ENV::staging", "ENV::test", "ENV::dev",
+		"SVC:web", "SVC:db", "SVC:dns", "SVC:mail", "SVC:monitoring",
+	}
+}
+
+// Valid reports whether text is a tag.
+func Valid(text string) bool {
 	t := Parse(text)
 	return text != "" && !strings.HasPrefix(text, ":") && strings.TrimSpace(t.Value) != "" &&
 		!strings.ContainsFunc(text, func(r rune) bool { return r == ',' || r < ' ' || r == 0x7f })
@@ -65,7 +74,7 @@ func valid(text string) bool {
 // of the group's current value instead of failing with a ConflictError.
 func Add(list []string, text string, replace bool) ([]string, error) {
 	text = strings.TrimSpace(text)
-	if !valid(text) {
+	if !Valid(text) {
 		return list, ErrInvalid
 	}
 	if slices.ContainsFunc(list, func(old string) bool { return strings.EqualFold(old, text) }) {

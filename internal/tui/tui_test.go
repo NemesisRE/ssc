@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -414,7 +415,7 @@ func TestSettingsMenu(t *testing.T) {
 	choose("Nord")
 	choose("Deutsch")
 	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, Language: "de"}
-	if got, err := config.Load(m.settings); err != nil || got != want {
+	if got, err := config.Load(m.settings); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("settings: %+v, %v", got, err)
 	}
 	if style != "p10k" || !nerdFont || i18n.T("quit") != "beenden" {
@@ -563,5 +564,55 @@ func TestTabTitles(t *testing.T) {
 			t.Errorf("%s: a view is missing:\n%s", name, s)
 		}
 		i18n.SetLanguage("en")
+	}
+}
+
+func TestTagSuggestions(t *testing.T) {
+	m := start(t, 120, 30)
+	press(m, "t", "n")
+	if s := ansi.Strip(m.render()); !strings.Contains(s, "ENV::prod") || !strings.Contains(s, "SVC:web") {
+		t.Fatalf("the standard tags are missing:\n%s", s)
+	}
+	press(m, "down", "down", "enter")
+	press(m, "n", "db", "down", "enter")
+	if got := strings.Join(m.tagsOf(0), "|"); got != "ENV::staging|SVC:db" {
+		t.Errorf("chosen: %q, status %q", got, m.status)
+	}
+	// What is typed counts, as long as nothing is selected.
+	press(m, "n", "we", "enter")
+	if got := m.tagsOf(0); len(got) != 3 || got[2] != "we" {
+		t.Errorf("typed: %q", got)
+	}
+	// A second value of a scoped group asks, also when it was suggested.
+	press(m, "n", "::prod", "tab", "enter")
+	if m.menu == nil || !strings.Contains(m.menu.title, "ENV::staging") {
+		t.Error("no question about the conflict")
+	}
+	press(m, "esc")
+
+	// Tags in use come after the standard ones and keep their spelling.
+	m.own.SuggestedTags = []string{"important", "svc:DB"}
+	if got := strings.Join(m.suggestTags(nil), "|"); got != "important|SVC:db|ENV::staging|we" {
+		t.Errorf("own suggestions: %q", got)
+	}
+	if got := strings.Join(m.suggestTags([]string{"we"}), "|"); got != "important|SVC:db|ENV::staging" {
+		t.Errorf("the host has that tag already: %q", got)
+	}
+
+	// With the mouse.
+	press(m, "down", "t", "n")
+	for y, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+		if strings.Contains(l, "important") {
+			m.Update(tea.MouseClickMsg{X: 8, Y: y, Button: tea.MouseLeft})
+			break
+		}
+	}
+	if got := m.tagsOf(1); len(got) != 1 || got[0] != "important" {
+		t.Errorf("clicked: %q", got)
+	}
+	press(m, "n")
+	m.Update(tea.MouseClickMsg{X: 100, Y: 20, Button: tea.MouseLeft})
+	if m.prompt != nil {
+		t.Error("a click elsewhere must close the prompt")
 	}
 }

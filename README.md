@@ -128,9 +128,16 @@ with ssc, and they cannot ask for a password.
 
 ### Tags
 
-A tag is plain (`important`), grouped (`Service:Web`) or scoped
-(`Environment::Prod`). A host can have several tags of a group, but only one value
-of a scoped group.
+A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A host can
+have several tags of a group, but only one value of a scoped group.
+
+ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+never sets a tag by itself. To suggest others, list them in the
+[settings](#settings):
+
+```toml
+suggested_tags = ["ENV::prod", "ENV::dev", "SVC:web", "important"]
+```
 
 ### Settings
 

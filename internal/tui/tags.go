@@ -26,7 +26,7 @@ func (m *model) tagsOf(host int) []string {
 	return m.tags.Get(m.survey.Hosts[host].Names())
 }
 
-// allTags lists every tag in use once, for completion.
+// allTags lists every tag in use once.
 func (m *model) allTags() []string {
 	var out []string
 	for i := range m.survey.Hosts {
@@ -37,6 +37,27 @@ func (m *model) allTags() []string {
 		}
 	}
 	slices.SortFunc(out, compareFold)
+	return out
+}
+
+// suggestTags lists the standard tags and all others in use, without those that
+// the host has already.
+func (m *model) suggestTags(have []string) []string {
+	used := m.allTags()
+	standard := m.own.SuggestedTags
+	if standard == nil {
+		standard = tags.Standard()
+	}
+	var out []string
+	for _, t := range slices.Concat(standard, used) {
+		// The way it is written already wins, so that there is only one.
+		if i := slices.IndexFunc(used, func(u string) bool { return strings.EqualFold(u, t) }); i >= 0 {
+			t = used[i]
+		}
+		if !containsFold(out, t) && !containsFold(have, t) {
+			out = append(out, t)
+		}
+	}
 	return out
 }
 
@@ -82,24 +103,14 @@ func (m *model) reopenTags(names []string, at int) {
 
 // askTagText asks for a new tag, or for a new text of the tag old.
 func (m *model) askTagText(names []string, old string) {
-	label := i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])
+	label := i18n.Tf("Tag for %s:", names[0])
 	if old != "" {
 		label = i18n.Tf("Edit tag %s:", old)
 	}
-	p := &prompt{input: newInput(label, "", old)}
-	p.complete = func(text string) string {
-		for _, t := range m.allTags() {
-			if text != "" && len(t) > len(text) && strings.EqualFold(t[:len(text)], text) {
-				return t
-			}
-		}
-		return text
-	}
-	p.submit = func(text string) tea.Cmd {
+	m.prompt = newPrompt(label, old, m.suggestTags(m.tags.Get(names)), func(text string) tea.Cmd {
 		m.setTag(names, old, strings.TrimSpace(text), false)
 		return nil
-	}
-	m.prompt = p
+	})
 }
 
 // setTag adds a tag, or changes the tag old if there is one.
