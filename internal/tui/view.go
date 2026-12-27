@@ -535,6 +535,8 @@ func (m *model) renderList() []string {
 			text = i18n.T("reading settings …")
 		case m.tab == tabImport && m.imports.scanning:
 			text = i18n.T("looking for hosts …")
+		case m.tab == tabImport && m.query == "" && m.target() != "":
+			text = i18n.Tf("The team list %s has all hosts that ssc knows.", m.target())
 		case m.tab == tabImport && m.query == "":
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabCheck && m.query == "":
@@ -774,7 +776,11 @@ func (m *model) buttons() strip {
 	case tabTunnels:
 		add(enter, map[bool]string{false: i18n.T("Start"), true: i18n.T("Stop")}[m.isOpen(i)])
 	case tabImport:
-		add(enter, i18n.Tf("Create %d", len(m.picked())))
+		if m.target() == "" {
+			add(enter, i18n.Tf("Create %d", len(m.picked())))
+		} else {
+			add(enter, i18n.Tf("Write %d", len(m.picked())))
+		}
 		add(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Select"))
 		return s
 	case tabCheck:

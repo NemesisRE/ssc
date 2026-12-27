@@ -92,7 +92,7 @@ func Parse(data []byte) (List, error) {
 	}
 	for _, h := range l.Hosts {
 		once(h.Name)
-		wrong = append(wrong, h.check()...)
+		wrong = append(wrong, h.Check()...)
 	}
 	if len(wrong) > 0 {
 		return List{}, errors.Join(wrong...)
@@ -123,7 +123,8 @@ func (j JumpHost) check() []error {
 	return c.wrong
 }
 
-func (h Host) check() []error {
+// Check reports values that a list cannot have.
+func (h Host) Check() []error {
 	c := checker{name: h.Name}
 	c.want(isAddress(h.Name), "name", h.Name)
 	c.want(h.Address == "" || isAddress(h.Address), "address", h.Address)
@@ -390,11 +391,21 @@ func diff[T any](old, now []T, name, describe func(T) string) []string {
 		}
 		out = append(out, text)
 	}
-	find := func(list []T, x T) int {
-		return slices.IndexFunc(list, func(y T) bool { return name(x) == name(y) })
+	index := func(list []T) func(T) int {
+		at := make(map[string]int, len(list))
+		for i, x := range list {
+			at[name(x)] = i
+		}
+		return func(x T) int {
+			if i, ok := at[name(x)]; ok {
+				return i
+			}
+			return -1
+		}
 	}
+	inOld, inNow := index(old), index(now)
 	for _, x := range now {
-		switch i := find(old, x); {
+		switch i := inOld(x); {
 		case i < 0:
 			line("+", x)
 		case describe(old[i]) != describe(x):
@@ -402,7 +413,7 @@ func diff[T any](old, now []T, name, describe func(T) string) []string {
 		}
 	}
 	for _, x := range old {
-		if find(now, x) < 0 {
+		if inNow(x) < 0 {
 			line("-", x)
 		}
 	}

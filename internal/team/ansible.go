@@ -64,7 +64,7 @@ func FromAnsible(r io.Reader) (l List, skipped []error, err error) {
 			}
 			_ = json.Unmarshal([]byte(strings.Trim(string(v.Port), `"`)), &h.Port) // a template stays 0
 		}
-		if wrong := h.check(); len(wrong) > 0 {
+		if wrong := h.Check(); len(wrong) > 0 {
 			skipped = append(skipped, wrong...)
 			continue
 		}

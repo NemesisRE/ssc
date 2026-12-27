@@ -193,6 +193,13 @@ The list shows the jump host and user that your patterns give each host. `Space`
 a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
 no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
 
+`l` chooses where the hosts go: into your SSH config or into a [team list](#team-lists).
+For a team list, the view shows what the list lacks, including hosts of your own config,
+and selects nothing by itself. `Enter` writes all selected hosts in one commit, together
+with the jump hosts that they need. The preview also offers to write the users that differ
+from your local one. Hosts behind several jump hosts are not offered,
+because a list cannot describe them.
+
 ### Team lists
 
 A team can share its hosts and jump hosts in a YAML file, in a Git repository such as
@@ -222,7 +229,8 @@ hosts:
 - **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
   come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
-  has another user than your local one, you choose whether the list gets it.
+  has another user than your local one, you choose whether the list gets it. The
+  [import](#import) view adds many hosts at once.
 - **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
   Raw SSH options such as `ProxyCommand` are not possible in a list.
 

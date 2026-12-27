@@ -460,3 +460,22 @@ func TestPublish(t *testing.T) {
 		t.Error("a refused change must not count")
 	}
 }
+
+func TestAdditions(t *testing.T) {
+	a := Additions{
+		JumpHosts: []JumpHost{{Name: "gate", Address: "gate.example.com"}, {Name: "new", Address: "new.example.com"}},
+		Hosts:     []Host{{Name: "a.example.com", Jump: "gate"}, {Name: "b.example.com", Jump: "new"}, {Name: "192.0.2.7"}},
+	}
+	if a.Title() != "Add 3 hosts" || Slug(a.Title()) != "add-3-hosts" {
+		t.Errorf("title %q", a.Title())
+	}
+	// Somebody else was faster with one host and one jump host.
+	got, err := a.Apply([]byte("version: 1\njump_hosts:\n  - {name: gate, address: other.example.com} # keep\nhosts:\n  - name: A.example.com\n"))
+	want := "version: 1\njump_hosts:\n  - {name: gate, address: other.example.com} # keep\n  - name: new\n    address: new.example.com\nhosts:\n  - name: A.example.com\n  - name: b.example.com\n    jump: new\n  - name: 192.0.2.7\n"
+	if err != nil || string(got) != want {
+		t.Errorf("error %v, list:\n%s", err, got)
+	}
+	if _, err := a.Apply(got); err == nil {
+		t.Error("nothing to add must be an error")
+	}
+}
