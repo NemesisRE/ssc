@@ -17,22 +17,11 @@ archives:
     files: [LICENSE, README.md]
 checksum:
   name_template: checksums.txt
+git:
+  ignore_tags: [preview] # moves with main, is no version
 snapshot:
-  version_template: "{{ incpatch .Version }}-dev.{{ .ShortCommit }}"
+  # The preview workflow passes the version of the next release.
+  version_template: '{{ envOrDefault "NEXT_VERSION" (incpatch .Version) }}-dev.{{ .ShortCommit }}'
+# Release Drafter writes the notes, the workflows upload the files.
 changelog:
-  use: github
-  sort: asc
-  groups:
-    - title: New
-      regexp: '^.*?feat(\(.+\))?!?:.+$'
-      order: 0
-    - title: Fixed
-      regexp: '^.*?fix(\(.+\))?!?:.+$'
-      order: 1
-    - title: Other
-      order: 2
-  filters:
-    exclude: ['^chore\(deps\)', '^ci', '^test', '^docs']
-release:
-  draft: true # a person reads the notes and publishes
-  prerelease: auto
+  disable: true

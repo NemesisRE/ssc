@@ -53,12 +53,19 @@ backups are in `~/.ssh`.
 
 ## Releases
 
-Versions follow [Semantic Versioning](https://semver.org). To release, push a tag
-from `main`:
+Versions follow [Semantic Versioning](https://semver.org). The titles of the merged
+pull requests decide the next one: `feat` and `!` raise the second number, everything
+else the third. From 1.0 on, `!` raises the first number; change this in
+`.github/release-drafter.yml` with that release.
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+After each merge, once CI is green on `main`:
 
-CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and creates
-a **draft** release. Read the notes, then publish it.
+- [Release Drafter](https://github.com/release-drafter/release-drafter) updates the
+  **draft** of the next release and its notes.
+- The prerelease `preview` gets new files for all platforms.
+
+To release, open the draft on GitHub, read the notes and publish it. This creates
+the tag. CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and
+adds the files a few minutes later. To see the files before others do, push the tag
+of the draft first (`git tag v0.1.0 && git push origin v0.1.0`), and publish the
+draft when the files are there.
