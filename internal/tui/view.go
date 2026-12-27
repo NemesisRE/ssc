@@ -25,6 +25,10 @@ const (
 	detailFrom   = 110 // show details beside the list from this width on
 	columnGap    = 2
 	maxCellWidth = 48
+
+	// The marker shows the selected row in terminals without colours.
+	marker   = "› "
+	noMarker = "  "
 )
 
 // Colours of the One Dark Pro theme.
@@ -249,15 +253,15 @@ func (m *model) renderList() string {
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
 	head := header(m.tab)
-	widths := columnWidths(head, all, width)
-	lines = append(lines, heading.Render(m.fit(joinCells(head, widths), width)))
+	widths := columnWidths(head, all, width-len(noMarker))
+	lines = append(lines, heading.Render(m.fit(noMarker+joinCells(head, widths), width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		cells := all[rows[pos]]
-		line := m.fit(joinCells(cells, widths), width)
+		line := m.fit(noMarker+joinCells(cells, widths), width)
 		switch {
 		case pos == m.cursor[m.tab]:
-			line = selected.Render(line)
+			line = selected.Render(m.fit(marker+joinCells(cells, widths), width))
 		case m.tab == tabHosts && m.survey.Settings[rows[pos]].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[rows[pos]].Severity == sshconfig.Error:
 			line = bad.Render(line)
@@ -274,7 +278,7 @@ func (m *model) renderList() string {
 		case m.tab == tabCheck && m.query == "":
 			text = i18n.T("No problems found.")
 		}
-		lines = append(lines, dim.Render(m.fit(text, width)))
+		lines = append(lines, dim.Render(m.fit(noMarker+text, width)))
 	}
 	for len(lines) <= height {
 		lines = append(lines, strings.Repeat(" ", width))

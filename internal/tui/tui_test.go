@@ -204,3 +204,12 @@ func TestEscapeSequencesAreHarmless(t *testing.T) {
 		t.Error("control characters from the config reached the screen")
 	}
 }
+
+// TestSelectionWithoutColours covers NO_COLOR and simple terminals.
+func TestSelectionWithoutColours(t *testing.T) {
+	m := start(t, 120, 24)
+	press(m, "down")
+	if !strings.Contains(ansi.Strip(m.render()), "\n› gate ") {
+		t.Error("the selected row has no marker")
+	}
+}
