@@ -62,7 +62,7 @@ func (c *Config) Hosts() []Host {
 func (c *Config) Patterns() []Block {
 	var out []Block
 	for _, b := range c.Blocks {
-		if b.Match || len(concreteNames(b)) == 0 {
+		if (b.Match || len(concreteNames(b)) == 0) && !b.OfTeamHost() {
 			out = append(out, b)
 		}
 	}

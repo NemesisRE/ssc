@@ -8,6 +8,8 @@ Usage:
   ssc check       look for problems in your SSH config
   ssc list        print all hosts
   ssc ssh ...     run ssh and remember when you connected to which host
+  ssc export-ansible < file
+                  turn the output of "ansible-inventory --list" into a team list
   ssc version     print the version
 
 Options:

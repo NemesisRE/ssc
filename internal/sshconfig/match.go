@@ -105,7 +105,7 @@ func (c *Config) Origins(h Host, s Settings) []Origin {
 	}
 	var out []Origin
 	for _, e := range effective {
-		if o, ok := c.origin(e.key, h.Name, s); ok && sameValue(o.Value, e.value) {
+		if o, ok := c.origin(e.key, h.Name, s); ok && !o.Block.OfTeamHost() && sameValue(o.Value, e.value) {
 			out = append(out, o)
 		}
 	}

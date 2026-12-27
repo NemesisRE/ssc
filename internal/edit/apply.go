@@ -64,6 +64,7 @@ type FileChange struct {
 	before []byte
 	exists bool
 	after  []byte
+	remove bool
 }
 
 // Result tells what a change did.
@@ -102,6 +103,9 @@ func (e Editor) Editable(ctx context.Context, path string) error {
 	}
 	if rel, err := filepath.Rel(folder, abs); err != nil || !filepath.IsLocal(rel) {
 		return errors.New(i18n.Tf("%s is outside of %s, ssc does not change it", path, folder))
+	}
+	if sshconfig.IsTeamFile(abs) {
+		return errors.New(i18n.T("This comes from a team list, please change it there."))
 	}
 	if managed(ctx, abs) {
 		return errors.New(i18n.Tf("chezmoi manages %s, please change it there", path))
@@ -149,7 +153,7 @@ func (e Editor) Apply(ctx context.Context, p *Plan) (*Result, error) {
 		res.Backups = append(res.Backups, backup)
 	}
 	for i, c := range p.Changes {
-		if err := write(c.Path, c.after); err != nil {
+		if err := c.apply(); err != nil {
 			return nil, errors.Join(err, undo(p.Changes[:i]))
 		}
 	}
@@ -252,6 +256,13 @@ func prune(folder, name string) {
 	for _, old := range own[min(len(own), keepBackups):] {
 		_ = os.Remove(filepath.Join(folder, old))
 	}
+}
+
+func (c FileChange) apply() error {
+	if c.remove {
+		return os.Remove(c.Path)
+	}
+	return write(c.Path, c.after)
 }
 
 func undo(changes []FileChange) error {

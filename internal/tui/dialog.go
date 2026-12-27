@@ -17,6 +17,7 @@ type menu struct {
 	help   string
 	items  []menuItem
 	cursor int
+	scroll int  // lines below the last choice, such as a long preview
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
@@ -29,6 +30,8 @@ type menuKey struct {
 	key  rune
 	text string
 	run  func(item int)
+	// start is run for what goes on in the background or in the terminal.
+	start func(item int) tea.Cmd
 }
 
 type menuItem struct {
@@ -98,6 +101,9 @@ func (d *menu) step(delta int) {
 	next := d.cursor + delta
 	if delta == 0 {
 		delta = 1
+	} else if delta < 0 && d.scroll > 0 {
+		d.scroll--
+		return
 	}
 	for next >= 0 && next < len(d.items) {
 		if !d.items[next].heading {
@@ -106,6 +112,9 @@ func (d *menu) step(delta int) {
 		}
 		next += delta
 	}
+	if delta > 0 && len(d.items) > 0 && d.items[len(d.items)-1].heading {
+		d.scroll++ // menuBox limits it
+	}
 }
 
 func (m *model) menuKey(name string) tea.Cmd {
@@ -113,6 +122,9 @@ func (m *model) menuKey(name string) tea.Cmd {
 		if name == string(k.key) {
 			d := m.menu
 			m.menu = nil
+			if k.start != nil {
+				return k.start(d.cursor)
+			}
 			k.run(d.cursor)
 			return nil
 		}
@@ -200,6 +212,9 @@ func editText(text string, msg tea.KeyPressMsg, name string) string {
 // menuBox returns the menu's position and how many items fit.
 func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	width = max(ansi.StringWidth(d.title), ansi.StringWidth(d.help))
+	if len(d.items) > m.height-m.layout().head-6 {
+		width += 14 // for the note that there is more
+	}
 	for _, it := range d.items {
 		width = max(width, ansi.StringWidth(it.label)+2)
 	}
@@ -212,6 +227,8 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	if d.cursor < rows {
 		first = 0
 	}
+	d.scroll = min(d.scroll, max(0, len(d.items)-rows-first))
+	first += d.scroll
 	x, y = 2, top
 	if d.at != nil { // beside the mouse, but completely visible
 		x = max(0, min(d.at[0], m.width-width-4))
@@ -236,7 +253,11 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		}
 		lines = append(lines, text)
 	}
-	lines = append(lines, dim.Background(panel).Render(m.fit(d.help, width)))
+	help := d.help
+	if first+rows < len(d.items) {
+		help = "↓ " + i18n.Tf("%d more", len(d.items)-first-rows) + " · " + help
+	}
+	lines = append(lines, dim.Background(panel).Render(m.fit(help, width)))
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
 		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
 	canvas := lipgloss.NewCanvas(m.width, m.height)

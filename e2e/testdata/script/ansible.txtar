@@ -1,0 +1,24 @@
+# An inventory becomes a team list, without its secrets.
+stdin inventory.json
+exec ssc export-ansible
+cmp stdout want.yaml
+stderr 'bad.example.com: address "\{\{ address \}\}" is not valid'
+
+stdin broken.json
+! exec ssc export-ansible
+stderr .
+
+-- inventory.json --
+{"_meta": {"hostvars": {
+  "web01.example.com": {"ansible_host": "192.0.2.1", "db_password": "secret"},
+  "bad.example.com": {"ansible_host": "{{ address }}"}}},
+ "all": {"children": ["ungrouped", "web"]},
+ "web": {"hosts": ["web01.example.com", "bad.example.com"]}}
+-- broken.json --
+[all]
+-- want.yaml --
+version: 1
+hosts:
+  - name: web01.example.com
+    address: 192.0.2.1
+    tags: ['Ansible:web']

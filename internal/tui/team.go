@@ -1,0 +1,415 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
+)
+
+// maxTeamHosts limits the hosts in the preview. Jump hosts are always shown.
+const maxTeamHosts = 200
+
+// teamState is what the interface knows of the team lists.
+type teamState struct {
+	dir      string // where ssc keeps them, empty if there is no place
+	lists    []teamList
+	fetching bool
+	combined team.Combined
+	hosts    map[string]team.Host // by name in lower case
+}
+
+// teamList is one source.
+type teamList struct {
+	source team.Source
+	used   team.List // what the user has taken over
+	since  time.Time // when, zero for never
+	next   *team.List
+	err    string
+}
+
+// teamMsg brings what was fetched, by the name of the source.
+type teamMsg struct {
+	found map[string]fetched
+	loud  bool // the user asked for it
+}
+
+type fetched struct {
+	list team.List
+	err  error
+}
+
+// openTeam follows the settings and keeps what is known already.
+func (m *model) openTeam() {
+	old := m.team.lists
+	m.team.lists = nil
+	for _, t := range m.own.TeamLists {
+		l := teamList{source: t.Source(m.team.dir)}
+		if i := slices.IndexFunc(old, func(o teamList) bool { return o.source == l.source }); i >= 0 {
+			l = old[i]
+		}
+		l.used, l.since = l.source.Accepted()
+		m.team.lists = append(m.team.lists, l)
+	}
+	m.combineTeam()
+}
+
+// combineTeam works out the tags and sources of the hosts.
+func (m *model) combineTeam() {
+	if m.survey == nil {
+		return
+	}
+	m.team.combined = m.combineWith(-1, nil)
+	m.team.hosts = map[string]team.Host{}
+	for _, h := range m.team.combined.Hosts {
+		m.team.hosts[strings.ToLower(h.Name)] = h
+	}
+}
+
+// combineWith merges the lists in use, with another one in the place of at. A
+// nil list leaves it out.
+func (m *model) combineWith(at int, list *team.List) team.Combined {
+	var all []team.Named
+	for i, l := range m.team.lists {
+		switch {
+		case i != at:
+			all = append(all, team.Named{Name: l.source.Name, List: l.used})
+		case list != nil:
+			all = append(all, team.Named{Name: l.source.Name, List: *list})
+		}
+	}
+	return team.Combine(all, m.editor().Own())
+}
+
+func (m *model) teamHost(host int) (team.Host, bool) {
+	for _, n := range m.survey.Hosts[host].Names() {
+		if h, ok := m.team.hosts[strings.ToLower(n)]; ok {
+			return h, true
+		}
+	}
+	return team.Host{}, false
+}
+
+func (m *model) teamTags(host int) []string {
+	h, _ := m.teamHost(host)
+	return h.Tags
+}
+
+// sourceName is the file of a host, or the list that it comes from.
+func (m *model) sourceName(host int) string {
+	file := m.survey.Hosts[host].File
+	if sshconfig.IsTeamFile(file) {
+		if h, ok := m.teamHost(host); ok {
+			return i18n.Tf("team %s", m.team.combined.From[strings.ToLower(h.Name)])
+		}
+	}
+	return baseName(file)
+}
+
+func (m *model) addTeamTags(d *menu, host int) {
+	list := m.teamTags(host)
+	if len(list) == 0 {
+		return
+	}
+	d.items = append(d.items, menuItem{label: i18n.T("From a team list"), heading: true})
+	for _, t := range list {
+		d.items = append(d.items, menuItem{label: "  " + t, heading: true})
+	}
+}
+
+// teamConflict returns the tag of a team list that excludes text.
+func (m *model) teamConflict(names []string, text string) string {
+	for _, n := range names {
+		var conflict *tags.ConflictError
+		if _, err := tags.Add(m.team.hosts[strings.ToLower(n)].Tags, text, false); errors.As(err, &conflict) {
+			return conflict.Old
+		}
+	}
+	return ""
+}
+
+// fetchTeam looks for new versions of all lists in the background, without
+// asking for a login.
+func (m *model) fetchTeam(loud bool) tea.Cmd {
+	if len(m.team.lists) == 0 || m.team.fetching {
+		return nil
+	}
+	m.team.fetching = true
+	sources := make([]team.Source, len(m.team.lists))
+	for i, l := range m.team.lists {
+		sources[i] = l.source
+	}
+	return func() tea.Msg {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		msg := teamMsg{found: map[string]fetched{}, loud: loud}
+		for _, s := range sources {
+			wg.Go(func() {
+				var f fetched
+				if f.err = s.Fetch(m.ctx); f.err == nil {
+					f.list, f.err = s.Read(m.ctx)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				msg.found[s.Name] = f
+			})
+		}
+		wg.Wait()
+		return msg
+	}
+}
+
+// fetchedTeam remembers what is new. Nothing is taken over yet.
+func (m *model) fetchedTeam(msg teamMsg) {
+	m.team.fetching = false
+	var fresh, failed []string
+	for i := range m.team.lists {
+		l := &m.team.lists[i]
+		f, ok := msg.found[l.source.Name]
+		if !ok {
+			continue
+		}
+		if l.err = ""; f.err != nil {
+			l.err = oneLine(f.err.Error())
+			failed = append(failed, l.source.Name)
+			continue
+		}
+		l.next = nil
+		if jumps, hosts := f.list.Diff(l.used); l.since.IsZero() || len(jumps)+len(hosts) > 0 {
+			l.next = &f.list
+			fresh = append(fresh, l.source.Name)
+		}
+	}
+	switch {
+	case len(fresh) > 0:
+		m.say(i18n.Tf("New version of the team lists: %s. g shows what changes.", strings.Join(fresh, ", ")), false)
+	case len(failed) > 0:
+		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
+	case msg.loud:
+		m.say(i18n.T("The team lists are up to date."), false)
+	}
+	if m.menu != nil && m.menu.title == teamTitle() { // shows the old state
+		cursor := m.menu.cursor
+		m.openMenu(m.teamMenu())
+		m.menu.cursor = min(cursor, max(0, len(m.team.lists)-1))
+	}
+}
+
+func teamTitle() string { return i18n.T("Team lists") }
+
+func (m *model) teamMenu() *menu {
+	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, r refresh, l log in, d stop using, Esc closes")}
+	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
+	if len(m.team.lists) == 0 {
+		d.help = i18n.T("n new, Esc closes")
+		d.keys = []menuKey{add}
+		d.items = []menuItem{{label: i18n.T("No team list yet, n adds one"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		return d
+	}
+	for i, l := range m.team.lists {
+		state := i18n.T("up to date")
+		switch {
+		case m.team.fetching:
+			state = i18n.T("is being fetched")
+		case l.next != nil:
+			state = i18n.T("new version, Enter shows it")
+		case l.err != "":
+			state = i18n.T("not up to date")
+		}
+		if !l.since.IsZero() {
+			state += ", " + i18n.Tf("in use since %s", l.since.Format("2006-01-02 15:04"))
+		}
+		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, run: func() tea.Cmd { return m.takeOver(i) }})
+	}
+	d.keys = []menuKey{
+		add,
+		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
+		{key: 'l', text: i18n.T("log in"), start: m.loginTeam},
+		{key: 'd', text: i18n.T("stop using"), start: m.removeTeamList},
+	}
+	for _, l := range m.team.lists {
+		if l.err != "" {
+			d.items = append(d.items, menuItem{label: l.source.Name + ": " + l.err, heading: true})
+		}
+	}
+	for _, n := range m.team.combined.Notes {
+		d.items = append(d.items, menuItem{label: n, heading: true})
+	}
+	return d
+}
+
+// takeOver shows what a list would change, and uses it after a yes.
+func (m *model) takeOver(i int) tea.Cmd {
+	l := m.team.lists[i]
+	if l.next == nil {
+		if l.err != "" {
+			m.say(l.err, true)
+		} else {
+			m.say(i18n.Tf("The team list %s is up to date.", l.source.Name), false)
+		}
+		return nil
+	}
+	if m.survey.Config.IncludedFile(sshconfig.TeamFile) == "" {
+		return m.askSetup()
+	}
+	next := *l.next
+	all := m.combineWith(i, &next)
+	p, err := m.editor().Team(all.Render(m.editor().Own()))
+	if err == nil {
+		p.Preview = teamPreview(next, l.used, all.Notes)
+	}
+	return m.confirm(i18n.Tf("Use the new version of %s?", l.source.Name), i18n.T("Take over"), p, err, func() string {
+		if err := l.source.Accept(next); err != nil {
+			return oneLine(err.Error())
+		}
+		m.team.lists[i].next = nil
+		m.openTeam()
+		m.clamp()
+		return i18n.Tf("Team list %s taken over", l.source.Name)
+	})
+}
+
+func teamPreview(next, old team.List, notes []string) string {
+	jumps, hosts := next.Diff(old)
+	var out []string
+	if len(jumps) > 0 {
+		out = append(out, i18n.T("Jump hosts. Your logins go through them, so only accept what you expect:"))
+		out = append(append(out, jumps...), "")
+	}
+	if len(notes) > 0 {
+		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")
+	}
+	out = append(out, i18n.Tf("Hosts: %d changes", len(hosts)))
+	more := len(hosts) - maxTeamHosts
+	if out = append(out, hosts[:min(len(hosts), maxTeamHosts)]...); more > 0 {
+		out = append(out, i18n.Tf("%d more", more))
+	}
+	return strings.Join(out, "\n")
+}
+
+// removeTeamList stops using a list. Its hosts go away with it.
+func (m *model) removeTeamList(i int) tea.Cmd {
+	l := m.team.lists[i]
+	forget := func() string {
+		err := config.RemoveTeamList(m.settings, l.source.Name)
+		if err == nil {
+			err = l.source.Forget()
+		}
+		m.reloadTeam()
+		if err != nil {
+			return oneLine(err.Error())
+		}
+		return i18n.Tf("Team list %s is no longer used", l.source.Name)
+	}
+	if l.since.IsZero() {
+		m.say(forget(), false)
+		return nil
+	}
+	all, text := m.combineWith(i, nil), ""
+	if len(all.JumpHosts)+len(all.Hosts) > 0 {
+		text = all.Render(m.editor().Own())
+	}
+	p, err := m.editor().Team(text)
+	if err == nil {
+		p.Preview = i18n.Tf("Its %d hosts go away. The list itself stays as it is.", len(l.used.Hosts))
+	}
+	return m.confirm(i18n.Tf("Stop using the team list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
+}
+
+// reloadTeam reads the settings again after a change.
+func (m *model) reloadTeam() {
+	own, err := config.Load(m.settings)
+	if m.own.TeamLists = own.TeamLists; err != nil {
+		m.settingsErr = oneLine(err.Error())
+	}
+	m.openTeam()
+	m.clamp()
+}
+
+// askTeamList asks for the address of a new list, and for the file if it is a
+// repository.
+func (m *model) askTeamList() {
+	if m.settings == "" || m.team.dir == "" {
+		m.say(i18n.T("There is no folder for the settings"), true)
+		return
+	}
+	m.prompt = newPrompt(i18n.T("Git repository, or a YAML file on this computer:"), "", nil, func(address string) tea.Cmd {
+		address = strings.TrimSpace(address)
+		t := config.TeamList{Name: team.NameFor(address, func(name string) bool {
+			return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return strings.EqualFold(l.source.Name, name) })
+		})}
+		if address == "" {
+			m.prompt = nil
+			return nil
+		}
+		if !team.IsGit(address) {
+			t.File = address
+			if abs, err := filepath.Abs(address); err == nil && !strings.HasPrefix(address, "~") {
+				t.File = abs
+			}
+			return m.addTeamList(t)
+		}
+		t.Git = address
+		if err := t.Source(m.team.dir).Check(); err != nil {
+			m.prompt.err = oneLine(err.Error())
+			return nil
+		}
+		m.prompt = newPrompt(i18n.T("File in the repository:"), team.DefaultPath, nil, func(path string) tea.Cmd {
+			if path = strings.TrimSpace(path); path != team.DefaultPath {
+				t.Path = path
+			}
+			return m.addTeamList(t)
+		})
+		return nil
+	})
+}
+
+func (m *model) addTeamList(t config.TeamList) tea.Cmd {
+	err := t.Source(m.team.dir).Check()
+	if err == nil {
+		err = config.AddTeamList(m.settings, t)
+	}
+	if err != nil {
+		m.prompt.err = oneLine(err.Error())
+		return nil
+	}
+	m.prompt = nil
+	m.reloadTeam()
+	return m.loginTeam(len(m.team.lists) - 1)
+}
+
+// loginTeam fetches a list in the foreground, where Git can ask for a login.
+func (m *model) loginTeam(i int) tea.Cmd {
+	s := m.team.lists[i].source
+	if s.Git == "" {
+		return m.fetchTeam(true)
+	}
+	cmd, err := s.FetchCommand(m.ctx)
+	if err != nil {
+		m.say(oneLine(err.Error()), true)
+		return nil
+	}
+	m.status = ""
+	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg {
+		f := fetched{err: err}
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			f.err = errors.New(i18n.T("Git could not fetch the list."))
+		}
+		if err == nil {
+			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+		}
+		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
+	})
+}

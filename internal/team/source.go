@@ -1,0 +1,224 @@
+package team
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/NemesisRE/ssc/internal/detach"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/xdg"
+)
+
+const (
+	fetchTimeout = 30 * time.Second
+	maxFile      = 16 << 20
+	fetchedRef   = "refs/heads/fetched"
+
+	// DefaultPath is the file in a repository.
+	DefaultPath = "hosts.yaml"
+)
+
+// Source is where a list comes from: a Git repository or a local file.
+type Source struct {
+	Name string
+	Git  string // address of the repository
+	Path string // file in the repository, DefaultPath if empty
+	File string // local file, instead of Git
+	Dir  string // where ssc keeps the last state
+}
+
+// DefaultDir returns the folder for the team lists of the current user.
+func DefaultDir() (string, error) {
+	dir, err := xdg.Data()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "team"), nil
+}
+
+// ValidName reports whether a source can have this name, which is also that of
+// its folder.
+func ValidName(name string) bool {
+	return validName.MatchString(name) && !strings.HasSuffix(name, ".")
+}
+
+// Check refuses sources that cannot work or would be a risk.
+func (s Source) Check() error {
+	switch {
+	case !ValidName(s.Name):
+		return errors.New(i18n.Tf("A team list needs a name of letters, digits, dots and dashes, not %q", s.Name))
+	case (s.Git == "") == (s.File == ""):
+		return errors.New(i18n.Tf("The team list %s needs either git or file", s.Name))
+	case s.File != "" && s.Path != "":
+		return errors.New(i18n.Tf("The team list %s has a path, which belongs to git", s.Name))
+	case s.Git == "":
+		return nil
+	case strings.HasPrefix(s.Git, "-") || strings.Contains(s.Git, "::"):
+		return errors.New(i18n.T("This is not the address of a Git repository."))
+	}
+	u, err := url.Parse(s.Git)
+	if err != nil || u.Scheme == "" {
+		return nil // git@host:path or a folder
+	}
+	if _, secret := u.User.Password(); secret {
+		return errors.New(i18n.T("The address must not contain a password or token. Git keeps it with a credential helper."))
+	}
+	if u.Scheme == "http" || u.Scheme == "git" {
+		return errors.New(i18n.T("Please use https or ssh. Anybody on the way could change the list otherwise."))
+	}
+	return nil
+}
+
+// IsGit tells the address of a repository from the path of a list.
+func IsGit(address string) bool {
+	switch strings.ToLower(filepath.Ext(address)) {
+	case ".yaml", ".yml":
+		return strings.Contains(address, "://")
+	}
+	return true
+}
+
+// NameFor suggests a name for a source, from the last part of its address.
+func NameFor(address string, taken func(string) bool) string {
+	base := path.Base(strings.ReplaceAll(strings.TrimRight(address, `/\`), `\`, "/"))
+	base = base[strings.LastIndex(base, ":")+1:]
+	base = strings.TrimSuffix(base, path.Ext(base))
+	base = strings.Trim(strings.Map(func(r rune) rune {
+		if validName.MatchString("a" + string(r)) {
+			return r
+		}
+		return '-'
+	}, base), "-.")
+	base = cmp.Or(base, "team")
+	name := base
+	for n := 2; taken(name); n++ {
+		name = base + "-" + strconv.Itoa(n)
+	}
+	return name
+}
+
+func (s Source) repository() string { return filepath.Join(s.Dir, "repository.git") }
+
+func (s Source) git(ctx context.Context, args ...string) *exec.Cmd {
+	// Bare: the files are never checked out, so no hook or filter can run.
+	return exec.CommandContext(ctx, "git", append([]string{"--git-dir=" + s.repository()}, args...)...) //nolint:gosec // no shell
+}
+
+// FetchCommand returns the command that gets the current state from Git. It may
+// ask for a login on the terminal.
+func (s Source) FetchCommand(ctx context.Context) (*exec.Cmd, error) {
+	if err := s.Check(); err != nil {
+		return nil, err
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		return nil, errors.New(i18n.T("This team list needs git, which is not installed."))
+	}
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	if out, err := s.git(ctx, "init", "--quiet", "--bare").CombinedOutput(); err != nil {
+		return nil, errors.New(message(out, err))
+	}
+	return s.git(ctx, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--force",
+		"--", s.Git, "+HEAD:"+fetchedRef), nil
+}
+
+// Fetch gets the current state without asking anything.
+func (s Source) Fetch(ctx context.Context) error {
+	if s.Git == "" {
+		return s.Check()
+	}
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	cmd, err := s.FetchCommand(ctx)
+	if err != nil {
+		return err
+	}
+	detach.FromTerminal(cmd)
+	// An empty GIT_ASKPASS also turns off the windows of SSH_ASKPASS.
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
+	cmd.WaitDelay = time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
+		if ctx.Err() != nil {
+			return errors.New(i18n.T("The Git server does not answer."))
+		}
+		return errors.New(message(out, err))
+	}
+	return nil
+}
+
+func message(out []byte, err error) string {
+	return cmp.Or(strings.TrimSpace(string(out)), err.Error())
+}
+
+// Read returns the list as it was fetched last, or as it is in the file.
+func (s Source) Read(ctx context.Context) (List, error) {
+	data, err := s.content(ctx)
+	if err != nil {
+		return List{}, err
+	}
+	if len(data) > maxFile {
+		return List{}, errors.New(i18n.T("The file is too large."))
+	}
+	return Parse(data)
+}
+
+func (s Source) content(ctx context.Context) ([]byte, error) {
+	if s.Git == "" {
+		f, err := os.Open(s.File)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		return io.ReadAll(io.LimitReader(f, maxFile+1))
+	}
+	file := cmp.Or(s.Path, DefaultPath)
+	object := fetchedRef + ":" + file
+	out, err := s.git(ctx, "cat-file", "-s", object).Output()
+	if err != nil {
+		return nil, errors.New(i18n.Tf("The repository has no file %s.", file))
+	}
+	if size, err := strconv.Atoi(strings.TrimSpace(string(out))); err != nil || size > maxFile {
+		return nil, errors.New(i18n.T("The file is too large."))
+	}
+	return s.git(ctx, "cat-file", "blob", object).Output()
+}
+
+func (s Source) acceptedFile() string { return filepath.Join(s.Dir, "accepted.yaml") }
+
+// Accepted returns the list that the user has taken over last, and when. The time
+// is zero if there is none.
+func (s Source) Accepted() (List, time.Time) {
+	data, err := os.ReadFile(s.acceptedFile())
+	if err != nil {
+		return List{}, time.Time{}
+	}
+	l, err := Parse(data)
+	info, statErr := os.Stat(s.acceptedFile())
+	if err != nil || statErr != nil {
+		return List{}, time.Time{}
+	}
+	return l, info.ModTime()
+}
+
+// Accept remembers the list that is in use now.
+func (s Source) Accept(l List) error {
+	data, err := l.Encode()
+	if err != nil {
+		return err
+	}
+	return xdg.WriteFile(s.acceptedFile(), data)
+}
+
+// Forget removes everything that ssc keeps of the list.
+func (s Source) Forget() error { return os.RemoveAll(s.Dir) }

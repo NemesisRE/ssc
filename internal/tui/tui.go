@@ -20,6 +20,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
 )
 
 const doubleClick = 500 * time.Millisecond
@@ -58,6 +59,7 @@ type model struct {
 	applies    [][]int // hosts of each pattern
 	imports    imports
 	reach      reachState
+	team       teamState
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -122,6 +124,10 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	if file, err := state.ConnectionsPath(); err == nil {
 		m.connections = file
 	}
+	if dir, err := team.DefaultDir(); err == nil {
+		m.team.dir = dir
+		m.openTeam()
+	}
 	m.hostsFile = inventory.HostsPath()
 	if home, err := sshconfig.HomeDir(); err == nil {
 		m.knownHosts = filepath.Join(home, ".ssh", "known_hosts")
@@ -154,7 +160,7 @@ func (m *model) openTags(file string) {
 	m.tags, m.tagsErr = store, ""
 }
 
-func (m *model) Init() tea.Cmd { return tea.Batch(m.load(false), tick()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.load(false), tick(), m.fetchTeam(false)) }
 
 func (m *model) load(reload bool) tea.Cmd {
 	return func() tea.Msg {
@@ -187,6 +193,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refresh()
 	case reachMsg:
 		return m, m.reached(msg)
+	case teamMsg:
+		m.fetchedTeam(msg)
 	case importMsg:
 		return m, m.imported(msg)
 	case importPlanMsg:
@@ -256,6 +264,7 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	if had {
 		m.selectHost(keep.Name)
 	}
+	m.combineTeam()
 	m.findApplies()
 	m.readConnections()
 	m.clamp()
@@ -349,6 +358,10 @@ func (m *model) command(name string) tea.Cmd {
 	case "m":
 		if d := m.rowMenu(); d != nil {
 			m.openMenu(d)
+		}
+	case "g":
+		if m.survey != nil {
+			m.openMenu(m.teamMenu())
 		}
 	case ",":
 		m.openMenu(m.settingsMenu())

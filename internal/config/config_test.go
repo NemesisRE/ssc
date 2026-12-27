@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -170,5 +171,59 @@ func TestMigrate(t *testing.T) {
 	}
 	if got, _ := Load(path); got.Language != "de" {
 		t.Errorf("replaced by %+v", got)
+	}
+}
+
+func TestTeamLists(t *testing.T) {
+	infra := TeamList{Name: "infra", Git: "https://git.example.com/infra.git"}
+	db := TeamList{Name: "db", Git: "git@git.example.com:db.git", Path: "ssh/hosts.yaml"}
+	win := TeamList{Name: "win", File: `C:\Users\me\it's: #1.yaml`}
+	for _, before := range []string{
+		"",
+		"language: de",
+		"team_lists:\n",
+		"team_lists: []\n# end\n",
+		"# Mine\nlanguage: de # why\nteam_lists:\n# first\n- name: old\n  file: ~/old.yaml # here\n\n# colours\ntheme: plain\n",
+		"team_lists:\n    - name: old\n      file: old.yaml\n",
+	} {
+		path := file(t, before)
+		had, _ := Load(path)
+		for _, l := range []TeamList{infra, db, win} {
+			if err := AddTeamList(path, l); err != nil {
+				if before == "team_lists: []\n# end\n" {
+					break // has to be changed by hand
+				}
+				t.Fatalf("%q: %v", before, err)
+			}
+		}
+		if before == "team_lists: []\n# end\n" {
+			if got, _ := os.ReadFile(path); string(got) != before {
+				t.Errorf("changed to %q", got)
+			}
+			continue
+		}
+		got, err := Load(path)
+		if want := slices.Concat(had.TeamLists, []TeamList{infra, db, win}); err != nil || !reflect.DeepEqual(got.TeamLists, want) {
+			t.Errorf("%q: %+v, %v", before, got.TeamLists, err)
+		}
+		if got.Language != had.Language || got.Theme != had.Theme {
+			t.Errorf("%q: other settings have changed: %+v", before, got)
+		}
+		for _, name := range []string{"db", "infra", "win"} {
+			if err := RemoveTeamList(path, name); err != nil {
+				t.Errorf("%q: remove %s: %v", before, name, err)
+			}
+		}
+		text, _ := os.ReadFile(path)
+		if len(had.TeamLists) > 0 && string(text) != before {
+			t.Errorf("%q became %q", before, text)
+		}
+		if got, err := Load(path); err != nil || !reflect.DeepEqual(got, had) {
+			t.Errorf("%q: afterwards %+v, %v", before, got, err)
+		}
+	}
+	got, err := Load(file(t, "team_lists:\n- {name: a, file: x}\n- {name: A, file: y}\n- {name: b}\n- {name: c, git: 'http://x/y'}\n"))
+	if err == nil || len(got.TeamLists) != 1 {
+		t.Errorf("%+v, %v", got.TeamLists, err)
 	}
 }
