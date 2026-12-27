@@ -63,7 +63,7 @@ ssc -F file     # use another config
 | `c` | Correct the selected pattern |
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
-| `t`, `x` | Add a tag, remove a tag |
+| `t`, `x` | Add or edit a tag, remove a tag |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `C` | Check whether your SSH config is set up for ssc |

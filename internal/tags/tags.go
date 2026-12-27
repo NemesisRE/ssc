@@ -87,6 +87,24 @@ func Add(list []string, text string, replace bool) ([]string, error) {
 	return append(out, text), nil
 }
 
+// Change puts text in the place of old. Conflicts are handled as in Add.
+func Change(list []string, old, text string, replace bool) ([]string, error) {
+	at := slices.IndexFunc(list, func(t string) bool { return strings.EqualFold(t, old) })
+	if at < 0 {
+		return Add(list, text, replace)
+	}
+	rest := slices.Delete(slices.Clone(list), at, at+1)
+	out, err := Add(rest, text, replace)
+	if err != nil {
+		return list, err
+	}
+	if len(out) > len(rest) { // added at the end
+		last := len(out) - 1
+		out = slices.Insert(out[:last:last], at, out[last])
+	}
+	return out, nil
+}
+
 // Remove returns list without text.
 func Remove(list []string, text string) []string {
 	return slices.DeleteFunc(slices.Clone(list), func(t string) bool { return strings.EqualFold(t, text) })

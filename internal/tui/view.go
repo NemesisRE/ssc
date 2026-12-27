@@ -116,11 +116,14 @@ func (m *model) render() string {
 
 func (m *model) renderStatus() string {
 	if p := m.prompt; p != nil {
-		pieces := []piece{{text: p.label + " ", style: heading}, {text: p.text + "█", style: strong}}
-		if p.err != "" {
-			pieces = append(pieces, piece{text: "  " + p.err, style: bad})
+		// The end of a long text stays visible, also in a narrow window.
+		label := ansi.Truncate(p.label, max(0, m.width-30), "…") + " "
+		left := m.width - ansi.StringWidth(label)
+		line := heading.Render(label) + p.render(true, left)
+		if left -= max(ansi.StringWidth(p.value()), p.pos+1); p.err != "" && left > 0 {
+			line += bad.Render(ansi.Truncate("  "+p.err, left, "…"))
 		}
-		return m.renderPieces(pieces)
+		return line
 	}
 	style := good
 	if m.statusBad {

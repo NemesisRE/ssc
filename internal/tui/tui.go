@@ -174,7 +174,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.form.fields[m.form.cursor].insert(text)
 			return m, m.replan()
 		case m.prompt != nil:
-			m.prompt.text += text
+			m.prompt.insert(text)
 		case m.searching:
 			m.setQuery(m.query + text)
 		}

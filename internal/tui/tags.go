@@ -49,8 +49,29 @@ func (m *model) askTag() {
 		m.say(m.tagsErr, true)
 		return
 	}
-	names := m.survey.Hosts[host].Names()
-	p := &prompt{label: i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])}
+	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
+	if len(list) == 0 {
+		m.askTagText(names, "")
+		return
+	}
+	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: menuHelp()}
+	item := func(label string, run func()) {
+		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { run(); return nil }})
+	}
+	item(i18n.T("New tag"), func() { m.askTagText(names, "") })
+	for _, t := range list {
+		item(i18n.Tf("Edit %s", t), func() { m.askTagText(names, t) })
+	}
+	m.openMenu(d)
+}
+
+// askTagText asks for a new tag, or for a new text of the tag old.
+func (m *model) askTagText(names []string, old string) {
+	label := i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])
+	if old != "" {
+		label = i18n.Tf("Edit tag %s:", old)
+	}
+	p := &prompt{input: newInput(label, "", old)}
 	p.complete = func(text string) string {
 		for _, t := range m.allTags() {
 			if text != "" && len(t) > len(text) && strings.EqualFold(t[:len(text)], text) {
@@ -60,14 +81,15 @@ func (m *model) askTag() {
 		return text
 	}
 	p.submit = func(text string) tea.Cmd {
-		m.addTag(names, strings.TrimSpace(text), false)
+		m.setTag(names, old, strings.TrimSpace(text), false)
 		return nil
 	}
 	m.prompt = p
 }
 
-func (m *model) addTag(names []string, text string, replace bool) {
-	list, err := tags.Add(m.tags.Get(names), text, replace)
+// setTag adds a tag, or changes the tag old if there is one.
+func (m *model) setTag(names []string, old, text string, replace bool) {
+	list, err := tags.Change(m.tags.Get(names), old, text, replace)
 	var conflict *tags.ConflictError
 	switch {
 	case errors.As(err, &conflict):
@@ -77,7 +99,7 @@ func (m *model) addTag(names []string, text string, replace bool) {
 			help:  menuHelp(),
 			items: []menuItem{
 				{label: i18n.Tf("Replace %s with %s", conflict.Old, conflict.New), run: func() tea.Cmd {
-					m.addTag(names, text, true)
+					m.setTag(names, old, text, true)
 					return nil
 				}},
 				{label: i18n.Tf("Keep %s", conflict.Old), run: func() tea.Cmd { return nil }},

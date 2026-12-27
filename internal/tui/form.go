@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -58,6 +59,16 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
+	// Terminals report these keys in several ways, for example with Shift or with
+	// a text. Only the code is always the same.
+	switch {
+	case msg.Code == tea.KeyBackspace && msg.Mod&(tea.ModAlt|tea.ModCtrl) != 0:
+		name = "ctrl+w"
+	case msg.Code == tea.KeyBackspace, name == "ctrl+h":
+		name = "backspace"
+	case msg.Code == tea.KeyDelete:
+		name = "delete"
+	}
 	switch name {
 	case "left":
 		f.pos = max(0, f.pos-1)
@@ -78,17 +89,36 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 			f.text = slices.Delete(f.text, f.pos, f.pos+1)
 			return true
 		}
+	case "ctrl+w":
+		from := f.pos
+		for from > 0 && !isWord(f.text[from-1]) {
+			from--
+		}
+		for from > 0 && isWord(f.text[from-1]) {
+			from--
+		}
+		changed := from < f.pos
+		f.text, f.pos = slices.Delete(f.text, from, f.pos), from
+		return changed
 	case "ctrl+u":
 		f.text, f.pos = nil, 0
 		return true
 	default:
-		if msg.Text != "" {
-			f.insert(msg.Text)
+		text := strings.Map(func(r rune) rune {
+			if unicode.IsPrint(r) {
+				return r
+			}
+			return -1
+		}, msg.Text)
+		if text != "" {
+			f.insert(text)
 			return true
 		}
 	}
 	return false
 }
+
+func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 type (
 	planMsg struct {

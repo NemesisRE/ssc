@@ -205,3 +205,47 @@ func TestSetupInTheInterface(t *testing.T) {
 		t.Errorf("status %q, file\n%s", m.status, data)
 	}
 }
+
+// Terminals report the backspace key in different ways.
+func TestBackspace(t *testing.T) {
+	keys := map[string]tea.KeyPressMsg{
+		"plain":     {Code: tea.KeyBackspace},
+		"shift":     {Code: tea.KeyBackspace, Mod: tea.ModShift},
+		"control-h": {Code: 'h', Mod: tea.ModCtrl},
+		"with text": {Code: tea.KeyBackspace, Text: "\x7f"},
+	}
+	for name, key := range keys {
+		m := start(t, 120, 20)
+		press(m, "t", "abc")
+		m.Update(key)
+		if got := m.prompt.value(); got != "ab" {
+			t.Errorf("%s: the tag is %q", name, got)
+		}
+		press(m, "esc", "s", "abc")
+		m.Update(key)
+		if m.query != "ab" {
+			t.Errorf("%s: the search is %q", name, m.query)
+		}
+		in := newInput("", "", "abc")
+		if in.key(key, key.String()); in.value() != "ab" {
+			t.Errorf("%s: the field is %q", name, in.value())
+		}
+	}
+	in := newInput("", "", "web01.example")
+	word := tea.KeyPressMsg{Code: tea.KeyBackspace, Mod: tea.ModAlt}
+	if in.key(word, word.String()); in.value() != "web01." {
+		t.Errorf("Alt deletes a word, got %q", in.value())
+	}
+}
+
+func TestPromptInNarrowWindow(t *testing.T) {
+	m := start(t, 50, 20)
+	press(m, "t", "a-rather-long-tag-name-that-does-not-fit-here")
+	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
+		t.Errorf("the end must be visible: %q", line)
+	}
+	press(m, "backspace")
+	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-her ") {
+		t.Errorf("the change must be visible: %q", line)
+	}
+}

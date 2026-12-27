@@ -234,7 +234,7 @@ func names(m *model) string {
 
 func TestTags(t *testing.T) {
 	m := start(t, 120, 30)
-	press(m, "t", "Env::Prod", "enter", "t", "Service:Web", "enter")
+	press(m, "t", "Env::Prod", "enter", "t", "enter", "Service:Web", "enter")
 	if got := m.tagsOf(0); strings.Join(got, "|") != "Env::Prod|Service:Web" {
 		t.Fatalf("tags = %q, status %q", got, m.status)
 	}
@@ -243,7 +243,7 @@ func TestTags(t *testing.T) {
 	}
 
 	// A second value of a scoped group asks first.
-	press(m, "t", "env::Test", "enter")
+	press(m, "t", "enter", "env::Test", "enter")
 	if m.menu == nil || !strings.Contains(m.menu.title, "Env::Prod") {
 		t.Fatal("no question about the conflict")
 	}
@@ -251,12 +251,22 @@ func TestTags(t *testing.T) {
 	if m.tagsOf(0)[0] != "Env::Prod" {
 		t.Error("the tag changed although it should be kept")
 	}
-	press(m, "t", "env::Test", "enter", "enter")
+	press(m, "t", "enter", "env::Test", "enter", "enter")
 	if m.tagsOf(0)[0] != "env::Test" || m.menu != nil {
 		t.Errorf("not replaced: %q", m.tagsOf(0))
 	}
 
-	press(m, "t", "a:", "enter")
+	// Editing keeps the place, and a tag does not conflict with itself.
+	press(m, "t", "down", "enter")
+	if m.prompt == nil || m.prompt.value() != "env::Test" {
+		t.Fatal("the old text must be offered for editing")
+	}
+	press(m, "backspace", "backspace", "backspace", "backspace", "Dev", "enter")
+	if got := strings.Join(m.tagsOf(0), "|"); got != "env::Dev|Service:Web" {
+		t.Errorf("after editing: %q, status %q", got, m.status)
+	}
+
+	press(m, "t", "enter", "a:", "enter")
 	if m.prompt == nil || m.prompt.err == "" {
 		t.Error("an invalid tag needs an explanation")
 	}
