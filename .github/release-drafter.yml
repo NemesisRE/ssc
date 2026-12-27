@@ -1,0 +1,41 @@
+# Release Drafter keeps a draft of the next release with these notes. It reads the
+# type from the titles of the merged pull requests, so no labels are needed.
+name-template: v$RESOLVED_VERSION
+tag-template: v$RESOLVED_VERSION
+template: $CHANGES
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE)"
+change-title-escapes: '\<*_&#@'
+no-changes-template: Nothing that changes how ssc works.
+sort-direction: ascending
+replacers:
+  - target: change-title
+    search: '/^[a-z]+(?:\([^)]*\))?!?: (.*)$/'
+    replace: '\u$1'
+categories:
+  - type: pre-exclude
+    when:
+      conventional:
+        types: [ci, test, docs]
+  # Until 1.0, a breaking change raises the second number. Then: major.
+  - title: Breaking changes
+    exclusive: true
+    semver-increment: minor
+    when:
+      conventional:
+        breaking: true
+  - title: Dependencies
+    exclusive: true
+    collapse-after: 5
+    when:
+      conventional:
+        scope: deps
+  - title: New
+    semver-increment: minor
+    when:
+      conventional:
+        type: feat
+  - title: Fixed
+    when:
+      conventional:
+        type: fix
+  - title: Other

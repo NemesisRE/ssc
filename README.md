@@ -31,7 +31,9 @@ Planned for 1.0: import from `known_hosts`, Ansible and `/etc/hosts`, and the sh
 
 ## Install
 
-There is no release yet. With Go installed:
+Download the file for your system from the
+[preview](https://github.com/NemesisRE/ssc/releases/tag/preview), which is built from
+the newest state of `main`. There is no stable release yet. Or, with Go installed:
 
 ```bash
 git clone https://github.com/NemesisRE/ssc
