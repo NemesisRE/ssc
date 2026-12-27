@@ -76,11 +76,11 @@ func (m *model) shareHost() tea.Cmd {
 	return nil
 }
 
-// shared is what others need to know of a host. The user is left out: everybody
-// has their own.
+// shared is what others can need to know of a host. Whether they need the user
+// is for the person to decide, see teamHostForm.
 func (m *model) shared(host int) team.Host {
 	h, s := m.survey.Hosts[host], m.survey.Settings[host]
-	out := team.Host{Name: s.HostName, Tags: slices.Clone(m.ownTags(host))}
+	out := team.Host{Name: s.HostName, User: otherUser(s), Tags: slices.Clone(m.ownTags(host))}
 	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
 		out.Name = slices.MaxFunc(h.Names(), func(a, b string) int { return cmp.Compare(len(a), len(b)) })
 		if out.Name != s.HostName {
@@ -116,6 +116,15 @@ func (m *model) changeTeamHost(host int, remove bool) tea.Cmd {
 	return m.teamHostForm(at, &old, old)
 }
 
+// otherUser returns the user of a host if it is not the local one, which ssh
+// takes without any setting.
+func otherUser(s sshconfig.Settings) string {
+	if sshconfig.IsLocalUser(s.User) {
+		return ""
+	}
+	return s.User
+}
+
 // teamHostForm asks for the values of a host in a list.
 func (m *model) teamHostForm(at int, old *team.Host, v team.Host) tea.Cmd {
 	l := m.team.lists[at]
@@ -135,12 +144,17 @@ func (m *model) teamHostForm(at int, old *team.Host, v team.Host) tea.Cmd {
 		portIn  = newInput(i18n.T("Port"), "22", port)
 		tagsIn  = newInput(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
 	)
+	who := func() string { return strings.TrimSpace(user.value()) }
+	if old == nil && v.User != "" { // can be personal, so it never goes along unasked
+		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
+		who = func() string { return []string{"", v.User}[user.chosen] }
+	}
 	f.fields = []*input{name, address, jumpTo, user, portIn, tagsIn}
 	var change team.Change
 	f.read = func() func() (*edit.Plan, error) {
 		c, err := m.teamChange(l, old, team.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
-			Jump: strings.TrimSpace(jumpTo.value()), User: strings.TrimSpace(user.value()), Tags: splitTags(tagsIn.value()),
+			Jump: strings.TrimSpace(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c
 		return func() (*edit.Plan, error) { return &edit.Plan{Preview: changePreview(c)}, err }

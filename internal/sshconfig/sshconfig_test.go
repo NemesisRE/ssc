@@ -244,3 +244,18 @@ func TestFirstHop(t *testing.T) {
 		}
 	}
 }
+
+func TestIsLocalUser(t *testing.T) {
+	// ssh itself knows best which user it takes without a config.
+	empty := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Resolver{Config: empty}.Resolve(t.Context(), "web01.example.com")
+	if s.Err != nil {
+		t.Skip("needs ssh: ", s.Err)
+	}
+	if !IsLocalUser(s.User) || IsLocalUser(s.User+"x") || IsLocalUser("") {
+		t.Errorf("wrong answer for %q", s.User)
+	}
+}

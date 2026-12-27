@@ -62,6 +62,7 @@
   "Check": "Prüfung",
   "Checking %s …": "%s wird geprüft …",
   "Checking hosts, %d of %d done …": "Hosts werden geprüft, %d von %d fertig …",
+  "Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.": "Den Namen nur wählen, wenn sich alle damit anmelden, zum Beispiel root oder deploy. Ein persönlicher Name funktioniert bei anderen nicht.",
   "Colors": "Farben",
   "Commands": "Befehle",
   "Compress the connection. Helps on slow lines, slows down fast ones.": "Verbindung komprimieren. Hilft auf langsamen Leitungen, bremst schnelle.",

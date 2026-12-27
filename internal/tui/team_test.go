@@ -136,7 +136,15 @@ func TestWriteTeamList(t *testing.T) {
 	if m.form == nil || m.form.err != "" {
 		t.Fatalf("no form, status %q", m.status)
 	}
-	typed(m, "enter")
+	// The user differs from the local one, so it can go along, but only if chosen.
+	if s := screen(m); !strings.Contains(s, "● everybody their own") || !strings.Contains(s, "○ me") || strings.Contains(m.form.preview.Preview, "User me") {
+		t.Errorf("no choice of the user:\n%s", s)
+	}
+	typed(m, "tab", "tab", "tab", "right")
+	if m.form.preview == nil || !strings.Contains(m.form.preview.Preview, "User me") {
+		t.Error("the chosen user must go along")
+	}
+	typed(m, "backspace", "enter")
 	if s := screen(m); !strings.Contains(s, "+ gate: gate.example.com:2222") || !strings.Contains(s, "+ web01.example.com: ProxyJump gate") || strings.Contains(read(), "web01") {
 		t.Fatalf("no question:\n%s", s)
 	}

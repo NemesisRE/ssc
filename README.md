@@ -221,7 +221,8 @@ hosts:
   list in the terminal, where Git can ask for one.
 - **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
   come from one. ssc shows the change and commits it with your `git`, either for everybody
-  at once or on a branch of its own for a review. Comments in the file stay.
+  at once or on a branch of its own for a review. Comments in the file stay. If a host
+  has another user than your local one, you choose whether the list gets it.
 - **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
   Raw SSH options such as `ProxyCommand` are not possible in a list.
 

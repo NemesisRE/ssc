@@ -280,3 +280,15 @@ func appliesToAll(b Block) bool {
 	}
 	return len(b.Patterns) == 1 && b.Patterns[0] == "*"
 }
+
+// IsLocalUser reports whether name is the user that ssh takes if the config has
+// none.
+func IsLocalUser(name string) bool {
+	u, err := user.Current()
+	if err != nil {
+		return false
+	}
+	// Windows puts the domain or the computer in front.
+	short := u.Username[strings.LastIndex(u.Username, `\`)+1:]
+	return strings.EqualFold(name, u.Username) || strings.EqualFold(name, short)
+}
