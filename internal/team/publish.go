@@ -19,11 +19,11 @@ import (
 // or empty for the default branch. Git may ask for a login on the terminal.
 //
 // ssc never forces a push. If somebody else was faster, the server refuses it.
-func (s Source) Publish(ctx context.Context, c Change, branch string, in io.Reader, out, errOut io.Writer) error {
+func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader, out, errOut io.Writer) error {
 	if s.Git == "" {
 		data, err := s.content(ctx)
 		if err == nil {
-			data, err = c.Apply(data)
+			data, err = e.Apply(data)
 		}
 		if err != nil {
 			return err
@@ -43,7 +43,7 @@ func (s Source) Publish(ctx context.Context, c Change, branch string, in io.Read
 	}
 	data, err := s.content(ctx)
 	if err == nil {
-		data, err = c.Apply(data)
+		data, err = e.Apply(data)
 	}
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func (s Source) Publish(ctx context.Context, c Change, branch string, in io.Read
 			return errors.New(i18n.T("The repository does not tell its default branch."))
 		}
 	}
-	commit, err := s.commit(ctx, data, c.Title())
+	commit, err := s.commit(ctx, data, e.Title())
 	if err != nil {
 		return err
 	}

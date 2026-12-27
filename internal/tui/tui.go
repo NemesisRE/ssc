@@ -58,8 +58,10 @@ type model struct {
 	descending bool
 	applies    [][]int // hosts of each pattern
 	imports    imports
-	reach      reachState
-	team       teamState
+	// importTarget is the team list that the import fills, see target.
+	importTarget string
+	reach        reachState
+	team         teamState
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 

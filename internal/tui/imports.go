@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"os"
@@ -15,13 +16,15 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // imports is what the import tab knows. It is empty until the tab is opened.
 type imports struct {
 	rows     []importRow
-	known    int // hosts that are in the config already
-	skipped  int // entries that cannot be read
+	target   string // the team list that rows were picked for, or ""
+	known    int    // hosts that are in the config already
+	skipped  int    // entries that cannot be read
 	errs     []string
 	scanning bool
 	done     bool
@@ -33,6 +36,7 @@ type importRow struct {
 	inventory.Host
 	picked   bool
 	settings sshconfig.Settings
+	own      *team.Host // from the user's config, for a team list
 }
 
 type (
@@ -55,14 +59,17 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 		return nil
 	}
 	m.imports.scanning = true
-	survey, resolver, ctx := m.survey, m.resolver, m.ctx
+	survey, resolver, ctx, target := m.survey, m.resolver, m.ctx, m.target()
+	have, own := m.importKnown()
 	known, hosts, ansible := m.knownHosts, m.hostsFile, m.own.AnsibleInventory
-	before := map[string]bool{} // what the user has chosen so far
-	for _, r := range m.imports.rows {
-		before[strings.ToLower(r.Address)] = r.picked
+	before := map[string]bool{}     // what the user has chosen so far
+	if m.imports.target == target { // a choice never moves on to another target
+		for _, r := range m.imports.rows {
+			before[strings.ToLower(r.Address)] = r.picked
+		}
 	}
 	return func() tea.Msg {
-		var out imports
+		out := imports{target: target}
 		var all []inventory.Host
 		add := func(l inventory.List, err error) {
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -88,16 +95,6 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 		read(known, inventory.KnownHosts)
 		read(hosts, inventory.HostsFile)
 
-		have := map[string]bool{}
-		for i, h := range survey.Hosts {
-			have[strings.ToLower(survey.Settings[i].HostName)] = true
-			for _, n := range h.Names() {
-				have[strings.ToLower(n)] = true
-			}
-		}
-		for _, b := range survey.Bastions {
-			have[strings.ToLower(b.Name)], have[strings.ToLower(b.Settings.HostName)] = true, true
-		}
 		var names []sshconfig.Host
 		for _, h := range inventory.Merge(all) {
 			key := strings.ToLower(h.Address)
@@ -106,7 +103,8 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 				continue
 			}
 			picked, seen := before[key]
-			out.rows = append(out.rows, importRow{Host: h, picked: picked || !seen && h.Full()})
+			// Others would see what goes to a team list, so the user picks it.
+			out.rows = append(out.rows, importRow{Host: h, picked: picked || !seen && h.Full() && target == ""})
 			names = append(names, sshconfig.Host{Name: h.Address})
 		}
 		for i, s := range resolver.ResolveAll(ctx, names) {
@@ -115,6 +113,11 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 				out.rows[i].settings.Port = out.rows[i].Port
 			}
 		}
+		for _, r := range own {
+			r.picked = before[strings.ToLower(r.Address)]
+			out.rows = append(out.rows, r)
+		}
+		slices.SortStableFunc(out.rows, func(a, b importRow) int { return cmp.Compare(rank(a), rank(b)) })
 		out.done = true
 		return importMsg{out, survey, quiet}
 	}
@@ -123,7 +126,7 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 func (m *model) imported(msg importMsg) tea.Cmd {
 	m.imports = msg.found
 	m.clamp()
-	if msg.survey != m.survey { // the config has changed since
+	if msg.survey != m.survey || msg.found.target != m.target() { // something has changed since
 		return m.scanImports(msg.quiet)
 	}
 	if msg.quiet || m.tab != tabImport {
@@ -134,6 +137,9 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 		return nil
 	}
 	text := i18n.Tf("%d new, %d in your config already", len(m.imports.rows), m.imports.known)
+	if t := m.target(); t != "" {
+		text = i18n.Tf("%d hosts are missing in the team list %s", len(m.imports.rows), t)
+	}
 	if m.imports.skipped > 0 {
 		text += ", " + i18n.Tf("%d hashed or unusable", m.imports.skipped)
 	}
@@ -156,6 +162,8 @@ func (m *model) importCommand(name string) tea.Cmd {
 		}
 	case "i":
 		m.askInventory()
+	case "l":
+		m.askTarget()
 	}
 	return nil
 }
@@ -175,6 +183,10 @@ func (m *model) planImport() tea.Cmd {
 	list := m.picked()
 	if len(list) == 0 {
 		m.say(i18n.T("Nothing is selected, the space key does that"), false)
+		return nil
+	}
+	if m.target() != "" {
+		m.publishImport(false)
 		return nil
 	}
 	if m.survey.Config.IncludedFile(edit.HostFile) == "" {

@@ -41,6 +41,9 @@ func (m *model) actions() []action {
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"),
 	}[m.tab]
+	if t := m.target(); m.tab == tabImport && t != "" {
+		enter = i18n.Tf("write selected to %s", t)
+	}
 	if selected && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
 		enter = i18n.T("fix")
 	}
@@ -55,6 +58,7 @@ func (m *model) actions() []action {
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
+	letter(m.tab == tabImport && len(m.team.lists) > 0, 'l', false, i18n.T("choose the target"))
 	letter(m.tab == tabImport, 'a', false, i18n.T("all or none"))
 	letter(m.tab == tabImport, 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))

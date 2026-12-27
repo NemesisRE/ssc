@@ -183,3 +183,78 @@ func TestWriteTeamList(t *testing.T) {
 		t.Errorf("list is now:\n%s", got)
 	}
 }
+
+func TestImportIntoTeamList(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  User me\nHost db01.example.com\n  Port 2222\nHost gate\n  HostName gate.example.com\nHost far.example.com\n  ProxyJump gate,other\nMatch host *.example.com,!gate.example.com,!far.example.com\n  ProxyJump gate\n")
+	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.knownHosts = filepath.Join(dir, "known_hosts")
+	list := filepath.Join(dir, "hosts.yaml")
+	for path, text := range map[string]string{
+		m.knownHosts: "db01.example.com ssh-ed25519 A\nmail01.example.com ssh-ed25519 A\nprivate.example.org ssh-ed25519 A\ngate.example.com ssh-ed25519 A\n",
+		list:         "version: 1\nhosts:\n  - name: old.example.com # stays\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+
+	typed(m, "5")
+	if len(m.picked()) != 2 {
+		t.Fatalf("%d hosts selected for the own config, want 2", len(m.picked()))
+	}
+	typed(m, "l", "down", "enter")
+	if s := screen(m); m.target() != "hosts" || m.rowCount() != 4 || !strings.Contains(s, "your SSH config") || strings.Contains(s, "old.example.com") {
+		t.Fatalf("target %q, %d rows, status %q:\n%s", m.target(), m.rowCount(), m.status, s)
+	}
+	if len(m.picked()) != 0 {
+		t.Fatal("nothing may be selected for others")
+	}
+	for i, r := range m.imports.rows {
+		m.imports.rows[i].picked = r.Address != "private.example.org"
+	}
+	typed(m, "enter")
+	if s := screen(m); !strings.Contains(s, "+ gate: gate.example.com") || !strings.Contains(s, "+ mail01.example.com") || strings.Contains(s, "+ private") {
+		t.Fatalf("no preview, status %q:\n%s", m.status, s)
+	}
+	// The user of web01 differs from the local one. It only goes along if chosen.
+	typed(m, "down", "down", "enter")
+	if s := screen(m); !strings.Contains(s, "● Write users") || !strings.Contains(s, "+ web01.example.com: User me") {
+		t.Fatalf("the user must go along:\n%s", s)
+	}
+	typed(m, "enter")
+	if s := screen(m); !strings.Contains(s, "○ Write users") || strings.Contains(s, "User me") {
+		t.Fatalf("the user must stay here:\n%s", s)
+	}
+	typed(m, "up", "enter")
+	data, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `version: 1
+hosts:
+  - name: old.example.com # stays
+  - name: db01.example.com
+    port: 2222
+    jump: gate
+  - name: web01.example.com
+    jump: gate
+  - name: mail01.example.com
+    jump: gate
+jump_hosts:
+  - name: gate
+    address: gate.example.com
+`
+	if string(data) != want {
+		t.Fatalf("list is now:\n%s", data)
+	}
+	typed(m, "down", "enter")
+	if m.rowCount() != 1 {
+		t.Errorf("%d rows, only the private host is left", m.rowCount())
+	}
+	// Back to the own config, nothing is carried over.
+	typed(m, "a", "l", "up", "enter")
+	if m.target() != "" || len(m.picked()) != 1 {
+		t.Errorf("target %q, %d selected", m.target(), len(m.picked()))
+	}
+}

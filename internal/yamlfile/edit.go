@@ -16,12 +16,15 @@ import (
 // with a dash for each entry. The caller checks that the result says what it
 // should.
 
-// AddItem puts an entry behind the others of the list key. comment goes above a
+// AddItem puts entries behind the others of the list key. comment goes above a
 // new list.
-func AddItem(data []byte, key, comment string, item any) ([]byte, error) {
-	var node yaml.Node
-	if err := node.Encode(item); err != nil {
-		return nil, err
+func AddItem(data []byte, key, comment string, items ...any) ([]byte, error) {
+	nodes := make([]*yaml.Node, len(items))
+	for i, item := range items {
+		nodes[i] = &yaml.Node{}
+		if err := nodes[i].Encode(item); err != nil {
+			return nil, err
+		}
 	}
 	text := string(data)
 	if text != "" && !strings.HasSuffix(text, "\n") {
@@ -38,7 +41,7 @@ func AddItem(data []byte, key, comment string, item any) ([]byte, error) {
 			at, indent = lastLine(list), list.Column-1
 		}
 	}
-	added, err := itemText(&node, indent)
+	added, err := itemText(indent, nodes...)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +75,7 @@ func ChangeItem(data []byte, key string, match func(*yaml.Node) bool, change fun
 			item.Content[0].HeadComment, item.Content[n-2].FootComment, item.Content[n-1].FootComment = "", "", ""
 		}
 		var err error
-		if text, err = itemText(item, list.Column-1); err != nil {
+		if text, err = itemText(list.Column-1, item); err != nil {
 			return nil, err
 		}
 	}
@@ -84,11 +87,11 @@ func byHand(key string) error {
 	return errors.New(i18n.Tf("Please change %s in the file by hand.", key))
 }
 
-func itemText(item *yaml.Node, indent int) (string, error) {
+func itemText(indent int, items ...*yaml.Node) (string, error) {
 	var b bytes.Buffer
 	e := yaml.NewEncoder(&b)
 	e.SetIndent(2)
-	list := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{item}}
+	list := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: items}
 	if err := errors.Join(e.Encode(&list), e.Close()); err != nil {
 		return "", err
 	}
