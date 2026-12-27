@@ -4,12 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 func file(t *testing.T, text string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "ssc", "config.toml")
+	path := filepath.Join(t.TempDir(), "ssc", "config.yaml")
 	if text == "" {
 		return path
 	}
@@ -29,11 +30,14 @@ func TestLoad(t *testing.T) {
 	}{
 		{"", "", false},
 		{"# nothing\n", "", false},
-		{"language = 'de'", "de", false},
-		{"language = \"en\"\n", "en", false},
-		{"language = \"xx\"\n", "", true},
-		{"language = de\n", "", true},
-		{"language = \"de\"\ncolour = \"en\"\n", "de", true},
+		{"language: 'de'", "de", false},
+		{"language: \"en\"\n", "en", false},
+		{"language: de\ntheme: plain\n", "de", false},
+		{"language: xx\n", "", true},
+		{"language = \"de\"\n", "", true},
+		{"language: de\ncolour: en\n", "de", true},
+		{"language: de\nnerd_font: 7\n", "de", true},
+		{"language: de\n---\nlanguage: en\n", "de", true},
 	} {
 		got, err := Load(file(t, c.text))
 		if got.Language != c.lang || (err != nil) != c.bad {
@@ -44,9 +48,13 @@ func TestLoad(t *testing.T) {
 
 func TestSet(t *testing.T) {
 	for _, c := range []struct{ before, after string }{
-		{"", comments["language"] + "language = \"de\"\n"},
-		{"# mine\nlanguage = 'en' # why\n", "# mine\nlanguage = \"de\" # why\n"},
-		{"# mine\n[table]\nx = 1\n", comments["language"] + "language = \"de\"\n# mine\n[table]\nx = 1\n"},
+		{"", comments["language"] + "language: de\n"},
+		{"# mine\nlanguage: 'en' # why\n\ntheme: plain\n", "# mine\nlanguage: de # why\n\ntheme: plain\n"},
+		{"language: en\r\ntheme: plain\r\n", "language: de\r\ntheme: plain\r\n"},
+		{"language: # todo\n", "language: de # todo\n"},
+		{"language:\n", "language: de\n"},
+		{"language: \"\"", "language: de"},
+		{"# mine\ntable:\n  language: 1", "# mine\ntable:\n  language: 1\n" + comments["language"] + "language: de\n"},
 	} {
 		path := file(t, c.before)
 		if err := Set(path, "language", "de"); err != nil {
@@ -56,7 +64,7 @@ func TestSet(t *testing.T) {
 			t.Errorf("%q became %q", c.before, got)
 		}
 	}
-	for _, text := range []string{"language = \n", "[other]\nlanguage = \"en\"\n"} {
+	for _, text := range []string{"language: [\n", "{language: en}\n", "language: |\n  en\n"} {
 		path := file(t, text)
 		if err := Set(path, "language", "de"); err == nil {
 			t.Errorf("%q: want an error", text)
@@ -82,7 +90,7 @@ func TestLook(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 	// What is right still counts, next to a mistake.
-	got, err := Load(file(t, "theme = \"p10\"\ncolor_theme = \"nord\"\n"))
+	got, err := Load(file(t, "theme: p10\ncolor_theme: nord\n"))
 	if err == nil || got.Theme != "" || got.ColorTheme != "nord" {
 		t.Errorf("got %+v, %v", got, err)
 	}
@@ -95,13 +103,72 @@ func TestSuggestedTags(t *testing.T) {
 		bad  bool
 	}{
 		{"", nil, false},
-		{"suggested_tags = []", []string{}, false},
-		{"suggested_tags = [\"ENV::prod\", \"important\"]", []string{"ENV::prod", "important"}, false},
-		{"suggested_tags = [\"ENV::\", \"SVC:web\"]", []string{"SVC:web"}, true},
+		{"suggested_tags: []", []string{}, false},
+		{"suggested_tags: [\"ENV::prod\", \"important\"]", []string{"ENV::prod", "important"}, false},
+		{"suggested_tags: [\"ENV::\", \"SVC:web\"]", []string{"SVC:web"}, true},
 	} {
 		got, err := Load(file(t, c.text))
 		if !reflect.DeepEqual(got.SuggestedTags, c.want) || (err != nil) != c.bad {
 			t.Errorf("%q: %q, %v", c.text, got.SuggestedTags, err)
 		}
+	}
+}
+
+func TestSetText(t *testing.T) {
+	for _, value := range []string{"", "yes", "1", `C:\Users\me\hosts`, "~/a b/#c", "it's: \"x\"", "*"} {
+		path := file(t, "")
+		for range 2 { // new, then in place of the first one
+			if err := Set(path, "ansible_inventory", value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := Load(path); err != nil || got.AnsibleInventory != value {
+			t.Errorf("%q became %q, %v", value, got.AnsibleInventory, err)
+		}
+	}
+}
+
+func TestMigrate(t *testing.T) {
+	path := file(t, "")
+	old := filepath.Join(filepath.Dir(path), "config.toml")
+	write := func(text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(old, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(path); err != nil {
+		t.Fatal("without an old file:", err)
+	}
+	write("language = \"\"\"de\"\"\"\n")
+	if err := Migrate(path); err == nil {
+		t.Error("want an error for what is not the same in YAML")
+	}
+	if _, err := os.Stat(old); err != nil {
+		t.Error("the old file must stay:", err)
+	}
+	write("# Mine\nlanguage = \"de\" # why\nnerd_font = true\nansible_inventory = 'a = b'\nsuggested_tags = [\n  \"ENV::prod\",\n  \"SVC:web\",\n]\n")
+	if err := Migrate(path); err != nil {
+		t.Fatal(err)
+	}
+	want := Config{Language: "de", NerdFont: true, AnsibleInventory: "a = b", SuggestedTags: []string{"ENV::prod", "SVC:web"}}
+	if got, err := Load(path); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if text, _ := os.ReadFile(path); !strings.HasPrefix(string(text), "# Mine\nlanguage: \"de\" # why\n") {
+		t.Errorf("comments are gone: %s", text)
+	}
+	if _, err := os.Stat(old + ".old"); err != nil {
+		t.Error(err)
+	}
+	write("language = \"en\"\n") // must not replace the new file
+	if err := Migrate(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Load(path); got.Language != "de" {
+		t.Errorf("replaced by %+v", got)
 	}
 }

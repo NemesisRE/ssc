@@ -196,7 +196,7 @@ func openSSC(t *testing.T, dir, config string) *terminal {
 	if err := os.MkdirAll(settings, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(settings, "config.toml"), "theme = \"plain\"\n")
+	writeFile(t, filepath.Join(settings, "config.yaml"), "theme: plain\n")
 	cmd := exec.CommandContext(ctx, bin, "-F", config)
 	// ssc's own files go to the test directory. ssh does not look at HOME.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",

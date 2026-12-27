@@ -320,7 +320,7 @@ func TestSwitches(t *testing.T) {
 
 func TestImport(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	m.settings = filepath.Join(dir, "ssc.toml")
+	m.settings = filepath.Join(dir, "ssc.yaml")
 	write := func(name, text string) string {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
@@ -346,7 +346,7 @@ func TestImport(t *testing.T) {
 	if m.rowCount() != 4 || !strings.Contains(m.status, "4 new") {
 		t.Errorf("%d rows, status %q", m.rowCount(), m.status)
 	}
-	if data, _ := os.ReadFile(m.settings); !strings.Contains(string(data), "ansible_inventory = ") {
+	if data, _ := os.ReadFile(m.settings); !strings.Contains(string(data), "ansible_inventory: ") {
 		t.Errorf("the inventory must be remembered: %q", data)
 	}
 

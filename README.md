@@ -199,8 +199,8 @@ ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. I
 never sets a tag by itself. To suggest others, list them in the
 [settings](#settings):
 
-```toml
-suggested_tags = ["ENV::prod", "ENV::dev", "SVC:web", "important"]
+```yaml
+suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ```
 
 ### Settings
@@ -208,16 +208,17 @@ suggested_tags = ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ssc works without a settings file. Change a setting in ssc with `,` to create it, or
 write it yourself:
 
-```toml
-# ~/.config/ssc/config.toml
-language = "de"              # "en", "de" or "" for the language of your system
-theme = "frames"             # "frames", "p10k" or "plain"
-color_theme = "one-dark-pro" # see below
-nerd_font = false            # icons, arrows and round ends
-ansible_inventory = ""       # file or folder for the import
+```yaml
+# ~/.config/ssc/config.yaml
+language: de              # en, de or "" for the language of your system
+theme: frames             # frames, p10k or plain
+color_theme: one-dark-pro # see below
+nerd_font: false          # icons, arrows and round ends
+ansible_inventory: ""     # file or folder for the import
 ```
 
-A change made in ssc shows at once.
+A change made in ssc shows at once and keeps your comments. The first previews used a
+`config.toml`. ssc turns it into `config.yaml` once and keeps it as `config.toml.old`.
 
 - **Theme:** `frames` has boxes around each part. `p10k` looks like the
   [powerlevel10k](https://github.com/romkatv/powerlevel10k) prompt. `plain` has no
@@ -237,7 +238,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 
 | What | Where | Default |
 | :--- | :--- | :--- |
-| Settings | `$XDG_CONFIG_HOME/ssc/config.toml` | `~/.config`, on Windows `%APPDATA%` |
+| Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
