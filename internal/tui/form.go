@@ -28,6 +28,8 @@ type form struct {
 	show func(*edit.Plan) // optional, looks at a new preview
 	// saved is called with the new config in place and returns what to say.
 	saved func() string
+	// then replaces saving: the form closes and the change goes on from there.
+	then func()
 
 	seq     int // number of the last change, to ignore late answers
 	preview *edit.Plan
@@ -199,6 +201,15 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 
 func (m *model) saveForm() tea.Cmd {
 	f := m.form
+	if f.then != nil {
+		if _, err := f.read()(); err != nil {
+			f.err, f.failed = oneLine(err.Error()), true
+			return nil
+		}
+		m.form = nil
+		f.then()
+		return nil
+	}
 	f.saving = true
 	f.err = ""
 	plan, saved, editor := f.read(), f.saved, m.editor()
@@ -306,7 +317,9 @@ func (m *model) formLines() (lines []string, at []int) {
 		for _, c := range f.preview.Changes {
 			files = append(files, c.Path)
 		}
-		wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
+		if len(files) > 0 {
+			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
+		}
 		for l := range strings.SplitSeq(f.preview.Preview, "\n") {
 			lines = append(lines, good.Render(m.fit(noMarker+sshconfig.Clean(strings.ReplaceAll(l, "\t", "  ")), full)))
 		}

@@ -291,7 +291,7 @@ func teamPreview(next, old team.List, notes []string) string {
 	if len(notes) > 0 {
 		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")
 	}
-	out = append(out, i18n.Tf("Hosts: %d changes", len(hosts)))
+	out = append(out, i18n.Tf("Changed hosts: %d", len(hosts)))
 	more := len(hosts) - maxTeamHosts
 	if out = append(out, hosts[:min(len(hosts), maxTeamHosts)]...); more > 0 {
 		out = append(out, i18n.Tf("%d more", more))

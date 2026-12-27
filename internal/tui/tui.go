@@ -195,6 +195,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.reached(msg)
 	case teamMsg:
 		m.fetchedTeam(msg)
+	case publishedMsg:
+		return m, m.published(msg)
 	case importMsg:
 		return m, m.imported(msg)
 	case importPlanMsg:
@@ -411,6 +413,8 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		return m.checkReach(m.visible(tabHosts))
 	case "t":
 		m.tagMenu()
+	case "l":
+		return m.shareHost()
 	case "w":
 		if h, ok := m.selectedHost(); ok {
 			if m.survey.Config.IncludedFile(edit.TunnelFile) == "" {
