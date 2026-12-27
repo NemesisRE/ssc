@@ -413,3 +413,51 @@ func TestReach(t *testing.T) {
 		t.Errorf("screen:\n%s", s)
 	}
 }
+
+func TestRowMenuAndCommands(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	typed(m, "m")
+	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), "b      jump host on or off") {
+		t.Fatalf("no menu for the row:\n%s", screen(m))
+	}
+	typed(m, "t") // the keys of the view work in the menu
+	if m.menu == nil || m.menu.title == "db01" {
+		t.Error("t must open the tags")
+	}
+	typed(m, "esc")
+
+	// A right click near the edge selects the row, and the menu stays visible.
+	y := m.layout().rows + 1
+	m.Update(tea.MouseClickMsg{X: m.listWidth() - 2, Y: y, Button: tea.MouseRight})
+	if m.menu == nil || m.menu.title != "gate" {
+		t.Fatalf("a right click must open the menu of its row:\n%s", screen(m))
+	}
+	x, top, _, _, _ := m.menuBox(m.menu)
+	m.Update(tea.MouseClickMsg{X: x + 3, Y: top + 3, Button: tea.MouseLeft}) // the second item, edit
+	if m.form == nil {
+		t.Errorf("the click must edit the host:\n%s", screen(m))
+	}
+	typed(m, "esc")
+
+	typed(m, ":", "tunnels", "enter")
+	if m.tab != tabTunnels || m.prompt != nil {
+		t.Errorf("tab %v, screen:\n%s", m.tab, screen(m))
+	}
+	typed(m, ":", "nonsense", "enter")
+	if m.prompt == nil || m.prompt.err == "" {
+		t.Error("an unknown command must be reported")
+	}
+	typed(m, "esc", ":", "down", "enter")
+	if m.prompt != nil {
+		t.Error("the first command must run")
+	}
+
+	typed(m, "2", "down")
+	if s := screen(m); !strings.Contains(s, "Applies to (1)") {
+		t.Errorf("the hosts of a pattern are missing:\n%s", s)
+	}
+	typed(m, "1", "up")
+	if s := screen(m); !strings.Contains(s, "Set by a pattern") || !strings.Contains(s, "ProxyJump Host *.example.com") {
+		t.Errorf("the origin of a value is missing:\n%s", s)
+	}
+}

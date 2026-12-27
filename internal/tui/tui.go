@@ -55,6 +55,7 @@ type model struct {
 	// sort is the key of the column that sorts the hosts, empty for the name.
 	sort       string
 	descending bool
+	applies    [][]int // hosts of each pattern
 	imports    imports
 	reach      reachState
 	// knownHosts and hostsFile are what the import reads.
@@ -213,8 +214,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseClickMsg:
-		if msg.Button == tea.MouseLeft {
+		switch msg.Button {
+		case tea.MouseLeft:
 			return m, m.click(msg.X, msg.Y)
+		case tea.MouseRight:
+			m.rightClick(msg.X, msg.Y)
 		}
 	case tea.MouseWheelMsg:
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
@@ -252,6 +256,7 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	if had {
 		m.selectHost(keep.Name)
 	}
+	m.findApplies()
 	m.readConnections()
 	m.clamp()
 	switch n := len(m.survey.Problems); {
@@ -339,6 +344,12 @@ func (m *model) command(name string) tea.Cmd {
 		m.searching = true
 	case "r":
 		return m.load(true)
+	case ":":
+		m.askCommand()
+	case "m":
+		if d := m.rowMenu(); d != nil {
+			m.openMenu(d)
+		}
 	case ",":
 		m.openMenu(m.settingsMenu())
 	case "q":
@@ -451,9 +462,8 @@ func (m *model) click(x, y int) tea.Cmd {
 	if m.form != nil {
 		return nil
 	}
-	first := m.layout().rows
-	row := y - first + m.offset[m.tab]
-	if y < first || y >= first+m.rowsHeight() || x >= m.listWidth() || row >= m.rowCount() {
+	row, ok := m.rowAt(x, y)
+	if !ok {
 		return nil
 	}
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
@@ -467,6 +477,29 @@ func (m *model) click(x, y int) tea.Cmd {
 		return m.enter()
 	}
 	return nil
+}
+
+func (m *model) rowAt(x, y int) (row int, ok bool) {
+	first := m.layout().rows
+	row = y - first + m.offset[m.tab]
+	return row, y >= first && y < first+m.rowsHeight() && x < m.listWidth() && row < m.rowCount()
+}
+
+// rightClick selects a row and shows what can be done with it.
+func (m *model) rightClick(x, y int) {
+	if m.form != nil || m.prompt != nil {
+		return
+	}
+	m.menu = nil
+	row, ok := m.rowAt(x, y)
+	if !ok {
+		return
+	}
+	m.cursor[m.tab], m.lastClickRow, m.searching = row, -1, false
+	if d := m.rowMenu(); d != nil {
+		d.at = &[2]int{x, y}
+		m.openMenu(d)
+	}
 }
 
 func (m *model) show(t tab) tea.Cmd {

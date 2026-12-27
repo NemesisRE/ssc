@@ -11,7 +11,8 @@ plain `ssh`.
 
 - Shows all hosts from `~/.ssh/config` and its includes in one table, with
   address, jump host and user as `ssh` really uses them
-- Shows patterns such as `*.example.com` separately
+- Shows patterns such as `*.example.com` separately, with the hosts they apply to, and
+  tells which pattern sets a value of a host
 - Connects with Enter or a double click, then returns to the list
 - Keeps a login to a jump host open, so that further connections through it ask
   no new password or one-time code, also on Windows
@@ -72,6 +73,8 @@ ssc -F file     # use another config
 | `Space`, `a`, `i` | In the import view: select, all or none, Ansible inventory |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
+| `m` or a right click | Everything you can do with the selected row |
+| `:` | All commands by name, type to find one |
 | `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 

@@ -21,6 +21,7 @@ type menu struct {
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
 	keys   []menuKey      // more actions for the current item
+	at     *[2]int        // column and line of the mouse, nil for the usual place
 }
 
 // menuKey is a letter that does something with the item under the cursor.
@@ -32,13 +33,16 @@ type menuKey struct {
 
 type menuItem struct {
 	label   string
-	heading bool // not selectable
+	key     string // runs the item at once
+	heading bool   // not selectable
 	run     func() tea.Cmd
 }
 
 // prompt asks for one line of text in the status line.
 type prompt struct {
 	*input
+	title   string // of the suggestions
+	enter   string // what Enter does, "save" by default
 	err     string
 	suggest []string
 	picked  int  // position in matches, -1 for the text itself
@@ -73,7 +77,11 @@ func (p *prompt) menu() *menu {
 	if len(list) == 0 {
 		return nil
 	}
-	d := &menu{title: i18n.T("Suggestions"), help: i18n.T("↑ ↓ select, Tab takes it over, or just type"), cursor: p.picked}
+	title := p.title
+	if title == "" {
+		title = i18n.T("Suggestions")
+	}
+	d := &menu{title: title, help: i18n.T("↑ ↓ select, Tab takes it over, or just type"), cursor: p.picked}
 	for _, s := range list {
 		d.items = append(d.items, menuItem{label: s, run: func() tea.Cmd { return p.submit(s) }})
 	}
@@ -107,6 +115,12 @@ func (m *model) menuKey(name string) tea.Cmd {
 			m.menu = nil
 			k.run(d.cursor)
 			return nil
+		}
+	}
+	for i, it := range m.menu.items {
+		if it.key != "" && it.key == name {
+			m.menu.cursor = i
+			return m.choose()
 		}
 	}
 	switch name {
@@ -198,7 +212,12 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	if d.cursor < rows {
 		first = 0
 	}
-	return 2, top, width, rows, first
+	x, y = 2, top
+	if d.at != nil { // beside the mouse, but completely visible
+		x = max(0, min(d.at[0], m.width-width-4))
+		y = max(top, min(d.at[1], m.height-rows-4))
+	}
+	return x, y, width, rows, first
 }
 
 func (m *model) renderMenu(d *menu, screen string) string {
