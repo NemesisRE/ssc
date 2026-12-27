@@ -1,0 +1,56 @@
+# Contributing
+
+Issues and pull requests are welcome in English or German.
+
+## Principles
+
+1. **Plain `ssh` always works.** Whatever ssc writes is normal OpenSSH
+   configuration. Uninstalling ssc must not break a connection.
+2. **`ssh` decides.** ssc asks `ssh -G` for effective values and never
+   reimplements OpenSSH's rules for them.
+3. **One file.** ssc is a single static binary without cgo.
+4. **Keyboard and mouse.** Every action works with both. Keys must be easy to
+   type on a German keyboard, so no square brackets.
+5. **No real data.** Use `example.com` and `192.0.2.0/24` in tests and examples.
+
+## Set up
+
+You need the Go version from `go.mod`, OpenSSH, and
+[golangci-lint](https://golangci-lint.run) for linting.
+
+```bash
+go run ./cmd/ssc            # start it
+go test ./...               # unit and end-to-end tests
+golangci-lint run           # lint
+golangci-lint fmt           # format
+```
+
+The end-to-end tests in `e2e/` start real OpenSSH servers on localhost and drive
+ssc in a pseudo terminal. They are skipped if `sshd` is not installed; CI always
+runs them. The session test does not run on Windows, the command line tests do.
+
+## Texts
+
+Texts are written in English in the code, wrapped in `i18n.T`, and translated in
+`internal/i18n/de.go`. A test finds missing translations.
+
+## Pull requests
+
+- One topic per pull request. Pull requests are squashed.
+- The title becomes the commit and a line in the release notes. It follows
+  [Conventional Commits](https://www.conventionalcommits.org): `feat:` for
+  something new, `fix:` for a fix, `docs:`, `test:`, `ci:`, `refactor:`,
+  `build:`, `chore:` for the rest. `!` marks a breaking change: `feat!: …`.
+- A bug fix comes with a test that fails without it.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org). To release, push a tag
+from `main`:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and creates
+a **draft** release. Read the notes, then publish it.

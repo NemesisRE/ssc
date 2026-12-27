@@ -1,0 +1,26 @@
+# Values come from the patterns, exactly as plain ssh would use them.
+exec ssc -F config list
+stdout 'web01\.example\.com +web01\.example\.com +gate '
+stdout '^gate +192\.0\.2\.1 +- '
+! stdout '\*'
+
+exec ssc -F config check
+stdout '2 hosts, 2 patterns, no problems found'
+
+env SSC_LANG=de
+exec ssc -F config check
+stdout 'keine Probleme gefunden'
+
+-- config --
+Include "@WORK@/config.d/*"
+
+Host *
+  ServerAliveInterval 60
+-- config.d/10-work.conf --
+Host gate
+  HostName 192.0.2.1
+
+Host web01.example.com
+
+Host *.example.com
+  ProxyJump gate

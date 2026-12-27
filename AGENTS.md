@@ -1,0 +1,36 @@
+# Guidelines for AI coding agents
+
+Read `CONTRIBUTING.md` first; its principles are binding.
+
+## Verify
+
+```bash
+go vet ./... && go test ./... && golangci-lint run
+GOOS=windows go vet ./... && GOOS=darwin go vet ./...
+```
+
+The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
+
+## Layout
+
+| Path | Purpose |
+| :--- | :--- |
+| `cmd/ssc` | Entry point |
+| `internal/cli` | Commands without interface: `check`, `list`, `version` |
+| `internal/sshconfig` | Reads config files, finds problems, asks `ssh -G` |
+| `internal/tui` | Interface (Bubble Tea v2) |
+| `internal/i18n` | Texts, English is the key |
+| `e2e` | Tests with real OpenSSH |
+
+## Rules with a reason
+
+- `ssh` takes the home directory from the user database, not from `$HOME`. Use
+  `sshconfig.HomeDir`, and `-F` with absolute paths in tests.
+- `Host web[1-2]` never matches in OpenSSH, only `*` and `?` do.
+- Patterns match the name as typed. A short name and its FQDN can therefore get
+  different settings.
+- Pass host names to `ssh` after `--`, never through a shell.
+- Run text from files through `sshconfig.Clean` before showing it.
+- Never change a file without a backup in `~/.ssh/config.backup/`, and never one
+  that chezmoi manages.
+- Say in the pull request what was not tested, for example on real Windows.

@@ -1,0 +1,25 @@
+name: Pull request title
+
+# Separate from CI, so that editing a title or description does not run all tests.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # The title becomes the commit on main and a line in the release notes.
+      - name: Check the type
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|test|ci|build|chore|refactor|perf|revert)(\([a-z0-9-]+\))?!?: .+'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::The title needs a type, for example \"fix: keep the selection after a reload\". See CONTRIBUTING.md."
+            exit 1
+          fi
