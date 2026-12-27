@@ -55,6 +55,7 @@ type model struct {
 	sort       string
 	descending bool
 	imports    imports
+	reach      reachState
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -174,6 +175,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(msg.done, false)
 		}
 		return m, m.refresh()
+	case reachMsg:
+		return m, m.reached(msg)
 	case importMsg:
 		return m, m.imported(msg)
 	case importPlanMsg:
@@ -366,6 +369,12 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	switch name {
 	case "b":
 		return m.toggleHostBastion()
+	case "p":
+		if i, ok := m.selected(); ok {
+			return m.checkReach([]int{i})
+		}
+	case "P":
+		return m.checkReach(m.visible(tabHosts))
 	case "t":
 		m.tagMenu()
 	case "w":

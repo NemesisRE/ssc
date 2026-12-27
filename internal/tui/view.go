@@ -336,6 +336,7 @@ func (m *model) hintPieces() []piece {
 		letter(idle && m.tab == tabImport, 'a', i18n.T("all or none"))
 		letter(idle && m.tab == tabImport, 'i', i18n.T("Ansible inventory"))
 		letter(hosts, 't', i18n.T("tags"))
+		letter(hosts, 'p', i18n.T("reachable?"))
 		letter(hosts, 'b', i18n.T("jump host on or off"))
 		letter(idle && m.tab == tabPatterns, 'c', i18n.T("correct"))
 		add(true, tabKey, "Tab", i18n.T("view"))
@@ -519,7 +520,12 @@ func (m *model) renderList() []string {
 			lines = append(lines, bad.Render(m.fit(noMarker+joinCells(cells, widths), width)))
 		default:
 			var text strings.Builder
-			text.WriteString(noMarker)
+			if m.tab == tabHosts {
+				mark, look := m.reachMark(m.survey.Hosts[row].Name)
+				text.WriteString(look.Render(mark))
+			} else {
+				text.WriteString(noMarker)
+			}
 			for i, c := range cells {
 				if widths[i] > 0 {
 					text.WriteString(m.cellStyle(row, i).Render(m.fit(c, widths[i])) + strings.Repeat(" ", columnGap))
@@ -619,6 +625,12 @@ func (m *model) detail() []string {
 		field(i18n.T("Port"), s.Port, base)
 		if s.ForwardAgent {
 			field(i18n.T("Agent"), i18n.T("forwarded"), bad)
+		}
+		if text, why, look := m.reachText(h.Name); text != "" {
+			field(i18n.T("Reachable"), text, look)
+			if why != "" {
+				lines = append(lines, dim.Render(sshconfig.Clean(why)))
+			}
 		}
 		if list := m.tagsOf(i); len(list) > 0 {
 			title(iconTag, i18n.T("Tags"))
