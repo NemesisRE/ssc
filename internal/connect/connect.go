@@ -1,0 +1,193 @@
+// Package connect starts ssh so that ssc learns which hosts were reached.
+//
+// ssh runs a LocalCommand once the login has worked, so a refused login or a
+// host that does not answer leaves no trace. The exit code cannot tell: 255
+// stands for an error of ssh, but the remote command can return it as well.
+package connect
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
+)
+
+// ConnectedCommand is what ssh starts after the login. It is not for users.
+const ConnectedCommand = "internal-connected"
+
+// The name of the host and its config reach that command by the environment: a
+// host name must never become part of a command line.
+const (
+	hostVariable   = "SSC_CONNECTED_HOST"
+	configVariable = "SSC_CONNECTED_CONFIG"
+)
+
+// Command returns the ssh program, its arguments and its environment for a call
+// with args. If anything is unclear, that is the call as it is.
+func Command(ctx context.Context, self string, args []string) (program string, argv, env []string, err error) {
+	if program, err = find(self); err != nil {
+		return "", nil, nil, err
+	}
+	extra, vars := options(ctx, program, self, args)
+	return program, append(extra, args...), append(os.Environ(), vars...), nil
+}
+
+// find looks for the real ssh. A link from ssh to ssc must not start ssc again.
+func find(self string) (string, error) {
+	program, err := exec.LookPath("ssh")
+	if err != nil {
+		return "", err
+	}
+	if a, err := os.Stat(program); err == nil {
+		if b, err := os.Stat(self); err == nil && os.SameFile(a, b) {
+			return "", errors.New("the ssh in PATH is ssc itself")
+		}
+	}
+	return program, nil
+}
+
+func options(ctx context.Context, program, self string, args []string) (extra, vars []string) {
+	call := parse(args)
+	if call.host == "" || call.special {
+		return nil, nil
+	}
+	// All arguments go along, so that ssh evaluates its config as in the real call.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, program, append([]string{"-G"}, args...)...).Output() //nolint:gosec // the user's own call
+	if err != nil {
+		return nil, nil // ssh will say what is wrong
+	}
+	o := sshconfig.ParseOptions(string(out))
+
+	m := control.New(sshconfig.Resolver{SSH: program, Config: call.config})
+	m.Self = self
+	if !call.proxy {
+		extra = m.Via(ctx, sshconfig.Settings{ProxyJump: o.First("proxyjump")})
+	}
+	if o.First("permitlocalcommand") == "yes" && o.First("localcommand") != "" && o.First("localcommand") != "none" {
+		return extra, nil // the user's own command matters more
+	}
+	config := call.config
+	if config == "" {
+		if config, err = sshconfig.DefaultPath(); err != nil {
+			return extra, nil
+		}
+	} else if config, err = filepath.Abs(config); err != nil {
+		return extra, nil
+	}
+	host := hostOf(call.host)
+	if path := o.First("controlpath"); path != "" && path != "none" && m.Alive(ctx, call.host, path) {
+		// Over a connection that is open already, ssh runs no LocalCommand.
+		record(config, host)
+		return extra, nil
+	}
+	return append(extra, "-o", "PermitLocalCommand=yes", "-o", "LocalCommand="+strings.ReplaceAll(quote(self), "%", "%%")+" "+ConnectedCommand),
+		[]string{hostVariable + "=" + host, configVariable + "=" + config}
+}
+
+// Connected notes the connection that ssh has just made.
+func Connected() {
+	if host := os.Getenv(hostVariable); host != "" {
+		record(os.Getenv(configVariable), host)
+	}
+}
+
+// record never fails aloud: the connection is what counts.
+func record(config, host string) {
+	if file, err := state.ConnectionsPath(); err == nil {
+		_ = state.AddConnection(file, config, host, time.Now())
+	}
+}
+
+var plainPath = regexp.MustCompile(`^[A-Za-z0-9_./+@:-]+$`)
+
+// quote protects a path from the user's shell, which runs the LocalCommand. Not
+// every shell runs a quoted name, so a path that needs no quotes gets none.
+func quote(path string) string {
+	switch {
+	case runtime.GOOS == "windows":
+		return `"` + path + `"`
+	case plainPath.MatchString(path):
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+type call struct {
+	host    string // as typed, with the user
+	config  string // the value of -F
+	proxy   bool   // the call says itself which way to take
+	special bool   // it opens no session, for example ssh -O exit
+}
+
+// parse reads arguments as ssh does: options can stand together (-4vA), have
+// their value attached (-p22) or in the next argument, and follow the host.
+func parse(args []string) call {
+	const withValue = "BbcDEeFIiJLlmOoPpQRSWw"
+	var c call
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			if c.host == "" && i+1 < len(args) {
+				c.host = args[i+1]
+			}
+			return c
+		}
+		if len(a) < 2 || a[0] != '-' {
+			if c.host != "" {
+				return c // the remote command
+			}
+			c.host = a
+			continue
+		}
+		for j := 1; j < len(a); j++ {
+			letter := a[j]
+			value := ""
+			takes := strings.IndexByte(withValue, letter) >= 0
+			if takes {
+				if value = a[j+1:]; value == "" && i+1 < len(args) {
+					i++
+					value = args[i]
+				}
+			}
+			switch letter {
+			case 'F':
+				c.config = value
+			case 'J':
+				c.proxy = true
+			case 'o':
+				key := strings.ToLower(strings.TrimSpace(value))
+				c.proxy = c.proxy || strings.HasPrefix(key, "proxy")
+			case 'G', 'O', 'Q', 'V', 'W':
+				c.special = true
+			}
+			if takes {
+				break
+			}
+		}
+	}
+	return c
+}
+
+// hostOf returns the name in [user@]host or ssh://[user@]host[:port].
+func hostOf(dest string) string {
+	name, uri := strings.CutPrefix(dest, "ssh://")
+	name = name[strings.LastIndexByte(name, '@')+1:]
+	if uri {
+		name = strings.TrimSuffix(name, "/")
+		if i := strings.LastIndexByte(name, ':'); i >= 0 && !strings.HasSuffix(name, "]") {
+			name = name[:i]
+		}
+	}
+	return strings.Trim(name, "[]")
+}

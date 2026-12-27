@@ -11,7 +11,7 @@ import (
 )
 
 // sortKeys names the columns of the host list in the state file, in their order.
-var sortKeys = []string{"name", "address", "jump", "tags", "user", "source"}
+var sortKeys = []string{"name", "address", "jump", "tags", "user", "source", "last"}
 
 // sortColumn returns the column that sorts the host list, the first by default.
 func (m *model) sortColumn() int { return max(0, slices.Index(sortKeys, m.sort)) }
@@ -35,7 +35,8 @@ func (m *model) sortHosts(rows []int, cells [][]string) {
 // sortBy sorts by a column, or turns the direction if it already does.
 func (m *model) sortBy(column int) {
 	keep, had := m.selectedHost()
-	m.descending = column == m.sortColumn() && !m.descending
+	// The newest connection is the one to look for, so it comes first.
+	m.descending = (column == m.sortColumn() && !m.descending) || (column != m.sortColumn() && sortKeys[column] == "last")
 	m.sort = sortKeys[column]
 	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
 	if had {

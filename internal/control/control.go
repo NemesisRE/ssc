@@ -284,6 +284,11 @@ func fingerprint(parts ...string) []byte {
 	return sum[:8]
 }
 
+// Alive reports whether ssh has a shared connection at this ControlPath.
+func (m *Manager) Alive(ctx context.Context, dest, controlPath string) bool {
+	return !m.Children && m.alive(ctx, dest, controlPath)
+}
+
 func (m *Manager) alive(ctx context.Context, dest, socket string) bool {
 	if _, err := os.Stat(socket); err != nil {
 		return false // no need to start ssh

@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -86,6 +87,15 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		if err := hold.Proxy(ctx, flags.Arg(1), address, os.Stdin, stdout); err != nil {
 			return fail(stderr, errors.New(clean(err.Error())))
 		}
+		return exitOK
+	case "ssh":
+		args := flags.Args()[1:]
+		if *sshConfig != "" {
+			args = append([]string{"-F", *sshConfig}, args...)
+		}
+		return ssh(ctx, args, stderr)
+	case connect.ConnectedCommand:
+		connect.Connected()
 		return exitOK
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "ssc", version)

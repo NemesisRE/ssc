@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,16 +22,18 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/NemesisRE/ssc/internal/cli"
+	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
 )
 
 // TestMain lets the test program take the place of ssc, which starts itself to
 // hold a login and as a ProxyCommand.
 func TestMain(m *testing.M) {
 	for _, a := range os.Args {
-		if a == control.HoldCommand || a == control.ProxyCommand {
+		if a == control.HoldCommand || a == control.ProxyCommand || a == connect.ConnectedCommand {
 			os.Exit(cli.Run(context.Background(), "test", os.Args[1:], os.Stdout, os.Stderr))
 		}
 	}
@@ -227,6 +230,22 @@ func TestHold(t *testing.T) {
 	out, err := exec.Command("ssh", append(args, "a command")...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "hello from the target") {
 		t.Errorf("ssh %q: %v\n%s", args, err, out)
+	}
+	// The same call by ssc remembers the connection.
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	program, args, env, err := connect.Command(ctx, m.Self, r.Args("web01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(program, append(args, "a command")...)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); runtime.GOOS == "windows" && err != nil {
+		t.Errorf("%q: %v\n%s", args, err, out)
+	} else if runtime.GOOS == "windows" {
+		file, _ := state.ConnectionsPath()
+		if last := state.Connections(file, config); last["web01"].IsZero() {
+			t.Errorf("the connection was not remembered: %v, ssh said %s", last, out)
+		}
 	}
 	c := reach.Checker{SSH: r, Timeout: 5 * time.Second, Dial: m.Dial}
 	if got := c.Check(ctx, web); got.State != reach.Up {
