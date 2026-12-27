@@ -4,7 +4,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,25 +11,26 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BurntSushi/toml"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
+	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
 // Config holds the settings.
 type Config struct {
-	Language   string `toml:"language"`    // empty follows the system
-	Theme      string `toml:"theme"`       // how the interface is drawn
-	ColorTheme string `toml:"color_theme"` // its colours
-	NerdFont   bool   `toml:"nerd_font"`   // the terminal's font has the icons
+	Language   string `yaml:"language"`    // empty follows the system
+	Theme      string `yaml:"theme"`       // how the interface is drawn
+	ColorTheme string `yaml:"color_theme"` // its colours
+	NerdFont   bool   `yaml:"nerd_font"`   // the terminal's font has the icons
 
 	// SuggestedTags replaces the standard ones. It is nil if it is not set.
-	SuggestedTags []string `toml:"suggested_tags"`
+	SuggestedTags []string `yaml:"suggested_tags"`
 
-	AnsibleInventory string `toml:"ansible_inventory"` // file or folder for the import
+	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -39,7 +39,34 @@ func DefaultPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "config.toml"), nil
+	return filepath.Join(dir, "config.yaml"), nil
+}
+
+// tomlLine is a setting in the format of the first previews.
+var tomlLine = regexp.MustCompile(`(?m)^[ \t]*(\w+)[ \t]*=[ \t]*`)
+
+// Migrate turns the config.toml of the first previews into path, once. Every
+// value it could have is written the same way in YAML.
+func Migrate(path string) error {
+	old := filepath.Join(filepath.Dir(path), "config.toml")
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	}
+	data, err := os.ReadFile(old) //nolint:gosec // ssc's own file
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	text := tomlLine.ReplaceAllString(string(data), "$1: ")
+	if _, err := yamlfile.Decode([]byte(text), &Config{}); err != nil {
+		return errors.New(i18n.Tf("%s cannot be taken over, please write %s by hand: %v", old, path, err))
+	}
+	if err := xdg.WriteFile(path, []byte(text)); err != nil {
+		return err
+	}
+	return os.Rename(old, old+".old")
 }
 
 // Load reads the file. A missing file means default settings. With an error, the
@@ -53,9 +80,12 @@ func Load(path string) (Config, error) {
 		return Config{}, err
 	}
 	var c Config
-	meta, err := toml.Decode(string(data), &c)
+	partial, err := yamlfile.Decode(data, &c)
 	if err != nil {
-		return Config{}, errors.New(i18n.Tf("%s: %v", path, err))
+		err = errors.New(i18n.Tf("%s: %v", path, err))
+	}
+	if !partial {
+		return Config{}, err
 	}
 	if c.Language != "" && !i18n.Supported(c.Language) {
 		err = errors.New(i18n.Tf("%s: there is no language %q, only %s", path, c.Language, strings.Join(i18n.Languages(), ", ")))
@@ -78,9 +108,6 @@ func Load(path string) (Config, error) {
 		err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, "suggested_tags"))
 		return true
 	})
-	if unknown := meta.Undecoded(); err == nil && len(unknown) > 0 {
-		err = errors.New(i18n.Tf("%s: unknown setting %q", path, unknown[0].String()))
-	}
 	return c, err
 }
 
@@ -100,21 +127,33 @@ func Set(path, key string, value any) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	text, literal := string(data), fmt.Sprintf("%#v", value)
-	// Only a one-line value, so that a comment behind it survives.
-	line := regexp.MustCompile(`(?m)^([ \t]*` + regexp.QuoteMeta(key) + `[ \t]*=[ \t]*)("[^"\n]*"|'[^'\n]*'|true|false)`)
-	if at := line.FindStringSubmatchIndex(text); at != nil {
-		text = text[:at[4]] + literal + text[at[5]:]
-	} else {
-		// At the top, because a line at the end could belong to a table.
-		text = comments[key] + key + " = " + literal + "\n" + text
+	text := string(data)
+	encoded, err := yaml.Marshal(value)
+	if err != nil {
+		return err
 	}
-	// Never write a file that ssc could not read again.
+	literal := strings.TrimSuffix(string(encoded), "\n")
+	// Only a one-line value, so that a comment behind it survives.
+	line := regexp.MustCompile(`(?m)^(` + regexp.QuoteMeta(key) + `[ \t]*:)[ \t]*("(?:[^"\\\n]|\\.)*"|'(?:[^'\n]|'')*'|[^\s"'#|>\[{&*!][^\r\n]*?)?([ \t]+#[^\r\n]*)?[ \t]*(\r?)$`)
+	if at := line.FindStringSubmatchIndex(text); at != nil {
+		text = text[:at[3]] + " " + literal + line.ReplaceAllString(text[at[0]:at[1]], "$3$4") + text[at[1]:]
+	} else {
+		if text != "" && !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		text += comments[key] + key + ": " + literal + "\n"
+	}
+	return write(path, text, key, func(all map[string]any) bool { return all[key] == value })
+}
+
+// write replaces the file if it then says what it should. It never writes one
+// that ssc could not read again.
+func write(path, text, key string, ok func(all map[string]any) bool) error {
 	var all map[string]any
-	if _, err := toml.Decode(text, &all); err != nil {
+	if err := yaml.Unmarshal([]byte(text), &all); err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
-	if all[key] != value {
+	if !ok(all) {
 		return errors.New(i18n.Tf("%s: please change %s there by hand", path, key))
 	}
 	return xdg.WriteFile(path, []byte(text))

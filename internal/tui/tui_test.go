@@ -394,7 +394,7 @@ func TestSettingsMenu(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage("en"); useLook("", "", false) })
 	t.Setenv("SSC_LANG", "")
 	t.Setenv("LC_ALL", "C")
-	m.settings = filepath.Join(t.TempDir(), "ssc", "config.toml")
+	m.settings = filepath.Join(t.TempDir(), "ssc", "config.yaml")
 	choose := func(label string) {
 		t.Helper()
 		for i, it := range m.menu.items {
