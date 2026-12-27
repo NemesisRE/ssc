@@ -39,10 +39,9 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 
 	var own tui.Settings
 	if file, err := config.DefaultPath(); err == nil {
-		var c config.Config
-		c, own.Err = config.Load(file)
+		own.Config, own.Err = config.Load(file)
 		own.Path = file
-		i18n.Use(c.Language)
+		i18n.Use(own.Language)
 	}
 
 	path := *sshConfig

@@ -41,14 +41,14 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-func TestSetLanguage(t *testing.T) {
+func TestSet(t *testing.T) {
 	for _, c := range []struct{ before, after string }{
-		{"", languageComment + "language = \"de\"\n"},
+		{"", comments["language"] + "language = \"de\"\n"},
 		{"# mine\nlanguage = 'en' # why\n", "# mine\nlanguage = \"de\" # why\n"},
-		{"# mine\n[table]\nx = 1\n", languageComment + "language = \"de\"\n# mine\n[table]\nx = 1\n"},
+		{"# mine\n[table]\nx = 1\n", comments["language"] + "language = \"de\"\n# mine\n[table]\nx = 1\n"},
 	} {
 		path := file(t, c.before)
-		if err := SetLanguage(path, "de"); err != nil {
+		if err := Set(path, "language", "de"); err != nil {
 			t.Errorf("%q: %v", c.before, err)
 		}
 		if got, _ := os.ReadFile(path); string(got) != c.after {
@@ -57,11 +57,32 @@ func TestSetLanguage(t *testing.T) {
 	}
 	for _, text := range []string{"language = \n", "[other]\nlanguage = \"en\"\n"} {
 		path := file(t, text)
-		if err := SetLanguage(path, "de"); err == nil {
+		if err := Set(path, "language", "de"); err == nil {
 			t.Errorf("%q: want an error", text)
 		}
 		if got, _ := os.ReadFile(path); string(got) != text {
 			t.Errorf("%q was changed to %q", text, got)
 		}
+	}
+}
+
+func TestLook(t *testing.T) {
+	path := file(t, "")
+	for _, s := range []struct {
+		key   string
+		value any
+	}{{"theme", "p10k"}, {"color_theme", "nord"}, {"nerd_font", false}, {"nerd_font", true}} {
+		if err := Set(path, s.key, s.value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true}
+	if got, err := Load(path); err != nil || got != want {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	// What is right still counts, next to a mistake.
+	got, err := Load(file(t, "theme = \"p10\"\ncolor_theme = \"nord\"\n"))
+	if err == nil || got.Theme != "" || got.ColorTheme != "nord" {
+		t.Errorf("got %+v, %v", got, err)
 	}
 }

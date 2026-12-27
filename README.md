@@ -68,7 +68,7 @@ ssc -F file     # use another config
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
-| `l` | Change the language |
+| `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
@@ -134,12 +134,26 @@ of a scoped group.
 
 ### Settings
 
-ssc works without a settings file. Pressing `l` creates it, or write it yourself:
+ssc works without a settings file. Change a setting in ssc with `,` to create it, or
+write it yourself:
 
 ```toml
 # ~/.config/ssc/config.toml
-language = "de" # "en", "de" or "" for the language of your system
+language = "de"              # "en", "de" or "" for the language of your system
+theme = "frames"             # "frames", "p10k" or "plain"
+color_theme = "one-dark-pro" # see below
+nerd_font = false            # icons, arrows and round ends
 ```
+
+A change made in ssc shows at once.
+
+- **Theme:** `frames` has boxes around each part. `p10k` looks like the
+  [powerlevel10k](https://github.com/romkatv/powerlevel10k) prompt. `plain` has no
+  decoration and shows the most rows.
+- **Colors:** `one-dark-pro`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `nord`,
+  `tokyo-night` and `gruvbox-light`.
+- **Icons:** ssc cannot find out which font your terminal uses. Turn `nerd_font` on if
+  it is one from [Nerd Fonts](https://www.nerdfonts.com), version 3 or newer.
 
 `SSC_LANG=en ssc` uses another language for a single call.
 

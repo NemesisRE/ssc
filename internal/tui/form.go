@@ -263,9 +263,9 @@ func (f *form) labelWidth() int {
 
 // formLines returns the visible lines and the line of each field in them.
 func (m *model) formLines() (lines []string, at []int) {
-	f, height := m.form, m.height-headerLine-footerLines
-	width := f.labelWidth()
-	lines = append(lines, heading.Render(m.fit(f.title, m.width)), "")
+	f, width := m.form, m.form.labelWidth()
+	_, _, full, height := m.area()
+	lines = append(lines, heading.Render(m.fit(f.title, full)), "")
 	at = make([]int, len(f.fields))
 	for i, in := range f.fields {
 		at[i] = len(lines)
@@ -273,15 +273,15 @@ func (m *model) formLines() (lines []string, at []int) {
 		if i == f.cursor {
 			mark, label = marker, accent
 		}
-		value := in.render(i == f.cursor, m.width-width-6)
+		value := in.render(i == f.cursor, full-width-6)
 		if in.choices != nil {
-			value = renderChoice(m.choicePieces(i), m.width-width-6)
+			value = renderPieces(m.choicePieces(i), full-width-6)
 		}
 		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
 	}
-	wrap := func(text string, style lipgloss.Style) {
-		for l := range strings.SplitSeq(lipgloss.Wrap(sshconfig.Clean(oneLine(text)), m.width-4, "/"), "\n") {
-			lines = append(lines, style.Render(noMarker+l))
+	wrap := func(text string, look lipgloss.Style) {
+		for l := range strings.SplitSeq(lipgloss.Wrap(sshconfig.Clean(oneLine(text)), full-4, "/"), "\n") {
+			lines = append(lines, look.Render(noMarker+l))
 		}
 	}
 	lines = append(lines, "")
@@ -308,7 +308,7 @@ func (m *model) formLines() (lines []string, at []int) {
 		}
 		wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
 		for l := range strings.SplitSeq(f.preview.Preview, "\n") {
-			lines = append(lines, good.Render(m.fit(noMarker+sshconfig.Clean(strings.ReplaceAll(l, "\t", "  ")), m.width)))
+			lines = append(lines, good.Render(m.fit(noMarker+sshconfig.Clean(strings.ReplaceAll(l, "\t", "  ")), full)))
 		}
 	}
 	// A low window shows the part around the current field.
@@ -343,27 +343,33 @@ func (f *input) render(focus bool, width int) string {
 	return out
 }
 
-func (m *model) renderForm() string {
+func (m *model) renderForm() []string {
 	lines, _ := m.formLines()
-	for len(lines) < m.height-headerLine-footerLines {
+	_, _, width, height := m.area()
+	for len(lines) < height {
 		lines = append(lines, "")
 	}
-	return strings.Join(lines, "\n")
+	if !m.layout().framed {
+		return lines
+	}
+	for i := range lines {
+		lines[i] = " " + pad(lines[i], width) + " "
+	}
+	return frame(lines, width+2)
 }
 
 func (m *model) formZones() []zone {
 	_, at := m.formLines()
+	left, top, _, height := m.area()
 	var out []zone
 	for i, y := range at {
-		if y >= 0 && y < m.height-headerLine-footerLines {
-			if m.form.fields[i].choices != nil {
-				for _, z := range m.pieceZones(map[int][]piece{headerLine + y: m.choicePieces(i)}) {
-					z.from, z.to = z.from+m.form.labelWidth()+4, z.to+m.form.labelWidth()+4
-					out = append(out, z)
-				}
-			}
-			out = append(out, zone{y: headerLine + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
+		if y < 0 || y >= height {
+			continue
 		}
+		if m.form.fields[i].choices != nil {
+			out = append(out, m.zonesOf(strip{x: left + m.form.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
+		}
+		out = append(out, zone{y: top + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
 	}
 	return out
 }

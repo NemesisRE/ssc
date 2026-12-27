@@ -1,0 +1,53 @@
+package theme
+
+import (
+	"math"
+	"strconv"
+	"testing"
+)
+
+func luminance(t *testing.T, hex string) float64 {
+	t.Helper()
+	n, err := strconv.ParseUint(hex[1:], 16, 32)
+	if err != nil || len(hex) != 7 {
+		t.Fatalf("%q is not a colour", hex)
+	}
+	part := func(v uint64) float64 {
+		c := float64(v&0xff) / 255
+		if c <= 0.04045 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	return 0.2126*part(n>>16) + 0.7152*part(n>>8) + 0.0722*part(n)
+}
+
+func contrast(t *testing.T, a, b string) float64 {
+	t.Helper()
+	x, y := luminance(t, a), luminance(t, b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
+// Every text must be readable where it is shown. 4.5 is what WCAG AA asks for,
+// 3 is its limit for large text and marks.
+func TestContrast(t *testing.T) {
+	for _, s := range Schemes() {
+		text := append([]string{s.Foreground, s.Bright, s.Muted, s.Accent, s.Heading, s.Good, s.Bad}, s.Palette[:]...)
+		for _, c := range text {
+			for _, on := range []struct {
+				name, colour string
+				least        float64
+			}{{"background", s.Background, 4.5}, {"panel", s.Panel, 4.5}, {"raised", s.Raised, 3}} {
+				if got := contrast(t, c, on.colour); got < on.least {
+					t.Errorf("%s: %s on %s has the contrast %.2f, want %.1f", s.ID, c, on.name, got, on.least)
+				}
+			}
+		}
+	}
+}
+
+func TestFind(t *testing.T) {
+	if Find("").ID != "one-dark-pro" || Find("nord").ID != "nord" || len(SchemeIDs()) != len(Schemes()) {
+		t.Error("Find must know all schemes and fall back to the default")
+	}
+}
