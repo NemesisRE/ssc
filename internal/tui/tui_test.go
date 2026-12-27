@@ -11,8 +11,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 func survey() *sshconfig.Survey {
@@ -40,6 +42,7 @@ func survey() *sshconfig.Survey {
 func start(t *testing.T, width, height int) *model {
 	t.Helper()
 	i18n.SetLanguage("en")
+	useLook("", "", false)
 	m := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
 	m.control.Children = false
 	m.openTags(filepath.Join(t.TempDir(), "tags.json"))
@@ -125,19 +128,19 @@ func TestMouse(t *testing.T) {
 		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 		return cmd
 	}
-	if click(3, firstRow+1) != nil || current(m) != "gate" {
+	if click(3, m.layout().rows+1) != nil || current(m) != "gate" {
 		t.Error("one click selects")
 	}
-	if click(3, firstRow+1) == nil {
+	if click(3, m.layout().rows+1) == nil {
 		t.Error("a double click connects")
 	}
 	clock = clock.Add(time.Minute)
-	click(3, firstRow+2)
+	click(3, m.layout().rows+2)
 	clock = clock.Add(2 * doubleClick)
-	if click(3, firstRow+2) != nil {
+	if click(3, m.layout().rows+2) != nil {
 		t.Error("two slow clicks must not connect")
 	}
-	if click(3, firstRow+9) != nil || current(m) != "web01_example" {
+	if click(3, m.layout().rows+9) != nil || current(m) != "web01_example" {
 		t.Error("a click below the list does nothing")
 	}
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
@@ -149,7 +152,7 @@ func TestMouse(t *testing.T) {
 	if m.tab != tabPatterns {
 		t.Error("a click on a tab opens it")
 	}
-	click(0, searchLine)
+	click(5, m.layout().search)
 	if !m.searching {
 		t.Error("a click on the search starts it")
 	}
@@ -220,7 +223,7 @@ func TestEscapeSequencesAreHarmless(t *testing.T) {
 func TestSelectionWithoutColours(t *testing.T) {
 	m := start(t, 120, 24)
 	press(m, "down")
-	if !strings.Contains(ansi.Strip(m.render()), "\n› gate ") {
+	if !strings.Contains(ansi.Strip(m.render()), "\n│› gate ") {
 		t.Error("the selected row has no marker")
 	}
 }
@@ -342,7 +345,7 @@ func TestBrokenTagFileIsNotOverwritten(t *testing.T) {
 func TestJumpHostsAndTunnels(t *testing.T) {
 	m := start(t, 130, 30)
 	m.Update(openMsg{bastions: map[string]bool{"gate": true}, tunnels: map[string]bool{}})
-	if top, _, _ := strings.Cut(ansi.Strip(m.render()), "\n"); !strings.HasSuffix(top, "● gate") {
+	if top := strings.Split(ansi.Strip(m.render()), "\n")[1]; !strings.HasSuffix(top, "● gate │") {
 		t.Errorf("header = %q", top)
 	}
 	press(m, "3")
@@ -385,22 +388,94 @@ func TestMenuMouse(t *testing.T) {
 	}
 }
 
-func TestLanguageMenu(t *testing.T) {
-	m := start(t, 160, 20)
-	t.Cleanup(func() { i18n.SetLanguage("en") })
+func TestSettingsMenu(t *testing.T) {
+	m := start(t, 160, 40)
+	t.Cleanup(func() { i18n.SetLanguage("en"); useLook("", "", false) })
 	t.Setenv("SSC_LANG", "")
 	t.Setenv("LC_ALL", "C")
 	m.settings = filepath.Join(t.TempDir(), "ssc", "config.toml")
-	press(m, "l", "down", "enter") // system, Deutsch, English
-	if data, err := os.ReadFile(m.settings); err != nil || !strings.Contains(string(data), `language = "de"`) {
-		t.Errorf("settings: %q, %v", data, err)
+	choose := func(label string) {
+		t.Helper()
+		for i, it := range m.menu.items {
+			if strings.HasSuffix(it.label, label) && !it.heading {
+				m.menu.cursor = i
+				press(m, "enter")
+				if m.statusBad || !strings.HasPrefix(m.menu.items[m.menu.cursor].label, "●") {
+					t.Errorf("%s: status %q", label, m.status)
+				}
+				return
+			}
+		}
+		t.Fatalf("no entry %q", label)
 	}
-	if m.menu != nil || i18n.T("quit") != "beenden" || m.statusBad {
-		t.Errorf("the language must change at once, status %q", m.status)
+	press(m, ",")
+	choose("Segments like p10k")
+	choose(" on")
+	choose("Nord")
+	choose("Deutsch")
+	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, Language: "de"}
+	if got, err := config.Load(m.settings); err != nil || got != want {
+		t.Errorf("settings: %+v, %v", got, err)
 	}
-	press(m, "l", "enter")
-	if i18n.T("quit") != "quit" {
-		t.Error("the first entry must follow the system again")
+	if style != "p10k" || !nerdFont || i18n.T("quit") != "beenden" {
+		t.Error("a change must show at once")
+	}
+	choose("Wie das System")
+	press(m, "esc")
+	if i18n.T("quit") != "quit" || m.menu != nil {
+		t.Error("the language must follow the system again")
+	}
+}
+
+// Every look must fill the window exactly, and a click must hit what is drawn.
+func TestLooks(t *testing.T) {
+	t.Cleanup(func() { useLook("", "", false) })
+	sizes := [][2]int{{40, 8}, {60, 14}, {80, 24}, {110, 27}, {130, 28}, {200, 50}}
+	for _, name := range theme.Styles() {
+		for _, icons := range []bool{false, true} {
+			for _, size := range sizes {
+				m := start(t, size[0], size[1])
+				useLook(name, "", icons)
+				press(m, "t", "n", "Env::Prod", "enter", "n", "Service:Web", "enter", "esc")
+				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
+					t.Errorf("%s: an icon without a Nerd Font", name)
+				}
+				for _, keys := range []string{"", "1", "2", "3", "4", "0", "1f", "n", ","} {
+					m.menu, m.form = nil, nil
+					press(m, keys)
+					lines := strings.Split(m.render(), "\n")
+					if len(lines) != size[1] {
+						t.Errorf("%s %v %q: %d lines", name, size, keys, len(lines))
+					}
+					for _, l := range lines {
+						if ansi.StringWidth(l) > size[0] {
+							t.Errorf("%s %v %q: too wide: %q", name, size, keys, ansi.Strip(l))
+						}
+					}
+				}
+				m.menu, m.form = nil, nil
+				m.filter = map[string][]string{"jump": {"gate"}}
+				m.clamp()
+				press(m, "1")
+				lines := strings.Split(ansi.Strip(m.render()), "\n")
+				l := m.layout()
+				if !strings.Contains(lines[l.head], "NAME") || !strings.Contains(lines[l.rows], "db01") || !strings.Contains(lines[l.filter], "gate") {
+					t.Errorf("%s %v: the layout does not fit the drawing:\n%s", name, size, strings.Join(lines, "\n"))
+				}
+				for _, s := range append(m.top(), m.hints(), m.buttons()) {
+					x := s.x
+					for _, p := range s.pieces {
+						w := ansi.StringWidth(p.text)
+						if (p.click != nil || p.key.Code != 0) && x+w <= size[0] {
+							if got := ansi.Cut(lines[s.y], x, x+w); got != p.text {
+								t.Errorf("%s %v: %q is at the place of %q", name, size, got, p.text)
+							}
+						}
+						x += w
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -446,7 +521,7 @@ func TestSortAndRemember(t *testing.T) {
 	if names(m) != "web01_example db01 gate" {
 		t.Errorf("by address, descending: %q", names(m))
 	}
-	head := strings.Split(ansi.Strip(m.render()), "\n")[headerLine]
+	head := strings.Split(ansi.Strip(m.render()), "\n")[m.layout().head]
 	if !strings.Contains(head, "ADDRESS ▼") {
 		t.Errorf("header %q", head)
 	}
@@ -467,8 +542,26 @@ func TestSortAndRemember(t *testing.T) {
 		t.Errorf("filter %q", got)
 	}
 	i18n.SetLanguage("en")
-	next.Update(tea.MouseClickMsg{X: 3, Y: headerLine, Button: tea.MouseLeft})
+	next.Update(tea.MouseClickMsg{X: 3, Y: next.layout().head, Button: tea.MouseLeft})
 	if names(next) != "db01 web01_example" {
 		t.Errorf("a click on NAME: %q", names(next))
+	}
+}
+
+func TestTabTitles(t *testing.T) {
+	t.Cleanup(func() { useLook("", "", false) })
+	for _, name := range theme.Styles() {
+		m := start(t, 130, 30)
+		useLook(name, "", false)
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "1 Hosts (3)") {
+			t.Errorf("%s: the key and the number of hosts must differ:\n%s", name, s)
+		}
+		// All views stay visible in a small window, the numbers may go.
+		i18n.SetLanguage("de")
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüfung") {
+			t.Errorf("%s: a view is missing:\n%s", name, s)
+		}
+		i18n.SetLanguage("en")
 	}
 }

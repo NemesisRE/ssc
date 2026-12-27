@@ -7,8 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -110,26 +108,16 @@ func (m *model) choicePieces(i int) []piece {
 				text += " (" + sshconfig.Clean(in.hint) + ")"
 			}
 		}
-		mark, style := "○ ", dim
+		look := dim
 		if c == in.chosen {
-			if mark, style = "● ", strong; i == m.form.cursor {
-				style = selected
+			if look = strong; i == m.form.cursor {
+				look = selected
 			}
 		}
-		out = append(out, piece{text: mark + sshconfig.Clean(text), style: style, click: func() tea.Cmd {
+		out = append(out, piece{text: stateMark(c == in.chosen) + sshconfig.Clean(text), style: look, click: func() tea.Cmd {
 			m.form.cursor, in.chosen = i, c
 			return m.replan()
 		}}, piece{text: "  "})
 	}
 	return out
-}
-
-func renderChoice(pieces []piece, width int) string {
-	var b strings.Builder
-	for _, p := range pieces {
-		text := ansi.Truncate(p.text, width, "")
-		width -= ansi.StringWidth(text)
-		b.WriteString(p.style.Render(text))
-	}
-	return b.String()
 }

@@ -147,36 +147,37 @@ func (m *model) menuBox() (x, y, width, rows, first int) {
 		width = max(width, ansi.StringWidth(it.label)+2)
 	}
 	width = min(width, m.width-6)
-	rows = min(len(d.items), m.height-headerLine-6)
+	top := m.layout().head
+	rows = min(len(d.items), m.height-top-6)
 	rows = max(1, rows)
 	first = max(0, d.cursor-rows+1)
 	// Show the heading above the first item as well.
 	if d.cursor < rows {
 		first = 0
 	}
-	return 2, headerLine, width, rows, first
+	return 2, top, width, rows, first
 }
 
 func (m *model) renderMenu(screen string) string {
 	d := m.menu
 	x, y, width, rows, first := m.menuBox()
-	lines := []string{heading.Render(m.fit(d.title, width))}
+	lines := []string{heading.Background(panel).Render(m.fit(d.title, width))}
 	for i := first; i < min(first+rows, len(d.items)); i++ {
 		it := d.items[i]
 		text := m.fit("  "+sshconfig.Clean(it.label), width)
 		switch {
 		case it.heading:
-			text = dim.Render(m.fit(sshconfig.Clean(it.label), width))
+			text = dim.Background(panel).Render(m.fit(sshconfig.Clean(it.label), width))
 		case i == d.cursor:
 			text = selected.Render(m.fit(marker+sshconfig.Clean(it.label), width))
 		default:
-			text = base.Render(text)
+			text = base.Background(panel).Render(text)
 		}
 		lines = append(lines, text)
 	}
-	lines = append(lines, dim.Render(m.fit(d.help, width)))
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(blue).
-		Background(background).BorderBackground(background).Padding(0, 1).Render(strings.Join(lines, "\n"))
+	lines = append(lines, dim.Background(panel).Render(m.fit(d.help, width)))
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
+		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 	canvas.Compose(lipgloss.NewCompositor(
 		lipgloss.NewLayer(screen),

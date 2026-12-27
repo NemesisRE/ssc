@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -45,6 +46,7 @@ type model struct {
 	// settings is ssc's own config file, empty if there is no place for it.
 	settings    string
 	settingsErr string
+	own         config.Config
 	filter      map[string][]string // field key -> wanted values
 	// sort is the key of the column that sorts the hosts, empty for the name.
 	sort       string
@@ -83,6 +85,7 @@ type (
 
 // Settings is ssc's own config file and what is wrong with it, if anything.
 type Settings struct {
+	config.Config
 	Path string
 	Err  error
 }
@@ -90,7 +93,8 @@ type Settings struct {
 // Run opens the interface and returns when the user leaves it.
 func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) error {
 	m := newModel(ctx, path, r)
-	m.settings = own.Path
+	m.settings, m.own = own.Path, own.Config
+	useLook(own.Theme, own.ColorTheme, own.NerdFont)
 	if own.Err != nil {
 		m.settingsErr = oneLine(own.Err.Error())
 	}
@@ -299,8 +303,8 @@ func (m *model) command(name string) tea.Cmd {
 		m.searching = true
 	case "r":
 		return m.load(true)
-	case "l":
-		m.openMenu(m.languageMenu())
+	case ",":
+		m.openMenu(m.settingsMenu())
 	case "q":
 		return tea.Quit
 	case "a":
@@ -373,7 +377,7 @@ func (m *model) enter() tea.Cmd {
 
 func (m *model) click(x, y int) tea.Cmd {
 	if m.menu != nil {
-		for _, z := range m.pieceZones(map[int][]piece{m.height - 1: m.hintPieces()}) {
+		for _, z := range m.zonesOf(m.hints()) {
 			if y == z.y && x >= z.from && x < z.to {
 				return z.click()
 			}
@@ -389,8 +393,9 @@ func (m *model) click(x, y int) tea.Cmd {
 	if m.form != nil {
 		return nil
 	}
-	row := y - firstRow + m.offset[m.tab]
-	if y < firstRow || y >= firstRow+m.rowsHeight() || x >= m.listWidth() || row >= m.rowCount() {
+	first := m.layout().rows
+	row := y - first + m.offset[m.tab]
+	if y < first || y >= first+m.rowsHeight() || x >= m.listWidth() || row >= m.rowCount() {
 		return nil
 	}
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick

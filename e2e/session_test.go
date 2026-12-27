@@ -190,10 +190,16 @@ func openSSC(t *testing.T, dir, config string) *terminal {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
+	// The plain theme redraws whole texts, which the tests wait for.
+	settings := filepath.Join(dir, "settings", "ssc")
+	if err := os.MkdirAll(settings, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(settings, "config.toml"), "theme = \"plain\"\n")
 	cmd := exec.CommandContext(ctx, bin, "-F", config)
 	// ssc's own files go to the test directory. ssh does not look at HOME.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",
-		"HOME="+dir, "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
+		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
 	return open(t, cmd)
 }
 

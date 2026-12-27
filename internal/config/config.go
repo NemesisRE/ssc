@@ -4,22 +4,27 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // Config holds the settings.
 type Config struct {
-	Language string `toml:"language"` // empty follows the system
+	Language   string `toml:"language"`    // empty follows the system
+	Theme      string `toml:"theme"`       // how the interface is drawn
+	ColorTheme string `toml:"color_theme"` // its colours
+	NerdFont   bool   `toml:"nerd_font"`   // the terminal's font has the icons
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -49,41 +54,54 @@ func Load(path string) (Config, error) {
 	if c.Language != "" && !i18n.Supported(c.Language) {
 		err = errors.New(i18n.Tf("%s: there is no language %q, only %s", path, c.Language, strings.Join(i18n.Languages(), ", ")))
 		c.Language = ""
-		return c, err
 	}
-	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		return c, errors.New(i18n.Tf("%s: unknown setting %q", path, unknown[0].String()))
+	for _, o := range []struct {
+		key   string
+		value *string
+		known []string
+	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}} {
+		if *o.value != "" && !slices.Contains(o.known, *o.value) {
+			err = errors.New(i18n.Tf("%s: there is no %s %q, only %s", path, o.key, *o.value, strings.Join(o.known, ", ")))
+			*o.value = ""
+		}
 	}
-	return c, nil
+	if unknown := meta.Undecoded(); err == nil && len(unknown) > 0 {
+		err = errors.New(i18n.Tf("%s: unknown setting %q", path, unknown[0].String()))
+	}
+	return c, err
 }
 
-const languageComment = "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n"
+// The settings that ssc can change, with the comment for a new line.
+var comments = map[string]string{
+	"language":    "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n",
+	"theme":       "# How the interface is drawn: \"" + strings.Join(theme.Styles(), "\", \"") + "\".\n",
+	"color_theme": "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
+	"nerd_font":   "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
+}
 
-// languageLine is the setting with a one-line string, so that a comment behind
-// the value survives.
-var languageLine = regexp.MustCompile(`(?m)^([ \t]*language[ \t]*=[ \t]*)("[^"\n]*"|'[^'\n]*')`)
-
-// SetLanguage changes the language in the file and leaves everything else in it
-// as it is, including comments.
-func SetLanguage(path, lang string) error {
+// Set changes a setting in the file, to a string or a bool. It leaves everything
+// else in the file as it is, including comments.
+func Set(path, key string, value any) error {
 	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	text, value := string(data), strconv.Quote(lang)
-	if at := languageLine.FindStringSubmatchIndex(text); at != nil {
-		text = text[:at[4]] + value + text[at[5]:]
+	text, literal := string(data), fmt.Sprintf("%#v", value)
+	// Only a one-line value, so that a comment behind it survives.
+	line := regexp.MustCompile(`(?m)^([ \t]*` + regexp.QuoteMeta(key) + `[ \t]*=[ \t]*)("[^"\n]*"|'[^'\n]*'|true|false)`)
+	if at := line.FindStringSubmatchIndex(text); at != nil {
+		text = text[:at[4]] + literal + text[at[5]:]
 	} else {
 		// At the top, because a line at the end could belong to a table.
-		text = languageComment + "language = " + value + "\n" + text
+		text = comments[key] + key + " = " + literal + "\n" + text
 	}
 	// Never write a file that ssc could not read again.
-	var c Config
-	if _, err := toml.Decode(text, &c); err != nil {
+	var all map[string]any
+	if _, err := toml.Decode(text, &all); err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
-	if c.Language != lang {
-		return errors.New(i18n.Tf("%s: please change the language there by hand", path))
+	if all[key] != value {
+		return errors.New(i18n.Tf("%s: please change %s there by hand", path, key))
 	}
 	return xdg.WriteFile(path, []byte(text))
 }
