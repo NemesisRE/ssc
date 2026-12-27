@@ -1,0 +1,312 @@
+package tui
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+)
+
+// form asks for several values and shows what they lead to in the SSH config.
+type form struct {
+	title  string
+	info   string
+	fields []*input
+	cursor int
+
+	// read takes the current values and returns what to do with them. That runs in
+	// the background, so it must not look at the fields any more.
+	read func() func() (*edit.Plan, error)
+	show func(*edit.Plan) // optional, looks at a new preview
+	// saved is called with the new config in place and returns what to say.
+	saved func() string
+
+	seq     int // number of the last change, to ignore late answers
+	preview *edit.Plan
+	err     string
+	failed  bool // err is the answer to saving, not only a hint while typing
+	saving  bool
+}
+
+// input is one line of text.
+type input struct {
+	label string
+	hint  string // shown while the field is empty
+	text  []rune
+	pos   int
+}
+
+func newInput(label, hint, value string) *input {
+	r := []rune(value)
+	return &input{label: label, hint: hint, text: r, pos: len(r)}
+}
+
+func (f *input) value() string { return string(f.text) }
+
+func (f *input) insert(s string) {
+	r := []rune(s)
+	f.text = slices.Insert(f.text, f.pos, r...)
+	f.pos += len(r)
+}
+
+// key edits the text and reports whether it changed.
+func (f *input) key(msg tea.KeyPressMsg, name string) bool {
+	switch name {
+	case "left":
+		f.pos = max(0, f.pos-1)
+	case "right":
+		f.pos = min(len(f.text), f.pos+1)
+	case "home":
+		f.pos = 0
+	case "end":
+		f.pos = len(f.text)
+	case "backspace":
+		if f.pos > 0 {
+			f.text = slices.Delete(f.text, f.pos-1, f.pos)
+			f.pos--
+			return true
+		}
+	case "delete":
+		if f.pos < len(f.text) {
+			f.text = slices.Delete(f.text, f.pos, f.pos+1)
+			return true
+		}
+	case "ctrl+u":
+		f.text, f.pos = nil, 0
+		return true
+	default:
+		if msg.Text != "" {
+			f.insert(msg.Text)
+			return true
+		}
+	}
+	return false
+}
+
+type (
+	planMsg struct {
+		form *form
+		seq  int
+		plan *edit.Plan
+		err  error
+	}
+	appliedMsg struct {
+		form   *form // nil for a change without a form
+		plan   *edit.Plan
+		result *edit.Result
+		err    error
+		saved  func() string
+	}
+)
+
+func (m *model) openForm(f *form) tea.Cmd {
+	m.form, m.menu, m.prompt, m.status = f, nil, nil, ""
+	return m.replan()
+}
+
+// replan computes the preview for the current values.
+func (m *model) replan() tea.Cmd {
+	f := m.form
+	f.seq++
+	seq, plan := f.seq, f.read()
+	return func() tea.Msg {
+		p, err := plan()
+		return planMsg{form: f, seq: seq, plan: p, err: err}
+	}
+}
+
+func (m *model) planned(msg planMsg) {
+	f := m.form
+	if f == nil || msg.form != f || msg.seq != f.seq || f.saving {
+		return
+	}
+	f.preview, f.err, f.failed = msg.plan, "", false
+	if msg.err != nil {
+		f.err = msg.err.Error()
+	} else if f.show != nil {
+		f.show(msg.plan)
+	}
+}
+
+func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
+	f := m.form
+	if f.saving {
+		return nil
+	}
+	switch name {
+	case "esc":
+		m.form = nil
+	case "tab", "down":
+		f.cursor = (f.cursor + 1) % len(f.fields)
+	case "shift+tab", "up":
+		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
+	case "enter":
+		return m.saveForm()
+	default:
+		if f.fields[f.cursor].key(msg, name) {
+			return m.replan()
+		}
+	}
+	return nil
+}
+
+func (m *model) saveForm() tea.Cmd {
+	f := m.form
+	f.saving = true
+	f.err = ""
+	plan, saved, editor := f.read(), f.saved, m.editor()
+	return func() tea.Msg {
+		p, err := plan()
+		if err != nil {
+			return appliedMsg{form: f, err: err}
+		}
+		result, err := editor.Apply(m.ctx, p)
+		return appliedMsg{form: f, plan: p, result: result, err: err, saved: saved}
+	}
+}
+
+// apply makes a change that has been confirmed in a menu.
+func (m *model) apply(p *edit.Plan, saved func() string) tea.Cmd {
+	editor := m.editor()
+	return func() tea.Msg {
+		result, err := editor.Apply(m.ctx, p)
+		return appliedMsg{result: result, err: err, saved: saved}
+	}
+}
+
+func (m *model) applied(msg appliedMsg) tea.Cmd {
+	if msg.err != nil {
+		text := oneLine(msg.err.Error())
+		if msg.form != nil && msg.form == m.form {
+			m.form.saving, m.form.err, m.form.failed = false, text, true
+			return nil
+		}
+		m.say(text, true)
+		if m.survey == nil { // the first config could not be created
+			m.loadErr = msg.err
+			return tea.Quit
+		}
+		return nil
+	}
+	if f := msg.form; f != nil && f == m.form {
+		if f.show != nil {
+			f.show(msg.plan)
+		}
+		m.form = nil
+	}
+	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
+	text := msg.saved()
+	if n := len(msg.result.Changed); n > 0 {
+		text += ", " + i18n.Tf("changed hosts: %d", n)
+	}
+	if len(msg.result.Backups) > 0 {
+		text += ", " + i18n.Tf("backup in %s", filepath.Dir(msg.result.Backups[0]))
+	}
+	m.say(text, false)
+	return cmd
+}
+
+// formLines returns the visible lines and the line of each field in them.
+func (m *model) formLines() (lines []string, at []int) {
+	f, height := m.form, m.height-headerLine-footerLines
+	width := 0
+	for _, in := range f.fields {
+		width = max(width, ansi.StringWidth(in.label))
+	}
+	lines = append(lines, heading.Render(m.fit(f.title, m.width)), "")
+	at = make([]int, len(f.fields))
+	for i, in := range f.fields {
+		at[i] = len(lines)
+		mark, label := noMarker, dim
+		if i == f.cursor {
+			mark, label = marker, accent
+		}
+		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+in.render(i == f.cursor, m.width-width-6))
+	}
+	wrap := func(text string, style lipgloss.Style) {
+		for l := range strings.SplitSeq(lipgloss.Wrap(sshconfig.Clean(oneLine(text)), m.width-4, "/"), "\n") {
+			lines = append(lines, style.Render(noMarker+l))
+		}
+	}
+	lines = append(lines, "")
+	switch {
+	case f.saving:
+		wrap(i18n.T("Saving and checking all hosts …"), heading)
+	case f.err != "" && f.failed:
+		wrap(f.err, bad)
+	case f.err != "":
+		wrap(f.err, dim)
+	case f.info != "":
+		wrap(f.info, dim)
+	}
+	if f.preview != nil && f.err == "" {
+		if f.preview.Note != "" {
+			wrap(f.preview.Note, heading)
+		}
+		lines = append(lines, "")
+		var files []string
+		for _, c := range f.preview.Changes {
+			files = append(files, c.Path)
+		}
+		wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
+		for l := range strings.SplitSeq(f.preview.Preview, "\n") {
+			lines = append(lines, good.Render(m.fit(noMarker+sshconfig.Clean(strings.ReplaceAll(l, "\t", "  ")), m.width)))
+		}
+	}
+	// A low window shows the part around the current field.
+	if from := min(at[f.cursor]-height/2, len(lines)-height); from > 0 {
+		lines = lines[from:]
+		for i := range at {
+			at[i] -= from
+		}
+	}
+	return lines[:min(len(lines), height)], at
+}
+
+func (f *input) render(focus bool, width int) string {
+	if !focus {
+		if len(f.text) == 0 {
+			return dim.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
+		}
+		return strong.Render(ansi.Truncate(sshconfig.Clean(f.value()), width, "…"))
+	}
+	// Keep the cursor visible in a long text.
+	from := max(0, f.pos-width+1)
+	before := sshconfig.Clean(string(f.text[from:f.pos]))
+	under, after := " ", ""
+	if f.pos < len(f.text) {
+		under = sshconfig.Clean(string(f.text[f.pos]))
+		after = ansi.Truncate(sshconfig.Clean(string(f.text[f.pos+1:])), max(0, width-ansi.StringWidth(before)-1), "")
+	}
+	out := strong.Render(before) + selected.Render(under) + strong.Render(after)
+	if len(f.text) == 0 {
+		out += dim.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
+	}
+	return out
+}
+
+func (m *model) renderForm() string {
+	lines, _ := m.formLines()
+	for len(lines) < m.height-headerLine-footerLines {
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (m *model) formZones() []zone {
+	_, at := m.formLines()
+	var out []zone
+	for i, y := range at {
+		if y >= 0 && y < m.height-headerLine-footerLines {
+			out = append(out, zone{y: headerLine + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
+		}
+	}
+	return out
+}

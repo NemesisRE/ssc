@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
@@ -60,6 +61,7 @@ type model struct {
 	statusBad     bool
 	menu          *menu
 	prompt        *prompt
+	form          *form
 
 	lastClick    time.Time
 	lastClickRow int
@@ -157,6 +159,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(msg.done, false)
 		}
 		return m, m.refresh()
+	case planMsg:
+		m.planned(msg)
+	case appliedMsg:
+		return m, m.applied(msg)
 	case openMsg:
 		m.open = msg
 	case tickMsg:
@@ -164,6 +170,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
+		case m.form != nil && !m.form.saving:
+			m.form.fields[m.form.cursor].insert(text)
+			return m, m.replan()
 		case m.prompt != nil:
 			m.prompt.text += text
 		case m.searching:
@@ -179,7 +188,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
 		if m.menu != nil && delta != 0 {
 			m.menu.step(delta)
-		} else {
+		} else if m.form == nil {
 			m.move(delta)
 		}
 	}
@@ -188,6 +197,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	if msg.err != nil {
+		if m.survey == nil && missing(msg.err) {
+			return m.askSetup()
+		}
 		if m.survey == nil {
 			m.loadErr = msg.err
 			return tea.Quit
@@ -211,9 +223,9 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	case m.settingsErr != "":
 		m.say(m.settingsErr, true)
 	case n == 1:
-		m.say(i18n.T("1 problem in your SSH config, details with 5"), true)
+		m.say(i18n.T("1 problem in your SSH config, details with 0"), true)
 	case n > 1:
-		m.say(i18n.Tf("%d problems in your SSH config, details with 5", n), true)
+		m.say(i18n.Tf("%d problems in your SSH config, details with 0", n), true)
 	case msg.reload:
 		m.say(i18n.T("Config reloaded."), false)
 	}
@@ -235,6 +247,8 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case m.menu != nil:
 		return m.menuKey(name)
+	case m.form != nil:
+		return m.formKey(msg, name)
 	case m.prompt != nil:
 		return m.promptKey(msg, name)
 	}
@@ -269,8 +283,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4":
 		m.show(tab(name[0] - '1'))
+	case "0": // always the last one, however many there are
+		m.show(tabCheck)
 	case "k":
 		m.move(-1)
 	case "j":
@@ -289,7 +305,19 @@ func (m *model) command(name string) tea.Cmd {
 		return tea.Quit
 	case "a":
 		if m.tab == tabCheck && m.survey != nil {
-			m.askShortNames()
+			return m.fixProblem()
+		}
+	case "c":
+		if m.tab == tabPatterns && m.survey != nil {
+			m.fixSelectedPattern()
+		}
+	case "C":
+		if m.survey != nil {
+			return m.askSetup()
+		}
+	case "n", "e", "delete", "D":
+		if m.survey != nil {
+			return m.editCommand(name)
 		}
 	default:
 		if m.tab == tabHosts && m.survey != nil {
@@ -307,6 +335,13 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		m.askTag()
 	case "x":
 		m.askUntag()
+	case "w":
+		if h, ok := m.selectedHost(); ok {
+			if m.survey.Config.IncludedFile(edit.TunnelFile) == "" {
+				return m.askSetup()
+			}
+			m.askTunnelKind(h.Name)
+		}
 	case "f":
 		m.openMenu(m.filterMenu())
 	case "F":
@@ -333,9 +368,7 @@ func (m *model) enter() tea.Cmd {
 	case tabTunnels:
 		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
 	case tabCheck:
-		if m.survey.Problems[i].Kind == sshconfig.ShortNamesDiffer {
-			m.askShortNames()
-		}
+		return m.fixProblem()
 	}
 	return nil
 }
@@ -349,6 +382,9 @@ func (m *model) click(x, y int) tea.Cmd {
 		if y == z.y && x >= z.from && x < z.to {
 			return z.click()
 		}
+	}
+	if m.form != nil {
+		return nil
 	}
 	row := y - firstRow + m.offset[m.tab]
 	if y < firstRow || y >= firstRow+m.rowsHeight() || x >= m.listWidth() || row >= m.rowCount() {

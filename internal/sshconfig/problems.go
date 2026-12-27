@@ -24,6 +24,8 @@ const (
 	BracketPattern Kind = "bracket-pattern"
 	// IncludeInBlock is an Include that only applies to the enclosing block.
 	IncludeInBlock Kind = "include-in-block"
+	// IncludeLate is an Include behind general settings, which then win.
+	IncludeLate Kind = "include-late"
 	// IncludeTooDeep is an Include beyond OpenSSH's nesting limit.
 	IncludeTooDeep Kind = "include-too-deep"
 	// Unreadable is an included file that cannot be read.

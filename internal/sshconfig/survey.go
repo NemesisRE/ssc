@@ -3,6 +3,7 @@ package sshconfig
 import (
 	"cmp"
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -18,6 +19,9 @@ type Survey struct {
 
 	ShortNames *ShortNames // nil if short names already work like full names
 }
+
+// BastionFile is the file in which ssc creates jump hosts.
+const BastionFile = "00-ssc-bastions.conf"
 
 // Bastion is a jump host that the config sends connections through.
 type Bastion struct {
@@ -84,6 +88,11 @@ func (s *Survey) findBastions(ctx context.Context, r Resolver) []Bastion {
 	for _, b := range s.Config.Blocks {
 		if jump, ok := b.Option("ProxyJump"); ok && !strings.Contains(jump, "%") {
 			add(jump, 0)
+		}
+	}
+	for _, h := range s.Hosts { // new ones that nothing uses yet
+		if filepath.Base(h.File) == BastionFile {
+			add(h.Name, 0)
 		}
 	}
 	slices.SortFunc(out, func(a, b Bastion) int { return cmp.Compare(a.Dest, b.Dest) })

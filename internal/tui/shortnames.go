@@ -1,13 +1,11 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
-	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
 // askShortNames shows what a second pass changes before ssc turns it on.
@@ -47,10 +45,4 @@ func (m *model) askShortNames() {
 		d.items = append(d.items, menuItem{label: "  " + c.Name + ": " + strings.Join(c.Options, ", "), heading: true})
 	}
 	m.openMenu(d)
-}
-
-func (m *model) hasShortNameProblem() bool {
-	return m.survey != nil && slices.ContainsFunc(m.survey.Problems, func(p sshconfig.Problem) bool {
-		return p.Kind == sshconfig.ShortNamesDiffer
-	})
 }
