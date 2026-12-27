@@ -271,13 +271,14 @@ func powerline(segments []segment, toRight bool) []piece {
 	var out []piece
 	for i, s := range segments {
 		mine := s.style.GetBackground()
-		next := background // on the side the arrow points to
-		same := false
-		if toRight && i+1 < len(segments) {
-			next = segments[i+1].style.GetBackground()
-			same = next == mine
-		} else if !toRight && i > 0 {
-			next = segments[i-1].style.GetBackground()
+		// The arrow points to the next segment, or to the one before.
+		neighbour := segments[i+1:]
+		if !toRight {
+			neighbour = segments[max(0, i-1):i]
+		}
+		next, same := background, false
+		if len(neighbour) > 0 {
+			next = neighbour[0].style.GetBackground()
 			same = next == mine
 		}
 		between := piece{text: map[bool]string{true: arrowRight, false: arrowLeft}[toRight], style: lipgloss.NewStyle().Foreground(mine).Background(next)}
