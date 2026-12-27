@@ -456,3 +456,50 @@ func TestBackupsArePruned(t *testing.T) {
 		t.Errorf("%d files, first %s", len(entries), entries[0].Name())
 	}
 }
+
+func TestNewHosts(t *testing.T) {
+	e, file := setup(t)
+	p, err := e.NewHosts(ctx, []Entry{
+		{Address: "web01.example.com"},
+		{Address: "web01.example.org", Port: "2222"},
+		{Name: "gate", Address: "other.example.org"}, // the name is taken
+		{Name: "nas", Address: "192.0.2.7"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `Host web01 web01.example.com
+  HostName web01.example.com
+  ProxyJump gate
+
+Host web01_example web01.example.org
+  HostName web01.example.org
+  Port 2222
+
+Host other other.example.org
+  HostName other.example.org
+
+Host nas 192.0.2.7
+  HostName 192.0.2.7`
+	if p.Preview != want {
+		// "Match final" already gives the short name its jump host.
+		if short := strings.Replace(want, "  ProxyJump gate\n", "", 1); p.Preview != short {
+			t.Errorf("preview:\n%s", p.Preview)
+		}
+	}
+	res, err := e.Apply(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, h := range res.Survey.Hosts {
+		if h.Name == "web01" && res.Survey.Settings[i].ProxyJump != "gate" {
+			t.Errorf("web01 has no jump host: %+v", res.Survey.Settings[i])
+		}
+	}
+	if _, err := e.NewHosts(ctx, []Entry{{Address: "a b"}}); err == nil {
+		t.Error("an invalid address must be an error")
+	}
+	if data, _ := os.ReadFile(file); string(data) != work {
+		t.Error("the other file must stay as it is")
+	}
+}

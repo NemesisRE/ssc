@@ -48,12 +48,18 @@ func realConfig(t *testing.T, main, work string) (*model, string) {
 
 // settle runs commands until nothing is left to do.
 func settle(m *model, cmd tea.Cmd) {
-	for cmd != nil {
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); ok {
-			return
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.QuitMsg:
+	case tea.BatchMsg:
+		for _, c := range msg {
+			settle(m, c)
 		}
-		_, cmd = m.Update(msg)
+	default:
+		_, next := m.Update(msg)
+		settle(m, next)
 	}
 }
 
@@ -307,5 +313,67 @@ func TestSwitches(t *testing.T) {
 	}
 	if s := screen(m); !strings.Contains(s, "  ForwardAgent yes") || !strings.Contains(s, "administrators") {
 		t.Errorf("the click must turn it on and show the risk:\n%s", s)
+	}
+}
+
+func TestImport(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	m.settings = filepath.Join(dir, "ssc.toml")
+	write := func(name, text string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	m.knownHosts = write("known_hosts", "db01.example.com ssh-ed25519 A\nweb07.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n|1|a=|b= ssh-ed25519 A\n")
+	typed(m, "5")
+	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "● web07.example.com") || !strings.Contains(s, "○ 192.0.2.9") {
+		t.Fatalf("status %q, screen:\n%s", m.status, s)
+	}
+	if !strings.Contains(m.status, "2 new, 1 in your config already, 1 hashed") {
+		t.Errorf("status %q", m.status)
+	}
+
+	// A wrong path keeps the prompt open.
+	typed(m, "i", filepath.Join(dir, "nothing"), "enter")
+	if m.prompt == nil || m.prompt.err == "" {
+		t.Error("a missing file must be reported")
+	}
+	typed(m, "esc", "i", write("inventory", "[all]\nmail01.example.com\nnas ansible_host=192.0.2.10\n"), "enter")
+	if m.rowCount() != 4 || !strings.Contains(m.status, "4 new") {
+		t.Errorf("%d rows, status %q", m.rowCount(), m.status)
+	}
+	if data, _ := os.ReadFile(m.settings); !strings.Contains(string(data), "ansible_inventory = ") {
+		t.Errorf("the inventory must be remembered: %q", data)
+	}
+
+	settle(m, press(m, "s", "mail", "esc", "enter")) // Esc clears the search
+	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") {
+		t.Fatalf("no question, status %q", m.status)
+	}
+	typed(m, "down", "enter")
+	data, _ := os.ReadFile(filepath.Join(dir, "config.d", "00-ssc-hosts.conf"))
+	for _, want := range []string{"Host mail01 mail01.example.com\n", "Host web07 web07.example.com\n"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%q is missing, status %q, file:\n%s", want, m.status, data)
+		}
+	}
+	if m.rowCount() != 2 || !strings.Contains(m.status, "2 hosts created") {
+		t.Errorf("the created hosts must leave the list, %d rows, status %q", m.rowCount(), m.status)
+	}
+
+	typed(m, "a", "a")
+	if len(m.picked()) != 0 {
+		t.Error("a must select all, then none")
+	}
+	typed(m, "enter")
+	if m.menu != nil || !strings.Contains(m.status, "Nothing is selected") {
+		t.Errorf("status %q", m.status)
+	}
+	settle(m, press(m, "a"))
+	typed(m, "enter")
+	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") {
+		t.Errorf("status %q", m.status)
 	}
 }

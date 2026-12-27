@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -144,6 +145,62 @@ func (e Editor) NewHost(ctx context.Context, v Entry, bastion bool) (*Plan, erro
 		p.Wide = true
 	}
 	return p, nil
+}
+
+// NewHosts plans many hosts at once, such as from an import. A name that is taken
+// gets replaced by the suggested one.
+func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
+	file := e.Survey.Config.IncludedFile(HostFile)
+	if file == "" {
+		return nil, ErrNoInclude
+	}
+	grown := *e.Survey // also knows the new names
+	grown.Hosts = slices.Clone(grown.Hosts)
+	all := Editor{Survey: &grown, Path: e.Path, Resolver: e.Resolver}
+	var short, full []sshconfig.Host
+	var blocks []*text
+	p := &Plan{}
+	for _, v := range list {
+		v = v.trim()
+		if v.Name == "" || all.taken(v.Name, nil) {
+			v.Name = all.ShortName(v.Address)
+		}
+		if err := all.checkEntry(v, nil); err != nil {
+			return nil, err
+		}
+		host := sshconfig.Host{Name: v.Name}
+		if !strings.EqualFold(v.Name, v.Address) {
+			host.Aliases = []string{v.Address}
+		}
+		grown.Hosts = append(grown.Hosts, host)
+		t := &text{lines: []string{"Host " + strings.Join(host.Names(), " ")}}
+		if _, err := t.fill(span{0, 1}, v, nil); err != nil {
+			return nil, err
+		}
+		blocks, p.Names = append(blocks, t), append(p.Names, host.Names()...)
+		short, full = append(short, host), append(full, sshconfig.Host{Name: v.Address})
+	}
+	join := func() string {
+		out := make([]string, len(blocks))
+		for i, t := range blocks {
+			out[i] = strings.Join(t.lines, "\n")
+		}
+		return strings.Join(out, "\n\n")
+	}
+	r, done, err := e.Resolver.With(join(), e.Path)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	// As in complete, but with one temporary file for all.
+	got, want := r.ResolveAll(ctx, short), r.ResolveAll(ctx, full)
+	for i, t := range blocks {
+		if err := cmp.Or(got[i].Err, want[i].Err); err != nil {
+			return nil, err
+		}
+		t.copySettings(span{0, len(t.lines)}, got[i], want[i])
+	}
+	return p, e.add(ctx, p, file, join())
 }
 
 // complete writes out what the short name would not get from the patterns for
