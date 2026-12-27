@@ -51,6 +51,40 @@ func (r Resolver) Program() string {
 
 // Resolve runs `ssh -G`. It opens no connection.
 func (r Resolver) Resolve(ctx context.Context, host string) Settings {
+	out, err := r.effective(ctx, host)
+	if err != nil {
+		return Settings{Err: err}
+	}
+	return parseSettings(out)
+}
+
+// Options are all effective options of a host, by the keyword in lower case.
+type Options map[string][]string
+
+// First returns the first value of an option, or "".
+func (o Options) First(key string) string {
+	if len(o[key]) == 0 {
+		return ""
+	}
+	return o[key][0]
+}
+
+// Options runs `ssh -G` and returns everything it says.
+func (r Resolver) Options(ctx context.Context, host string) (Options, error) {
+	text, err := r.effective(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	out := Options{}
+	for line := range strings.Lines(text) {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		key = strings.ToLower(key)
+		out[key] = append(out[key], value)
+	}
+	return out, nil
+}
+
+func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
@@ -60,9 +94,9 @@ func (r Resolver) Resolve(ctx context.Context, host string) Settings {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			err = errors.New(msg)
 		}
-		return Settings{Err: err}
+		return "", err
 	}
-	return parseSettings(stdout.String())
+	return stdout.String(), nil
 }
 
 // ResolveAll resolves many hosts, a few at a time, and keeps their order.

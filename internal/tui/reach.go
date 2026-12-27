@@ -105,7 +105,7 @@ func (m *model) bastion(dest string) (sshconfig.Bastion, bool) {
 }
 
 func (m *model) reachCommand(t reachTarget, rest []reachTarget) tea.Cmd {
-	checker, slots := reach.Checker{SSH: m.resolver, Timeout: reach.Timeout}, m.reach.slots
+	checker, slots := reach.Checker{SSH: m.resolver, Timeout: reach.Timeout, Dial: m.control.Dial}, m.reach.slots
 	return func() tea.Msg {
 		slots <- struct{}{}
 		defer func() { <-slots }()

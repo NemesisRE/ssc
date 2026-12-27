@@ -391,7 +391,7 @@ func TestReach(t *testing.T) {
 	}
 
 	// Without shared connections, only one host asks the jump host at first.
-	m.control.Children = true
+	m.survey.Bastions[0].Settings.ControlPath = ""
 	m.reach = reachState{}
 	press(m, "P")
 	if len(m.reach.waiting) != 4 || m.status != "Checking hosts, 0 of 4 done …" {

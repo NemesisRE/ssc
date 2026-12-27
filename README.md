@@ -14,7 +14,7 @@ plain `ssh`.
 - Shows patterns such as `*.example.com` separately
 - Connects with Enter or a double click, then returns to the list
 - Keeps a login to a jump host open, so that further connections through it ask
-  no new password or one-time code (not on Windows yet)
+  no new password or one-time code, also on Windows
 - Checks whether a host can be reached, also through a jump host, without a ping
 - Starts and stops the port forwards of your config
 - Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
@@ -28,8 +28,6 @@ plain `ssh`.
   - backup files that an `Include` loads as well
 - Runs on Linux, macOS and Windows as a single file
 - Speaks English and German, and is ready for more languages
-
-Planned for 1.0: the shared login on Windows.
 
 ## Install
 
@@ -127,8 +125,19 @@ Host *
 ```
 
 A jump host that you connect in ssc stays connected until you disconnect it,
-also after you leave ssc. The same is true for tunnels. On Windows, tunnels end
-with ssc, and they cannot ask for a password.
+also after you leave ssc. The same is true for tunnels.
+
+The `ssh` of Windows cannot share a connection. There, ssc logs in to the jump host
+itself, keeps the login in a background process and passes connections on. Some things
+are different:
+
+- Only connections, tunnels and checks that you start in ssc use this login. A plain
+  `ssh` works as well, but logs in again.
+- The host key of the jump host has to be known. Connect once with `ssh` for that.
+- Keys work from a file or from the SSH agent. Certificates and keys on a security
+  token work only through the agent, and Kerberos does not work.
+- The jump host has to be reached directly, not through another one.
+- Tunnels end with ssc, and they cannot ask for a password.
 
 ### Reachability
 

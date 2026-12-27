@@ -51,6 +51,8 @@ var (
 type Checker struct {
 	SSH     sshconfig.Resolver
 	Timeout time.Duration
+	// Dial connects through a login that ssc holds. ok is false if there is none.
+	Dial func(context.Context, sshconfig.Settings) (conn net.Conn, ok bool, err error)
 }
 
 // Check waits for the first line of the SSH server of a host. Behind a jump
@@ -69,6 +71,18 @@ func (c Checker) Check(ctx context.Context, s sshconfig.Settings) Result {
 	if len(sshconfig.JumpHosts(s.ProxyJump)) == 0 {
 		return direct(ctx, address)
 	}
+	if c.Dial != nil {
+		start := time.Now()
+		if conn, ok, err := c.Dial(ctx, s); ok {
+			if err == nil {
+				return greeting(ctx, conn, start)
+			}
+			if ctx.Err() != nil {
+				err = ErrNoAnswer
+			}
+			return Result{State: Down, Err: err}
+		}
+	}
 	return c.through(ctx, s.ProxyJump, address)
 }
 
@@ -81,6 +95,10 @@ func direct(ctx context.Context, address string) Result {
 		}
 		return Result{State: Down, Err: err}
 	}
+	return greeting(ctx, conn, start)
+}
+
+func greeting(ctx context.Context, conn net.Conn, start time.Time) Result {
 	defer func() { _ = conn.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
