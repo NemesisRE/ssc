@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -256,14 +257,20 @@ func cutPieces(pieces []piece, width int) []piece {
 
 // segment is a part of a powerline.
 type segment struct {
-	text  string
-	style lipgloss.Style // with a background
-	key   tea.KeyPressMsg
-	click func() tea.Cmd
+	style  lipgloss.Style // with a background
+	pieces []piece
 }
 
-func (s segment) piece() piece {
-	return piece{text: " " + s.text + " ", style: s.style, key: s.key, click: s.click}
+func newSegment(text string, style lipgloss.Style) segment {
+	return segment{style: style, pieces: []piece{{text: text, style: style}}}
+}
+
+// padded returns the pieces with a space on both sides.
+func (s segment) padded() []piece {
+	out := slices.Clone(s.pieces)
+	out[0].text = " " + out[0].text
+	out[len(out)-1].text += " "
+	return out
 }
 
 // powerline joins segments. Without a Nerd Font the colours alone separate them.
@@ -289,40 +296,41 @@ func powerline(segments []segment, toRight bool) []piece {
 			between.text = ""
 		}
 		if toRight {
-			out = append(out, s.piece(), between)
+			out = append(append(out, s.padded()...), between)
 		} else {
-			out = append(out, between, s.piece())
+			out = append(append(out, between), s.padded()...)
 		}
 	}
 	return out
 }
 
 func (m *model) p10kTabs() []piece {
-	build := func(icons bool) []piece {
-		left := []segment{{text: strings.TrimSpace(when(icons, icon(iconApp)) + "ssc"), style: good.Background(raised).Bold(true)}}
+	out := fitTabs(m.width, func(d tabDetail) []piece {
+		left := []segment{newSegment(when(d >= tabIcons, icon(iconApp))+"ssc", good.Background(raised).Bold(true))}
 		for _, t := range m.tabTitles() {
-			s := segment{text: when(icons, icon(t.icon)) + t.text, style: chip, key: t.key}
+			s, key, count := segment{style: chip}, accent.Background(raised), dim.Background(raised)
 			switch {
 			case t.active:
 				s.style = selected.Bold(true)
+				key, count = s.style, selected
 			case t.bad:
 				s.style = bad.Background(raised)
+				count = s.style
 			}
+			s.pieces = t.pieces(d, key, s.style, count)
 			left = append(left, s)
 		}
 		return append([]piece{{text: "╭─", style: line}}, powerline(left, true)...)
-	}
-	out := build(true)
-	if piecesWidth(out) > m.width {
-		out = build(false)
-	}
+	})
 	var right []segment
 	if m.survey != nil {
 		for _, b := range m.survey.Bastions {
-			s := segment{text: stateMark(m.open.bastions[b.Dest]) + sshconfig.Clean(b.Name), style: dim.Background(raised), click: func() tea.Cmd { return m.toggleBastion(b) }}
+			look := dim.Background(raised)
 			if m.open.bastions[b.Dest] {
-				s.style = lipgloss.NewStyle().Foreground(background).Background(good.GetForeground())
+				look = lipgloss.NewStyle().Foreground(background).Background(good.GetForeground())
 			}
+			s := newSegment(stateMark(m.open.bastions[b.Dest])+sshconfig.Clean(b.Name), look)
+			s.pieces[0].click = func() tea.Cmd { return m.toggleBastion(b) }
 			right = append(right, s)
 		}
 	}
@@ -359,7 +367,7 @@ func renderTitle(symbol, text string) string {
 	if style != theme.P10k {
 		return heading.Render(text)
 	}
-	return renderPieces(powerline([]segment{{text: text, style: heading.Background(raised)}}, true), detailInner)
+	return renderPieces(powerline([]segment{newSegment(text, heading.Background(raised))}, true), detailInner)
 }
 
 // pill renders a short text on a background, with round ends if the font has them.

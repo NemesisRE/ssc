@@ -120,9 +120,9 @@ func (m *model) renderStatus() string {
 }
 
 type tabTitle struct {
-	icon, text  string
-	key         tea.KeyPressMsg
-	active, bad bool
+	icon, name, count string
+	key               tea.KeyPressMsg
+	active, bad       bool
 }
 
 func (m *model) tabTitles() []tabTitle {
@@ -135,9 +135,9 @@ func (m *model) tabTitles() []tabTitle {
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
 		t := tab(i)
-		out[i] = tabTitle{icon: icons[i], text: string(tabKey(t)) + " " + name, key: char(tabKey(t)), active: t == m.tab}
+		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab}
 		if counts != nil {
-			out[i].text += " " + strconv.Itoa(counts[i])
+			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
 			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {
 				out[i].icon = iconProblem
 			}
@@ -146,28 +146,60 @@ func (m *model) tabTitles() []tabTitle {
 	return out
 }
 
-func (m *model) tabPieces() []piece {
-	build := func(icons bool) []piece {
-		out := []piece{{text: " " + when(icons, icon(iconApp)) + "ssc ", style: selected.Bold(true)}}
-		for _, t := range m.tabTitles() {
-			look := base
-			switch {
-			case t.active:
-				look = active
-			case t.bad:
-				look = bad
-			}
-			out = append(out, piece{text: "  "}, piece{text: when(icons, icon(t.icon)) + t.text, style: look, key: t.key})
-		}
-		return out
+// tabDetail says how much of a tab title there is room for.
+type tabDetail int
+
+const (
+	tabNames tabDetail = iota
+	tabCounts
+	tabIcons
+)
+
+// pieces keeps the key and the number of entries apart, by colour and brackets.
+func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
+	out := []piece{
+		{text: when(d >= tabIcons, icon(t.icon)), style: name.Underline(false), key: t.key},
+		{text: t.key.Text, style: key.Bold(true), key: t.key},
+		{text: " ", style: name.Underline(false), key: t.key},
+		{text: t.name, style: name, key: t.key},
 	}
-	out, room := build(true), m.width
+	if d >= tabCounts {
+		out = append(out, piece{text: t.count, style: count, key: t.key})
+	}
+	return out
+}
+
+// fitTabs takes the most detailed version that fits.
+func fitTabs(width int, build func(tabDetail) []piece) []piece {
+	for d := tabIcons; d > tabNames; d-- {
+		if out := build(d); piecesWidth(out) <= width {
+			return out
+		}
+	}
+	return build(tabNames)
+}
+
+func (m *model) tabPieces() []piece {
+	room := m.width
 	if m.layout().boxed {
 		room -= 4
 	}
+	out := fitTabs(room, func(d tabDetail) []piece {
+		out := []piece{{text: " " + when(d >= tabIcons, icon(iconApp)) + "ssc ", style: selected.Bold(true)}}
+		for _, t := range m.tabTitles() {
+			name, count := base, dim
+			switch {
+			case t.active:
+				name = active
+			case t.bad:
+				name, count = bad, bad
+			}
+			out = append(append(out, piece{text: "  "}), t.pieces(d, accent, name, count)...)
+		}
+		return out
+	})
 	if piecesWidth(out) > room {
-		out = cutPieces(build(false), room)
-		out = out[:len(out)-1]
+		out = cutPieces(out, room)
 	}
 	return out
 }

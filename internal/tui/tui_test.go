@@ -547,3 +547,21 @@ func TestSortAndRemember(t *testing.T) {
 		t.Errorf("a click on NAME: %q", names(next))
 	}
 }
+
+func TestTabTitles(t *testing.T) {
+	t.Cleanup(func() { useLook("", "", false) })
+	for _, name := range theme.Styles() {
+		m := start(t, 130, 30)
+		useLook(name, "", false)
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "1 Hosts (3)") {
+			t.Errorf("%s: the key and the number of hosts must differ:\n%s", name, s)
+		}
+		// All views stay visible in a small window, the numbers may go.
+		i18n.SetLanguage("de")
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüfung") {
+			t.Errorf("%s: a view is missing:\n%s", name, s)
+		}
+		i18n.SetLanguage("en")
+	}
+}
