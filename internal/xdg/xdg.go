@@ -1,0 +1,79 @@
+// Package xdg finds the folders for ssc's own files after the XDG Base
+// Directory Specification. The SSH config is not among them: it stays in ~/.ssh,
+// where ssh looks for it.
+//
+// The XDG variables count on every system. Without them, macOS uses the same
+// defaults as Linux, and Windows its own application folders.
+package xdg
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+)
+
+const app = "ssc"
+
+// Data returns the folder for what the user creates in ssc, such as tags.
+func Data() (string, error) {
+	return dir("XDG_DATA_HOME", "APPDATA", ".local", "share")
+}
+
+// Config returns the folder for ssc's settings.
+func Config() (string, error) {
+	return dir("XDG_CONFIG_HOME", "APPDATA", ".config")
+}
+
+// State returns the folder for what ssc remembers between two starts.
+func State() (string, error) {
+	return dir("XDG_STATE_HOME", "LOCALAPPDATA", ".local", "state")
+}
+
+// Runtime returns the folder for sockets. XDG_RUNTIME_DIR has no default, so
+// the state folder takes its place where it is not set.
+func Runtime() (string, error) {
+	if base := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(base) {
+		return filepath.Join(base, app), nil
+	}
+	return State()
+}
+
+// dir follows the rule of the specification that relative paths are ignored.
+func dir(variable, windows string, fallback ...string) (string, error) {
+	if base := os.Getenv(variable); filepath.IsAbs(base) {
+		return filepath.Join(base, app), nil
+	}
+	if runtime.GOOS == "windows" {
+		if base := os.Getenv(windows); base != "" {
+			return filepath.Join(base, app), nil
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(append(append([]string{home}, fallback...), app)...), nil
+}
+
+// WriteFile replaces a file in one step, so a crash never leaves half a file.
+func WriteFile(path string, data []byte) error {
+	// Follow a link, as dotfile managers use them, instead of replacing it.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".ssc-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}

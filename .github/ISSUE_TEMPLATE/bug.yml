@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Replace real host names, IP addresses and user names** with examples such as `web01.example.com`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: |
+        1. ssc
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: plain-ssh
+    attributes:
+      label: Does it work with plain ssh?
+      options:
+        - "Yes"
+        - "No"
+        - "Not tried, or not applicable"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Output of `ssc version` and `ssh -V`"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and terminal
+      placeholder: Windows 11, Windows Terminal
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant part of the SSH config
+      description: Without real names and without keys.
+      render: text

@@ -1,0 +1,111 @@
+package sshconfig
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Settings are the effective values ssh would use for one host.
+type Settings struct {
+	HostName     string
+	User         string
+	Port         string
+	ProxyJump    string
+	ProxyCommand string
+	ForwardAgent bool
+	ControlPath  string // socket of the shared connection, empty if there is none
+	Forwards     []Forward
+	Err          error
+}
+
+// Resolver asks the installed ssh for effective settings.
+type Resolver struct {
+	SSH    string // the ssh program, "ssh" if empty
+	Config string // passed as -F if set; otherwise ssh reads its usual files
+}
+
+// Args returns the arguments for ssh to reach host, after any extra options.
+func (r Resolver) Args(host string, extra ...string) []string {
+	args := append([]string{}, extra...)
+	if r.Config != "" {
+		args = append(args, "-F", r.Config)
+	}
+	return append(args, "--", host)
+}
+
+// Program returns the ssh program to run.
+func (r Resolver) Program() string {
+	if r.SSH == "" {
+		return "ssh"
+	}
+	return r.SSH
+}
+
+// Resolve runs `ssh -G`. It opens no connection.
+func (r Resolver) Resolve(ctx context.Context, host string) Settings {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, r.Program(), r.Args(host, "-G")...) //nolint:gosec // no shell, host follows "--"
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			err = errors.New(msg)
+		}
+		return Settings{Err: err}
+	}
+	return parseSettings(stdout.String())
+}
+
+// ResolveAll resolves many hosts, a few at a time, and keeps their order.
+func (r Resolver) ResolveAll(ctx context.Context, hosts []Host) []Settings {
+	const workers = 8
+	out := make([]Settings, len(hosts))
+	slots := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	for i, h := range hosts {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			out[i] = r.Resolve(ctx, h.Name)
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+func parseSettings(s string) Settings {
+	var out Settings
+	for line := range strings.Lines(s) {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		key = strings.ToLower(key)
+		if f, ok := parseForward(key, value); ok {
+			out.Forwards = addForward(out.Forwards, f)
+			continue
+		}
+		switch key {
+		case "hostname":
+			out.HostName = value
+		case "user":
+			out.User = value
+		case "port":
+			out.Port = value
+		case "proxyjump":
+			out.ProxyJump = value
+		case "proxycommand":
+			out.ProxyCommand = value
+		case "forwardagent":
+			out.ForwardAgent = value != "no"
+		case "controlpath":
+			if value != "none" {
+				out.ControlPath = value
+			}
+		}
+	}
+	return out
+}

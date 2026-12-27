@@ -1,0 +1,11 @@
+! exec ssc -F missing check
+stderr 'No SSH config found at missing'
+
+! exec ssc nonsense
+stderr 'unknown command "nonsense"'
+
+exec ssc version
+stdout '^ssc v0\.0\.0-test$'
+
+exec ssc -h
+stdout 'Usage:'

@@ -1,0 +1,184 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+)
+
+// menu is a list of choices above the current view.
+type menu struct {
+	title  string
+	help   string
+	items  []menuItem
+	cursor int
+	stay   bool // keep the menu open after a choice
+	reopen func() *menu
+}
+
+type menuItem struct {
+	label   string
+	heading bool // not selectable
+	run     func() tea.Cmd
+}
+
+// prompt asks for one line of text in the status line.
+type prompt struct {
+	label    string
+	text     string
+	err      string
+	complete func(string) string
+	submit   func(string) tea.Cmd
+}
+
+func (m *model) openMenu(d *menu) {
+	m.menu = d
+	m.menu.step(0)
+}
+
+// step moves the cursor and skips headings.
+func (d *menu) step(delta int) {
+	next := d.cursor + delta
+	if delta == 0 {
+		delta = 1
+	}
+	for next >= 0 && next < len(d.items) {
+		if !d.items[next].heading {
+			d.cursor = next
+			return
+		}
+		next += delta
+	}
+}
+
+func (m *model) menuKey(name string) tea.Cmd {
+	switch name {
+	case "up", "k":
+		m.menu.step(-1)
+	case "down", "j":
+		m.menu.step(1)
+	case "esc", "q":
+		m.menu = nil
+	case "enter", "space":
+		return m.choose()
+	}
+	return nil
+}
+
+func (m *model) choose() tea.Cmd {
+	d := m.menu
+	if d.cursor >= len(d.items) {
+		m.menu = nil
+		return nil
+	}
+	cmd := d.items[d.cursor].run()
+	if !d.stay {
+		if m.menu == d {
+			m.menu = nil
+		}
+		return cmd
+	}
+	cursor := d.cursor
+	m.menu = d.reopen()
+	m.menu.cursor = min(cursor, len(m.menu.items)-1)
+	return cmd
+}
+
+func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
+	p := m.prompt
+	switch name {
+	case "esc":
+		m.prompt = nil
+	case "enter":
+		return p.submit(p.text)
+	case "tab":
+		if p.complete != nil {
+			p.text = p.complete(p.text)
+		}
+	default:
+		p.text, p.err = editText(p.text, msg, name), ""
+	}
+	return nil
+}
+
+// editText applies a key to a one-line input.
+func editText(text string, msg tea.KeyPressMsg, name string) string {
+	switch name {
+	case "backspace":
+		if r := []rune(text); len(r) > 0 {
+			return string(r[:len(r)-1])
+		}
+	case "ctrl+u":
+		return ""
+	default:
+		return text + msg.Text
+	}
+	return text
+}
+
+// menuBox returns the menu's position and how many items fit.
+func (m *model) menuBox() (x, y, width, rows, first int) {
+	d := m.menu
+	width = max(ansi.StringWidth(d.title), ansi.StringWidth(d.help))
+	for _, it := range d.items {
+		width = max(width, ansi.StringWidth(it.label)+2)
+	}
+	width = min(width, m.width-6)
+	rows = min(len(d.items), m.height-headerLine-6)
+	rows = max(1, rows)
+	first = max(0, d.cursor-rows+1)
+	// Show the heading above the first item as well.
+	if d.cursor < rows {
+		first = 0
+	}
+	return 2, headerLine, width, rows, first
+}
+
+func (m *model) renderMenu(screen string) string {
+	d := m.menu
+	x, y, width, rows, first := m.menuBox()
+	lines := []string{heading.Render(m.fit(d.title, width))}
+	for i := first; i < min(first+rows, len(d.items)); i++ {
+		it := d.items[i]
+		text := m.fit("  "+sshconfig.Clean(it.label), width)
+		switch {
+		case it.heading:
+			text = dim.Render(m.fit(sshconfig.Clean(it.label), width))
+		case i == d.cursor:
+			text = selected.Render(m.fit(marker+sshconfig.Clean(it.label), width))
+		default:
+			text = base.Render(text)
+		}
+		lines = append(lines, text)
+	}
+	lines = append(lines, dim.Render(m.fit(d.help, width)))
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(blue).
+		Background(background).BorderBackground(background).Padding(0, 1).Render(strings.Join(lines, "\n"))
+	canvas := lipgloss.NewCanvas(m.width, m.height)
+	canvas.Compose(lipgloss.NewCompositor(
+		lipgloss.NewLayer(screen),
+		lipgloss.NewLayer(box).X(x).Y(y).Z(1),
+	))
+	return canvas.Render()
+}
+
+func (m *model) clickMenu(x, y int) tea.Cmd {
+	left, top, width, rows, first := m.menuBox()
+	row := y - top - 2 + first // border and title
+	if x < left || x >= left+width+4 || y < top || y >= top+rows+4 {
+		m.menu = nil
+		return nil
+	}
+	if y < top+2 || row >= first+rows || row >= len(m.menu.items) || m.menu.items[row].heading {
+		return nil
+	}
+	m.menu.cursor = row
+	return m.choose()
+}
+
+func menuHelp() string { return i18n.T("↑ ↓ select, Enter runs, Esc closes") }

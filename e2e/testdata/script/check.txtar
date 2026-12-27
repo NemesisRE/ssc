@@ -1,0 +1,34 @@
+# Mistakes that ssh itself accepts without a word.
+! exec ssc -F config check
+stdout 'config:1: error: "mgmt0\[1-2\]" never matches'
+stdout 'try: Host mgmt01 mgmt02'
+stdout 'try: Host mgmt0\?'
+stdout 'db01 and db01\.example\.com are the same host, but ssh uses different values: ProxyJump'
+stdout 'set HostName to the full name'
+
+# A jump host that would jump through itself.
+! exec ssc -F loop check
+stdout 'jumphost loop via gate'
+
+# One invalid option breaks every connection, but is reported once.
+! exec ssc -F broken check
+stdout -count=1 '(?i)bad configuration option: foobar'
+
+! exec ssc -F broken list
+stdout '^a +\? +\? '
+stderr '(?i)bad configuration option: foobar'
+
+-- config --
+Host mgmt0[1-2]
+  User admin
+Host db01 db01.example.com
+Host *.example.com
+  ProxyJump gate
+-- loop --
+Host web
+Host *
+  ProxyJump gate
+-- broken --
+Host a
+  FooBar yes
+Host b

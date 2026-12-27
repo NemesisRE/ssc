@@ -1,0 +1,21 @@
+# The settings file sets the language, and SSC_LANG wins over it.
+env XDG_CONFIG_HOME=$WORK/xdg
+exec ssc -F config check
+stdout 'no problems found'
+env SSC_LANG=
+exec ssc -F config check
+stdout 'keine Probleme gefunden'
+! stderr .
+
+# A mistake in it is reported, but stops nothing.
+env XDG_CONFIG_HOME=$WORK/wrong
+exec ssc -F config check
+stdout 'no problems found'
+stderr 'there is no language "xx", only de, en'
+
+-- config --
+Host web
+-- xdg/ssc/config.toml --
+language = "de"
+-- wrong/ssc/config.toml --
+language = "xx"

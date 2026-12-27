@@ -1,0 +1,462 @@
+package tui
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+)
+
+func survey() *sshconfig.Survey {
+	return &sshconfig.Survey{
+		Config: &sshconfig.Config{},
+		Hosts: []sshconfig.Host{
+			{Name: "db01", File: "/c/10-work.conf", Line: 3},
+			{Name: "gate", File: "/c/10-work.conf", Line: 1},
+			{Name: "web01_example", Aliases: []string{"web01.example.com"}, File: "/c/10-work.conf", Line: 5},
+		},
+		Settings: []sshconfig.Settings{
+			{HostName: "db01.example.net", User: "me", Port: "22", ProxyJump: "gate"},
+			{HostName: "192.0.2.1", User: "me", Port: "22"},
+			{HostName: "web01.example.com", User: "admin", Port: "22", ProxyJump: "gate", Forwards: []sshconfig.Forward{
+				{Kind: sshconfig.LocalForward, Listen: "8200", Target: "localhost:8200"},
+				{Kind: sshconfig.DynamicForward, Listen: "*:1080"},
+			}},
+		},
+		Bastions: []sshconfig.Bastion{{Name: "gate", Dest: "gate", Hosts: 2, Settings: sshconfig.Settings{HostName: "192.0.2.1", ControlPath: "/nope"}}},
+		Patterns: []sshconfig.Block{{Patterns: []string{"*.example.com"}, File: "/c/10-work.conf", Line: 8}},
+		Problems: []sshconfig.Problem{{Kind: sshconfig.BracketPattern, Severity: sshconfig.Error, Subject: "a[1-2]", File: "/c/x", Line: 1}},
+	}
+}
+
+func start(t *testing.T, width, height int) *model {
+	t.Helper()
+	i18n.SetLanguage("en")
+	m := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
+	m.control.Children = false
+	m.openTags(filepath.Join(t.TempDir(), "tags.json"))
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	m.Update(surveyMsg{survey: survey()})
+	return m
+}
+
+func press(m *model, keys ...string) (cmd tea.Cmd) {
+	special := map[string]rune{
+		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
+		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd,
+	}
+	for _, k := range keys {
+		if code, ok := special[k]; ok {
+			_, cmd = m.Update(tea.KeyPressMsg{Code: code})
+			continue
+		}
+		for _, r := range k {
+			_, cmd = m.Update(char(r))
+		}
+	}
+	return cmd
+}
+
+func current(m *model) string {
+	h, _ := m.selectedHost()
+	return h.Name
+}
+
+func TestKeyboardNavigation(t *testing.T) {
+	m := start(t, 120, 20)
+	for _, step := range []struct{ key, want string }{
+		{"up", "db01"}, {"down", "gate"}, {"j", "web01_example"}, {"j", "web01_example"}, {"k", "gate"}, {"end", "web01_example"},
+	} {
+		press(m, step.key)
+		if current(m) != step.want {
+			t.Errorf("after %s: %s, want %s", step.key, current(m), step.want)
+		}
+	}
+}
+
+func TestSearch(t *testing.T) {
+	m := start(t, 120, 20)
+	press(m, "s", "w", "e", "b")
+	if m.rowCount() != 1 || current(m) != "web01_example" {
+		t.Errorf("search for web: %d rows, %q", m.rowCount(), current(m))
+	}
+	if cmd := press(m, "enter"); cmd == nil {
+		t.Error("Enter must connect to the only match")
+	}
+	press(m, "q") // a letter, not "quit", while searching
+	if m.query != "webq" {
+		t.Errorf("query = %q", m.query)
+	}
+	if cmd := press(m, "enter"); cmd != nil {
+		t.Error("Enter without a match must not connect to a hidden host")
+	}
+	press(m, "backspace")
+	if m.rowCount() != 1 {
+		t.Error("backspace must widen the search")
+	}
+	press(m, "esc")
+	if m.searching || m.rowCount() != 3 {
+		t.Error("Esc must end the search")
+	}
+}
+
+func TestOnlyHostsConnect(t *testing.T) {
+	m := start(t, 120, 20)
+	press(m, "2")
+	if m.tab != tabPatterns || press(m, "enter") != nil {
+		t.Error("Enter must do nothing outside the host list")
+	}
+}
+
+func TestMouse(t *testing.T) {
+	m := start(t, 120, 20)
+	clock := time.Unix(0, 0)
+	m.now = func() time.Time { return clock }
+	click := func(x, y int) tea.Cmd {
+		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		return cmd
+	}
+	if click(3, firstRow+1) != nil || current(m) != "gate" {
+		t.Error("one click selects")
+	}
+	if click(3, firstRow+1) == nil {
+		t.Error("a double click connects")
+	}
+	clock = clock.Add(time.Minute)
+	click(3, firstRow+2)
+	clock = clock.Add(2 * doubleClick)
+	if click(3, firstRow+2) != nil {
+		t.Error("two slow clicks must not connect")
+	}
+	if click(3, firstRow+9) != nil || current(m) != "web01_example" {
+		t.Error("a click below the list does nothing")
+	}
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	if current(m) != "gate" {
+		t.Error("the wheel moves the selection")
+	}
+	x := strings.Index(ansi.Strip(strings.Split(m.render(), "\n")[0]), "2 Patterns")
+	click(x+3, 0)
+	if m.tab != tabPatterns {
+		t.Error("a click on a tab opens it")
+	}
+	click(0, searchLine)
+	if !m.searching {
+		t.Error("a click on the search starts it")
+	}
+}
+
+// TestLayout checks that no line is wider and the screen no higher than the
+// terminal: either would break the picture and the mouse positions.
+func TestLayout(t *testing.T) {
+	for _, size := range [][2]int{{40, 8}, {60, 12}, {80, 24}, {109, 30}, {110, 30}, {200, 50}} {
+		for tab := range tabCount {
+			m := start(t, size[0], size[1])
+			m.show(tab)
+			lines := strings.Split(m.render(), "\n")
+			if len(lines) != size[1] {
+				t.Errorf("%v tab %d: %d lines", size, tab, len(lines))
+			}
+			for i, l := range lines {
+				if w := ansi.StringWidth(l); w > size[0] {
+					t.Errorf("%v tab %d line %d is %d wide: %q", size, tab, i, w, ansi.Strip(l))
+				}
+			}
+		}
+	}
+	if m := start(t, 30, 5); !strings.Contains(m.render(), "too small") {
+		t.Error("a tiny window needs a message")
+	}
+}
+
+func TestScrollKeepsSelectionVisible(t *testing.T) {
+	m := start(t, 60, minHeight)
+	press(m, "end")
+	if !strings.Contains(ansi.Strip(m.render()), "web01_example") {
+		t.Error("the selected row must be on the screen")
+	}
+}
+
+func TestReloadKeepsSelection(t *testing.T) {
+	m := start(t, 120, 20)
+	press(m, "down")
+	s := survey()
+	s.Hosts, s.Settings = s.Hosts[1:], s.Settings[1:]
+	m.Update(surveyMsg{survey: s, reload: true})
+	if current(m) != "gate" {
+		t.Errorf("selected %s after reload", current(m))
+	}
+}
+
+func TestDetailShowsPlainCommand(t *testing.T) {
+	m := start(t, 120, 24)
+	press(m, "end")
+	screen := ansi.Strip(m.render())
+	for _, want := range []string{"ssh web01_example", "gate → target", "web01.example.com"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q is missing in\n%s", want, screen)
+		}
+	}
+}
+
+func TestEscapeSequencesAreHarmless(t *testing.T) {
+	m := start(t, 120, 24)
+	m.survey.Hosts[0].Name = "a\x1b]0;x\x07"
+	if s := m.render(); strings.Contains(s, "\x1b]0;") {
+		t.Error("control characters from the config reached the screen")
+	}
+}
+
+// TestSelectionWithoutColours covers NO_COLOR and simple terminals.
+func TestSelectionWithoutColours(t *testing.T) {
+	m := start(t, 120, 24)
+	press(m, "down")
+	if !strings.Contains(ansi.Strip(m.render()), "\n› gate ") {
+		t.Error("the selected row has no marker")
+	}
+}
+
+func names(m *model) string {
+	var out []string
+	for _, i := range m.visible(tabHosts) {
+		out = append(out, m.survey.Hosts[i].Name)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestTags(t *testing.T) {
+	m := start(t, 120, 30)
+	press(m, "t", "Env::Prod", "enter", "t", "Service:Web", "enter")
+	if got := m.tagsOf(0); strings.Join(got, "|") != "Env::Prod|Service:Web" {
+		t.Fatalf("tags = %q, status %q", got, m.status)
+	}
+	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod +1") {
+		t.Errorf("the table lacks the tags:\n%s", screen)
+	}
+
+	// A second value of a scoped group asks first.
+	press(m, "t", "env::Test", "enter")
+	if m.menu == nil || !strings.Contains(m.menu.title, "Env::Prod") {
+		t.Fatal("no question about the conflict")
+	}
+	press(m, "down", "enter")
+	if m.tagsOf(0)[0] != "Env::Prod" {
+		t.Error("the tag changed although it should be kept")
+	}
+	press(m, "t", "env::Test", "enter", "enter")
+	if m.tagsOf(0)[0] != "env::Test" || m.menu != nil {
+		t.Errorf("not replaced: %q", m.tagsOf(0))
+	}
+
+	press(m, "t", "a:", "enter")
+	if m.prompt == nil || m.prompt.err == "" {
+		t.Error("an invalid tag needs an explanation")
+	}
+	press(m, "esc", "x", "enter")
+	if got := m.tagsOf(0); len(got) != 1 || got[0] != "Service:Web" {
+		t.Errorf("after removal: %q", got)
+	}
+
+	press(m, "down", "t", "ser", "tab", "enter")
+	if got := m.tagsOf(1); len(got) != 1 || got[0] != "Service:Web" {
+		t.Errorf("Tab must complete a known tag: %q", got)
+	}
+	press(m, "s", "service:web")
+	if names(m) != "db01 gate" {
+		t.Errorf("search by tag found %q", names(m))
+	}
+}
+
+func TestFilter(t *testing.T) {
+	m := start(t, 120, 30)
+	press(m, "t", "Env::Prod", "enter", "down", "down", "t", "Env::Test", "enter")
+	pick := func(label string) {
+		t.Helper()
+		for i, it := range m.menu.items {
+			if !it.heading && strings.Contains(it.label, " "+label+" (") {
+				m.menu.cursor = i
+				press(m, "enter")
+				return
+			}
+		}
+		t.Fatalf("no %q in the menu", label)
+	}
+	press(m, "f")
+	pick("Prod")
+	if m.menu == nil || names(m) != "db01" {
+		t.Errorf("Env Prod: %q", names(m))
+	}
+	pick("Test") // the same field: or
+	if names(m) != "db01 web01_example" {
+		t.Errorf("Env Prod or Test: %q", names(m))
+	}
+	pick("direct") // another field: and
+	if names(m) != "" {
+		t.Errorf("and direct: %q", names(m))
+	}
+	press(m, "esc")
+	if press(m, "enter") != nil {
+		t.Error("Enter must not connect to a filtered host")
+	}
+	if !strings.Contains(ansi.Strip(m.render()), "# Env: Prod, Test") {
+		t.Error("the active filter must be visible")
+	}
+	press(m, "F")
+	if len(m.visible(tabHosts)) != 3 {
+		t.Error("F must clear the filter")
+	}
+}
+
+func TestBrokenTagFileIsNotOverwritten(t *testing.T) {
+	m := start(t, 120, 30)
+	path := filepath.Join(t.TempDir(), "tags.json")
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.openTags(path)
+	press(m, "t", "x", "enter")
+	if data, _ := os.ReadFile(path); string(data) != "{broken" || m.prompt != nil || !m.statusBad {
+		t.Error("ssc must leave a broken file alone and say so")
+	}
+}
+
+func TestJumpHostsAndTunnels(t *testing.T) {
+	m := start(t, 130, 30)
+	m.Update(openMsg{bastions: map[string]bool{"gate": true}, tunnels: map[string]bool{}})
+	if top, _, _ := strings.Cut(ansi.Strip(m.render()), "\n"); !strings.HasSuffix(top, "● gate") {
+		t.Errorf("header = %q", top)
+	}
+	press(m, "3")
+	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "connected") || !strings.Contains(screen, "web01_example") {
+		t.Errorf("jump hosts:\n%s", screen)
+	}
+	press(m, "4")
+	screen := ansi.Strip(m.render())
+	for _, want := range []string{"8200 → localhost:8200", "SOCKS", "Other computers", "ssh -N web01_example", "stopped"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("%q is missing in\n%s", want, screen)
+		}
+	}
+	m.survey.Bastions[0].Settings.ControlPath = ""
+	m.open = openMsg{}
+	press(m, "3")
+	if press(m, "enter") != nil || !strings.Contains(m.status, "ControlPath") {
+		t.Errorf("status = %q", m.status)
+	}
+}
+
+func TestMenuMouse(t *testing.T) {
+	m := start(t, 120, 30)
+	press(m, "f")
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	if len(lines) != 30 {
+		t.Fatalf("%d lines with a menu", len(lines))
+	}
+	for y, l := range lines {
+		if strings.Contains(l, "○ direct (1)") {
+			m.Update(tea.MouseClickMsg{X: 8, Y: y, Button: tea.MouseLeft})
+		}
+	}
+	if names(m) != "gate" {
+		t.Errorf("a click on a value filters: %q", names(m))
+	}
+	m.Update(tea.MouseClickMsg{X: 100, Y: 25, Button: tea.MouseLeft})
+	if m.menu != nil {
+		t.Error("a click outside closes the menu")
+	}
+}
+
+func TestLanguageMenu(t *testing.T) {
+	m := start(t, 160, 20)
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	t.Setenv("SSC_LANG", "")
+	t.Setenv("LC_ALL", "C")
+	m.settings = filepath.Join(t.TempDir(), "ssc", "config.toml")
+	press(m, "l", "down", "enter") // system, Deutsch, English
+	if data, err := os.ReadFile(m.settings); err != nil || !strings.Contains(string(data), `language = "de"`) {
+		t.Errorf("settings: %q, %v", data, err)
+	}
+	if m.menu != nil || i18n.T("quit") != "beenden" || m.statusBad {
+		t.Errorf("the language must change at once, status %q", m.status)
+	}
+	press(m, "l", "enter")
+	if i18n.T("quit") != "quit" {
+		t.Error("the first entry must follow the system again")
+	}
+}
+
+func TestFixShortNames(t *testing.T) {
+	m := start(t, 160, 24)
+	file := filepath.Join(t.TempDir(), "zz-ssc.conf")
+	m.survey.ShortNames = &sshconfig.ShortNames{
+		File:    file,
+		Changes: []sshconfig.Change{{Name: "web01", Options: []string{"User admin"}}},
+	}
+	press(m, "5", "a")
+	if m.menu == nil || !strings.Contains(m.View().Content, "web01: User admin") {
+		t.Fatal("the changes must be shown first")
+	}
+	press(m, "esc")
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("Esc must not create the file")
+	}
+	if cmd := press(m, "a", "enter"); cmd == nil {
+		t.Error("the config must be read again")
+	}
+	if data, _ := os.ReadFile(file); string(data) != sshconfig.ShortNameText {
+		t.Errorf("file: %q", data)
+	}
+	m.survey.ShortNames.Loops = []string{"gate"}
+	press(m, "a")
+	if m.menu != nil || !m.statusBad {
+		t.Error("a loop must be solved first")
+	}
+}
+
+func TestSortAndRemember(t *testing.T) {
+	m := start(t, 160, 24)
+	file := filepath.Join(t.TempDir(), "ssc", "state.json")
+	m.loadView(file)
+	press(m, "down") // gate
+	press(m, "o", "down", "enter")
+	if names(m) != "gate db01 web01_example" || current(m) != "gate" {
+		t.Errorf("by address: %q, selected %s", names(m), current(m))
+	}
+	press(m, "enter", "esc") // again: the other way round
+	if names(m) != "web01_example db01 gate" {
+		t.Errorf("by address, descending: %q", names(m))
+	}
+	head := strings.Split(ansi.Strip(m.render()), "\n")[headerLine]
+	if !strings.Contains(head, "ADDRESS ▼") {
+		t.Errorf("header %q", head)
+	}
+	m.toggleFilter("jump", "gate")
+	m.toggleFilter("jump", "removed")
+
+	i18n.SetLanguage("de") // the state does not depend on the language
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	next := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
+	next.control.Children = false
+	next.loadView(file)
+	next.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
+	next.Update(surveyMsg{survey: survey()})
+	if names(next) != "web01_example db01" {
+		t.Errorf("after a restart: %q", names(next))
+	}
+	if got := next.filterText(); got != "Jumphost: gate" {
+		t.Errorf("filter %q", got)
+	}
+	i18n.SetLanguage("en")
+	next.Update(tea.MouseClickMsg{X: 3, Y: headerLine, Button: tea.MouseLeft})
+	if names(next) != "db01 web01_example" {
+		t.Errorf("a click on NAME: %q", names(next))
+	}
+}

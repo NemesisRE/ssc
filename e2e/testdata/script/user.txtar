@@ -1,0 +1,8 @@
+# Without a User, ssh takes the local one. That is no problem to report.
+exec ssc -F config check
+stdout '2 hosts, 0 patterns, no problems found'
+
+-- config --
+Host plain
+Host gate
+  HostName 192.0.2.1

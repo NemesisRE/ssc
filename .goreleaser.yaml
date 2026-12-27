@@ -1,0 +1,38 @@
+version: 2
+project_name: ssc
+builds:
+  - main: ./cmd/ssc
+    env:
+      - CGO_ENABLED=0 # one static file, no libraries needed
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+checksum:
+  name_template: checksums.txt
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev.{{ .ShortCommit }}"
+changelog:
+  use: github
+  sort: asc
+  groups:
+    - title: New
+      regexp: '^.*?feat(\(.+\))?!?:.+$'
+      order: 0
+    - title: Fixed
+      regexp: '^.*?fix(\(.+\))?!?:.+$'
+      order: 1
+    - title: Other
+      order: 2
+  filters:
+    exclude: ['^chore\(deps\)', '^ci', '^test', '^docs']
+release:
+  draft: true # a person reads the notes and publishes
+  prerelease: auto

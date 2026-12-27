@@ -1,0 +1,271 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/tags"
+)
+
+// field is something the filter can select by.
+type field struct {
+	key    string // the same in every language, for the state file
+	name   string
+	values func(host int) []string
+}
+
+func (m *model) tagsOf(host int) []string {
+	if m.tags == nil {
+		return nil
+	}
+	return m.tags.Get(m.survey.Hosts[host].Names())
+}
+
+// allTags lists every tag in use once, for completion.
+func (m *model) allTags() []string {
+	var out []string
+	for i := range m.survey.Hosts {
+		for _, t := range m.tagsOf(i) {
+			if !containsFold(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	slices.SortFunc(out, compareFold)
+	return out
+}
+
+func (m *model) askTag() {
+	host, ok := m.selected()
+	if !ok {
+		return
+	}
+	if m.tags == nil {
+		m.say(m.tagsErr, true)
+		return
+	}
+	names := m.survey.Hosts[host].Names()
+	p := &prompt{label: i18n.Tf("Tag for %s, e.g. Service:Web or Environment::Prod:", names[0])}
+	p.complete = func(text string) string {
+		for _, t := range m.allTags() {
+			if text != "" && len(t) > len(text) && strings.EqualFold(t[:len(text)], text) {
+				return t
+			}
+		}
+		return text
+	}
+	p.submit = func(text string) tea.Cmd {
+		m.addTag(names, strings.TrimSpace(text), false)
+		return nil
+	}
+	m.prompt = p
+}
+
+func (m *model) addTag(names []string, text string, replace bool) {
+	list, err := tags.Add(m.tags.Get(names), text, replace)
+	var conflict *tags.ConflictError
+	switch {
+	case errors.As(err, &conflict):
+		m.prompt = nil
+		m.openMenu(&menu{
+			title: i18n.Tf("Conflict: %s and %s exclude each other", conflict.New, conflict.Old),
+			help:  menuHelp(),
+			items: []menuItem{
+				{label: i18n.Tf("Replace %s with %s", conflict.Old, conflict.New), run: func() tea.Cmd {
+					m.addTag(names, text, true)
+					return nil
+				}},
+				{label: i18n.Tf("Keep %s", conflict.Old), run: func() tea.Cmd { return nil }},
+			},
+		})
+		return
+	case err != nil:
+		m.prompt.err = i18n.T("A tag is Name, Group:Name or Group::Value, without a comma")
+		return
+	}
+	m.prompt = nil
+	m.saveTags(names, list, i18n.Tf("Tag %s set", text))
+}
+
+func (m *model) askUntag() {
+	host, ok := m.selected()
+	if !ok {
+		return
+	}
+	if m.tags == nil {
+		m.say(m.tagsErr, true)
+		return
+	}
+	names, list := m.survey.Hosts[host].Names(), m.tagsOf(host)
+	if len(list) == 0 {
+		m.say(i18n.Tf("%s has no tags", names[0]), false)
+		return
+	}
+	d := &menu{title: i18n.Tf("Remove a tag from %s", names[0]), help: menuHelp()}
+	for _, t := range list {
+		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd {
+			m.saveTags(names, tags.Remove(list, t), i18n.Tf("Tag %s removed", t))
+			return nil
+		}})
+	}
+	m.openMenu(d)
+}
+
+func (m *model) saveTags(names, list []string, done string) {
+	keep, had := m.selectedHost()
+	if err := m.tags.Set(names, list); err != nil {
+		m.say(i18n.Tf("The tags could not be saved: %v", err), true)
+		return
+	}
+	if had {
+		m.selectHost(keep.Name)
+	}
+	m.clamp()
+	m.say(done, false)
+}
+
+// tagSummary is the first tag and the number of further ones.
+func (m *model) tagSummary(host int) string {
+	list := m.tagsOf(host)
+	if len(list) == 0 {
+		return ""
+	}
+	text := tags.Parse(list[0]).Value
+	if len(list) > 1 {
+		text += " +" + strconv.Itoa(len(list)-1)
+	}
+	return text
+}
+
+func (m *model) fields() []field {
+	out := []field{
+		{"jump", i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
+		{"source", i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Hosts[i].File)} }},
+	}
+	group := func(name string) func(int) []string {
+		return func(i int) []string {
+			var values []string
+			for _, text := range m.tagsOf(i) {
+				if t := tags.Parse(text); strings.EqualFold(t.Group, name) {
+					values = append(values, t.Value)
+				}
+			}
+			return values
+		}
+	}
+	var groups []string
+	plain := false
+	for _, text := range m.allTags() {
+		switch t := tags.Parse(text); {
+		case t.Group == "":
+			plain = true
+		case !containsFold(groups, t.Group):
+			groups = append(groups, t.Group)
+			out = append(out, field{"tag:" + strings.ToLower(t.Group), "# " + t.Group, group(t.Group)})
+		}
+	}
+	if plain {
+		out = append(out, field{"tag:", i18n.T("Tags without a group"), group("")})
+	}
+	return out
+}
+
+// passesFilter combines values of one field with "or", and fields with "and".
+func (m *model) passesFilter(host int, fields []field) bool {
+	for key, wanted := range m.filter {
+		i := slices.IndexFunc(fields, func(f field) bool { return f.key == key })
+		if i < 0 {
+			return false
+		}
+		if !slices.ContainsFunc(fields[i].values(host), func(v string) bool { return containsFold(wanted, v) }) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *model) filterMenu() *menu {
+	d := &menu{
+		title:  i18n.T("Filter"),
+		help:   i18n.T("Enter turns on or off, Esc closes"),
+		stay:   true,
+		reopen: m.filterMenu,
+	}
+	for _, f := range m.fields() {
+		counts := map[string]int{}
+		var values []string
+		for i := range m.survey.Hosts {
+			for _, v := range f.values(i) {
+				if !containsFold(values, v) {
+					values = append(values, v)
+				}
+				counts[strings.ToLower(v)]++
+			}
+		}
+		slices.SortFunc(values, compareFold)
+		d.items = append(d.items, menuItem{label: f.name, heading: true})
+		for _, v := range values {
+			mark := "○ "
+			if containsFold(m.filter[f.key], v) {
+				mark = "● "
+			}
+			d.items = append(d.items, menuItem{
+				label: mark + valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
+				run:   func() tea.Cmd { m.toggleFilter(f.key, v); return nil },
+			})
+		}
+	}
+	return d
+}
+
+func (m *model) toggleFilter(key, value string) {
+	keep, had := m.selectedHost()
+	if old := m.filter[key]; containsFold(old, value) {
+		m.filter[key] = slices.DeleteFunc(old, func(v string) bool { return strings.EqualFold(v, value) })
+	} else {
+		m.filter[key] = append(old, value)
+	}
+	if len(m.filter[key]) == 0 {
+		delete(m.filter, key)
+	}
+	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
+	if had {
+		m.selectHost(keep.Name)
+	}
+	m.clamp()
+	m.saveView()
+}
+
+// filterText describes the active filter in the order of the menu.
+func (m *model) filterText() string {
+	var parts []string
+	for _, f := range m.fields() {
+		var values []string
+		for _, v := range m.filter[f.key] {
+			values = append(values, valueLabel(f.key, v))
+		}
+		if len(values) > 0 {
+			parts = append(parts, f.name+": "+strings.Join(values, ", "))
+		}
+	}
+	return strings.Join(parts, "   ")
+}
+
+// valueLabel translates the only value that is a text of ssc.
+func valueLabel(key, value string) string {
+	if key == "jump" && value == noJump {
+		return i18n.T("direct")
+	}
+	return value
+}
+
+func containsFold(list []string, s string) bool {
+	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, s) })
+}
+
+func compareFold(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }

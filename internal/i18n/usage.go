@@ -1,0 +1,17 @@
+package i18n
+
+// Usage is the help text of the command line.
+const Usage = `ssc - SSH Session Console
+
+Usage:
+  ssc             open the interface
+  ssc check       look for problems in your SSH config
+  ssc list        print all hosts
+  ssc version     print the version
+
+Options:
+  -F file         use this SSH config instead of ~/.ssh/config
+
+The language follows your system. To change it, press l in the interface or set
+language in ~/.config/ssc/config.toml; SSC_LANG=de changes it for one call.
+`

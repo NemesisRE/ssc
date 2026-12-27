@@ -1,0 +1,460 @@
+// Package tui is ssc's interactive interface.
+package tui
+
+import (
+	"context"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
+	"github.com/NemesisRE/ssc/internal/tags"
+)
+
+const doubleClick = 500 * time.Millisecond
+
+type tab int
+
+const (
+	tabHosts tab = iota
+	tabPatterns
+	tabBastions
+	tabTunnels
+	tabCheck
+	tabCount
+)
+
+type model struct {
+	ctx      context.Context
+	path     string
+	resolver sshconfig.Resolver
+	control  *control.Manager
+
+	survey  *sshconfig.Survey
+	loadErr error
+	open    openMsg
+	tags    *tags.Store // nil if the file cannot be read
+	tagsErr string
+	// settings is ssc's own config file, empty if there is no place for it.
+	settings    string
+	settingsErr string
+	filter      map[string][]string // field key -> wanted values
+	// sort is the key of the column that sorts the hosts, empty for the name.
+	sort       string
+	descending bool
+	stateFile  string // remembers filter and sorting, empty if there is no place
+
+	width, height int
+	tab           tab
+	cursor        [tabCount]int // position within the filtered rows
+	offset        [tabCount]int // first visible row
+	query         string
+	searching     bool
+	status        string
+	statusBad     bool
+	menu          *menu
+	prompt        *prompt
+
+	lastClick    time.Time
+	lastClickRow int
+	now          func() time.Time
+}
+
+type (
+	surveyMsg struct {
+		survey *sshconfig.Survey
+		err    error
+		reload bool
+	}
+	sessionMsg struct {
+		host string
+		done string // what to say if it worked
+		err  error
+	}
+)
+
+// Settings is ssc's own config file and what is wrong with it, if anything.
+type Settings struct {
+	Path string
+	Err  error
+}
+
+// Run opens the interface and returns when the user leaves it.
+func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) error {
+	m := newModel(ctx, path, r)
+	m.settings = own.Path
+	if own.Err != nil {
+		m.settingsErr = oneLine(own.Err.Error())
+	}
+	defer m.control.Close()
+	if file, err := tags.DefaultPath(); err == nil {
+		m.openTags(file)
+	}
+	if file, err := state.DefaultPath(); err == nil {
+		m.loadView(file)
+	}
+	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	if err != nil {
+		return err
+	}
+	if m, ok := final.(*model); ok {
+		return m.loadErr
+	}
+	return nil
+}
+
+func newModel(ctx context.Context, path string, r sshconfig.Resolver) *model {
+	return &model{
+		ctx: ctx, path: path, resolver: r, control: control.New(r),
+		filter: map[string][]string{}, now: time.Now, lastClickRow: -1,
+	}
+}
+
+// openTags reads the tag file. If that fails, tags are off: saving would
+// otherwise overwrite a file that ssc does not understand.
+func (m *model) openTags(file string) {
+	store, err := tags.Open(file)
+	if err != nil {
+		m.tags, m.tagsErr = nil, i18n.Tf("The tags cannot be read: %v", err)
+		return
+	}
+	m.tags, m.tagsErr = store, ""
+}
+
+func (m *model) Init() tea.Cmd { return tea.Batch(m.load(false), tick()) }
+
+func (m *model) load(reload bool) tea.Cmd {
+	return func() tea.Msg {
+		s, err := sshconfig.Take(m.ctx, m.path, m.resolver)
+		return surveyMsg{survey: s, err: err, reload: reload}
+	}
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.clamp()
+	case surveyMsg:
+		return m, m.loaded(msg)
+	case sessionMsg:
+		if msg.err != nil {
+			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
+		} else {
+			m.say(msg.done, false)
+		}
+		return m, m.refresh()
+	case actionMsg:
+		if msg.err != nil {
+			m.say(oneLine(msg.err.Error()), true)
+		} else {
+			m.say(msg.done, false)
+		}
+		return m, m.refresh()
+	case openMsg:
+		m.open = msg
+	case tickMsg:
+		return m, tea.Batch(m.refresh(), tick())
+	case tea.PasteMsg:
+		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
+		switch {
+		case m.prompt != nil:
+			m.prompt.text += text
+		case m.searching:
+			m.setQuery(m.query + text)
+		}
+	case tea.KeyPressMsg:
+		return m, m.key(msg)
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m, m.click(msg.X, msg.Y)
+		}
+	case tea.MouseWheelMsg:
+		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
+		if m.menu != nil && delta != 0 {
+			m.menu.step(delta)
+		} else {
+			m.move(delta)
+		}
+	}
+	return m, nil
+}
+
+func (m *model) loaded(msg surveyMsg) tea.Cmd {
+	if msg.err != nil {
+		if m.survey == nil {
+			m.loadErr = msg.err
+			return tea.Quit
+		}
+		m.say(msg.err.Error(), true)
+		return nil
+	}
+	// Keep the selected host selected, even if the list has changed.
+	keep, had := m.selectedHost()
+	first := m.survey == nil
+	if m.survey = msg.survey; first {
+		m.pruneFilter()
+	}
+	if had {
+		m.selectHost(keep.Name)
+	}
+	m.clamp()
+	switch n := len(m.survey.Problems); {
+	case m.tagsErr != "":
+		m.say(m.tagsErr, true)
+	case m.settingsErr != "":
+		m.say(m.settingsErr, true)
+	case n == 1:
+		m.say(i18n.T("1 problem in your SSH config, details with 5"), true)
+	case n > 1:
+		m.say(i18n.Tf("%d problems in your SSH config, details with 5", n), true)
+	case msg.reload:
+		m.say(i18n.T("Config reloaded."), false)
+	}
+	return m.refresh()
+}
+
+func (m *model) selectHost(name string) {
+	for pos, i := range m.visible(tabHosts) {
+		if m.survey.Hosts[i].Name == name {
+			m.cursor[tabHosts] = pos
+		}
+	}
+}
+
+func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
+	name := msg.String()
+	switch {
+	case name == "ctrl+c":
+		return tea.Quit
+	case m.menu != nil:
+		return m.menuKey(name)
+	case m.prompt != nil:
+		return m.promptKey(msg, name)
+	}
+	switch name {
+	case "up":
+		m.move(-1)
+	case "down":
+		m.move(1)
+	case "pgup":
+		m.move(-m.rowsHeight())
+	case "pgdown":
+		m.move(m.rowsHeight())
+	case "tab":
+		m.show((m.tab + 1) % tabCount)
+	case "shift+tab":
+		m.show((m.tab + tabCount - 1) % tabCount)
+	case "enter":
+		return m.enter()
+	case "esc":
+		m.searching = false
+		m.setQuery("")
+	default:
+		if m.searching {
+			m.setQuery(editText(m.query, msg, name))
+			return nil
+		}
+		return m.command(name)
+	}
+	return nil
+}
+
+// command runs a single-key command. Every action the mouse offers is here too.
+func (m *model) command(name string) tea.Cmd {
+	switch name {
+	case "1", "2", "3", "4", "5":
+		m.show(tab(name[0] - '1'))
+	case "k":
+		m.move(-1)
+	case "j":
+		m.move(1)
+	case "home":
+		m.move(-m.rowCount())
+	case "end":
+		m.move(m.rowCount())
+	case "s", "/":
+		m.searching = true
+	case "r":
+		return m.load(true)
+	case "l":
+		m.openMenu(m.languageMenu())
+	case "q":
+		return tea.Quit
+	case "a":
+		if m.tab == tabCheck && m.survey != nil {
+			m.askShortNames()
+		}
+	default:
+		if m.tab == tabHosts && m.survey != nil {
+			return m.hostCommand(name)
+		}
+	}
+	return nil
+}
+
+func (m *model) hostCommand(name string) tea.Cmd {
+	switch name {
+	case "b":
+		return m.toggleHostBastion()
+	case "t":
+		m.askTag()
+	case "x":
+		m.askUntag()
+	case "f":
+		m.openMenu(m.filterMenu())
+	case "F":
+		m.filter = map[string][]string{}
+		m.clamp()
+		m.saveView()
+	case "o":
+		m.openMenu(m.sortMenu())
+	}
+	return nil
+}
+
+// enter runs the main action of the selected row.
+func (m *model) enter() tea.Cmd {
+	i, ok := m.selected()
+	if !ok {
+		return nil
+	}
+	switch m.tab {
+	case tabHosts:
+		return m.connect(m.survey.Hosts[i].Name)
+	case tabBastions:
+		return m.toggleBastion(m.survey.Bastions[i])
+	case tabTunnels:
+		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
+	case tabCheck:
+		if m.survey.Problems[i].Kind == sshconfig.ShortNamesDiffer {
+			m.askShortNames()
+		}
+	}
+	return nil
+}
+
+func (m *model) click(x, y int) tea.Cmd {
+	if m.menu != nil {
+		return m.clickMenu(x, y)
+	}
+	m.prompt = nil
+	for _, z := range m.zones() {
+		if y == z.y && x >= z.from && x < z.to {
+			return z.click()
+		}
+	}
+	row := y - firstRow + m.offset[m.tab]
+	if y < firstRow || y >= firstRow+m.rowsHeight() || x >= m.listWidth() || row >= m.rowCount() {
+		return nil
+	}
+	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
+	m.cursor[m.tab] = row
+	m.lastClickRow, m.lastClick = row, m.now()
+	if again {
+		m.lastClickRow = -1
+		return m.enter()
+	}
+	return nil
+}
+
+func (m *model) show(t tab) {
+	m.tab = t
+	m.lastClickRow = -1
+	m.clamp()
+}
+
+func (m *model) setQuery(q string) {
+	if q != m.query {
+		m.query = q
+		m.cursor, m.offset = [tabCount]int{}, [tabCount]int{}
+	}
+}
+
+func (m *model) say(text string, bad bool) { m.status, m.statusBad = text, bad }
+
+func (m *model) move(delta int) {
+	m.cursor[m.tab] += delta
+	m.clamp()
+}
+
+// clamp keeps the cursor on a row and that row on the screen.
+func (m *model) clamp() {
+	c, o := &m.cursor[m.tab], &m.offset[m.tab]
+	count, height := m.rowCount(), m.rowsHeight()
+	*c = max(0, min(*c, count-1))
+	*o = max(0, min(*o, count-height, *c))
+	if *c >= *o+height {
+		*o = *c - height + 1
+	}
+}
+
+// visible returns the indexes of the rows that match the search.
+func (m *model) visible(t tab) []int {
+	var out []int
+	if m.survey == nil {
+		return nil
+	}
+	words := strings.Fields(strings.ToLower(m.query))
+	fields := m.fields()
+	all := m.cells(t)
+	for i, cells := range all {
+		text := strings.ToLower(strings.Join(cells, "\n"))
+		if t == tabHosts {
+			if !m.passesFilter(i, fields) {
+				continue
+			}
+			more := slices.Concat(m.tagsOf(i), m.survey.Hosts[i].Aliases)
+			text += "\n" + strings.ToLower(strings.Join(more, "\n"))
+		}
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
+			out = append(out, i)
+		}
+	}
+	if t == tabHosts {
+		m.sortHosts(out, all)
+	}
+	return out
+}
+
+func (m *model) rowCount() int { return len(m.visible(m.tab)) }
+
+// selected returns the index of the selected row in the survey.
+func (m *model) selected() (int, bool) {
+	rows := m.visible(m.tab)
+	if c := m.cursor[m.tab]; c < len(rows) {
+		return rows[c], true
+	}
+	return 0, false
+}
+
+func (m *model) selectedHost() (sshconfig.Host, bool) {
+	if m.survey == nil {
+		return sshconfig.Host{}, false
+	}
+	rows := m.visible(tabHosts)
+	if c := m.cursor[tabHosts]; c < len(rows) {
+		return m.survey.Hosts[rows[c]], true
+	}
+	return sshconfig.Host{}, false
+}
+
+// connect hands the terminal to ssh until the session ends.
+func (m *model) connect(host string) tea.Cmd {
+	cmd := exec.CommandContext(m.ctx, m.resolver.Program(), m.resolver.Args(host)...) //nolint:gosec // no shell, host follows "--"
+	return m.foreground(&session{cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
+}
+
+// foreground runs a command that needs the terminal.
+func (m *model) foreground(s *session, done, host string) tea.Cmd {
+	m.status = ""
+	return tea.Exec(s, func(err error) tea.Msg {
+		return sessionMsg{host: host, done: done, err: err}
+	})
+}

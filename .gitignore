@@ -1,0 +1,5 @@
+/dist/
+/ssc
+/ssc.exe
+*.test
+*.out

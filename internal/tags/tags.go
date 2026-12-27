@@ -1,0 +1,178 @@
+// Package tags labels hosts. OpenSSH has no place for such labels, so ssc keeps
+// them in its own file; nothing else depends on it.
+//
+// A tag is plain ("important"), grouped ("Service:Web", many per group) or
+// scoped ("Environment::Prod", one value per group). Case does not matter.
+package tags
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/NemesisRE/ssc/internal/xdg"
+)
+
+// Tag is a parsed tag.
+type Tag struct {
+	Group  string // empty for a plain tag
+	Value  string
+	Scoped bool // only one value of the group per host
+}
+
+// ErrInvalid is returned for text that is not a tag.
+var ErrInvalid = errors.New("invalid tag")
+
+// ConflictError reports a scoped tag whose group already has another value.
+type ConflictError struct{ New, Old string }
+
+func (e *ConflictError) Error() string { return fmt.Sprintf("%q excludes %q", e.New, e.Old) }
+
+// Parse splits a tag. With several "::" the last one separates, so
+// "Customer::A::Prod" has the group "Customer::A".
+func Parse(text string) Tag {
+	if i := strings.LastIndex(text, "::"); i > 0 {
+		return Tag{Group: text[:i], Value: text[i+2:], Scoped: true}
+	}
+	if group, value, ok := strings.Cut(text, ":"); ok && group != "" {
+		return Tag{Group: group, Value: value}
+	}
+	return Tag{Value: text}
+}
+
+// Colour picks one of n colours for a group. It depends only on the name, so
+// everybody sees the same one.
+func Colour(group string, n int) int {
+	sum := uint32(7)
+	for _, r := range strings.ToLower(group) {
+		sum = sum*31 + uint32(r) //nolint:gosec // a hash may wrap around
+	}
+	return int(sum % uint32(n)) //nolint:gosec // n is a small constant
+}
+
+func valid(text string) bool {
+	t := Parse(text)
+	return text != "" && !strings.HasPrefix(text, ":") && strings.TrimSpace(t.Value) != "" &&
+		!strings.ContainsFunc(text, func(r rune) bool { return r == ',' || r < ' ' || r == 0x7f })
+}
+
+// Add returns list with text added. With replace, a scoped tag takes the place
+// of the group's current value instead of failing with a ConflictError.
+func Add(list []string, text string, replace bool) ([]string, error) {
+	text = strings.TrimSpace(text)
+	if !valid(text) {
+		return list, ErrInvalid
+	}
+	if slices.ContainsFunc(list, func(old string) bool { return strings.EqualFold(old, text) }) {
+		return list, nil
+	}
+	tag := Parse(text)
+	out := slices.Clone(list)
+	if tag.Scoped {
+		for i, old := range out {
+			if o := Parse(old); o.Scoped && strings.EqualFold(o.Group, tag.Group) {
+				if !replace {
+					return list, &ConflictError{New: text, Old: old}
+				}
+				out[i] = text
+				return out, nil
+			}
+		}
+	}
+	return append(out, text), nil
+}
+
+// Remove returns list without text.
+func Remove(list []string, text string) []string {
+	return slices.DeleteFunc(slices.Clone(list), func(t string) bool { return strings.EqualFold(t, text) })
+}
+
+// Store holds the tags of all hosts.
+type Store struct {
+	path  string
+	hosts map[string][]string // lower-case host name -> tags
+}
+
+type file struct {
+	Version int                 `json:"version"`
+	Hosts   map[string][]string `json:"hosts"`
+}
+
+const version = 1
+
+// DefaultPath returns the tag file of the current user.
+func DefaultPath() (string, error) {
+	dir, err := xdg.Data()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "tags.json"), nil
+}
+
+// Open reads the store. A missing file is an empty store.
+func Open(path string) (*Store, error) {
+	s := &Store{path: path, hosts: map[string][]string{}}
+	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f file
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if f.Version != version {
+		return nil, fmt.Errorf("%s: version %d is not supported", path, f.Version)
+	}
+	for name, list := range f.Hosts {
+		s.hosts[strings.ToLower(name)] = list
+	}
+	return s, nil
+}
+
+// Get returns the tags of a host that is known under any of names.
+func (s *Store) Get(names []string) []string {
+	for _, n := range names {
+		if list, ok := s.hosts[strings.ToLower(n)]; ok {
+			return list
+		}
+	}
+	return nil
+}
+
+// Set stores the tags of a host under the last of names, its most complete one,
+// so that they survive a new short name. It writes the file at once.
+func (s *Store) Set(names, list []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	next := make(map[string][]string, len(s.hosts)+1)
+	for name, l := range s.hosts {
+		if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
+			next[name] = l
+		}
+	}
+	if len(list) > 0 {
+		next[strings.ToLower(names[len(names)-1])] = list
+	}
+	if err := write(s.path, next); err != nil {
+		return err
+	}
+	s.hosts = next
+	return nil
+}
+
+func write(path string, hosts map[string][]string) error {
+	data, err := json.MarshalIndent(file{Version: version, Hosts: hosts}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return xdg.WriteFile(path, append(data, '\n'))
+}
