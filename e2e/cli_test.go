@@ -29,6 +29,7 @@ func TestScripts(t *testing.T) {
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
 			env.Setenv("SSC_LANG", "en")
+			env.Setenv("XDG_STATE_HOME", filepath.Join(env.WorkDir, "state"))
 			// testscript starts with an almost empty environment, but the ssh of
 			// Windows ends silently without its system variables.
 			if runtime.GOOS == "windows" {

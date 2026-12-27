@@ -16,6 +16,7 @@ plain `ssh`.
 - Keeps a login to a jump host open, so that further connections through it ask
   no new password or one-time code, also on Windows
 - Checks whether a host can be reached, also through a jump host, without a ping
+- Shows when you were last connected to a host, also outside of ssc
 - Starts and stops the port forwards of your config
 - Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
 - Imports hosts from `known_hosts`, the hosts file and Ansible inventories
@@ -49,6 +50,7 @@ ssc needs OpenSSH, which Windows 10 and 11 include as an optional feature.
 ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
 ssc list        # print all hosts
+ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
 ```
 
@@ -131,8 +133,8 @@ The `ssh` of Windows cannot share a connection. There, ssc logs in to the jump h
 itself, keeps the login in a background process and passes connections on. Some things
 are different:
 
-- Only connections, tunnels and checks that you start in ssc use this login. A plain
-  `ssh` works as well, but logs in again.
+- Only `ssc ssh` and what you start in ssc use this login. A plain `ssh` works as well,
+  but logs in again.
 - The host key of the jump host has to be known. Connect once with `ssh` for that.
 - Keys work from a file or from the SSH agent. Certificates and keys on a security
   token work only through the agent, and Kerberos does not work.
@@ -150,6 +152,27 @@ A jump host with a shared login has to be connected first, with `b`: ssc never s
 login in the background that may need a code. ssc also never checks by itself. Newer
 versions of OpenSSH block an address for a while if too many connections end without a
 login, and behind a jump host all of them come from the same address.
+
+### Last connected
+
+ssc shows when you last connected to each host, and `o` sorts by it. To count
+connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:
+
+```bash
+alias ssh='ssc ssh'                    # bash, zsh, fish; in Nushell: alias ssh = ssc ssh
+```
+
+```powershell
+function ssh { ssc ssh @args }         # PowerShell: in $PROFILE
+```
+
+`ssc ssh` gives all arguments to the real `ssh` and adds a `LocalCommand`, which `ssh`
+runs after a successful login. Failed attempts therefore do not count. Your own
+`LocalCommand` has priority, ssc does not remember connections to such hosts. An alias
+only works in your shell: `scp`, `git`, Ansible and scripts still start `ssh` directly. On
+Windows, `ssc ssh` also uses the login to the jump host that ssc keeps open.
+
+The names and times are in [a file of their own](#files). Delete it whenever you like.
 
 ### Import
 
@@ -214,6 +237,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Settings | `$XDG_CONFIG_HOME/ssc/config.toml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
+| Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
 
 ## Contribute

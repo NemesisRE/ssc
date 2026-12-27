@@ -22,6 +22,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
 )
 
 // sshd starts a real OpenSSH server on localhost and returns its port.
@@ -199,7 +200,7 @@ func openSSC(t *testing.T, dir, config string) *terminal {
 	cmd := exec.CommandContext(ctx, bin, "-F", config)
 	// ssc's own files go to the test directory. ssh does not look at HOME.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",
-		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
+		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_STATE_HOME="+filepath.Join(dir, "state"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
 	return open(t, cmd)
 }
 
@@ -249,6 +250,10 @@ Host *
 	term.expect("[got hello]")
 	// The remote command ends with code 3, which is not an ssh error.
 	term.expect("Connection to web01 closed.")
+	connections := filepath.Join(dir, "state", "ssc", "connections.jsonl")
+	if last := state.Connections(connections, config); last["web01"].IsZero() || len(last) != 1 {
+		t.Errorf("connections %v", last)
+	}
 
 	term.send("\x1b")
 	term.expect("3 of 3")
@@ -258,6 +263,9 @@ Host *
 	term.expect("Press Enter to return to ssc.")
 	term.send("\r")
 	term.expect("ended with an error")
+	if last := state.Connections(connections, config); len(last) != 1 {
+		t.Errorf("a failed connection was remembered: %v", last)
+	}
 	term.send("\x1b")
 	term.expect("3 of 3")
 	term.send("q")

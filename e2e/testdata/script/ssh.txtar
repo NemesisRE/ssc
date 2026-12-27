@@ -1,0 +1,21 @@
+# ssc ssh gives everything to the real ssh, also what ssc knows nothing about.
+exec ssc ssh -V
+stderr 'OpenSSH'
+
+exec ssc -F config ssh -G web01
+stdout '(?m)^hostname 192\.0\.2\.1\r?$'
+! stdout 'internal-connected'
+
+# The exit code is the one of ssh.
+! exec ssc ssh -F config -Q nonsense
+
+# A failed connection is not remembered.
+! exec ssc ssh -F config -o BatchMode=yes closed true
+! exists state/ssc/connections.jsonl
+
+-- config --
+Host web01
+  HostName 192.0.2.1
+Host closed
+  HostName 127.0.0.1
+  Port 1

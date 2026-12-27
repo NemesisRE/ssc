@@ -75,13 +75,18 @@ func (r Resolver) Options(ctx context.Context, host string) (Options, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseOptions(text), nil
+}
+
+// ParseOptions reads what `ssh -G` prints.
+func ParseOptions(text string) Options {
 	out := Options{}
 	for line := range strings.Lines(text) {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		key = strings.ToLower(key)
 		out[key] = append(out[key], value)
 	}
-	return out, nil
+	return out
 }
 
 func (r Resolver) effective(ctx context.Context, host string) (string, error) {
