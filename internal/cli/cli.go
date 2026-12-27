@@ -19,7 +19,7 @@ import (
 // Exit codes.
 const (
 	exitOK       = 0
-	exitProblems = 1 // `ssc check` found an error
+	exitProblems = 1 // the SSH config has errors
 	exitFailure  = 2
 )
 
@@ -103,11 +103,17 @@ func check(w io.Writer, s *sshconfig.Survey) int {
 }
 
 func list(stdout, stderr io.Writer, s *sshconfig.Survey) int {
+	code := exitOK
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, i18n.T("NAME\tADDRESS\tJUMP HOST\tSOURCE"))
 	for i, h := range s.Hosts {
 		set := s.Settings[i]
 		row := []string{h.Name, set.HostName, set.ProxyJump, h.File}
+		if set.Err != nil {
+			row[1], row[2] = "?", "?"
+			code = exitProblems
+			_, _ = fmt.Fprintf(stderr, "ssc: %s\n", clean(i18n.Tf("ssh cannot use %q: %s", h.Name, set.Err.Error())))
+		}
 		for j, v := range row {
 			if row[j] = clean(v); row[j] == "" {
 				row[j] = "-"
@@ -118,7 +124,7 @@ func list(stdout, stderr io.Writer, s *sshconfig.Survey) int {
 	if err := tw.Flush(); err != nil {
 		return fail(stderr, err)
 	}
-	return exitOK
+	return code
 }
 
 // clean keeps line breaks from ssh's messages readable and drops the rest.

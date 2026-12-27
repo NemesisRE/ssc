@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -28,6 +29,13 @@ func TestScripts(t *testing.T) {
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
 			env.Setenv("SSC_LANG", "en")
+			// testscript starts with an almost empty environment, but the ssh of
+			// Windows ends silently without its system variables.
+			if runtime.GOOS == "windows" {
+				for _, name := range []string{"ProgramData", "SystemDrive", "USERPROFILE", "USERNAME", "LOCALAPPDATA"} {
+					env.Setenv(name, os.Getenv(name))
+				}
+			}
 			return filepath.WalkDir(env.WorkDir, func(path string, d os.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
 					return err

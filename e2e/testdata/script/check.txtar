@@ -13,6 +13,10 @@ stdout 'jumphost loop via gate'
 ! exec ssc -F broken check
 stdout -count=1 '(?i)bad configuration option: foobar'
 
+! exec ssc -F broken list
+stdout '^a +\? +\? '
+stderr '(?i)bad configuration option: foobar'
+
 -- config --
 Host mgmt0[1-2]
   User admin
