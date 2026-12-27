@@ -70,6 +70,7 @@ const (
 	iconPath    = "\U000f0d20"
 	iconTag     = "\U000f04f9"
 	iconName    = "\U000f0004"
+	iconImport  = "\U000f02fa"
 	iconFile    = "\U000f0219"
 
 	arrowRight = "\ue0b0"
@@ -212,7 +213,7 @@ func (m *model) searchBoxes() [][]piece {
 		if m.tab == tabHosts {
 			button('f', iconFilter, i18n.T("Filter"))
 		}
-		if m.tab != tabCheck {
+		if m.editable() {
 			button('n', iconNew, m.newTitle())
 		}
 	}

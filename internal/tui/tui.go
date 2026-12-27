@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -28,6 +30,7 @@ const (
 	tabPatterns
 	tabBastions
 	tabTunnels
+	tabImport
 	tabCheck
 	tabCount
 )
@@ -51,7 +54,11 @@ type model struct {
 	// sort is the key of the column that sorts the hosts, empty for the name.
 	sort       string
 	descending bool
-	stateFile  string // remembers filter and sorting, empty if there is no place
+	imports    imports
+	// knownHosts and hostsFile are what the import reads.
+	knownHosts, hostsFile string
+
+	stateFile string // remembers filter and sorting, empty if there is no place
 
 	width, height int
 	tab           tab
@@ -104,6 +111,10 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	}
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
+	}
+	m.hostsFile = inventory.HostsPath()
+	if home, err := sshconfig.HomeDir(); err == nil {
+		m.knownHosts = filepath.Join(home, ".ssh", "known_hosts")
 	}
 	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	if err != nil {
@@ -163,6 +174,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(msg.done, false)
 		}
 		return m, m.refresh()
+	case importMsg:
+		return m, m.imported(msg)
+	case importPlanMsg:
+		return m, m.confirmImport(msg)
 	case planMsg:
 		m.planned(msg)
 	case appliedMsg:
@@ -238,6 +253,9 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	case msg.reload:
 		m.say(i18n.T("Config reloaded."), false)
 	}
+	if m.imports.done { // some may be in the config now
+		return tea.Batch(m.refresh(), m.scanImports(true))
+	}
 	return m.refresh()
 }
 
@@ -271,9 +289,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		m.move(m.rowsHeight())
 	case "tab":
-		m.show((m.tab + 1) % tabCount)
+		return m.show((m.tab + 1) % tabCount)
 	case "shift+tab":
-		m.show((m.tab + tabCount - 1) % tabCount)
+		return m.show((m.tab + tabCount - 1) % tabCount)
 	case "enter":
 		return m.enter()
 	case "esc":
@@ -292,10 +310,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4":
-		m.show(tab(name[0] - '1'))
+	case "1", "2", "3", "4", "5":
+		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
-		m.show(tabCheck)
+		return m.show(tabCheck)
 	case "k":
 		m.move(-1)
 	case "j":
@@ -313,8 +331,12 @@ func (m *model) command(name string) tea.Cmd {
 	case "q":
 		return tea.Quit
 	case "a":
-		if m.tab == tabCheck && m.survey != nil {
+		switch {
+		case m.survey == nil:
+		case m.tab == tabCheck:
 			return m.fixProblem()
+		case m.tab == tabImport:
+			return m.importCommand(name)
 		}
 	case "c":
 		if m.tab == tabPatterns && m.survey != nil {
@@ -329,8 +351,12 @@ func (m *model) command(name string) tea.Cmd {
 			return m.editCommand(name)
 		}
 	default:
-		if m.tab == tabHosts && m.survey != nil {
+		switch {
+		case m.survey == nil:
+		case m.tab == tabHosts:
 			return m.hostCommand(name)
+		case m.tab == tabImport:
+			return m.importCommand(name)
 		}
 	}
 	return nil
@@ -374,6 +400,8 @@ func (m *model) enter() tea.Cmd {
 		return m.toggleBastion(m.survey.Bastions[i])
 	case tabTunnels:
 		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
+	case tabImport:
+		return m.planImport()
 	case tabCheck:
 		return m.fixProblem()
 	}
@@ -412,6 +440,9 @@ func (m *model) click(x, y int) tea.Cmd {
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
 	m.cursor[m.tab] = row
 	m.lastClickRow, m.lastClick = row, m.now()
+	if m.tab == tabImport { // a click selects, but never creates
+		return m.importCommand("space")
+	}
 	if again {
 		m.lastClickRow = -1
 		return m.enter()
@@ -419,11 +450,18 @@ func (m *model) click(x, y int) tea.Cmd {
 	return nil
 }
 
-func (m *model) show(t tab) {
+func (m *model) show(t tab) tea.Cmd {
 	m.tab = t
 	m.lastClickRow = -1
 	m.clamp()
+	if t == tabImport && !m.imports.done {
+		return m.scanImports(false)
+	}
+	return nil
 }
+
+// editable reports whether n, e and d work in the current view.
+func (m *model) editable() bool { return m.tab < tabImport }
 
 func (m *model) setQuery(q string) {
 	if q != m.query {

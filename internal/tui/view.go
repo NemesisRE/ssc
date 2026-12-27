@@ -131,17 +131,20 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Check")}
-	icons := []string{iconHost, iconPattern, iconBastion, iconTunnel, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Import"), i18n.T("Check")}
+	icons := []string{iconHost, iconPattern, iconBastion, iconTunnel, iconImport, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Patterns), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Problems)}
+		counts = []int{len(m.survey.Hosts), len(m.survey.Patterns), len(m.survey.Bastions), len(m.tunnels()), len(m.imports.rows), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
 		t := tab(i)
 		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab}
 		if counts != nil {
+			if t == tabImport && !m.imports.done {
+				continue // not known yet
+			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
 			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {
 				out[i].icon = iconProblem
@@ -314,6 +317,7 @@ func (m *model) hintPieces() []piece {
 	default:
 		enter := map[tab]string{
 			tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
+			tabImport: i18n.T("create selected"),
 		}[m.tab]
 		if i, ok := m.selected(); ok && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
 			enter = i18n.T("fix")
@@ -325,9 +329,12 @@ func (m *model) hintPieces() []piece {
 		add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
 		letter(hosts && !buttons, 'f', i18n.T("filter"))
 		letter(hosts, 'o', i18n.T("sort"))
-		letter(idle && !buttons && m.tab != tabCheck, 'n', i18n.T("new"))
-		letter(idle && m.tab != tabCheck, 'e', i18n.T("edit"))
-		letter(idle && m.tab != tabCheck, 'd', i18n.T("delete"))
+		letter(idle && !buttons && m.editable(), 'n', i18n.T("new"))
+		letter(idle && m.editable(), 'e', i18n.T("edit"))
+		letter(idle && m.editable(), 'd', i18n.T("delete"))
+		add(idle && m.tab == tabImport, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("select"))
+		letter(idle && m.tab == tabImport, 'a', i18n.T("all or none"))
+		letter(idle && m.tab == tabImport, 'i', i18n.T("Ansible inventory"))
 		letter(hosts, 't', i18n.T("tags"))
 		letter(hosts, 'b', i18n.T("jump host on or off"))
 		letter(idle && m.tab == tabPatterns, 'c', i18n.T("correct"))
@@ -432,6 +439,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("ADDRESS"), i18n.T("USER"), i18n.T("HOSTS")}
 	case tabTunnels:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("PORT"), i18n.T("SERVICE"), i18n.T("JUMP HOST")}
+	case tabImport:
+		return []string{i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
@@ -467,6 +476,10 @@ func (m *model) cells(t tab) [][]string {
 				joinForwards(s.Forwards, func(f sshconfig.Forward) string { return f.Listen }),
 				joinForwards(s.Forwards, func(f sshconfig.Forward) string { return f.Target }), jumpLabel(s),
 			})
+		}
+	case tabImport:
+		for _, r := range m.imports.rows {
+			out = append(out, []string{stateMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
 		}
 	case tabCheck:
 		for _, p := range m.survey.Problems {
@@ -520,6 +533,10 @@ func (m *model) renderList() []string {
 		switch {
 		case m.survey == nil:
 			text = i18n.T("reading settings …")
+		case m.tab == tabImport && m.imports.scanning:
+			text = i18n.T("looking for hosts …")
+		case m.tab == tabImport && m.query == "":
+			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabCheck && m.query == "":
 			text = i18n.T("No problems found.")
 		case m.tab == tabBastions && m.query == "":
@@ -549,13 +566,13 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		}
 		return dim
 	}
+	if m.tab == tabImport && column == 1 {
+		return m.jumpStyle(m.imports.rows[row].settings)
+	}
 	if m.tab == tabHosts {
 		switch column {
 		case 2:
-			if s := m.survey.Settings[row]; jumpValue(s) != noJump {
-				return colourOf(sshconfig.FirstHop(s.ProxyJump))
-			}
-			return dim
+			return m.jumpStyle(m.survey.Settings[row])
 		case 3:
 			if list := m.tagsOf(row); len(list) > 0 {
 				return tagStyle(tags.Parse(list[0]))
@@ -565,6 +582,13 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		}
 	}
 	return base
+}
+
+func (m *model) jumpStyle(s sshconfig.Settings) lipgloss.Style {
+	if jumpValue(s) == noJump {
+		return dim
+	}
+	return colourOf(sshconfig.FirstHop(s.ProxyJump))
 }
 
 // detail returns the lines about the selected row.
@@ -649,6 +673,21 @@ func (m *model) detail() []string {
 		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		title(iconApp, i18n.T("Without ssc"))
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
+	case m.tab == tabImport:
+		r := m.imports.rows[i]
+		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), m.renderState(r.picked, map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked]))
+		title(iconPath, i18n.T("Connection"))
+		field(i18n.T("Path"), jumpLabel(r.settings), jump)
+		field(i18n.T("User"), r.settings.User, base)
+		field(i18n.T("Port"), r.settings.Port, base)
+		switch {
+		case r.IsIP():
+			lines = append(lines, "", dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))
+		case jumpValue(r.settings) == noJump:
+			lines = append(lines, "", dim.Render(i18n.T("None of your patterns sets a jump host for this name.")))
+		}
+		title(iconFile, i18n.T("Found in"))
+		lines = append(lines, base.Render(sshconfig.Clean(strings.Join(r.Sources, ", "))))
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
 		lines = append(lines, strong.Render(sshconfig.Clean(b.Title())), "")
@@ -703,6 +742,10 @@ func (m *model) buttons() strip {
 		add(enter, map[bool]string{false: i18n.T("Connect"), true: i18n.T("Disconnect")}[m.isOpen(i)])
 	case tabTunnels:
 		add(enter, map[bool]string{false: i18n.T("Start"), true: i18n.T("Stop")}[m.isOpen(i)])
+	case tabImport:
+		add(enter, i18n.Tf("Create %d", len(m.picked())))
+		add(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Select"))
+		return s
 	case tabCheck:
 		if fixable(m.survey.Problems[i]) {
 			add(enter, i18n.T("Fix"))

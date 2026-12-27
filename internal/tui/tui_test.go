@@ -441,7 +441,7 @@ func TestLooks(t *testing.T) {
 				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
 					t.Errorf("%s: an icon without a Nerd Font", name)
 				}
-				for _, keys := range []string{"", "1", "2", "3", "4", "0", "1f", "n", ","} {
+				for _, keys := range []string{"", "1", "2", "3", "4", "5", "0", "1f", "n", ","} {
 					m.menu, m.form = nil, nil
 					press(m, keys)
 					lines := strings.Split(m.render(), "\n")

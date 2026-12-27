@@ -29,6 +29,8 @@ type Config struct {
 
 	// SuggestedTags replaces the standard ones. It is nil if it is not set.
 	SuggestedTags []string `toml:"suggested_tags"`
+
+	AnsibleInventory string `toml:"ansible_inventory"` // file or folder for the import
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -84,10 +86,11 @@ func Load(path string) (Config, error) {
 
 // The settings that ssc can change, with the comment for a new line.
 var comments = map[string]string{
-	"language":    "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n",
-	"theme":       "# How the interface is drawn: \"" + strings.Join(theme.Styles(), "\", \"") + "\".\n",
-	"color_theme": "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
-	"nerd_font":   "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
+	"language":          "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n",
+	"theme":             "# How the interface is drawn: \"" + strings.Join(theme.Styles(), "\", \"") + "\".\n",
+	"color_theme":       "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
+	"ansible_inventory": "# Ansible inventory for the import, a file or a folder.\n",
+	"nerd_font":         "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 
 // Set changes a setting in the file, to a string or a bool. It leaves everything

@@ -17,6 +17,7 @@ plain `ssh`.
   no new password or one-time code (not on Windows yet)
 - Starts and stops the port forwards of your config
 - Creates, edits and deletes hosts, patterns, jump hosts and tunnels, with a preview
+- Imports hosts from `known_hosts`, the hosts file and Ansible inventories
 - Tags hosts and filters them by tag, jump host and source
 - Finds mistakes that `ssh` accepts silently, and corrects most of them:
   - patterns that never match, such as `web0[1-2]`
@@ -27,7 +28,7 @@ plain `ssh`.
 - Runs on Linux, macOS and Windows as a single file
 - Speaks English and German, and is ready for more languages
 
-Planned for 1.0: import from `known_hosts`, Ansible and `/etc/hosts`, and the shared login on Windows.
+Planned for 1.0: a check whether a host can be reached, and the shared login on Windows.
 
 ## Install
 
@@ -57,7 +58,7 @@ ssc -F file     # use another config
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `4`, `0` | Hosts, patterns, jump hosts, tunnels, check |
+| `Tab` or `1` to `5`, `0` | Hosts, patterns, jump hosts, tunnels, import, check |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
@@ -66,6 +67,7 @@ ssc -F file     # use another config
 | `t` | Tags of the selected host |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `Enter`, `a` | In the check view: correct the selected problem |
+| `Space`, `a`, `i` | In the import view: select, all or none, Ansible inventory |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `,` | Settings: theme, icons, colors, language |
@@ -126,6 +128,19 @@ A jump host that you connect in ssc stays connected until you disconnect it,
 also after you leave ssc. The same is true for tunnels. On Windows, tunnels end
 with ssc, and they cannot ask for a password.
 
+### Import
+
+The view `5` lists hosts that you already use but that are missing in your SSH config:
+
+- from `~/.ssh/known_hosts`, except for hashed names, which nobody can read
+- from the hosts file of your system
+- from an Ansible inventory, which `i` asks for: INI, YAML, a folder with both, or the
+  output of `ansible-inventory --list`
+
+The list shows the jump host and user that your patterns give each host. `Space` selects
+a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
+no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
+
 ### Tags
 
 A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A host can
@@ -150,6 +165,7 @@ language = "de"              # "en", "de" or "" for the language of your system
 theme = "frames"             # "frames", "p10k" or "plain"
 color_theme = "one-dark-pro" # see below
 nerd_font = false            # icons, arrows and round ends
+ansible_inventory = ""       # file or folder for the import
 ```
 
 A change made in ssc shows at once.
