@@ -258,3 +258,67 @@ jump_hosts:
 		t.Errorf("target %q, %d selected", m.target(), len(m.picked()))
 	}
 }
+
+func TestExportKeepsUserOfTeam(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  User me\n")
+	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	list := filepath.Join(dir, "hosts.yaml")
+	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - {name: app01.example.com, user: deploy}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	typed(m, "5", "l", "down", "down", "enter", "a", "enter")
+	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
+		t.Errorf("only the user of the team list goes along unasked:\n%s", s)
+	}
+}
+
+func TestExportToFile(t *testing.T) {
+	m, _ := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  ProxyJump gate\n  User me\nHost gate\n  HostName gate.example.com\n")
+	path := filepath.Join(t.TempDir(), "hosts.yaml")
+	typed(m, "5", "l", "down", "enter")
+	if m.target() != fileTarget || m.rowCount() != 1 || len(m.picked()) != 0 {
+		t.Fatalf("target %q, %d rows, %d selected", m.target(), m.rowCount(), len(m.picked()))
+	}
+	export := func(path string) {
+		typed(m, "enter", "down", "enter")
+		if m.prompt == nil {
+			t.Fatalf("no question for the file, status %q:\n%s", m.status, screen(m))
+		}
+		for range m.prompt.value() {
+			typed(m, "backspace")
+		}
+		typed(m, path, "enter")
+	}
+	typed(m, "a")
+	export(path)
+	if !strings.Contains(m.status, "1 hosts written to "+path) || !strings.Contains(m.status, "gate:") {
+		t.Errorf("status %q", m.status)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, list, _ := strings.Cut(string(data), "\n"); list != "version: 1\njump_hosts:\n  - name: gate\n    address: gate.example.com\nhosts:\n  - name: web01.example.com\n    jump: gate\n" {
+		t.Errorf("file:\n%s", data)
+	}
+	export(path) // an own file is replaced
+	if m.prompt != nil {
+		t.Errorf("error %q", m.prompt.err)
+	}
+	for file, want := range map[string]string{
+		filepath.Join(filepath.Dir(m.path), "config.d", "x.yaml"): "outside the folder",
+		path: "does not come from an export",
+	} {
+		if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if export(file); m.prompt == nil || !strings.Contains(m.prompt.err, want) {
+			t.Errorf("%s must be refused, status %q", file, m.status)
+		}
+		typed(m, "esc")
+	}
+	if data, _ := os.ReadFile(path); string(data) != "mine" {
+		t.Error("a foreign file must stay")
+	}
+}

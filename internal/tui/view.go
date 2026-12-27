@@ -132,7 +132,7 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Import"), i18n.T("Check")}
+	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Import/Export"), i18n.T("Check")}
 	icons := []string{iconHost, iconPattern, iconBastion, iconTunnel, iconImport, iconCheck}
 	var counts []int
 	if m.survey != nil {
@@ -535,7 +535,7 @@ func (m *model) renderList() []string {
 			text = i18n.T("reading settings …")
 		case m.tab == tabImport && m.imports.scanning:
 			text = i18n.T("looking for hosts …")
-		case m.tab == tabImport && m.query == "" && m.target() != "":
+		case m.tab == tabImport && m.query == "" && m.targetList() >= 0:
 			text = i18n.Tf("The team list %s has all hosts that ssc knows.", m.target())
 		case m.tab == tabImport && m.query == "":
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
