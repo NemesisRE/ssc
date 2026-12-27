@@ -234,7 +234,8 @@ func (m *model) hintPieces() []piece {
 	}
 	hints = append(hints, hint{tea.KeyPressMsg{Code: tea.KeyTab}, "Tab", i18n.T("view")})
 	if !m.searching {
-		hints = append(hints, hint{char('r'), "r", i18n.T("reload")}, hint{char('q'), "q", i18n.T("quit")})
+		hints = append(hints, hint{char('r'), "r", i18n.T("reload")}, hint{char('q'), "q", i18n.T("quit")},
+			hint{char('l'), "l", i18n.T("language")})
 	}
 	var out []piece
 	for _, h := range hints {

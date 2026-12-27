@@ -12,5 +12,6 @@ Usage:
 Options:
   -F file         use this SSH config instead of ~/.ssh/config
 
-The language follows your system; SSC_LANG=en or SSC_LANG=de overrides it.
+The language follows your system. To change it, press l in the interface or set
+language in ~/.config/ssc/config.toml; SSC_LANG=de changes it for one call.
 `

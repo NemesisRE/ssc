@@ -7,6 +7,7 @@
 package xdg
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,6 +18,11 @@ const app = "ssc"
 // Data returns the folder for what the user creates in ssc, such as tags.
 func Data() (string, error) {
 	return dir("XDG_DATA_HOME", "APPDATA", ".local", "share")
+}
+
+// Config returns the folder for ssc's settings.
+func Config() (string, error) {
+	return dir("XDG_CONFIG_HOME", "APPDATA", ".config")
 }
 
 // Runtime returns the folder for sockets. XDG_RUNTIME_DIR has no default, so
@@ -43,4 +49,26 @@ func dir(variable, windows string, fallback ...string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(append(append([]string{home}, fallback...), app)...), nil
+}
+
+// WriteFile replaces a file in one step, so a crash never leaves half a file.
+func WriteFile(path string, data []byte) error {
+	// Follow a link, as dotfile managers use them, instead of replacing it.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".ssc-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

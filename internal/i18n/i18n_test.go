@@ -32,7 +32,7 @@ func languages(t *testing.T) map[string]map[string]string {
 
 // TestEveryTextIsTranslated finds all literals passed to T and Tf in the code.
 func TestEveryTextIsTranslated(t *testing.T) {
-	used := map[string]bool{Usage: true}
+	used := map[string]bool{Usage: true, english: true}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -99,5 +99,24 @@ func TestCode(t *testing.T) {
 	}
 	if load("en_US.UTF-8") != nil || load("../de") != nil {
 		t.Error("English and unknown languages have no file")
+	}
+}
+
+func TestUse(t *testing.T) {
+	t.Cleanup(func() { SetLanguage("en") })
+	for _, c := range []struct{ env, system, setting, want string }{
+		{"", "de_DE.UTF-8", "", "Deutsch"},
+		{"", "de_DE.UTF-8", "en", "English"},
+		{"", "en_US.UTF-8", "de", "Deutsch"},
+		{"en", "de_DE.UTF-8", "de", "English"},
+	} {
+		t.Setenv("SSC_LANG", c.env)
+		t.Setenv("LC_ALL", c.system)
+		if Use(c.setting); T(english) != c.want {
+			t.Errorf("%+v: got %s", c, T(english))
+		}
+	}
+	if Name("de") != "Deutsch" || Name("en") != "English" || !Supported("de") || Supported("xx") {
+		t.Error("wrong list of languages")
 	}
 }

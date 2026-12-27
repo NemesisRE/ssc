@@ -40,7 +40,10 @@ type model struct {
 	open    openMsg
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
-	filter  map[string][]string // field name -> wanted values
+	// settings is ssc's own config file, empty if there is no place for it.
+	settings    string
+	settingsErr string
+	filter      map[string][]string // field name -> wanted values
 
 	width, height int
 	tab           tab
@@ -71,9 +74,19 @@ type (
 	}
 )
 
+// Settings is ssc's own config file and what is wrong with it, if anything.
+type Settings struct {
+	Path string
+	Err  error
+}
+
 // Run opens the interface and returns when the user leaves it.
-func Run(ctx context.Context, path string, r sshconfig.Resolver) error {
+func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) error {
 	m := newModel(ctx, path, r)
+	m.settings = own.Path
+	if own.Err != nil {
+		m.settingsErr = oneLine(own.Err.Error())
+	}
 	defer m.control.Close()
 	if file, err := tags.DefaultPath(); err == nil {
 		m.openTags(file)
@@ -184,6 +197,8 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	switch n := len(m.survey.Problems); {
 	case m.tagsErr != "":
 		m.say(m.tagsErr, true)
+	case m.settingsErr != "":
+		m.say(m.settingsErr, true)
 	case n == 1:
 		m.say(i18n.T("1 problem in your SSH config, details with 5"), true)
 	case n > 1:
@@ -257,6 +272,8 @@ func (m *model) command(name string) tea.Cmd {
 		m.searching = true
 	case "r":
 		return m.load(true)
+	case "l":
+		m.openMenu(m.languageMenu())
 	case "q":
 		return tea.Quit
 	default:

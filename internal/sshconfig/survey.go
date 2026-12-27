@@ -139,11 +139,14 @@ func (s *Survey) aliasProblems(ctx context.Context, r Resolver) []Problem {
 			owner = append(owner, i)
 		}
 	}
+	// Where nothing sets a user, ssh takes the local one. That is a normal choice
+	// and not worth a warning, so ask ssh for that name without any config.
+	local := Resolver{SSH: r.SSH, Config: "none"}.Resolve(ctx, "localhost").User
 	var out []Problem
 	reported := map[int]bool{}
 	for j, set := range r.ResolveAll(ctx, aliases) {
 		i := owner[j]
-		diff := differences(s.Settings[i], set)
+		diff := differences(s.Settings[i], set, local)
 		if set.Err != nil || len(diff) == 0 || reported[i] {
 			continue
 		}
@@ -158,8 +161,9 @@ func (s *Survey) aliasProblems(ctx context.Context, r Resolver) []Problem {
 }
 
 // differences names the directives in which a and b differ. HostName is left
-// out: without a fixed one it always equals the name that was asked for.
-func differences(a, b Settings) []string {
+// out: without a fixed one it always equals the name that was asked for. A user
+// counts only if both sides set one, that is, neither is the local user.
+func differences(a, b Settings, local string) []string {
 	var out []string
 	add := func(name string, differ bool) {
 		if differ {
@@ -168,7 +172,7 @@ func differences(a, b Settings) []string {
 	}
 	add("ProxyJump", a.ProxyJump != b.ProxyJump)
 	add("ProxyCommand", a.ProxyCommand != b.ProxyCommand)
-	add("User", a.User != b.User)
+	add("User", a.User != b.User && a.User != local && b.User != local)
 	add("Port", a.Port != b.Port)
 	add("ForwardAgent", a.ForwardAgent != b.ForwardAgent)
 	return out

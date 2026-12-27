@@ -60,10 +60,11 @@ ssc -F file     # use another config
 | `t`, `x` | Add a tag, remove a tag |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `r` | Read the config again |
+| `l` | Change the language |
 | `q` | Quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
-also works with the mouse. `SSC_LANG=en` or `SSC_LANG=de` sets the language.
+also works with the mouse.
 
 ### Jump hosts
 
@@ -86,6 +87,17 @@ A tag is plain (`important`), grouped (`Service:Web`) or scoped
 (`Environment::Prod`). A host can have several tags of a group, but only one value
 of a scoped group.
 
+### Settings
+
+ssc works without a settings file. Pressing `l` creates it, or write it yourself:
+
+```toml
+# ~/.config/ssc/config.toml
+language = "de" # "en", "de" or "" for the language of your system
+```
+
+`SSC_LANG=en ssc` uses another language for a single call.
+
 ### Files
 
 ssc follows the
@@ -94,6 +106,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 
 | What | Where | Default |
 | :--- | :--- | :--- |
+| Settings | `$XDG_CONFIG_HOME/ssc/config.toml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
 

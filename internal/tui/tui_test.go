@@ -373,3 +373,22 @@ func TestMenuMouse(t *testing.T) {
 		t.Error("a click outside closes the menu")
 	}
 }
+
+func TestLanguageMenu(t *testing.T) {
+	m := start(t, 160, 20)
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	t.Setenv("SSC_LANG", "")
+	t.Setenv("LC_ALL", "C")
+	m.settings = filepath.Join(t.TempDir(), "ssc", "config.toml")
+	press(m, "l", "down", "enter") // system, Deutsch, English
+	if data, err := os.ReadFile(m.settings); err != nil || !strings.Contains(string(data), `language = "de"`) {
+		t.Errorf("settings: %q, %v", data, err)
+	}
+	if m.menu != nil || i18n.T("quit") != "beenden" || m.statusBad {
+		t.Errorf("the language must change at once, status %q", m.status)
+	}
+	press(m, "l", "enter")
+	if i18n.T("quit") != "quit" {
+		t.Error("the first entry must follow the system again")
+	}
+}

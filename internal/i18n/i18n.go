@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -20,7 +21,7 @@ var current = load(detect())
 
 // detect returns the language the user wants, such as "de_DE.UTF-8".
 func detect() string {
-	for _, name := range []string{"SSC_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+	for _, name := range []string{override, "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(name); v != "" {
 			return v
 		}
@@ -50,7 +51,46 @@ func code(lang string) string {
 	return strings.ToLower(lang)
 }
 
-// SetLanguage overrides the detected language, for tests.
+// override is the variable that wins over the setting, for a single call.
+const override = "SSC_LANG"
+
+// Overridden reports whether SSC_LANG decides instead of the setting.
+func Overridden() bool { return os.Getenv(override) != "" }
+
+// Use applies the language from the settings, where empty follows the system.
+func Use(lang string) {
+	if lang == "" || Overridden() {
+		lang = detect()
+	}
+	SetLanguage(lang)
+}
+
+// Languages lists the available languages, such as "de" and "en".
+func Languages() []string {
+	out := []string{"en"}
+	files, _ := locales.ReadDir("locales") // embedded, cannot fail
+	for _, f := range files {
+		out = append(out, strings.TrimSuffix(f.Name(), ".json"))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Supported reports whether ssc has texts for a language.
+func Supported(lang string) bool { return slices.Contains(Languages(), code(lang)) }
+
+// english is the key under which each translation has its own name.
+const english = "English"
+
+// Name returns the name of a language in that language.
+func Name(lang string) string {
+	if s, ok := load(lang)[english]; ok {
+		return s
+	}
+	return english
+}
+
+// SetLanguage changes the language of all texts from now on.
 func SetLanguage(lang string) { current = load(lang) }
 
 // T returns the translation of an English text.

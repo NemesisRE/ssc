@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tui"
@@ -27,7 +28,7 @@ const (
 func Run(ctx context.Context, version string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("ssc", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	config := flags.String("F", "", "")
+	sshConfig := flags.String("F", "", "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, i18n.T(i18n.Usage))
@@ -36,7 +37,15 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return fail(stderr, err)
 	}
 
-	path := *config
+	var own tui.Settings
+	if file, err := config.DefaultPath(); err == nil {
+		var c config.Config
+		c, own.Err = config.Load(file)
+		own.Path = file
+		i18n.Use(c.Language)
+	}
+
+	path := *sshConfig
 	if path == "" {
 		var err error
 		if path, err = sshconfig.DefaultPath(); err != nil {
@@ -44,15 +53,18 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		}
 	}
 	// Without -F, ssh also reads the system-wide file, so -F is only passed on.
-	resolver := sshconfig.Resolver{Config: *config}
+	resolver := sshconfig.Resolver{Config: *sshConfig}
 
 	switch command := flags.Arg(0); command {
 	case "":
-		if err := tui.Run(ctx, path, resolver); err != nil {
+		if err := tui.Run(ctx, path, resolver, own); err != nil {
 			return failConfig(stderr, path, err)
 		}
 		return exitOK
 	case "check", "list":
+		if own.Err != nil { // not worth stopping for
+			_, _ = fmt.Fprintln(stderr, "ssc:", clean(own.Err.Error()))
+		}
 		s, err := sshconfig.Take(ctx, path, resolver)
 		if err != nil {
 			return failConfig(stderr, path, err)

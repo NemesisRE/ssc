@@ -169,28 +169,10 @@ func (s *Store) Set(names, list []string) error {
 	return nil
 }
 
-// write replaces the file in one step, so a crash never leaves half a file.
 func write(path string, hosts map[string][]string) error {
 	data, err := json.MarshalIndent(file{Version: version, Hosts: hosts}, "", "  ")
 	if err != nil {
 		return err
 	}
-	// Follow a link, as dotfile managers use them, instead of replacing it.
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".tags-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, err = tmp.Write(append(data, '\n'))
-	if err := errors.Join(err, tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return xdg.WriteFile(path, append(data, '\n'))
 }
