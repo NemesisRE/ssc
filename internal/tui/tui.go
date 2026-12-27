@@ -179,6 +179,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.replan()
 		case m.prompt != nil:
 			m.prompt.insert(text)
+			m.prompt.err, m.prompt.picked, m.prompt.typed = "", -1, true
 		case m.searching:
 			m.setQuery(m.query + text)
 		}
@@ -190,9 +191,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseWheelMsg:
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
-		if m.menu != nil && delta != 0 {
+		switch {
+		case delta == 0:
+		case m.menu != nil:
 			m.menu.step(delta)
-		} else if m.form == nil {
+		case m.prompt != nil:
+			m.prompt.step(delta)
+		case m.form == nil:
 			m.move(delta)
 		}
 	}
@@ -376,15 +381,21 @@ func (m *model) enter() tea.Cmd {
 }
 
 func (m *model) click(x, y int) tea.Cmd {
-	if m.menu != nil {
+	if m.menu != nil || m.prompt != nil {
 		for _, z := range m.zonesOf(m.hints()) {
 			if y == z.y && x >= z.from && x < z.to {
 				return z.click()
 			}
 		}
+	}
+	if m.menu != nil {
 		return m.clickMenu(x, y)
 	}
-	m.prompt = nil
+	if m.prompt != nil {
+		if cmd, done := m.clickPrompt(x, y); done {
+			return cmd
+		}
+	}
 	for _, z := range m.zones() {
 		if y == z.y && x >= z.from && x < z.to {
 			return z.click()

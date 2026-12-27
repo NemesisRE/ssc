@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
@@ -25,6 +26,9 @@ type Config struct {
 	Theme      string `toml:"theme"`       // how the interface is drawn
 	ColorTheme string `toml:"color_theme"` // its colours
 	NerdFont   bool   `toml:"nerd_font"`   // the terminal's font has the icons
+
+	// SuggestedTags replaces the standard ones. It is nil if it is not set.
+	SuggestedTags []string `toml:"suggested_tags"`
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -65,6 +69,13 @@ func Load(path string) (Config, error) {
 			*o.value = ""
 		}
 	}
+	c.SuggestedTags = slices.DeleteFunc(c.SuggestedTags, func(t string) bool {
+		if tags.Valid(t) {
+			return false
+		}
+		err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, "suggested_tags"))
+		return true
+	})
 	if unknown := meta.Undecoded(); err == nil && len(unknown) > 0 {
 		err = errors.New(i18n.Tf("%s: unknown setting %q", path, unknown[0].String()))
 	}

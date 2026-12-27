@@ -19,6 +19,7 @@
   "%s saved": "%s gespeichert",
   "%s saved, Enter starts it": "%s gespeichert, Enter startet ihn",
   "%s uses no jump host": "%s läuft ohne Bastion",
+  "%s: %q in %s is not a tag": "%s: %q in %s ist kein Tag",
   "%s: %v": "%s: %v",
   "%s: please change %s there by hand": "%s: bitte %s dort von Hand ändern",
   "%s: there is no %s %q, only %s": "%s: %s kennt %q nicht, nur %s",
@@ -152,10 +153,11 @@
   "Starting tunnel %s …": "Tunnel %s startet …",
   "Stop": "Beenden",
   "Suggestion": "Vorschlag",
+  "Suggestions": "Vorschläge",
   "TAGS": "TAGS",
   "Tag %s removed": "Tag %s entfernt",
   "Tag %s set": "Tag %s gesetzt",
-  "Tag for %s, e.g. Service:Web or Environment::Prod:": "Tag für %s, z. B. Dienst:Web oder Umgebung::Prod:",
+  "Tag for %s:": "Tag für %s:",
   "Tags": "Tags",
   "Tags of %s": "Tags von %s",
   "Tags without a group": "Tags ohne Gruppe",
@@ -258,6 +260,7 @@
   "start or stop": "starten oder stoppen",
   "stopped": "gestoppt",
   "tags": "Tags",
+  "take over": "übernehmen",
   "target": "Ziel",
   "the jump host %s leads back to itself, ssh would start itself without end": "die Bastion %s führt zu sich selbst, ssh würde sich endlos selbst starten",
   "these names miss settings that ssh uses for their full names: %s": "diesen Namen fehlen Werte, die ssh für den vollen Namen verwendet: %s",
@@ -266,5 +269,6 @@
   "unknown command %q": "unbekannter Befehl %q",
   "view": "Ansicht",
   "warning": "Warnung",
-  "↑ ↓ select, Enter runs, Esc closes": "↑ ↓ wählen, Enter führt aus, Esc schließt"
+  "↑ ↓ select, Enter runs, Esc closes": "↑ ↓ wählen, Enter führt aus, Esc schließt",
+  "↑ ↓ select, Tab takes it over, or just type": "↑ ↓ wählen, Tab übernimmt, oder einfach tippen"
 }

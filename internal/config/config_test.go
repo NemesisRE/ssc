@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -77,12 +78,30 @@ func TestLook(t *testing.T) {
 		}
 	}
 	want := Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true}
-	if got, err := Load(path); err != nil || got != want {
+	if got, err := Load(path); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 	// What is right still counts, next to a mistake.
 	got, err := Load(file(t, "theme = \"p10\"\ncolor_theme = \"nord\"\n"))
 	if err == nil || got.Theme != "" || got.ColorTheme != "nord" {
 		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestSuggestedTags(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want []string
+		bad  bool
+	}{
+		{"", nil, false},
+		{"suggested_tags = []", []string{}, false},
+		{"suggested_tags = [\"ENV::prod\", \"important\"]", []string{"ENV::prod", "important"}, false},
+		{"suggested_tags = [\"ENV::\", \"SVC:web\"]", []string{"SVC:web"}, true},
+	} {
+		got, err := Load(file(t, c.text))
+		if !reflect.DeepEqual(got.SuggestedTags, c.want) || (err != nil) != c.bad {
+			t.Errorf("%q: %q, %v", c.text, got.SuggestedTags, err)
+		}
 	}
 }

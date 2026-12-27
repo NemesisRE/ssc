@@ -39,9 +39,45 @@ type menuItem struct {
 // prompt asks for one line of text in the status line.
 type prompt struct {
 	*input
-	err      string
-	complete func(string) string
-	submit   func(string) tea.Cmd
+	err     string
+	suggest []string
+	picked  int  // position in matches, -1 for the text itself
+	typed   bool // the text has changed
+	submit  func(string) tea.Cmd
+}
+
+func newPrompt(label, text string, suggest []string, submit func(string) tea.Cmd) *prompt {
+	return &prompt{input: newInput(label, "", text), suggest: suggest, picked: -1, submit: submit}
+}
+
+// matches are the suggestions that contain the text, or all of them as long as
+// nothing was typed.
+func (p *prompt) matches() []string {
+	if !p.typed {
+		return p.suggest
+	}
+	var out []string
+	for _, s := range p.suggest {
+		if strings.Contains(strings.ToLower(s), strings.ToLower(strings.TrimSpace(p.value()))) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (p *prompt) step(delta int) { p.picked = max(-1, min(p.picked+delta, len(p.matches())-1)) }
+
+// menu shows the suggestions. It is nil without any.
+func (p *prompt) menu() *menu {
+	list := p.matches()
+	if len(list) == 0 {
+		return nil
+	}
+	d := &menu{title: i18n.T("Suggestions"), help: i18n.T("↑ ↓ select, Tab takes it over, or just type"), cursor: p.picked}
+	for _, s := range list {
+		d.items = append(d.items, menuItem{label: s, run: func() tea.Cmd { return p.submit(s) }})
+	}
+	return d
 }
 
 func (m *model) openMenu(d *menu) {
@@ -118,15 +154,23 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.prompt = nil
+	case "up":
+		p.step(-1)
+	case "down":
+		p.step(1)
 	case "enter":
+		if p.picked >= 0 {
+			return p.submit(p.matches()[p.picked])
+		}
 		return p.submit(p.value())
 	case "tab":
-		if p.complete != nil {
-			p.input = newInput(p.label, "", p.complete(p.value()))
+		if list := p.matches(); len(list) > 0 {
+			p.input = newInput(p.label, "", list[max(0, p.picked)])
+			p.err, p.picked, p.typed = "", -1, true
 		}
 	default:
 		if p.key(msg, name) {
-			p.err = ""
+			p.err, p.picked, p.typed = "", -1, true
 		}
 	}
 	return nil
@@ -140,8 +184,7 @@ func editText(text string, msg tea.KeyPressMsg, name string) string {
 }
 
 // menuBox returns the menu's position and how many items fit.
-func (m *model) menuBox() (x, y, width, rows, first int) {
-	d := m.menu
+func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	width = max(ansi.StringWidth(d.title), ansi.StringWidth(d.help))
 	for _, it := range d.items {
 		width = max(width, ansi.StringWidth(it.label)+2)
@@ -158,9 +201,8 @@ func (m *model) menuBox() (x, y, width, rows, first int) {
 	return 2, top, width, rows, first
 }
 
-func (m *model) renderMenu(screen string) string {
-	d := m.menu
-	x, y, width, rows, first := m.menuBox()
+func (m *model) renderMenu(d *menu, screen string) string {
+	x, y, width, rows, first := m.menuBox(d)
 	lines := []string{heading.Background(panel).Render(m.fit(d.title, width))}
 	for i := first; i < min(first+rows, len(d.items)); i++ {
 		it := d.items[i]
@@ -186,17 +228,44 @@ func (m *model) renderMenu(screen string) string {
 	return canvas.Render()
 }
 
-func (m *model) clickMenu(x, y int) tea.Cmd {
-	left, top, width, rows, first := m.menuBox()
-	row := y - top - 2 + first // border and title
+// itemAt returns the item of an open menu at that place, or -1, and whether the
+// place is inside of the menu.
+func (m *model) itemAt(d *menu, x, y int) (item int, inside bool) {
+	left, top, width, rows, first := m.menuBox(d)
 	if x < left || x >= left+width+4 || y < top || y >= top+rows+4 {
-		return m.closeMenu()
+		return -1, false
 	}
-	if y < top+2 || row >= first+rows || row >= len(m.menu.items) || m.menu.items[row].heading {
+	item = y - top - 2 + first // border and title
+	if y < top+2 || item >= first+rows || item >= len(d.items) || d.items[item].heading {
+		return -1, true
+	}
+	return item, true
+}
+
+func (m *model) clickMenu(x, y int) tea.Cmd {
+	item, inside := m.itemAt(m.menu, x, y)
+	switch {
+	case !inside:
+		return m.closeMenu()
+	case item < 0:
 		return nil
 	}
-	m.menu.cursor = row
+	m.menu.cursor = item
 	return m.choose()
+}
+
+// clickPrompt chooses a suggestion. A click elsewhere closes the prompt.
+func (m *model) clickPrompt(x, y int) (cmd tea.Cmd, done bool) {
+	if d := m.prompt.menu(); d != nil {
+		if item, inside := m.itemAt(d, x, y); inside {
+			if item < 0 {
+				return nil, true
+			}
+			return d.items[item].run(), true
+		}
+	}
+	m.prompt = nil
+	return nil, false
 }
 
 func menuHelp() string { return i18n.T("↑ ↓ select, Enter runs, Esc closes") }
