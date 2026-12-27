@@ -445,7 +445,7 @@ func (m *model) header(t tab) []string {
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
-	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE")}
+	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE"), i18n.T("LAST CONNECTED")}
 	head[m.sortColumn()] += map[bool]string{false: " ▲", true: " ▼"}[m.descending]
 	return head
 }
@@ -489,7 +489,7 @@ func (m *model) cells(t tab) [][]string {
 	default:
 		for i, h := range m.survey.Hosts {
 			s := m.survey.Settings[i]
-			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), m.tagSummary(i), s.User, baseName(h.File)})
+			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), m.tagSummary(i), s.User, baseName(h.File), m.lastConnected(i)})
 		}
 	}
 	for _, row := range out {
@@ -583,7 +583,7 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 			if list := m.tagsOf(row); len(list) > 0 {
 				return tagStyle(tags.Parse(list[0]))
 			}
-		case 5:
+		case 5, 6:
 			return dim
 		}
 	}
@@ -626,6 +626,7 @@ func (m *model) detail() []string {
 		if s.ForwardAgent {
 			field(i18n.T("Agent"), i18n.T("forwarded"), bad)
 		}
+		field(i18n.T("Last"), m.lastConnected(i), base)
 		if text, why, look := m.reachText(h.Name); text != "" {
 			field(i18n.T("Reachable"), text, look)
 			if why != "" {

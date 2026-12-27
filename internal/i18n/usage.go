@@ -7,11 +7,12 @@ Usage:
   ssc             open the interface
   ssc check       look for problems in your SSH config
   ssc list        print all hosts
+  ssc ssh ...     run ssh and remember when you connected to which host
   ssc version     print the version
 
 Options:
   -F file         use this SSH config instead of ~/.ssh/config
 
-The language follows your system. To change it, press l in the interface or set
+The language follows your system. To change it, press , in the interface or set
 language in ~/.config/ssc/config.toml; SSC_LANG=de changes it for one call.
 `

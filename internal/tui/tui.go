@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -58,6 +59,10 @@ type model struct {
 	reach      reachState
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
+
+	// connections is the file with the last connections, last is what it says.
+	connections string
+	last        map[string]time.Time
 
 	stateFile string // remembers filter and sorting, empty if there is no place
 
@@ -113,6 +118,9 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
 	}
+	if file, err := state.ConnectionsPath(); err == nil {
+		m.connections = file
+	}
 	m.hostsFile = inventory.HostsPath()
 	if home, err := sshconfig.HomeDir(); err == nil {
 		m.knownHosts = filepath.Join(home, ".ssh", "known_hosts")
@@ -162,6 +170,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case surveyMsg:
 		return m, m.loaded(msg)
 	case sessionMsg:
+		m.readConnections()
 		if msg.err != nil {
 			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
 		} else {
@@ -243,6 +252,7 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	if had {
 		m.selectHost(keep.Name)
 	}
+	m.readConnections()
 	m.clamp()
 	switch n := len(m.survey.Problems); {
 	case m.tagsErr != "":
@@ -404,7 +414,7 @@ func (m *model) enter() tea.Cmd {
 	}
 	switch m.tab {
 	case tabHosts:
-		return m.connect(m.survey.Hosts[i].Name, m.survey.Settings[i])
+		return m.connect(m.survey.Hosts[i].Name)
 	case tabBastions:
 		return m.toggleBastion(m.survey.Bastions[i])
 	case tabTunnels:
@@ -548,9 +558,14 @@ func (m *model) selectedHost() (sshconfig.Host, bool) {
 }
 
 // connect hands the terminal to ssh until the session ends.
-func (m *model) connect(host string, s sshconfig.Settings) tea.Cmd {
-	args := m.resolver.Args(host, m.control.Via(m.ctx, s)...)
-	cmd := exec.CommandContext(m.ctx, m.resolver.Program(), args...) //nolint:gosec // no shell, host follows "--"
+func (m *model) connect(host string) tea.Cmd {
+	program, args, env, err := connect.Command(m.ctx, m.control.Self, m.resolver.Args(host))
+	if err != nil {
+		m.say(err.Error(), true)
+		return nil
+	}
+	cmd := exec.CommandContext(m.ctx, program, args...) //nolint:gosec // no shell, host follows "--"
+	cmd.Env = env
 	return m.foreground(&session{cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
 }
 
