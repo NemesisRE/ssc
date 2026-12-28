@@ -90,3 +90,31 @@ func TestRemoveHostKeys(t *testing.T) {
 		t.Errorf("%d rows, %v\n%s", len(m.keys.rows), err, got)
 	}
 }
+
+func TestSearchHints(t *testing.T) {
+	for v := range tabCount {
+		if searchHint(v) == "" {
+			t.Errorf("view %d does not say what its search finds", v)
+		}
+	}
+	m, _ := realConfig(t, mainText, workText)
+	key, _ := sshtest.Key(t, "")
+	file := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(file, []byte("gate,192.0.2.9 "+string(ssh.MarshalAuthorizedKey(key.PublicKey()))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := hostkeys.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.keys = keyState{done: true, rows: []keyRow{{Line: lines[0], name: "gate"}}}
+	m.tab = tabKeys
+	for _, query := range []string{hostkeys.Fingerprint(key.PublicKey()), "192.0.2.9", "known_hosts:1"} {
+		if m.setQuery(query); m.rowCount() != 1 {
+			t.Errorf("%q is not found", query)
+		}
+	}
+	if m.setQuery("elsewhere"); m.rowCount() != 0 {
+		t.Error("found too much")
+	}
+}

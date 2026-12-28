@@ -266,8 +266,33 @@ func (m *model) filterPieces() []piece {
 	}
 }
 
+// searchHint names what the search looks at, which are the columns of the view.
+func searchHint(t tab) string {
+	switch t {
+	case tabHosts:
+		return i18n.T("Search: name, address, jump host, tag")
+	case tabBastions:
+		return i18n.T("Search: name, status, address, user")
+	case tabTunnels:
+		return i18n.T("Search: name, status, port, service, jump host")
+	case tabShared:
+		return i18n.T("Search: name, status, kind, target")
+	case tabPatterns:
+		return i18n.T("Search: pattern, option, file")
+	case tabImport, tabExport:
+		return i18n.T("Search: address, jump host, user, source")
+	case tabTeam:
+		return i18n.T("Search: name, address, jump host, tag, alias")
+	case tabKeys:
+		return i18n.T("Search: name, host, fingerprint, file")
+	case tabCheck:
+		return i18n.T("Search: problem, file")
+	}
+	return ""
+}
+
 func (m *model) searchPieces() []piece {
-	text, look := i18n.T("Search: name, address, jump host, tag"), dim
+	text, look := searchHint(m.tab), dim
 	if m.searching || m.query != "" {
 		text, look = m.query, strong
 		if m.searching {

@@ -19,6 +19,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/release"
@@ -800,6 +801,10 @@ func (m *model) findVisible(t tab) []int {
 			}
 			more := slices.Concat(m.tagsOf(i), m.survey.Hosts[i].Aliases)
 			text += "\n" + strings.ToLower(strings.Join(more, "\n"))
+		}
+		if t == tabKeys { // as ssh prints it, and further names of the same line
+			r := m.keys.rows[i]
+			text += "\n" + strings.ToLower(hostkeys.Fingerprint(r.Key)+"\n"+r.Names)
 		}
 		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
 			out = append(out, i)
