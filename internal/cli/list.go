@@ -61,8 +61,9 @@ func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string
 	if dir, err := team.DefaultDir(); err == nil {
 		var lists []team.Named
 		for _, t := range own.TeamLists {
-			l, _ := t.Source(dir).Accepted()
-			lists = append(lists, team.Named{Name: t.Name, List: l})
+			s := t.Source(dir)
+			l, _ := s.Accepted()
+			lists = append(lists, s.Named(l))
 		}
 		for _, h := range team.Combine(lists, func(string) bool { return true }).Hosts {
 			shared[strings.ToLower(h.Name)] = h.Tags

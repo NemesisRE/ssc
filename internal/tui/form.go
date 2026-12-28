@@ -30,7 +30,8 @@ type form struct {
 	// saved is called with the new config in place and returns what to say.
 	saved func() string
 	// then replaces saving: the form closes and the change goes on from there.
-	then func()
+	then func() tea.Cmd
+	step bool // Enter goes on and Esc goes back, instead of saving and cancelling
 
 	seq     int // number of the last change, to ignore late answers
 	preview *edit.Plan
@@ -186,7 +187,7 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.form = nil
-		m.goBack(f.back)
+		return m.goBack(f.back)
 	case "tab", "down", "ctrl+n":
 		f.cursor = (f.cursor + 1) % len(f.fields)
 	case "shift+tab", "up", "ctrl+p":
@@ -209,8 +210,7 @@ func (m *model) saveForm() tea.Cmd {
 			return nil
 		}
 		m.form = nil
-		f.then()
-		return nil
+		return f.then()
 	}
 	f.saving = true
 	f.err = ""
@@ -308,7 +308,7 @@ func (m *model) formLines() (lines []string, at []int) {
 		wrap(i18n.T("Saving and checking all hosts …"), heading)
 	case f.err != "" && f.failed:
 		wrap(f.err, bad)
-	case f.err != "":
+	case f.err != "" && (!f.step || f.fields[f.cursor].value() != ""): // a step explains an empty field first
 		wrap(f.err, dim)
 	case f.fields[f.cursor].note != "":
 		wrap(f.fields[f.cursor].note, dim)

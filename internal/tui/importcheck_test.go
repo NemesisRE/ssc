@@ -96,11 +96,11 @@ func TestImportRow(t *testing.T) {
 	answers(m, reach.Up, "a.example.com")
 	answers(m, reach.Down, "b.example.com")
 	for _, s := range theme.Styles() {
-		useLook(s, "", true)
+		useLook(s, "", s != theme.Plain)
 		for cursor := range 3 {
 			m.cursor[tabImport] = cursor
 			plain := screen(m)
-			for _, want := range []string{"● ✓ a.example.com", "○   b.example.com", "·   behind.example.com"} {
+			for _, want := range []string{"● " + pickMark(true) + "a.example.com", "○ " + pickMark(false) + "b.example.com", "· " + pickMark(false) + "behind.example.com"} {
 				if !strings.Contains(plain, want) {
 					t.Errorf("%s: %q is missing:\n%s", s, want, plain)
 				}
@@ -108,7 +108,7 @@ func TestImportRow(t *testing.T) {
 			r, g, b, _ := pickedBack.RGBA()
 			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
 			for _, l := range m.renderList() {
-				if got, want := strings.Contains(l, back), strings.Contains(l, "✓"); got != want {
+				if got, want := strings.Contains(l, back), strings.Contains(l, strings.TrimSpace(pickMark(true))); got != want {
 					t.Errorf("%s: cursor %d: color of a selected row is %v: %q", s, cursor, got, l)
 				}
 			}

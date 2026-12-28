@@ -76,6 +76,8 @@ const (
 	iconShared  = "\U000f0318"
 	iconKey     = "\U000f0306"
 	iconFile    = "\U000f0219"
+	iconPicked  = "\U000f0132"
+	iconOpen    = "\U000f0131"
 
 	arrowRight = "\ue0b0"
 	arrowLeft  = "\ue0b2"
@@ -159,7 +161,7 @@ func (m *model) top() []strip {
 	switch {
 	case style == theme.P10k:
 		tabs = m.p10kTabs()
-		search = append([]piece{{text: "╰─", style: line}, {text: "❯ ", style: good.Bold(true)}}, m.searchLine(m.width-6)...)
+		search = append([]piece{{text: "╰─", style: line}, {text: when(nerdFont, "❯ ") + when(!nerdFont, marker), style: good.Bold(true)}}, m.searchLine(m.width-6)...)
 		search = append(search, piece{text: "─╯", style: line})
 		filter = append([]piece{{text: "   "}}, filter...)
 	case l.boxed:

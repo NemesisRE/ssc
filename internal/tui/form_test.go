@@ -291,7 +291,7 @@ func TestSwitches(t *testing.T) {
 	}
 	typed(m, "right") // yes
 	field("Compression")
-	if s := screen(m); !strings.Contains(s, "○ not set       ● yes  ○ no") || !strings.Contains(s, "slow lines") {
+	if s := screen(m); !strings.Contains(s, "□ not set       ■ yes  □ no") || !strings.Contains(s, "slow lines") {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
@@ -314,7 +314,7 @@ func TestSwitches(t *testing.T) {
 	// With the mouse.
 	typed(m, "esc", "n", "web01.example.com")
 	for y, l := range strings.Split(screen(m), "\n") {
-		if before, _, ok := strings.Cut(l, "○ yes"); ok && strings.Contains(l, "ForwardAgent ") {
+		if before, _, ok := strings.Cut(l, "□ yes"); ok && strings.Contains(l, "ForwardAgent ") {
 			_, cmd := m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
 			settle(m, cmd)
 			break
@@ -337,7 +337,7 @@ func TestImport(t *testing.T) {
 	}
 	m.knownHosts = write("known_hosts", "db01.example.com ssh-ed25519 A\nweb07.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n|1|a=|b= ssh-ed25519 A\n")
 	typed(m, "I")
-	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "›·   web07.example.com") || !strings.Contains(s, " ·   192.0.2.9") {
+	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "›· □ web07.example.com") || !strings.Contains(s, " · □ 192.0.2.9") {
 		t.Fatalf("status %q, screen:\n%s", m.status, s)
 	}
 	if !strings.Contains(m.status, "2 new, 1 in your config already, 1 hashed") {
@@ -610,7 +610,8 @@ func TestAliases(t *testing.T) {
 	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - name: old.example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	addList(t, m, list)
+	typed(m, "g", "enter", "down", "enter")
 	m.selectHost("test")
 	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {
@@ -777,12 +778,12 @@ func TestChoicesAreInColumns(t *testing.T) {
 			for i, in := range s.inputs {
 				x := 0
 				for c, p := range m.choicePieces(i) {
-					if c%2 == 0 {
-						if c/2 == len(columns) {
+					if c%3 == 0 { // a box, the text and a gap
+						if c/3 == len(columns) {
 							columns = append(columns, x)
 						}
-						if columns[c/2] != x {
-							t.Errorf("%s, %q: value %d of %s begins at %d, above at %d", language, more, c/2, in.label, x, columns[c/2])
+						if columns[c/3] != x {
+							t.Errorf("%s, %q: value %d of %s begins at %d, above at %d", language, more, c/3, in.label, x, columns[c/3])
 						}
 					}
 					x += ansi.StringWidth(p.text)

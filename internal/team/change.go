@@ -345,6 +345,31 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 	return data, nil
 }
 
+// Create makes a new list, which can still be empty.
+type Create struct {
+	Name     string
+	List     List
+	Pipeline *Pipeline // to add as well, for a repository
+}
+
+// Title describes the new list.
+func (c Create) Title() string { return "Create the list " + c.Name }
+
+// Diff describes the list like List.Diff.
+func (c Create) Diff() (jumps, hosts []string) { return c.List.Diff(List{}) }
+
+// Apply only works as long as nobody else has created the list.
+func (c Create) Apply(data []byte) ([]byte, error) {
+	before, err := Parse(data)
+	if err != nil || len(before.JumpHosts)+len(before.Hosts) > 0 {
+		return nil, errors.New(i18n.T("The file exists already."))
+	}
+	if data, err = c.List.Encode(); err != nil {
+		return nil, err
+	}
+	return data, says(data, c.List, c.Name)
+}
+
 // says checks that a changed text means what it should. ssc never writes a list
 // that says something else than what was asked for.
 func says(data []byte, want List, what string) error {
@@ -352,6 +377,7 @@ func says(data []byte, want List, what string) error {
 	if err != nil {
 		return err
 	}
+	want.Borrowed = nil // never in the text
 	if a, b := after.Diff(want); len(a)+len(b) > 0 || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) {
 		return errors.New(i18n.Tf("Please change %s in the file by hand.", what))
 	}

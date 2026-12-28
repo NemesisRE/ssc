@@ -54,7 +54,7 @@ func (d *menu) hints() []hint {
 	if enter == "" {
 		enter = i18n.T("select")
 	}
-	choices := 0
+	choices, toggle := 0, false
 	for i, it := range d.items {
 		if it.heading {
 			continue
@@ -63,6 +63,7 @@ func (d *menu) hints() []hint {
 		if i != d.cursor {
 			continue
 		}
+		toggle = it.toggle
 		switch {
 		case it.enter != "":
 			enter, same = it.enter, 0
@@ -70,8 +71,16 @@ func (d *menu) hints() []hint {
 			enter, same = i18n.T("cancel"), 0
 		}
 	}
-	if !d.info && same == 0 && enter != noEnter {
+	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	switch {
+	case d.info || same != 0 || enter == noEnter:
+	case toggle && d.next == nil:
+		out = append(out, hint{space, "Enter/" + i18n.T("Space"), i18n.T("on or off")})
+	default:
 		out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEnter}, "Enter", enter})
+		if toggle {
+			out = append(out, hint{space, i18n.T("Space"), i18n.T("select")})
+		}
 	}
 	for _, k := range d.keys {
 		if k.works(d.cursor) {
@@ -82,7 +91,11 @@ func (d *menu) hints() []hint {
 			out = append(out, hint{char(k.key), name, k.text})
 		}
 	}
-	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", map[bool]string{false: i18n.T("close"), true: i18n.T("back")}[d.back != nil]})
+	esc := d.esc
+	if esc == "" {
+		esc = map[bool]string{false: i18n.T("close"), true: i18n.T("back")}[d.back != nil]
+	}
+	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", esc})
 	if choices > 1 {
 		out = append(out, hint{name: "↑ ↓", text: i18n.T("move")})
 	}

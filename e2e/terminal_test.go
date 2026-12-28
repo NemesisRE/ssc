@@ -190,14 +190,14 @@ func (s *terminal) marked() string {
 }
 
 // pick moves the cursor of a menu down to the entry that starts like this and
-// presses Enter.
+// presses Enter. It does not look above the cursor.
 func (s *terminal) pick(entry string) {
 	s.t.Helper()
 	s.sees("› ")
-	for range 60 {
+	for {
 		before := s.marked()
 		for line := range strings.SplitSeq(before, "\n") {
-			if _, after, found := strings.Cut(line, "› "); found && strings.HasPrefix(strings.TrimLeft(after, "●○ "), entry) {
+			if _, after, found := strings.Cut(line, "› "); found && strings.HasPrefix(strings.TrimLeft(after, "■□ "), entry) {
 				s.send(enter)
 				return
 			}
@@ -206,6 +206,9 @@ func (s *terminal) pick(entry string) {
 		// A key that the screen does not show yet would move the cursor too far.
 		for deadline := time.Now().Add(5 * time.Second); s.marked() == before && time.Now().Before(deadline); {
 			time.Sleep(10 * time.Millisecond)
+		}
+		if s.marked() == before {
+			break // the last one
 		}
 	}
 	s.t.Fatalf("no entry %q, the screen is:\n%s", entry, s.screen())

@@ -88,6 +88,7 @@ type model struct {
 	reach        reachState
 	keys         keyState
 	team         teamState
+	wizard       *listWizard // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -170,6 +171,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	if dir, err := team.DefaultDir(); err == nil {
 		m.team.dir = dir
 		m.openTeam()
+		if own.Err == nil {
+			m.tidyTeam()
+		}
 	}
 	m.hostsFile = inventory.HostsPath()
 	if home, err := sshconfig.HomeDir(); err == nil {
@@ -276,6 +280,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fetchedTeam(msg)
 	case publishedMsg:
 		return m, m.published(msg)
+	case wizardFoundMsg:
+		return m, m.accessChecked(msg)
+	case wizardHostsMsg:
+		m.hostsFound(msg)
+		return m, nil
+	case wizardSavedMsg:
+		return m, m.created(msg)
 	case importMsg:
 		return m, m.imported(msg)
 	case importPlanMsg:

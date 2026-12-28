@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -137,8 +138,19 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 	if i := slices.IndexFunc(d.items, func(i menuItem) bool { return i.cancel }); i >= 0 && !d.dialog || d.dialog && i > 0 {
 		t.Errorf("the question %q has to be a dialog that begins with its harmless answer", d.title)
 	}
+	for _, it := range d.items {
+		if strings.HasPrefix(it.label, "●") || strings.HasPrefix(it.label, "○") || it.choice != (strings.HasPrefix(it.label, pickMark(true)) || strings.HasPrefix(it.label, pickMark(false))) {
+			t.Errorf("%q in %q: a choice has a box, dots are for a status", it.label, d.title)
+		}
+	}
 	b := m.menuBox(d)
-	if d.dialog || d.info {
+	if d.wizard { // like the forms between its steps
+		_, y, _, height := m.formArea()
+		if b.y != y-1 || b.rows+b.note+len(b.foot)+1 != height {
+			t.Errorf("%v: the step %q has another place or height than the forms", size, d.title)
+		}
+	}
+	if d.dialog || d.info || d.wizard {
 		if left, right := b.x, m.width-b.x-b.width-4; max(left-right, right-left) > 1 {
 			t.Errorf("%v: %q is not in the middle", size, d.title)
 		}

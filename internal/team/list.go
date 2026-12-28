@@ -30,6 +30,11 @@ type List struct {
 	Version   int        `yaml:"version"`
 	JumpHosts []JumpHost `yaml:"jump_hosts,omitempty"`
 	Hosts     []Host     `yaml:"hosts,omitempty"`
+
+	// Borrowed are jump hosts that its hosts need from other files of the same
+	// repository. They are never written into the list.
+	Borrowed []Borrowed `yaml:"-"`
+	near     []Borrowed // all that these files have
 }
 
 // JumpHost is a way to other hosts.
@@ -72,17 +77,21 @@ func Parse(data []byte) (List, error) {
 	if _, err := yamlfile.Decode(data, &l); err != nil {
 		return List{}, err
 	}
+	if err := l.valid(); err != nil {
+		return List{}, err
+	}
+	return l, nil
+}
+
+func (l *List) valid() error {
 	if l.Version != version {
-		return List{}, errors.New(i18n.Tf("ssc does not know version %d of the list", l.Version))
+		return errors.New(i18n.Tf("ssc does not know version %d of the list", l.Version))
 	}
 	var wrong []error
 	for _, p := range l.validate() {
 		wrong = append(wrong, errors.New(p.text))
 	}
-	if len(wrong) > 0 {
-		return List{}, errors.Join(wrong...)
-	}
-	return l, nil
+	return errors.Join(wrong...)
 }
 
 // invalid is a value that a list cannot have.
@@ -133,10 +142,14 @@ func (h Host) Check() []error {
 // Encode writes a list in the form that Parse reads.
 func (l List) Encode() ([]byte, error) {
 	l.Version = version
+	return encode(l)
+}
+
+func encode(v any) ([]byte, error) {
 	var b bytes.Buffer
 	e := yaml.NewEncoder(&b)
 	e.SetIndent(2)
-	err := e.Encode(l)
+	err := e.Encode(v)
 	return b.Bytes(), errors.Join(err, e.Close())
 }
 
@@ -144,6 +157,33 @@ func (l List) Encode() ([]byte, error) {
 type Named struct {
 	Name string
 	List List
+
+	Git, Path string // where it comes from, if that is a repository
+}
+
+// borrowed returns the jump hosts from other files that src needs, and why some
+// cannot be used. If such a file is in use as well, its state there counts, so that a
+// jump host never is two machines at once.
+func (src Named) borrowed(lists []Named) (jumps []JumpHost, unclear []Borrowed) {
+	for _, b := range src.List.Borrowed {
+		if b.Other != "" {
+			unclear = append(unclear, b)
+			continue
+		}
+		j := b.JumpHost
+		for _, l := range lists {
+			if l.Git != src.Git || l.Path != b.File {
+				continue
+			}
+			for _, o := range l.List.JumpHosts {
+				if strings.EqualFold(o.Name, j.Name) {
+					j = o
+				}
+			}
+		}
+		jumps = append(jumps, j)
+	}
+	return jumps, unclear
 }
 
 // Combined is the sum of all lists.
@@ -153,6 +193,7 @@ type Combined struct {
 	jumps map[string]string // the same for jump hosts
 	order []string          // names of the sources
 	Notes []string          // what the lists disagree about
+	Lacks []string          // jump hosts that hosts need, but no list has
 }
 
 // Combine merges lists. The first one that sets a value wins. own tells whether
@@ -164,14 +205,21 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 	for _, src := range lists {
 		out.order = append(out.order, src.Name)
 		foreign := map[string]bool{} // names that mean another machine here
-		for _, j := range src.List.JumpHosts {
+		borrowed, unclear := src.borrowed(lists)
+		for _, b := range unclear {
+			if !own(b.Name) {
+				foreign[strings.ToLower(b.Name)] = true
+				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", b.Name, b.File, b.Other, src.Name))
+			}
+		}
+		for _, j := range slices.Concat(src.List.JumpHosts, borrowed) {
 			key := strings.ToLower(j.Name)
 			at, ok := jumps[key]
 			if !ok {
 				at = len(out.JumpHosts)
 				jumps[key], out.jumps[key] = at, src.Name
 				out.JumpHosts = append(out.JumpHosts, JumpHost{Name: j.Name, Address: j.Address, Port: j.Port})
-			} else if o := out.JumpHosts[at]; !strings.EqualFold(o.Address, j.Address) || cmp.Or(o.Port, 22) != cmp.Or(j.Port, 22) {
+			} else if !out.JumpHosts[at].sameMachine(j) {
 				foreign[key] = true
 				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", j.Name, src.Name, out.jumps[key], src.Name))
 				continue
@@ -223,6 +271,9 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 		_, isJump := jumps[strings.ToLower(h.Name)]
 		if h.Jump != "" && !known && !own(h.Jump) {
 			note(i18n.Tf("%s is missing: no list has its jump host %s.", h.Name, h.Jump))
+			if !slices.Contains(out.Lacks, strings.ToLower(h.Jump)) {
+				out.Lacks = append(out.Lacks, strings.ToLower(h.Jump))
+			}
 			return true
 		}
 		return isJump
@@ -412,7 +463,10 @@ func (l List) shortNames(own func(string) bool) map[string]string {
 // Diff describes what changes from old to l. Jump hosts come first: a wrong one
 // is the only entry that could do harm.
 func (l List) Diff(old List) (jumps, hosts []string) {
-	describe := func(j JumpHost) string {
+	describe := func(j Borrowed) string {
+		if j.Other != "" {
+			return i18n.Tf("another one in %s than in %s, so ssc uses neither", j.File, j.Other)
+		}
 		text := j.Address
 		if j.Port != 0 {
 			text += fmt.Sprintf(":%d", j.Port)
@@ -420,9 +474,12 @@ func (l List) Diff(old List) (jumps, hosts []string) {
 		if len(j.Domains) > 0 {
 			text += " (*." + strings.Join(j.Domains, " *.") + ")"
 		}
+		if j.File != "" {
+			text += ", " + i18n.Tf("from %s", j.File)
+		}
 		return text
 	}
-	jumps = diff(old.JumpHosts, l.JumpHosts, func(j JumpHost) string { return j.Name }, describe)
+	jumps = diff(old.ways(), l.ways(), func(j Borrowed) string { return j.Name }, describe)
 	hosts = diff(old.Hosts, l.Hosts, func(h Host) string { return h.Name }, func(h Host) string {
 		var parts []string
 		add := func(name, value string) {
@@ -440,6 +497,15 @@ func (l List) Diff(old List) (jumps, hosts []string) {
 		return strings.Join(append(parts, h.Tags...), ", ")
 	})
 	return jumps, hosts
+}
+
+// ways returns all jump hosts of the list, those of other files last.
+func (l List) ways() []Borrowed {
+	var out []Borrowed
+	for _, j := range l.JumpHosts {
+		out = append(out, Borrowed{JumpHost: j})
+	}
+	return append(out, l.Borrowed...)
 }
 
 func diff[T any](old, now []T, name, describe func(T) string) []string {

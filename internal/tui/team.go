@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -79,6 +78,15 @@ func (m *model) openTeam() {
 	m.combineTeam()
 }
 
+// tidyTeam removes what lists that are gone have left behind.
+func (m *model) tidyTeam() {
+	var used []team.Source
+	for _, l := range m.team.lists {
+		used = append(used, l.source)
+	}
+	team.Tidy(m.team.dir, used)
+}
+
 // combineTeam works out the tags and sources of the hosts.
 func (m *model) combineTeam() {
 	if m.survey == nil {
@@ -142,12 +150,20 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 	for i, l := range m.team.lists {
 		switch {
 		case i != at:
-			all = append(all, team.Named{Name: l.source.Name, List: l.used})
+			all = append(all, l.source.Named(l.used))
 		case list != nil:
-			all = append(all, team.Named{Name: l.source.Name, List: *list})
+			all = append(all, l.source.Named(*list))
 		}
 	}
-	return team.Combine(all, m.editor().Own())
+	out := team.Combine(all, m.editor().Own())
+	for _, jump := range out.Lacks {
+		for i, l := range m.team.lists {
+			if i != at && l.next != nil && slices.ContainsFunc(l.next.JumpHosts, func(j team.JumpHost) bool { return strings.EqualFold(j.Name, jump) }) {
+				out.Notes = append(out.Notes, i18n.Tf("The new version of the list %s has the jump host %s, so take that over as well.", l.source.Name, jump))
+			}
+		}
+	}
+	return out
 }
 
 func (m *model) teamHost(host int) (team.Host, bool) {
@@ -269,20 +285,49 @@ func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		for _, s := range sources {
+		for _, group := range byRepository(sources) {
 			wg.Go(func() {
-				var f fetched
-				if f.err = s.Fetch(m.ctx); f.err == nil {
-					f.list, f.err = s.Read(m.ctx)
+				err := group[0].Fetch(m.ctx)
+				for _, s := range group {
+					f := fetched{err: err}
+					if err == nil {
+						f.list, f.err = s.Read(m.ctx)
+					}
+					mu.Lock()
+					msg.found[s.Name] = f
+					mu.Unlock()
 				}
-				mu.Lock()
-				defer mu.Unlock()
-				msg.found[s.Name] = f
 			})
 		}
 		wg.Wait()
 		return msg
 	}
+}
+
+// byRepository puts lists of the same repository together, which one fetch updates.
+func byRepository(sources []team.Source) [][]team.Source {
+	var out [][]team.Source
+	at := map[string]int{}
+	for _, s := range sources {
+		if i, ok := at[s.Git]; ok && s.Git != "" {
+			out[i] = append(out[i], s)
+			continue
+		}
+		at[s.Git] = len(out)
+		out = append(out, []team.Source{s})
+	}
+	return out
+}
+
+// sameRepository returns the lists that a fetch of s updates, with s first.
+func (m *model) sameRepository(s team.Source) []team.Source {
+	out := []team.Source{s}
+	for _, l := range m.team.lists {
+		if s.Git != "" && l.source.Git == s.Git && l.source.Name != s.Name {
+			out = append(out, l.source)
+		}
+	}
+	return out
 }
 
 // fetchedTeam remembers what is new. Nothing is taken over yet.
@@ -355,10 +400,10 @@ func (m *model) teamMenu() *menu {
 			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
 		}
 	}()
-	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.askTeamList() }}
+	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.startWizard() }}
 	if len(m.team.lists) == 0 {
 		d.keys, d.same = []menuKey{add}, 'n'
-		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.startWizard(); return nil }}}
 		return d
 	}
 	for i, l := range m.team.lists {
@@ -435,7 +480,11 @@ func teamPreview(next, old team.List, notes []string) string {
 	var out []string
 	if len(jumps) > 0 {
 		out = append(out, i18n.T("Jump hosts. Your logins go through them, so only accept what you expect:"))
-		out = append(append(out, jumps...), "")
+		out = append(out, jumps...)
+		if slices.ContainsFunc(jumps, func(l string) bool { return strings.Contains(l, "(*.") }) {
+			out = append(out, i18n.T("Everything below the domains in brackets goes through them, also hosts that no list has."))
+		}
+		out = append(out, "")
 	}
 	if len(notes) > 0 {
 		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")
@@ -454,7 +503,7 @@ func (m *model) removeTeamList(i int) tea.Cmd {
 	forget := func() string {
 		err := config.RemoveTeamList(m.settings, l.source.Name)
 		if err == nil {
-			err = l.source.Forget()
+			err = l.source.Forget(slices.ContainsFunc(m.team.lists, func(o teamList) bool { return o.source.Name != l.source.Name && o.source.Git == l.source.Git }))
 		}
 		m.reloadTeam()
 		if err != nil {
@@ -483,62 +532,6 @@ func (m *model) reloadTeam() {
 	m.clamp()
 }
 
-// askTeamList asks for the address of a new list, and for the file if it is a
-// repository.
-func (m *model) askTeamList() {
-	if m.settings == "" || m.team.dir == "" {
-		m.say(i18n.T("There is no folder for the settings"), true)
-		return
-	}
-	m.prompt = newPrompt(i18n.T("Git repository or YAML file, also on a host such as bastion:/srv/hosts.yaml:"), "", nil, func(address string) tea.Cmd {
-		address = strings.TrimSpace(address)
-		t := config.TeamList{Name: team.NameFor(address, func(name string) bool {
-			return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return strings.EqualFold(l.source.Name, name) })
-		})}
-		if address == "" {
-			m.prompt = nil
-			return nil
-		}
-		if host, path, ok := team.SplitRemote(address); ok {
-			t.SSH, t.Path = host, path
-			return m.addTeamList(t)
-		}
-		if !team.IsGit(address) {
-			t.File = address
-			if abs, err := filepath.Abs(address); err == nil && !strings.HasPrefix(address, "~") {
-				t.File = abs
-			}
-			return m.addTeamList(t)
-		}
-		t.Git = address
-		if err := t.Source(m.team.dir).Check(); err != nil {
-			m.prompt.err = oneLine(err.Error())
-			return nil
-		}
-		m.prompt = newPrompt(i18n.T("File in the repository:"), team.DefaultPath, nil, func(path string) tea.Cmd {
-			if path = strings.TrimSpace(path); path != team.DefaultPath {
-				t.Path = path
-			}
-			return m.addTeamList(t)
-		})
-		return nil
-	})
-}
-
-func (m *model) addTeamList(t config.TeamList) tea.Cmd {
-	err := t.Source(m.team.dir).Check()
-	if err == nil {
-		err = config.AddTeamList(m.settings, t)
-	}
-	if err != nil {
-		m.prompt.err = oneLine(err.Error())
-		return nil
-	}
-	m.prompt = nil
-	m.reloadTeam()
-	return m.loginTeam(len(m.team.lists) - 1)
-}
-
 // loginTeam fetches a list in the foreground, where Git can ask for a login.
 func (m *model) loginTeam(i int) tea.Cmd {
 	s := m.team.lists[i].source
@@ -554,17 +547,22 @@ func (m *model) loginTeam(i int) tea.Cmd {
 		return nil
 	}
 	m.status = ""
+	all := m.sameRepository(s)
 	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg {
-		f := fetched{err: err}
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			if f.err = nil; !s.Empty(m.ctx, nil, nil) {
-				f.err = errors.New(i18n.T("Git could not fetch the list."))
+			if err = nil; !s.Empty(m.ctx, nil, nil) {
+				err = errors.New(i18n.T("Git could not fetch the list."))
 			}
 		}
-		if f.err == nil {
-			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+		msg := teamMsg{found: map[string]fetched{}, loud: true}
+		for _, s := range all {
+			f := fetched{err: err}
+			if err == nil {
+				f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+			}
+			msg.found[s.Name] = f
 		}
-		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
+		return msg
 	})
 }
 

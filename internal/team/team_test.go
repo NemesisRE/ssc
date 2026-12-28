@@ -118,7 +118,7 @@ hosts:
 jump_hosts: [{name: bastion, address: evil.example.net, domains: [example.com]}]
 hosts: [{name: db03.example.com, jump: bastion}, {name: db04.example.com}]
 `)
-	got := Combine([]Named{{"a", a}, {"b", b}, {"c", c}}, func(n string) bool { return n == "own-bastion" })
+	got := Combine([]Named{{Name: "a", List: a}, {Name: "b", List: b}, {Name: "c", List: c}}, func(n string) bool { return n == "own-bastion" })
 	var names []string
 	for _, h := range got.Hosts {
 		names = append(names, h.Name)
@@ -181,7 +181,7 @@ func TestRender(t *testing.T) {
   - {name: mine.example.com, user: wrong}
 `)
 	mine := func(n string) bool { return n == "mine.example.com" }
-	text := Combine([]Named{{"infra", l}}, mine).Render("infra", mine)
+	text := Combine([]Named{{Name: "infra", List: l}}, mine).Render("infra", mine)
 	if strings.Contains(text, "mine") {
 		t.Error("a host of the user must stay away from the lists")
 	}
@@ -235,7 +235,7 @@ hosts:
   - {name: shop.example.net}
 `)
 	own := func(n string) bool { return n == "mine.example.com" }
-	all := Combine([]Named{{"first", first}, {"second", second}, {"empty", List{}}}, own)
+	all := Combine([]Named{{Name: "first", List: first}, {Name: "second", List: second}, {Name: "empty", List: List{}}}, own)
 	one, two := all.Render("first", own), all.Render("second", own)
 	if strings.Contains(one, "Host db01") || strings.Contains(two, "Host web01") || !strings.HasPrefix(two, "# Created by ssc from the shared list second.") {
 		t.Errorf("hosts in the wrong file:\n%s\n%s", one, two)
@@ -374,7 +374,7 @@ func TestSource(t *testing.T) {
 	if err := s.Fetch(ctx); err == nil {
 		t.Error("a missing repository must be reported")
 	}
-	if err := s.Forget(); err != nil {
+	if err := s.Forget(false); err != nil {
 		t.Error(err)
 	}
 
@@ -806,7 +806,7 @@ hosts:
   - {name: web01.example.com, aliases: [shop, store]}
   - {name: db.example.com, aliases: [x, gate.example.com, web02.example.com, db_only]}
 `)
-	got := Combine([]Named{{"a", a}, {"b", b}}, func(string) bool { return false })
+	got := Combine([]Named{{Name: "a", List: a}, {Name: "b", List: b}}, func(string) bool { return false })
 	var all []string
 	for _, h := range got.Hosts {
 		all = append(all, strings.Join(h.Aliases, ","))
