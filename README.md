@@ -193,6 +193,15 @@ networks block it. It opens a connection to the SSH port, through the jump host 
 is one (`ssh -W`), and waits for the server to name its version. It does not log in to
 the host, but the server may log a connection without a login.
 
+The list shows the result in front of each host:
+
+| Mark | Meaning |
+| :--- | :--- |
+| `●` green | Reachable |
+| `○` red | Not reachable |
+| `·` | Not checked, or no clear result |
+| `…` | Being checked |
+
 A jump host with a shared login has to be connected first, with `b`: ssc never sends a
 login in the background that may need a code.
 

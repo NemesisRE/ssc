@@ -224,16 +224,17 @@ func reachReason(err error) string {
 	return sshconfig.Clean(oneLine(err.Error()))
 }
 
-// reachMark is shown in front of a host that was checked.
+// reachMark is shown in front of every host: a dot if it answers, a circle if
+// not, so that the two also differ without colours.
 func (m *model) reachMark(host string) (string, lipgloss.Style) {
 	if m.reach.waiting[host] {
 		return "… ", dim
 	}
 	switch r, _ := m.reachResult(host); r.State {
 	case reach.Up:
-		return "✓ ", good
+		return stateMark(true), good
 	case reach.Down:
-		return "× ", bad
+		return stateMark(false), bad
 	}
-	return noMarker, dim
+	return "· ", dim
 }

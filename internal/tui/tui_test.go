@@ -224,7 +224,7 @@ func TestEscapeSequencesAreHarmless(t *testing.T) {
 func TestSelectionWithoutColours(t *testing.T) {
 	m := start(t, 120, 24)
 	press(m, "down")
-	if !strings.Contains(ansi.Strip(m.render()), "\n│› gate ") {
+	if !strings.Contains(ansi.Strip(m.render()), "\n│›· gate ") {
 		t.Error("the selected row has no marker")
 	}
 }
@@ -543,7 +543,7 @@ func TestSortAndRemember(t *testing.T) {
 		t.Errorf("filter %q", got)
 	}
 	i18n.SetLanguage("en")
-	next.Update(tea.MouseClickMsg{X: 3, Y: next.layout().head, Button: tea.MouseLeft})
+	next.Update(tea.MouseClickMsg{X: 4, Y: next.layout().head, Button: tea.MouseLeft})
 	if names(next) != "db01 web01_example" {
 		t.Errorf("a click on NAME: %q", names(next))
 	}

@@ -418,7 +418,7 @@ func TestReach(t *testing.T) {
 	if cmd != nil || m.status != "1 reachable, 1 not, 2 unknown" {
 		t.Errorf("status %q", m.status)
 	}
-	if s := screen(m); !strings.Contains(s, "✓ a") || !strings.Contains(s, "× gate") || !strings.Contains(s, "Permission denied") {
+	if s := screen(m); !strings.Contains(s, "● a ") || !strings.Contains(s, "│ ○ gate ") || !strings.Contains(s, "Permission denied") {
 		t.Errorf("screen:\n%s", s)
 	}
 }
@@ -466,7 +466,7 @@ func TestAutoReach(t *testing.T) {
 		}
 		m.Update(reachMsg{target: target, result: result, auto: true})
 	}
-	if s := screen(m); m.status != "before" || !strings.Contains(s, "✓ gate") || !strings.Contains(s, "✓ a2") || strings.Contains(s, "✓ b") || strings.Contains(s, "× b") {
+	if s := screen(m); m.status != "before" || !strings.Contains(s, "● gate ") || !strings.Contains(s, "● a2 ") || !strings.Contains(s, "· b ") {
 		t.Errorf("status %q, screen:\n%s", m.status, s)
 	}
 

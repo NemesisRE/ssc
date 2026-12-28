@@ -343,7 +343,7 @@ Host *
 	term.send("secret\r")
 	term.expect("gate connected")
 	term.send("1")
-	term.expect("Reachable     yes") // checked without being asked
+	term.expect("Reachable     ● yes") // checked without being asked
 	term.send("p")
 	term.expect("web01 reachable: yes")
 	term.send("3")
