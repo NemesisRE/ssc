@@ -749,3 +749,17 @@ func TestFormsInNarrowWindow(t *testing.T) {
 	}
 	i18n.SetLanguage("en")
 }
+
+func TestPathsBreakBetweenFolders(t *testing.T) {
+	m := start(t, 100, 40)
+	m.form = &form{title: "x", fields: []*input{newInput("a", "", "")}}
+	for _, dir := range []string{"/very/long/", `C:\very\long\`} {
+		for n := range 60 {
+			m.form.info = "Entry in " + dir + strings.Repeat("x", n+20) + dir[len(dir)-1:] + "config.d" + dir[len(dir)-1:] + "00-ssc-hosts.conf:"
+			lines, _ := m.formLines()
+			if s := ansi.Strip(strings.Join(lines, "\n")); !strings.Contains(s, "00-ssc-hosts.conf:") {
+				t.Fatalf("the file name is torn apart:\n%s", s)
+			}
+		}
+	}
+}

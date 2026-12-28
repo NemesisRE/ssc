@@ -295,8 +295,11 @@ func (m *model) formLines() (lines []string, at []int) {
 		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
 	}
 	wrap := func(text string, look lipgloss.Style) {
-		for l := range strings.SplitSeq(lipgloss.Wrap(sshconfig.Clean(oneLine(text)), full-4, "/"), "\n") {
-			lines = append(lines, look.Render(noMarker+l))
+		// Paths break between folders, not at a hyphen within a file name.
+		const hyphen = "\u2011"
+		text = strings.ReplaceAll(sshconfig.Clean(oneLine(text)), "-", hyphen)
+		for l := range strings.SplitSeq(lipgloss.Wrap(text, full-4, `/\`), "\n") {
+			lines = append(lines, look.Render(noMarker+strings.ReplaceAll(l, hyphen, "-")))
 		}
 	}
 	lines = append(lines, "")
