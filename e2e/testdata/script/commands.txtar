@@ -6,10 +6,11 @@ exec ssc check --help
 stdout 'ssc check \[options\]'
 ! stdout 'problems found'
 exec ssc help list
-stdout '--json'
+stdout '--format json\|yaml'
+stdout 'no shared list'
 env SSC_LANG=de
 exec ssc list -h
-stdout 'JSON für Skripte'
+stdout 'für Skripte ausgeben'
 env SSC_LANG=en
 
 # Nothing is ignored silently.
@@ -22,10 +23,16 @@ stderr 'unknown command "nonsense"'
 
 # -F also works behind the command.
 env XDG_DATA_HOME=$WORK/data
-exec ssc list --json -F config
+exec ssc list --format json -F config
 cmp stdout want.json
-exec ssc -F config list --json
+exec ssc -F config list --format=json
 cmp stdout want.json
+exec ssc -F config list --format yaml
+cmp stdout want.yaml
+! exec ssc -F config list --format toml
+stderr 'json, yaml'
+! exec ssc -F config list --json
+stderr 'json'
 
 # The completion for every shell.
 exec ssc completion bash
@@ -82,6 +89,28 @@ Host gate
   User me
 -- data/ssc/tags.json --
 {"version": 1, "hosts": {"web01": ["web", "ENV::prod"]}}
+-- want.yaml --
+- name: gate
+  aliases: []
+  address: 192.0.2.1
+  user: me
+  port: "22"
+  jump: ""
+  tags: []
+  file: config
+  line: 6
+- name: web01
+  aliases:
+    - web01.example.com
+  address: 192.0.2.7
+  user: me
+  port: "2222"
+  jump: gate
+  tags:
+    - web
+    - ENV::prod
+  file: config
+  line: 1
 -- want.json --
 [
   {

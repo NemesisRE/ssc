@@ -85,7 +85,7 @@ feature.
 ```bash
 ssc                         # open the interface
 ssc ssh web01               # ssh, but ssc remembers the connection
-ssc list --json             # all hosts, for scripts
+ssc list --format json      # all hosts, for scripts, also as yaml
 ssc check                   # look for problems in your SSH config
 ssc check-list hosts.yaml   # check a list
 ```

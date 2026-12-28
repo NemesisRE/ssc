@@ -5,7 +5,7 @@
 ```bash
 ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
-ssc list        # print all hosts, with --json for scripts
+ssc list        # print all hosts, with --format json or yaml for scripts
 ssc check-list hosts.yaml   # check a list, for example in a pipeline
 ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
@@ -80,12 +80,14 @@ again when a new version of ssc has new commands.
 
 ## Hosts for scripts
 
-`ssc list --json` prints an array with `name`, `aliases`, `address`, `user`, `port`,
+`ssc list --format json` prints an array with `name`, `aliases`, `address`, `user`, `port`,
 `jump`, `tags`, `file` and `line` of each host. A host that `ssh` cannot use also has an
-`error`. For example, to pick a host with `fzf`:
+`error`. `--format yaml` prints the same as YAML. This is no
+[shared list](lists.md): it has values that ssh worked out for you, such as your user.
+The export in the interface writes a list. For example, to pick a host with `fzf`:
 
 ```bash
-ssc ssh "$(ssc list --json | jq -r '.[].name' | fzf)"
+ssc ssh "$(ssc list --format json | jq -r '.[].name' | fzf)"
 ```
 
 ## Tags

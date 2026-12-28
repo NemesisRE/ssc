@@ -7,9 +7,12 @@ stdout 'no problems found'
 
 ! exec ssc check-list bad.yaml
 cmp stdout bad.txt
-! exec ssc check-list --json bad.yaml
+! exec ssc check-list --format json bad.yaml
 stdout '"line": 5,'
 stdout '"severity": "error"'
+! exec ssc check-list --format=yaml bad.yaml
+stdout '^  line: 5$'
+stdout '^  severity: error$'
 
 ! exec ssc check-list typo.yaml
 stdout '^typo.yaml:3: error: unknown name "adress"$'
@@ -22,7 +25,9 @@ stdout 'old.yaml:1: error: .*version 7'
 exec ssc check-list warn.yaml
 cmp stdout warn.txt
 ! exec ssc check-list --strict warn.yaml
-exec ssc check-list --json good.yaml
+exec ssc check-list --format json good.yaml
+stdout '^\[\]$'
+exec ssc check-list --format yaml good.yaml
 stdout '^\[\]$'
 
 # Lists that are used together know each other's jump hosts.

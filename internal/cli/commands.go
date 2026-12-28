@@ -24,10 +24,13 @@ type command struct {
 	files   bool     // it takes any number of files
 }
 
-type option struct{ name, value, summary string }
+type option struct {
+	name, value, summary string
+	choices              []string // what the value can be, otherwise it is a file
+}
 
 func configOption() option {
-	return option{"-F", i18n.T("file"), i18n.T("use this SSH config instead of ~/.ssh/config")}
+	return option{name: "-F", value: i18n.T("file"), summary: i18n.T("use this SSH config instead of ~/.ssh/config")}
 }
 
 func commands() []command {
@@ -40,8 +43,8 @@ func commands() []command {
 		},
 		{
 			name: "list", summary: i18n.T("print all hosts"),
-			details: i18n.T("The values are those that ssh really uses. The JSON output also has the user, the\nport, further names and the tags. If ssh cannot use a host, it has an error, and the\nexit code is 1."),
-			flags:   []option{config, {"--json", "", i18n.T("print JSON for scripts")}},
+			details: i18n.T("The values are those that ssh really uses. With --format, each host also has the user,\nthe port, further names and the tags. If ssh cannot use a host, it has an error, and\nthe exit code is 1. The output is no shared list, not even as YAML: X in the interface\nwrites one."),
+			flags:   []option{config, formatOption()},
 		},
 		{
 			name: "ssh", args: "...", summary: i18n.T("run ssh and remember when you connected to which host"),
@@ -56,7 +59,7 @@ func commands() []command {
 			details: i18n.T("- reads the standard input. Several files are checked as lists that are used together.\nThe exit code is 1 if there are errors, so that a pipeline fails. It needs neither an\nSSH config nor a terminal.") + `
 
   ssc check-list hosts.yaml`,
-			flags: []option{{"--strict", "", i18n.T("treat warnings as errors")}, {"--json", "", i18n.T("print JSON for scripts")}},
+			flags: []option{{name: "--strict", summary: i18n.T("treat warnings as errors")}, formatOption()},
 			files: true,
 		},
 		{
@@ -138,8 +141,9 @@ func table(w io.Writer, rows [][2]string) {
 
 // settable is what the options set.
 type settable struct {
-	config       string
-	json, strict bool
+	config string
+	format format
+	strict bool
 }
 
 // most is how many arguments a command takes, or -1 for any number.
@@ -161,8 +165,8 @@ func (c command) parse(args []string, set *settable) ([]string, error) {
 		switch o.name {
 		case "-F":
 			flags.StringVar(&set.config, "F", set.config, "")
-		case "--json":
-			flags.BoolVar(&set.json, "json", false, "")
+		case "--format":
+			flags.Var(&set.format, "format", "")
 		case "--strict":
 			flags.BoolVar(&set.strict, "strict", false, "")
 		}

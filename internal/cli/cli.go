@@ -84,8 +84,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 			return failConfig(stderr, path, err)
 		}
 		switch {
-		case set.json:
-			return listJSON(stdout, stderr, s, own.Config)
+		case set.format != "":
+			return listFor(set.format, stdout, stderr, s, own.Config)
 		case name == "list":
 			return list(stdout, stderr, s)
 		}

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,12 +31,12 @@ func exportAnsible(in io.Reader, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// finding is a problem in the JSON output. Pipelines depend on the names.
+// finding is a problem in the output for scripts. Pipelines depend on the names.
 type finding struct {
-	File     string `json:"file"`
-	Line     int    `json:"line,omitempty"`
-	Severity string `json:"severity"` // error or warning, in every language
-	Message  string `json:"message"`
+	File     string `json:"file" yaml:"file"`
+	Line     int    `json:"line,omitempty" yaml:"line,omitempty"`
+	Severity string `json:"severity" yaml:"severity"` // error or warning, in every language
+	Message  string `json:"message" yaml:"message"`
 }
 
 // checkTeam checks the files of lists.
@@ -92,11 +91,8 @@ func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Wri
 			}
 		}
 	}
-	if set.json {
-		enc := json.NewEncoder(stdout)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(append([]finding{}, found...)); err != nil {
+	if set.format != "" {
+		if err := encode(stdout, set.format, append([]finding{}, found...)); err != nil {
 			return fail(stderr, err)
 		}
 		return code

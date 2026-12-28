@@ -84,8 +84,8 @@ change.
 `ssc check-list hosts.yaml` finds typos, invalid values and names that are listed twice.
 It warns if a jump host is missing, if two hosts have the same address, or if tags
 exclude each other. Each line names the file and the line in it. The exit code is 1 for
-errors, with `--strict` also for warnings, and 2 if a file cannot be read. `--json`
-prints the same for scripts. Neither an SSH config nor a login is needed.
+errors, with `--strict` also for warnings, and 2 if a file cannot be read.
+`--format json` or `yaml` prints the same for scripts. Neither an SSH config nor a login is needed.
 
 ```yaml
 # .gitlab-ci.yml, with ssc in the image or fetched before
