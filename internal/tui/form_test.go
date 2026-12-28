@@ -291,7 +291,7 @@ func TestSwitches(t *testing.T) {
 	}
 	typed(m, "right") // yes
 	field("Compression")
-	if s := screen(m); !strings.Contains(s, "○ not set  ● yes  ○ no") || !strings.Contains(s, "slow lines") {
+	if s := screen(m); !strings.Contains(s, "○ not set       ● yes  ○ no") || !strings.Contains(s, "slow lines") {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
