@@ -102,7 +102,7 @@ Host git.example.com
 	term.send("w")
 	term.sees("Change the team list hosts?")
 	term.pick("Save on a branch of its own")
-	term.sees("Press Enter")
+	term.sees("-> ssc/", "Press Enter")
 	term.send(enter)
 	term.sees("It counts once it is merged.")
 	term.misses("Not saved yet")

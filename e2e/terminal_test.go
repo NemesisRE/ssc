@@ -111,7 +111,9 @@ func (s *terminal) esc() {
 	time.Sleep(200 * time.Millisecond)
 }
 
-// expect waits for text and then forgets all output up to and including it.
+// expect waits for a text that a program prints, such as a question of ssh, and then
+// forgets all output up to and including it. For the interface of ssc use sees: it
+// only draws what changes, so a text may never come in one piece.
 func (s *terminal) expect(text string) {
 	s.t.Helper()
 	var screen string
@@ -176,20 +178,35 @@ func (s *terminal) wait(what string, ready func() bool) {
 	}
 }
 
+// marked returns the lines with the marker of the selection.
+func (s *terminal) marked() string {
+	var out []string
+	for line := range strings.SplitSeq(s.screen(), "\n") {
+		if strings.Contains(line, "› ") {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // pick moves the cursor of a menu down to the entry that starts like this and
 // presses Enter.
 func (s *terminal) pick(entry string) {
 	s.t.Helper()
 	s.sees("› ")
 	for range 60 {
-		for line := range strings.SplitSeq(s.screen(), "\n") {
+		before := s.marked()
+		for line := range strings.SplitSeq(before, "\n") {
 			if _, after, found := strings.Cut(line, "› "); found && strings.HasPrefix(strings.TrimLeft(after, "●○ "), entry) {
 				s.send(enter)
 				return
 			}
 		}
 		s.send(down)
-		time.Sleep(50 * time.Millisecond)
+		// A key that the screen does not show yet would move the cursor too far.
+		for deadline := time.Now().Add(5 * time.Second); s.marked() == before && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 	s.t.Fatalf("no entry %q, the screen is:\n%s", entry, s.screen())
 }

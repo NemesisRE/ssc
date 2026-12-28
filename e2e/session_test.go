@@ -123,35 +123,35 @@ Host *
 
 	term := openSSC(t, dir, config)
 
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("P")
-	term.expect("2 reachable, 1 not")
+	term.sees("2 reachable, 1 not")
 	term.send("sweb")
-	term.expect("1 of 3")
+	term.sees("1 of 3")
 	term.send("\r")
 	term.expect("[target-reached]")
 	term.send("hello\r")
 	term.expect("[got hello]")
 	// The remote command ends with code 3, which is not an ssh error.
-	term.expect("Connection to web01 closed.")
+	term.sees("Connection to web01 closed.")
 	connections := filepath.Join(dir, "state", "ssc", "connections.jsonl")
 	if last := state.Connections(connections, config); last["web01"].IsZero() || len(last) != 1 {
 		t.Errorf("connections %v", last)
 	}
 
 	term.send("\x1b")
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("sbroken")
-	term.expect("1 of 3")
+	term.sees("1 of 3")
 	term.send("\r")
 	term.expect("Press Enter to return to ssc.")
 	term.send("\r")
-	term.expect("ended with an error")
+	term.sees("ended with an error")
 	if last := state.Connections(connections, config); len(last) != 1 {
 		t.Errorf("a failed connection was remembered: %v", last)
 	}
 	term.send("\x1b")
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("q")
 	term.exits()
 }
@@ -210,28 +210,28 @@ Host *
 	})
 
 	term := openSSC(t, dir, config)
-	term.expect("2 of 2")
+	term.sees("2 of 2")
 	term.send("\x1b[Bp")
-	term.expect("Connect gate first, with b.")
+	term.sees("Connect gate first, with b.")
 	term.send("2")
-	term.expect("disconnected")
+	term.sees("○ disconnected")
 	term.send("\r")
 	term.expect("Enter passphrase")
 	term.send("secret\r")
-	term.expect("gate connected")
+	term.sees("gate connected,")
 	term.send("1")
-	term.expect("Reachable     ● yes") // checked without being asked
+	term.sees("Reachable     ● yes") // checked without being asked
 	term.send("p")
-	term.expect("web01 reachable: yes")
+	term.sees("web01 reachable: yes")
 	term.send("2")
 
 	term.send("3")
-	term.expect("stopped")
+	term.sees("○ stopped")
 	if reachable(local) {
 		t.Fatal("the port is open before the tunnel is")
 	}
 	term.send("\r")
-	term.expect("Tunnel web01 is running") // no second question for the passphrase
+	term.sees("Tunnel web01 is running") // no second question for the passphrase
 	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", local))
 	if err != nil {
 		t.Fatal(err)
@@ -246,20 +246,20 @@ Host *
 	term.send("q")
 	term.exits()
 	term = openSSC(t, dir, config)
-	term.expect("● gate")
+	term.sees("● gate")
 	term.send("3")
-	term.expect("running")
+	term.sees("● running")
 	term.send("\r")
-	term.expect("Tunnel web01 stopped")
+	term.sees("Tunnel web01 stopped")
 	for deadline := time.Now().Add(5 * time.Second); reachable(local); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the port is still open after the tunnel was stopped")
 		}
 	}
 	term.send("2")
-	term.expect("connected")
+	term.sees("● connected")
 	term.send("\r")
-	term.expect("gate disconnected")
+	term.sees("gate disconnected")
 	term.send("q")
 	term.exits()
 }
@@ -352,37 +352,37 @@ Host *
 			writeFile(t, list, "version: 1\nhosts:\n  - {name: db01.example.com, jump: gate}\njump_hosts:\n  - {name: gate, address: gate.example.com}\n")
 
 			term := openSSC(t, dir, config, fmt.Sprintf("team_lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
-			term.expect("2 of 2")
+			term.sees("2 of 2")
 			if c.passphrase != "" {
 				term.send("gl")
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
-			term.expect("New version of the team lists: infra")
+			term.sees("New version of the team lists: infra")
 			term.send("\x1b")
 			time.Sleep(200 * time.Millisecond) // or Esc and g would be Alt+g
 			term.send("g\r")
-			term.expect("db01.example.com")
+			term.sees("db01.example.com")
 			term.send("\x1b[B\r")
-			term.expect("Team list infra taken over")
+			term.sees("Team list infra taken over")
 
 			// A change goes back the same way.
 			term.send("ge")
-			term.expect("gate.example.com")
+			term.sees("KIND", "gate.example.com")
 			term.send("n\r")
-			term.expect("New host in the team list infra")
+			term.sees("New host in the team list infra")
 			term.send("db02.example.com\r")
-			term.expect("w saves them")
+			term.sees("w saves them")
 			term.send("w")
-			term.expect("Save on gate")
+			term.sees("Save on gate")
 			term.send("\x1b[B\r")
 			if name == "asks each time" {
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
-			term.expect("Use the new version of infra")
+			term.sees("Use the new version of infra")
 			term.send("\x1b[B\r")
-			term.expect("Team list infra taken over")
+			term.sees("Team list infra taken over")
 			if data, err := os.ReadFile(list); err != nil || !strings.HasSuffix(string(data), "\n  - name: db02.example.com\n") && !strings.Contains(string(data), "  - name: db02.example.com\njump_hosts:") {
 				t.Errorf("error %v, list:\n%s", err, data)
 			}
@@ -583,15 +583,13 @@ Host *
 	start("gate")
 	in, done = use()
 	term := openSSC(t, dir, config)
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("4")
-	term.expect("2 of 2")
-	term.expect("shared")
+	term.sees("2 of 2", "shared")
 	term.send("\x1b[Bd")
-	term.expect("Really disconnect gate at once?")
-	term.expect("web01")
+	term.sees("Really disconnect gate at once?", "web01")
 	term.send("\x1b[B\r")
-	term.expect("gate disconnected")
+	term.sees("gate disconnected")
 	select {
 	case err := <-done:
 		if err == nil {
