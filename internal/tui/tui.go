@@ -365,6 +365,8 @@ func (m *model) command(name string) tea.Cmd {
 		return m.load(true)
 	case ":":
 		m.askCommand()
+	case "?":
+		m.openMenu(m.keysMenu())
 	case "m":
 		if d := m.rowMenu(); d != nil {
 			m.openMenu(d)

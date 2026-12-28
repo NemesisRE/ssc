@@ -483,6 +483,51 @@ func TestAutoReach(t *testing.T) {
 	}
 }
 
+func TestKeysMenu(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
+	typed(m, "?")
+	s := screen(m)
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-6, 0"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q is missing:\n%s", want, s)
+		}
+	}
+	for _, key := range []string{"q", "?", "enter", "esc"} { // they do nothing else here
+		if cmd := press(m, key); m.menu != nil || cmd != nil {
+			t.Errorf("%s must only close the list", key)
+		}
+		typed(m, "?")
+	}
+	typed(m, "esc")
+	typed(m, "?", "t")
+	if m.menu == nil || m.menu.title == "Keys" {
+		t.Error("t must open the tags")
+	}
+	typed(m, "esc", "2", "?")
+	if s := screen(m); !strings.Contains(s, "In this view: Patterns") || strings.Contains(s, "jump host on or off") {
+		t.Errorf("the keys of another view:\n%s", s)
+	}
+	typed(m, "esc", "s", "?")
+	if m.menu != nil || m.query != "?" {
+		t.Error("? is text in the search")
+	}
+
+	// In a small window, the last keys can be reached by scrolling.
+	typed(m, "esc", "1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	typed(m, "?")
+	if s := screen(m); !strings.Contains(s, "In this view: Hosts") {
+		t.Errorf("the list must begin at its top:\n%s", s)
+	}
+	for range 40 {
+		typed(m, "down")
+	}
+	if s := screen(m); !strings.Contains(s, "clear the search") {
+		t.Errorf("the end is missing:\n%s", s)
+	}
+}
+
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")

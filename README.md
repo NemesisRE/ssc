@@ -77,6 +77,7 @@ ssc -F file     # use another config
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
+| `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
 | `g` | Team lists |
 | `,` | Settings: theme, icons, colors, language |
