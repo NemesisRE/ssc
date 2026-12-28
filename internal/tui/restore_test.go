@@ -1,0 +1,31 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestRestoreBackup takes a deletion back.
+func TestRestoreBackup(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	typed(m, "B")
+	if m.menu != nil || m.status != "There is no backup that differs from your files." {
+		t.Fatalf("status %q", m.status)
+	}
+	n := len(m.survey.Hosts)
+	typed(m, "D", "down", "enter")
+	if len(m.survey.Hosts) != n-1 {
+		t.Fatalf("not deleted: %q", m.status)
+	}
+	typed(m, "B", "enter")
+	if got := screen(m); !strings.Contains(got, "+   ") && !strings.Contains(got, "+ Host") {
+		t.Errorf("no difference:\n%s", got)
+	}
+	if typed(m, "enter"); m.menu == nil || m.menu.dialog {
+		t.Fatal("Enter has to go back to the list")
+	}
+	typed(m, "enter", "down", "enter")
+	if len(m.survey.Hosts) != n || !strings.HasPrefix(m.status, "Restored: config.d/10-work.conf") {
+		t.Errorf("%d hosts, %q", len(m.survey.Hosts), m.status)
+	}
+}

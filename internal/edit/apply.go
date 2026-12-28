@@ -144,15 +144,15 @@ func (e Editor) Apply(ctx context.Context, p *Plan) (*Result, error) {
 		}
 	}
 	res := &Result{}
+	now := time.Now() // the same for all files, so that they come back together
 	for _, c := range p.Changes {
-		if !c.exists {
-			continue
-		}
-		backup, err := e.backup(c)
+		backup, err := e.backup(c, now)
 		if err != nil {
 			return nil, errors.New(i18n.Tf("no backup possible, nothing was changed: %v", err))
 		}
-		res.Backups = append(res.Backups, backup)
+		if c.exists {
+			res.Backups = append(res.Backups, backup)
+		}
 	}
 	for i, c := range p.Changes {
 		if err := c.apply(); err != nil {
@@ -215,8 +215,9 @@ func (e Editor) compare(p *Plan, after *sshconfig.Survey) ([]string, error) {
 	return changed, nil
 }
 
-// backup copies a file to config.backup, which no usual Include covers.
-func (e Editor) backup(c FileChange) (string, error) {
+// backup copies a file to config.backup, which no usual Include covers. A file that
+// does not exist yet leaves an empty one.
+func (e Editor) backup(c FileChange, at time.Time) (string, error) {
 	folder := filepath.Dir(e.Path)
 	rel, err := filepath.Rel(folder, c.Path)
 	if err != nil {
@@ -226,8 +227,8 @@ func (e Editor) backup(c FileChange) (string, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "", err
 	}
-	name := strings.ReplaceAll(filepath.ToSlash(rel), "/", "_") + "."
-	path := filepath.Join(folder, name+time.Now().Format("20060102-150405.000000"))
+	name := flatName(rel) + "."
+	path := filepath.Join(folder, name+at.Format(stampFormat))
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // in the user's SSH folder
 	if err != nil {
 		return "", err
@@ -250,7 +251,7 @@ func prune(folder, name string) {
 	var own []string
 	for _, entry := range entries {
 		stamp, ok := strings.CutPrefix(entry.Name(), name)
-		if _, err := time.Parse("20060102-150405.000000", stamp); ok && err == nil {
+		if _, err := time.Parse(stampFormat, stamp); ok && err == nil {
 			own = append(own, entry.Name())
 		}
 	}

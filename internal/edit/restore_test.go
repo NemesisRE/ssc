@@ -1,0 +1,90 @@
+package edit
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDiff(t *testing.T) {
+	show := func(before, after string) string {
+		var out strings.Builder
+		for _, l := range (FileChange{before: []byte(before), after: []byte(after)}).Diff() {
+			if l.Op == 0 {
+				l.Text = "..."
+			} else {
+				out.WriteByte(l.Op)
+			}
+			out.WriteString(l.Text + "|")
+		}
+		return out.String()
+	}
+	for _, c := range [][3]string{
+		{"a\nb\nc\n", "a\nx\nc\n", " a|-b|+x| c|"},
+		{"", "a\n", "+a|"},
+		{"a\n", "", "-a|"},
+		{"1\n2\n3\n4\n5\n6\n7\n", "1\n2\n3\n4\n5\n6\n", "...| 5| 6|-7|"},
+		{"1\n2\n3\n4\n5\n6\n7\n8\n9\n", "0\n1\n2\n3\n4\n5\n6\n7\n8\n", "+0| 1| 2|...| 7| 8|-9|"},
+		{"a\nb\nc\nd\n", "b\nx\nd\n", "-a| b|-c|+x| d|"},
+	} {
+		if got := show(c[0], c[1]); got != c[2] {
+			t.Errorf("%q to %q: got %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	root := filepath.FromSlash("/home/me/.ssh")
+	e := Editor{Path: filepath.Join(root, "config")}
+	for name, want := range map[string]string{
+		"config": "config", "config.d_10_work.conf": "config.d/10_work.conf", "other_file": "other_file", "config.d_": "config.d_",
+	} {
+		if got := e.origin(name); got != filepath.Join(root, filepath.FromSlash(want)) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// TestRestore takes back a change to two files, one of them new, and then takes
+// back that.
+func TestRestore(t *testing.T) {
+	e, work := setup(t)
+	created := filepath.Join(filepath.Dir(work), HostFile)
+	before := get(t, work)
+	moved, err := e.Move(t.Context(), e.Blocks(e.Survey.Hosts[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.Apply(t.Context(), moved.Plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := get(t, created)
+	e.Survey = res.Survey
+	list, err := e.Backups()
+	if err != nil || len(list) != 1 || len(list[0].Files) != 2 {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	p, err := e.Restore(t.Context(), list[0].Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err = e.Apply(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(created); get(t, work) != before || !os.IsNotExist(err) {
+		t.Errorf("%q, %v", get(t, work), err)
+	}
+	e.Survey = res.Survey
+	// The first backup is the same as now, so only the one of the restoring is left.
+	if list, err = e.Backups(); err != nil || len(list) != 1 {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	if p, err = e.Restore(t.Context(), list[0].Files); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Apply(t.Context(), p); err != nil || get(t, created) != after {
+		t.Errorf("%v", err)
+	}
+}

@@ -111,7 +111,7 @@ func TestCreateEditDelete(t *testing.T) {
 	if current(m) != "www" || len(m.tagsOf(m.visible(tabHosts)[m.cursor[tabHosts]])) != 1 {
 		t.Errorf("selected %q, status %q", current(m), m.status)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(dir, "config.backup")); len(entries) != 1 {
+	if entries, _ := os.ReadDir(filepath.Join(dir, "config.backup")); len(entries) != 2 { // the first one is empty
 		t.Errorf("%d backups", len(entries))
 	}
 	typed(m, "D", "enter") // the first choice is to cancel

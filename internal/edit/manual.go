@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -43,7 +44,7 @@ func (e Editor) Manually(ctx context.Context, path string, line int) (*Manual, e
 	if m.before, err = os.ReadFile(path); err != nil { //nolint:gosec // a file of the user's SSH config
 		return nil, err
 	}
-	if m.backup, err = e.backup(FileChange{Path: path, before: m.before}); err != nil {
+	if m.backup, err = e.backup(FileChange{Path: path, before: m.before}, time.Now()); err != nil {
 		return nil, errors.New(i18n.Tf("no backup possible, nothing was changed: %v", err))
 	}
 	return m, nil
