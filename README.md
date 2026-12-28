@@ -5,8 +5,9 @@
 **Your SSH hosts in one shared list, for your team or all your computers, used with plain `ssh`.**
 
 [![CI](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml)
-[![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-A42E2B?logo=gnu&logoColor=white)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/NemesisRE/ssc?label=Release&logo=github)](https://github.com/NemesisRE/ssc/releases)
+[![Go](https://img.shields.io/github/go-mod/go-version/NemesisRE/ssc?label=Go&logo=go&logoColor=white&color=00ADD8)](go.mod)
+[![License](https://img.shields.io/github/license/NemesisRE/ssc?label=License&logo=gnu&logoColor=white&color=A42E2B)](LICENSE)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-supported-999999?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4)

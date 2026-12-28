@@ -1,8 +1,8 @@
 # Security
 
-Please do not open an issue for a vulnerability. Tell the maintainer
-[@NemesisRE](https://github.com/NemesisRE) directly instead. Once this
-repository is public, use **Security → Report a vulnerability**.
+Please do not open an issue for a vulnerability. Use
+[**Security → Report a vulnerability**](https://github.com/NemesisRE/ssc/security/advisories/new)
+instead, so that only the maintainer can read it.
 
 Only the latest release gets fixes.
 
