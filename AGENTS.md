@@ -20,7 +20,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/sshconfig` | Reads config files, finds problems, asks `ssh -G` |
 | `internal/edit` | Changes config files: plan, backup, write, check, undo |
 | `internal/inventory` | Finds hosts in `known_hosts`, the hosts file and Ansible inventories |
-| `internal/control` | Shared connections to jump hosts, and tunnels |
+| `internal/control` | Shared connections to jump hosts and tunnels, and those that others have started |
 | `internal/reach` | Checks whether the SSH server of a host answers |
 | `internal/connect` | `ssc ssh`: starts the real `ssh` and learns of successful logins |
 | `internal/hold` | Keeps the login to a jump host open on Windows |

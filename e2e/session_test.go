@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -552,4 +553,176 @@ Host *
 	if got := checker.Check(t.Context(), web01); got.State != reach.Up {
 		t.Errorf("with a connection: %+v", got)
 	}
+}
+
+// TestSharedConnections looks at connections that ssc has not started, ends them
+// in both ways and removes the file of a dead one.
+func TestSharedConnections(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	port := sshd(t, dir, "server", key+".pub")
+	config := filepath.Join(dir, "config")
+	writeFile(t, config, fmt.Sprintf(`
+Host gate
+  HostName localhost
+Host web01
+  HostName localhost
+  ProxyJump gate
+Host other
+  HostName 127.0.0.2
+Host *.example
+  HostName 127.0.0.1
+Host *
+  Port %d
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  ControlPath %s/cm-%%C
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, port, me.Username, key, dir, filepath.Join(dir, "known_hosts")))
+	master := cmp.Or(os.Getenv("SSC_TEST_SSH"), "ssh") // to try another version
+	r := sshconfig.Resolver{Config: config}
+	start := func(host string) string {
+		t.Helper()
+		if out, err := exec.CommandContext(t.Context(), master, "-F", config, "-f", "-N", "-M", host).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", host, err, out)
+		}
+		t.Cleanup(func() {
+			_ = exec.Command("ssh", "-F", config, "-O", "exit", host).Run()
+		})
+		return r.Resolve(t.Context(), host).ControlPath
+	}
+	gate := start("gate")
+	start("a.example") // only a pattern knows it
+	var guessed []control.Known
+	l, err := net.Listen("unix", r.Resolve(t.Context(), "other").ControlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	_ = l.Close()
+	agent, err := net.Listen("unix", filepath.Join(dir, "agent.sock")) // of another program
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agent.Close() })
+
+	survey, err := sshconfig.Take(t.Context(), config, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := control.New(r)
+	m.Dir = filepath.Join(dir, "run")
+	m.SSH.SSH = master
+	asked := 0
+	look := func() map[string]control.Connection {
+		t.Helper()
+		out := map[string]control.Connection{}
+		for _, c := range m.Connections(t.Context(), m.Known(survey), func() []control.Known {
+			asked++
+			return guessed
+		}) {
+			name := c.Destination()
+			if len(c.Names) > 0 {
+				name = c.Names[0]
+			}
+			out[name] = c
+		}
+		return out
+	}
+	got := look()
+	if len(got) != 3 || asked != 1 {
+		t.Fatalf("connections %+v, asked %d times", got, asked)
+	}
+	if c := got["gate"]; c.State != control.Open || c.PID == 0 || c.Socket != gate || time.Since(c.Since) > time.Minute {
+		t.Errorf("gate: %+v", c)
+	}
+	if c := got["a.example"]; c.State != control.Open || len(c.Names) != 0 {
+		t.Errorf("a host that is not in the config: %+v", c)
+	}
+	set := r.Resolve(t.Context(), "a.example")
+	guessed = []control.Known{{Name: "a.example", Socket: set.ControlPath, Settings: set}}
+	if c := look()["a.example"]; len(c.Names) != 1 || c.Known.Settings.HostName != "127.0.0.1" {
+		t.Errorf("a host that ssc has guessed: %+v", c)
+	}
+	if c := got["other"]; c.State != control.Dead {
+		t.Errorf("a dead one: %+v", c)
+	}
+	if err := m.Remove(t.Context(), got["gate"]); err == nil {
+		t.Fatal("the socket of a living connection must stay")
+	}
+	if err := m.Remove(t.Context(), got["other"]); err != nil {
+		t.Error(err)
+	}
+
+	// A connection in use survives Finish, but not Disconnect.
+	use := func() (in io.WriteCloser, done chan error) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), master, "-F", config, "gate", "echo ready; cat")
+		in, _ = cmd.StdinPipe()
+		out, _ := cmd.StdoutPipe()
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(out, make([]byte, len("ready\n"))); err != nil {
+			t.Fatal(err)
+		}
+		done = make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		return in, done
+	}
+	in, done := use()
+	if c := look()["gate"]; c.Details.Known && len(c.Details.Sessions) != 1 {
+		t.Errorf("sessions %+v", c.Details)
+	} else {
+		t.Logf("details: %+v", c.Details)
+	}
+	if err := m.Finish(t.Context(), got["gate"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := look()["gate"]; ok {
+		t.Error("nothing new may use the connection")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the session has ended: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	_ = in.Close()
+	if err := <-done; err != nil {
+		t.Errorf("the session failed: %v", err)
+	}
+
+	start("gate")
+	in, done = use()
+	term := openSSC(t, dir, config)
+	term.expect("3 of 3")
+	term.send("6")
+	term.expect("2 of 2")
+	term.expect("shared")
+	term.send("\x1b[Bd")
+	term.expect("Really disconnect gate at once?")
+	term.expect("web01")
+	term.send("\x1b[B\r")
+	term.expect("gate disconnected")
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("the session must be cut off, not end by itself")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the session must end")
+	}
+	_ = in.Close()
+	term.send("q")
+	term.exits()
 }

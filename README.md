@@ -61,7 +61,7 @@ ssc -F file     # use another config
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `5`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, check |
+| `Tab` or `1` to `6`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, sockets, check |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
@@ -73,6 +73,7 @@ ssc -F file     # use another config
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `Space`, `a`, `l`, `i` | In the import view: select, all or none, target, Ansible inventory |
+| `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
@@ -163,6 +164,27 @@ are different:
   token work only through the agent, and Kerberos does not work.
 - The jump host has to be reached directly, not through another one.
 - Tunnels end with ssc, and they cannot ask for a password.
+
+### Shared connections
+
+The socket view, `6`, shows the connections that `ssh` shares through a `ControlPath`,
+also those that you have opened without ssc: where they lead to, how long they are open
+and which process keeps them. With OpenSSH 10.3 or newer it also shows what uses them.
+
+`Enter` offers two ways to end a connection:
+
+- **After the last session** (`ssh -O stop`): What runs in it goes on, but nothing new can
+  use it. The connection leaves the list at once, because `ssh` can no longer be asked
+  about it. If nothing uses it, it ends right away.
+- **At once** (`ssh -O exit`): Everything that runs through it ends, also in other
+  windows. ssc asks first and lists the hosts behind it. `d` leads there directly.
+
+The name of a socket is often only a hash (`%C`). ssc compares it with the hosts of your
+config, with earlier connections through ssc and with `known_hosts`. For others it shows
+the command that started the connection, if the process still tells. A file that a crash
+has left behind can be removed.
+
+On Windows, `ssh` has no such sockets. There the view shows what ssc keeps open.
 
 ### Reachability
 

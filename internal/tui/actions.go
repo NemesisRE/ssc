@@ -39,7 +39,7 @@ func (m *model) actions() []action {
 	}
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
-		tabImport: i18n.T("create selected"),
+		tabImport: i18n.T("create selected"), tabShared: i18n.T("end the connection"),
 	}[m.tab]
 	if t := m.target(); m.tab == tabImport && t == fileTarget {
 		enter = i18n.T("write selected to a file")
@@ -57,6 +57,7 @@ func (m *model) actions() []action {
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
 	letter(m.editable(), 'd', true, i18n.T("delete"))
+	letter(m.tab == tabShared, 'd', true, i18n.T("disconnect"))
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}

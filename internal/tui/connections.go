@@ -18,6 +18,7 @@ type (
 	openMsg struct {
 		bastions map[string]bool
 		tunnels  map[string]bool
+		shared   []control.Connection // all of them, also those that ssc has not started
 	}
 	tickMsg struct{}
 	// actionMsg ends an attempt to open or close something in the background.
@@ -36,7 +37,7 @@ func (m *model) refresh() tea.Cmd {
 	if m.survey == nil {
 		return nil
 	}
-	bastions, tunnels := m.survey.Bastions, m.tunnelHosts()
+	bastions, tunnels, shared := m.survey.Bastions, m.tunnelHosts(), m.lookUpShared()
 	return func() tea.Msg {
 		msg := openMsg{bastions: map[string]bool{}, tunnels: map[string]bool{}}
 		for _, b := range bastions {
@@ -45,6 +46,7 @@ func (m *model) refresh() tea.Cmd {
 		for _, h := range tunnels {
 			msg.tunnels[h] = m.control.TunnelOpen(m.ctx, h)
 		}
+		msg.shared = shared(msg)
 		return msg
 	}
 }
