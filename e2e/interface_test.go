@@ -79,8 +79,18 @@ func TestFromNothing(t *testing.T) {
 	term.send(enter)
 	term.sees("web01 saved", "backup in")
 	says("web01", "user admin", "proxyjump gate")
-	if list, _ := filepath.Glob(filepath.Join(dir, "config.backup", "*hosts.conf.*")); len(list) != 1 {
+	if list, _ := filepath.Glob(filepath.Join(dir, "config.backup", "*hosts.conf.*")); len(list) != 2 { // the first one is empty
 		t.Errorf("backups %q", list)
+	}
+	term.send("B")
+	term.sees("Backups, from before each change", filepath.FromSlash("config.d/00-ssc-hosts.conf"))
+	term.send(enter)
+	term.sees("Restore the state from before", "-   User admin")
+	term.send("\x1b[B" + enter)
+	term.sees("Restored: " + filepath.FromSlash("config.d/00-ssc-hosts.conf"))
+	says("web01", "proxyjump gate")
+	if text, err := os.ReadFile(hosts); err != nil || strings.Contains(string(text), "User admin") {
+		t.Errorf("%v\n%s", err, text)
 	}
 
 	service := freePort(t)

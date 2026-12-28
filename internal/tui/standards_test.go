@@ -19,6 +19,7 @@ var meanings = map[string][]string{
 	"a": {"reachable, all or none"},
 	"A": {"log in"},
 	"b": {"jump host on or off"},
+	"B": {"restore a backup"},
 	"c": {"correct"},
 	"C": {"check the setup of the SSH config"},
 	"d": {"details"},

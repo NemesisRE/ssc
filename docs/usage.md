@@ -39,6 +39,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import and the export |
 | `Space`, `a`, `i` | In the import and the export: select, reachable or all or none, Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
+| `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |

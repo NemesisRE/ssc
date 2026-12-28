@@ -21,6 +21,17 @@ ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers t
 add the line, or to create the file if you have none. It leaves files alone that
 [chezmoi](https://www.chezmoi.io) manages, and files outside of `~/.ssh`.
 
+## Restore a backup
+
+`B` lists the files as they were before each change, the newest first. Versions that are
+the same as now are left out. `Enter` shows the difference: what comes back is green with
+a `+`, what goes away is red with a `-`. If a change went to several files, you can
+restore them together or one of them.
+
+Everything that has changed in the file since then goes away too. The present version
+gets a backup of its own, so you can take this step back as well. As after every change,
+ssc asks `ssh` whether it can use the result.
+
 ## Move entries to the files of ssc
 
 `v` moves entries from your own files to the ones in the table above: the selected one,

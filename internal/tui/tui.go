@@ -500,6 +500,10 @@ func (m *model) command(name string) tea.Cmd {
 		case m.tab == tabCheck:
 			return m.fixProblem()
 		}
+	case "B":
+		if m.survey != nil {
+			m.askBackup()
+		}
 	case "C":
 		if m.survey != nil {
 			return m.askSetup()

@@ -106,6 +106,7 @@ func (m *model) actions() []action {
 	if !m.tab.permanent() {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: "Esc", text: i18n.T("back")})
 	}
+	every('B', true, i18n.T("restore a backup"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
