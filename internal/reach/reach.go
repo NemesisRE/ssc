@@ -54,6 +54,8 @@ type Checker struct {
 	Timeout time.Duration
 	// Dial connects through a login that ssc holds. ok is false if there is none.
 	Dial func(context.Context, sshconfig.Settings) (conn net.Conn, ok bool, err error)
+	// NoLogin only uses a jump host that is connected already.
+	NoLogin bool
 }
 
 // Check waits for the first line of the SSH server of a host. Behind a jump
@@ -119,6 +121,10 @@ func (c Checker) through(ctx context.Context, proxyJump, address string) Result 
 		"-o", "BatchMode=yes",
 		"-o", "ControlMaster=no", // use a shared connection, but do not become one
 		"-o", "PermitLocalCommand=no",
+	}
+	if c.NoLogin {
+		// Only a new connection runs the command, so it fails at once.
+		options = append(options, "-o", "ProxyCommand=false")
 	}
 	if before := hops[:len(hops)-1]; len(before) > 0 {
 		options = append(options, "-J", strings.Join(before, ","))

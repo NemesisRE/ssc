@@ -18,13 +18,17 @@ import (
 const reachAtOnce = 6
 
 type (
-	// reachState is what the checks have found out, by host name.
+	// reachState is what the checks have found out.
 	reachState struct {
-		results map[string]reachResult
+		results map[string]reachResult // by reachTarget.target
 		waiting map[string]bool
 		run     []string // hosts of the checks since nothing was waiting
 		skipped string   // why hosts were left out
 		slots   chan struct{}
+
+		file  string               // keeps results between starts
+		auto  map[string]bool      // checks in the background that nobody asked for
+		tried map[string]time.Time // when they started last
 	}
 	reachResult struct {
 		reach.Result
@@ -36,25 +40,36 @@ type (
 	}
 	reachMsg struct {
 		host   string
+		target string
 		result reach.Result
+		auto   bool
 		// rest are more hosts behind the same jump host. They wait for the first
 		// one, so that a jump host that refuses the login is asked only once.
 		rest []reachTarget
 	}
 )
 
-// checkReach checks hosts of the survey. It never runs by itself: servers count
-// connections without a login, and may block an address that makes too many.
-func (m *model) checkReach(hosts []int) tea.Cmd {
-	r := &m.reach
+func (r *reachState) prepare() {
 	if r.results == nil {
 		r.results, r.waiting = map[string]reachResult{}, map[string]bool{}
+		r.auto, r.tried = map[string]bool{}, map[string]time.Time{}
 		r.slots = make(chan struct{}, reachAtOnce)
 	}
+}
+
+// jumpLoop reports whether ssh would start itself without end.
+func (m *model) jumpLoop() bool {
+	return slices.ContainsFunc(m.survey.Problems, func(p sshconfig.Problem) bool { return p.Kind == sshconfig.JumpLoop })
+}
+
+// checkReach checks hosts of the survey that the user has asked for.
+func (m *model) checkReach(hosts []int) tea.Cmd {
+	r := &m.reach
+	r.prepare()
 	if len(r.waiting) == 0 {
 		r.run, r.skipped = nil, ""
 	}
-	loop := slices.ContainsFunc(m.survey.Problems, func(p sshconfig.Problem) bool { return p.Kind == sshconfig.JumpLoop })
+	loop := m.jumpLoop()
 	behind := map[string][]reachTarget{}
 	var now []tea.Cmd
 	for _, i := range hosts {
@@ -73,17 +88,17 @@ func (m *model) checkReach(hosts []int) tea.Cmd {
 			r.skipped = i18n.Tf("Connect %s first, with b.", b.Name)
 			continue
 		}
-		delete(r.results, t.name)
+		delete(r.results, t.target())
 		r.waiting[t.name] = true
 		r.run = append(r.run, t.name)
 		if dest == "" || shared {
-			now = append(now, m.reachCommand(t, nil))
+			now = append(now, m.reachCommand(t, nil, false))
 		} else {
 			behind[dest] = append(behind[dest], t)
 		}
 	}
 	for _, list := range behind {
-		now = append(now, m.reachCommand(list[0], list[1:]))
+		now = append(now, m.reachCommand(list[0], list[1:], false))
 	}
 	if len(now) == 0 {
 		if len(r.waiting) == 0 && r.skipped != "" {
@@ -104,42 +119,48 @@ func (m *model) bastion(dest string) (sshconfig.Bastion, bool) {
 	return sshconfig.Bastion{}, false
 }
 
-func (m *model) reachCommand(t reachTarget, rest []reachTarget) tea.Cmd {
-	checker, slots := reach.Checker{SSH: m.resolver, Timeout: reach.Timeout, Dial: m.control.Dial}, m.reach.slots
+func (m *model) reachCommand(t reachTarget, rest []reachTarget, auto bool) tea.Cmd {
+	checker, slots := reach.Checker{SSH: m.resolver, Timeout: reach.Timeout, Dial: m.control.Dial, NoLogin: auto}, m.reach.slots
 	return func() tea.Msg {
 		slots <- struct{}{}
 		defer func() { <-slots }()
-		return reachMsg{host: t.name, result: checker.Check(m.ctx, t.settings), rest: rest}
+		return reachMsg{host: t.name, target: t.target(), result: checker.Check(m.ctx, t.settings), rest: rest, auto: auto}
 	}
 }
 
 func (m *model) reached(msg reachMsg) tea.Cmd {
 	r := &m.reach
-	set := func(name string) {
-		delete(r.waiting, name)
-		r.results[name] = reachResult{msg.result, m.now()}
+	if msg.auto {
+		return m.autoReached(msg)
 	}
-	set(msg.host)
+	set := func(name, target string) {
+		delete(r.waiting, name)
+		r.results[target] = reachResult{msg.result, m.now()}
+	}
+	set(msg.host, msg.target)
 	var next []tea.Cmd
 	for _, t := range msg.rest {
 		if msg.result.State == reach.Unknown {
-			set(t.name)
+			set(t.name, t.target())
 		} else {
-			next = append(next, m.reachCommand(t, nil))
+			next = append(next, m.reachCommand(t, nil, false))
 		}
 	}
 	if len(r.waiting) > 0 {
 		m.sayWaiting()
 		return tea.Batch(next...)
 	}
+	m.saveChecks()
 	if len(r.run) == 1 {
 		text, why, _ := m.reachText(r.run[0])
-		m.say(i18n.Tf("%s reachable: %s", r.run[0], text+", "+why), r.results[r.run[0]].State != reach.Up)
+		result, _ := m.reachResult(r.run[0])
+		m.say(i18n.Tf("%s reachable: %s", r.run[0], text+", "+why), result.State != reach.Up)
 		return nil
 	}
 	count := map[reach.State]int{}
 	for _, name := range r.run {
-		count[r.results[name].State]++
+		result, _ := m.reachResult(name)
+		count[result.State]++
 	}
 	text := i18n.Tf("%d reachable, %d not", count[reach.Up], count[reach.Down])
 	if n := count[reach.Unknown]; n > 0 {
@@ -161,13 +182,23 @@ func (m *model) sayWaiting() {
 	m.say(i18n.Tf("Checking hosts, %d of %d done …", len(r.run)-len(r.waiting), len(r.run)), false)
 }
 
+// reachResult returns the last result for a host with its current settings.
+func (m *model) reachResult(host string) (reachResult, bool) {
+	i := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == host })
+	if i < 0 {
+		return reachResult{}, false
+	}
+	r, ok := m.reach.results[reachTarget{host, m.survey.Settings[i]}.target()]
+	return r, ok
+}
+
 // reachText describes what is known about a host and why. Both are "" if it was
 // not checked.
 func (m *model) reachText(host string) (text, why string, look lipgloss.Style) {
 	if m.reach.waiting[host] {
 		return i18n.T("checking …"), "", dim
 	}
-	r, ok := m.reach.results[host]
+	r, ok := m.reachResult(host)
 	if !ok {
 		return "", "", dim
 	}
@@ -198,7 +229,7 @@ func (m *model) reachMark(host string) (string, lipgloss.Style) {
 	if m.reach.waiting[host] {
 		return "… ", dim
 	}
-	switch m.reach.results[host].State {
+	switch r, _ := m.reachResult(host); r.State {
 	case reach.Up:
 		return "✓ ", good
 	case reach.Down:
