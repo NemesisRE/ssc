@@ -370,7 +370,7 @@ func renderTitle(symbol, text string) string {
 	if style != theme.P10k {
 		return heading.Render(text)
 	}
-	return renderPieces(powerline([]segment{newSegment(text, heading.Background(raised))}, true), detailInner)
+	return renderPieces(powerline([]segment{newSegment(text, heading.Background(raised))}, true), detailMin-detailFrame)
 }
 
 // pill renders a short text on a background, with round ends if the font has them.

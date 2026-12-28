@@ -616,12 +616,20 @@ func (m *model) rightClick(x, y int) {
 	}
 }
 
-// permanent reports whether a view is always among the titles.
+// permanent reports whether a view is more than a short visit, which Esc ends.
 func (t tab) permanent() bool { return t != tabImport && t != tabTeam }
 
 // shown reports whether a view is among the titles now.
 func (m *model) shown(t tab) bool {
-	return t.permanent() || t == m.tab || t == tabTeam && len(m.unsaved()) > 0
+	switch t {
+	case m.tab:
+		return true
+	case tabTeam:
+		return len(m.unsaved()) > 0
+	case tabCheck: // 0 opens it anyway
+		return m.survey != nil && len(m.survey.Problems) > 0
+	}
+	return t.permanent()
 }
 
 func (m *model) nextTab(step tab) tab {
