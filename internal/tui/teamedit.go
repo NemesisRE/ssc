@@ -141,7 +141,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 	i, selected := m.selected()
 	switch name {
 	case "n":
-		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), help: menuHelp(), items: []menuItem{
+		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), items: []menuItem{
 			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, team.Host{}) }},
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
 		}})
@@ -182,7 +182,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 
 // teamListMenu chooses the list of the view.
 func (m *model) teamListMenu() *menu {
-	d := &menu{title: i18n.T("Edit which list?"), help: menuHelp()}
+	d := &menu{title: i18n.T("Edit which list?"), enter: i18n.T("edit")}
 	for i, l := range m.team.lists {
 		label := stateMark(l.source.Name == m.edited().source.Name) + l.source.Name
 		if n := len(l.edits); n > 0 {
@@ -190,7 +190,7 @@ func (m *model) teamListMenu() *menu {
 		}
 		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.editTeamList(i) }})
 	}
-	d.items = append(d.items, menuItem{label: noMarker + i18n.T("New or further list"), run: func() tea.Cmd { m.askTeamList(); return nil }})
+	d.items = append(d.items, menuItem{label: noMarker + i18n.T("New or further list"), enter: i18n.T("new list"), run: func() tea.Cmd { m.askTeamList(); return nil }})
 	return d
 }
 
@@ -210,7 +210,7 @@ func (m *model) askDropDraft(l *teamList) {
 		m.clamp()
 		return nil
 	}
-	m.openMenu(&menu{title: i18n.T("Undo changes that are not saved?"), help: menuHelp(), items: []menuItem{
+	m.openMenu(&menu{title: i18n.T("Undo changes that are not saved?"), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 		{label: i18n.Tf("Undo the last one: %s", l.edits[len(l.edits)-1].Title()), run: last},
 		{label: i18n.Tf("Undo all %d", len(l.edits)), run: all},
@@ -252,7 +252,7 @@ func (m *model) quit() tea.Cmd {
 	if len(names) == 0 {
 		return tea.Quit
 	}
-	m.openMenu(&menu{title: i18n.Tf("Changes not saved in: %s", strings.Join(names, ", ")), help: menuHelp(), items: []menuItem{
+	m.openMenu(&menu{title: i18n.Tf("Changes not saved in: %s", strings.Join(names, ", ")), items: []menuItem{
 		{label: i18n.T("Back to ssc"), run: func() tea.Cmd { return nil }},
 		{label: i18n.T("Quit without saving"), run: func() tea.Cmd { return tea.Quit }},
 	}})

@@ -81,14 +81,16 @@ func (m *model) tagMenu() {
 	}
 	names, list := m.survey.Hosts[host].Names(), m.ownTags(host)
 	create := func() { m.askTagText(names, "") }
-	d := &menu{title: i18n.Tf("Tags of %s", names[0]), help: i18n.T("n new, e edit, d delete, Esc closes")}
-	d.keys = []menuKey{{key: 'n', text: i18n.T("new"), run: func(int) { create() }}}
+	d := &menu{title: i18n.Tf("Tags of %s", names[0])}
+	d.keys = []menuKey{{key: 'n', text: i18n.T("new tag"), run: func(int) { create() }}}
 	if len(list) == 0 {
-		d.items = []menuItem{{label: i18n.T("No tags yet, n creates one"), run: func() tea.Cmd { create(); return nil }}}
+		d.items = []menuItem{{label: i18n.T("No tags yet"), run: func() tea.Cmd { create(); return nil }}}
+		d.same = 'n'
 		m.addTeamTags(d, host)
 		m.openMenu(d)
 		return
 	}
+	d.same = 'e'
 	change := func(i int) { m.askTagText(names, list[i]) }
 	d.keys = append(d.keys, menuKey{key: 'e', text: i18n.T("edit"), run: change}, menuKey{key: 'd', text: i18n.T("delete"), run: func(i int) {
 		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
@@ -135,7 +137,6 @@ func (m *model) setTag(names []string, old, text string, replace bool) {
 		m.prompt = nil
 		m.openMenu(&menu{
 			title: i18n.Tf("Conflict: %s and %s exclude each other", conflict.New, conflict.Old),
-			help:  menuHelp(),
 			items: []menuItem{
 				{label: i18n.Tf("Replace %s with %s", conflict.Old, conflict.New), run: func() tea.Cmd {
 					m.setTag(names, old, text, true)
@@ -230,7 +231,7 @@ func (m *model) passesFilter(host int, fields []field) bool {
 func (m *model) filterMenu() *menu {
 	d := &menu{
 		title:  i18n.T("Filter"),
-		help:   i18n.T("Enter turns on or off, Esc closes"),
+		enter:  i18n.T("on or off"),
 		stay:   true,
 		reopen: m.filterMenu,
 	}

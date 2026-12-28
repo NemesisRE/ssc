@@ -59,7 +59,7 @@ func (l teamList) latest() team.List {
 
 // askTarget asks where the hosts of the import tab go.
 func (m *model) askTarget() {
-	d := &menu{title: i18n.T("Write the selected hosts to"), help: menuHelp()}
+	d := &menu{title: i18n.T("Write the selected hosts to")}
 	add := func(name, label string) {
 		d.items = append(d.items, menuItem{label: stateMark(name == m.target()) + label, run: func() tea.Cmd {
 			if name == m.target() {
@@ -240,7 +240,7 @@ func (m *model) publishImport(users bool) {
 
 // askExport shows what goes into the file.
 func (m *model) askExport(l team.List, notes []string) {
-	d := &menu{title: i18n.Tf("Write %d hosts to a file?", len(l.Hosts)), help: menuHelp(), items: []menuItem{
+	d := &menu{title: i18n.Tf("Write %d hosts to a file?", len(l.Hosts)), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 		{label: i18n.T("Choose the file"), run: func() tea.Cmd {
 			m.askExportPath(l)

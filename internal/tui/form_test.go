@@ -536,7 +536,7 @@ func TestKeysMenu(t *testing.T) {
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
-	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), "b      jump host on or off") {
+	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " b       jump host on or off") {
 		t.Fatalf("no menu for the row:\n%s", screen(m))
 	}
 	typed(m, "t") // the keys of the view work in the menu
@@ -551,8 +551,8 @@ func TestRowMenuAndCommands(t *testing.T) {
 	if m.menu == nil || m.menu.title != "gate" {
 		t.Fatalf("a right click must open the menu of its row:\n%s", screen(m))
 	}
-	x, top, _, _, _ := m.menuBox(m.menu)
-	m.Update(tea.MouseClickMsg{X: x + 3, Y: top + 3, Button: tea.MouseLeft}) // the second item, edit
+	box := m.menuBox(m.menu)
+	m.Update(tea.MouseClickMsg{X: box.x + 3, Y: box.y + 3, Button: tea.MouseLeft}) // the second item, edit
 	if m.form == nil {
 		t.Errorf("the click must edit the host:\n%s", screen(m))
 	}

@@ -87,9 +87,9 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 		m.say(oneLine(err.Error()), true)
 		return nil
 	}
-	d := &menu{title: title, help: menuHelp(), items: []menuItem{
+	d := &menu{title: title, items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
-		{label: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
+		{label: yes, enter: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
 		{heading: true},
 	}}
 	for _, c := range p.Changes {
@@ -324,7 +324,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 
 // askTunnelKind is the first step for a new tunnel.
 func (m *model) askTunnelKind(host string) {
-	d := &menu{title: i18n.T("New tunnel"), help: menuHelp()}
+	d := &menu{title: i18n.T("New tunnel")}
 	for _, k := range []sshconfig.ForwardKind{sshconfig.LocalForward, sshconfig.RemoteForward, sshconfig.DynamicForward} {
 		d.items = append(d.items, menuItem{label: tunnelTitle(k), run: func() tea.Cmd {
 			return m.tunnelForm(nil, nil, edit.Tunnel{Host: host, Kind: k})
@@ -412,7 +412,10 @@ func (m *model) changeTunnel(h sshconfig.Host, remove bool) tea.Cmd {
 	case 1:
 		return change(0)
 	}
-	d := &menu{title: i18n.Tf("Forwards of %s", h.Name), help: menuHelp()}
+	d := &menu{title: i18n.Tf("Forwards of %s", h.Name), enter: i18n.T("edit")}
+	if remove {
+		d.enter = i18n.T("delete")
+	}
 	for i, t := range list {
 		d.items = append(d.items, menuItem{label: strings.TrimSpace(t.Kind.Keyword() + " " + t.Listen + " " + t.Target), run: func() tea.Cmd { return change(i) }})
 	}
@@ -460,7 +463,7 @@ func (m *model) fixSelectedPattern() {
 }
 
 func (m *model) askPatternFix(problem sshconfig.Problem) {
-	d := &menu{title: i18n.Tf("Replace %s by", problem.Subject), help: menuHelp()}
+	d := &menu{title: i18n.Tf("Replace %s by", problem.Subject)}
 	for _, s := range problem.Suggestions {
 		label := i18n.Tf("Hosts: %s", s)
 		if strings.Contains(s, "?") {

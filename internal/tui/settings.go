@@ -20,7 +20,7 @@ func styleName(id string) string {
 
 // settingsMenu changes ssc's own settings. A change shows at once.
 func (m *model) settingsMenu() *menu {
-	d := &menu{title: i18n.T("Settings"), help: menuHelp(), stay: true, reopen: m.settingsMenu}
+	d := &menu{title: i18n.T("Settings"), stay: true, reopen: m.settingsMenu}
 	group := func(title string) { d.items = append(d.items, menuItem{label: title, heading: true}) }
 	add := func(on bool, label, key string, value any) {
 		d.items = append(d.items, menuItem{label: stateMark(on) + label, run: func() tea.Cmd {

@@ -14,7 +14,6 @@ import (
 // menu is a list of choices above the current view.
 type menu struct {
 	title  string
-	help   string
 	items  []menuItem
 	cursor int
 	side   int  // cells to the right, for lines wider than the window
@@ -25,8 +24,13 @@ type menu struct {
 	keys   []menuKey      // more actions for the current item
 	at     *[2]int        // column and line of the mouse, nil for the usual place
 	info   bool           // only to read, there is nothing to choose
+	enter  string         // what Enter does, "select" by default
+	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
 }
+
+// noEnter leaves Enter out of the hints, because it does nothing useful.
+const noEnter = "-"
 
 // menuKey is a letter that does something with the item under the cursor.
 type menuKey struct {
@@ -35,11 +39,15 @@ type menuKey struct {
 	run  func(item int)
 	// start is run for what goes on in the background or in the terminal.
 	start func(item int) tea.Cmd
+	can   func(item int) bool // nil if it works for every item
 }
+
+func (k menuKey) works(item int) bool { return k.can == nil || k.can(item) }
 
 type menuItem struct {
 	label   string
-	key     string  // runs the item at once
+	key     string  // runs the item at once, and stands in front of it
+	enter   string  // what Enter does here, if it differs from the menu
 	heading bool    // not selectable
 	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
@@ -52,8 +60,9 @@ type prompt struct {
 	enter   string // what Enter does, "save" by default
 	err     string
 	suggest []string
-	picked  int  // position in matches, -1 for the text itself
-	typed   bool // the text has changed
+	keys    map[string]string // the key of a suggestion
+	picked  int               // position in matches, -1 for the text itself
+	typed   bool              // the text has changed
 	submit  func(string) tea.Cmd
 }
 
@@ -88,9 +97,9 @@ func (p *prompt) menu() *menu {
 	if title == "" {
 		title = i18n.T("Suggestions")
 	}
-	d := &menu{title: title, help: i18n.T("↑ ↓ select, Tab takes it over, or just type"), cursor: p.picked}
+	d := &menu{title: title, cursor: p.picked}
 	for _, s := range list {
-		d.items = append(d.items, menuItem{label: s, run: func() tea.Cmd { return p.submit(s) }})
+		d.items = append(d.items, menuItem{label: s, key: p.keys[s], run: func() tea.Cmd { return p.submit(s) }})
 	}
 	return d
 }
@@ -139,7 +148,7 @@ func (m *model) menuKey(name string) tea.Cmd {
 		}
 	}
 	for _, k := range m.menu.keys {
-		if name == string(k.key) {
+		if name == string(k.key) && k.works(m.menu.cursor) {
 			d := m.menu
 			m.menu = nil
 			if k.start != nil {
@@ -241,72 +250,117 @@ func editText(text string, msg tea.KeyPressMsg, name string) string {
 	return in.value()
 }
 
-// menuBox returns the menu's position and how many items fit.
-func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
-	width = max(ansi.StringWidth(d.title), ansi.StringWidth(d.help))
-	if len(d.items) > m.height-m.layout().head-5 {
-		width += 14 // for the note that there is more
+// menuBox says where a menu is and what it shows.
+type menuBox struct {
+	x, y, width int
+	rows, first int
+	caps        int       // width of the keys in front of the items
+	note        int       // 1 with a line that says how much is left
+	foot        [][]piece // keys, if the last line has no room for them
+}
+
+// box works out the place of a menu and how many items fit.
+func (m *model) menuBox(d *menu) menuBox {
+	b := menuBox{width: ansi.StringWidth(d.title)}
+	for _, it := range d.items {
+		if it.key != "" {
+			b.caps = max(b.caps, ansi.StringWidth(it.key)+hintGap+2)
+		}
 	}
 	for _, it := range d.items {
-		width = max(width, ansi.StringWidth(it.label)+2, piecesWidth(it.pieces))
+		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, piecesWidth(it.pieces))
 	}
-	full := width
-	width = max(1, min(width, m.width-6))
-	d.side = max(0, min(d.side, full-width))
+	full := b.width
+	most := max(1, m.width-6)
+	b.foot = m.foot(min(max(b.width, 30), most))
+	for _, l := range b.foot {
+		b.width = max(b.width, piecesWidth(l))
+	}
+	b.width = max(1, min(b.width, most))
+	d.side = max(0, min(d.side, full-b.width))
 	top := m.layout().head
-	rows = min(len(d.items), m.height-top-5)
-	rows = max(1, rows)
-	first = max(0, d.cursor-rows+1)
+	room := m.height - top - 4 - len(b.foot) // the frame, the title and the last line
+	b.rows = len(d.items)
+	if b.rows > room {
+		b.rows, b.note = room-1, 1
+	}
+	b.rows = max(1, b.rows)
 	// Show the heading above the first item as well.
-	if d.cursor < rows {
-		first = 0
+	if d.cursor >= b.rows {
+		b.first = d.cursor - b.rows + 1
 	}
-	d.scroll = min(d.scroll, max(0, len(d.items)-rows-first))
-	first += d.scroll
-	x, y = 0, m.height-rows-5 // right above the last line, where the prompt is
-	if d.at != nil {          // beside the mouse, but completely visible
-		x = max(0, min(d.at[0], m.width-width-4))
-		y = max(top, min(d.at[1], m.height-rows-5))
+	d.scroll = min(d.scroll, max(0, len(d.items)-b.rows-b.first))
+	b.first += d.scroll
+	height := b.rows + b.note + len(b.foot) + 4
+	b.y = m.height - height // right above the last line, where the prompt is
+	if d.at != nil {        // beside the mouse, but completely visible
+		b.x = max(0, min(d.at[0], m.width-b.width-4))
+		b.y = max(top, min(d.at[1], m.height-height))
 	}
-	return x, y, width, rows, first
+	return b
 }
 
 func (m *model) renderMenu(d *menu, screen string) string {
-	x, y, width, rows, first := m.menuBox(d)
-	lines := []string{heading.Background(panel).Render(m.fit(d.title, width))}
-	for i := first; i < min(first+rows, len(d.items)); i++ {
+	b := m.menuBox(d)
+	lines := []string{heading.Background(panel).Render(m.fit(d.title, b.width))}
+	// line shows pieces with a common background, or the part that fits.
+	line := func(pieces []piece, back lipgloss.Style, side int) string {
+		var text strings.Builder
+		for _, p := range pieces {
+			if p.style.GetBackground() == (lipgloss.NoColor{}) {
+				p.style = p.style.Background(back.GetBackground())
+			}
+			text.WriteString(p.style.Render(p.text))
+		}
+		text.WriteString(back.Render(strings.Repeat(" ", max(0, side+b.width-piecesWidth(pieces)))))
+		if side == 0 {
+			return ansi.Truncate(text.String(), b.width, "…")
+		}
+		return ansi.Cut(text.String(), side, side+b.width)
+	}
+	plain := base.Background(panel)
+	for i := b.first; i < min(b.first+b.rows, len(d.items)); i++ {
 		it := d.items[i]
-		text := m.window("  "+sshconfig.Clean(it.label), d.side, width)
+		label := sshconfig.Clean(it.label)
 		switch {
 		case it.pieces != nil:
-			var b strings.Builder
-			for _, p := range it.pieces {
-				b.WriteString(p.style.Background(panel).Render(p.text))
-			}
-			b.WriteString(base.Background(panel).Render(strings.Repeat(" ", max(0, d.side+width-piecesWidth(it.pieces)))))
-			if text = ansi.Cut(b.String(), d.side, d.side+width); d.side == 0 {
-				text = ansi.Truncate(b.String(), width, "…")
-			}
+			lines = append(lines, line(it.pieces, plain, d.side))
+			continue
 		case it.heading:
-			text = dim.Background(panel).Render(m.window(sshconfig.Clean(it.label), d.side, width))
-		case i == d.cursor:
-			text = selected.Render(m.window(marker+sshconfig.Clean(it.label), d.side, width))
-		default:
-			text = base.Background(panel).Render(text)
+			lines = append(lines, dim.Background(panel).Render(m.window(label, d.side, b.width)))
+			continue
 		}
-		lines = append(lines, text)
+		look, mark := plain, noMarker
+		if i == d.cursor {
+			look, mark = selected, marker
+		}
+		if it.key == "" {
+			lines = append(lines, look.Render(m.window(mark+strings.Repeat(" ", b.caps)+label, d.side, b.width)))
+			continue
+		}
+		chip := " " + it.key + " "
+		lines = append(lines, line([]piece{
+			{text: mark, style: look},
+			{text: chip, style: keycap()},
+			{text: strings.Repeat(" ", b.caps-ansi.StringWidth(chip)) + label, style: look},
+		}, look, d.side))
 	}
-	help := d.help
-	if first+rows < len(d.items) {
-		help = "↓ " + i18n.Tf("%d more", len(d.items)-first-rows) + " · " + help
+	if b.note > 0 {
+		text := ""
+		if more := len(d.items) - b.first - b.rows; more > 0 {
+			text = "↓ " + i18n.Tf("%d more", more)
+		}
+		lines = append(lines, dim.Background(panel).Render(m.fit(text, b.width)))
 	}
-	lines = append(lines, dim.Background(panel).Render(m.window(help, d.side, width)))
+	for _, pieces := range b.foot {
+		lines = append(lines, line(pieces, plain, 0))
+	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
 		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 	canvas.Compose(lipgloss.NewCompositor(
 		lipgloss.NewLayer(screen),
-		lipgloss.NewLayer(box).X(x).Y(y).Z(1),
+		lipgloss.NewLayer(box).X(b.x).Y(b.y).Z(1),
 	))
 	return canvas.Render()
 }
@@ -314,18 +368,21 @@ func (m *model) renderMenu(d *menu, screen string) string {
 // itemAt returns the item of an open menu at that place, or -1, and whether the
 // place is inside of the menu.
 func (m *model) itemAt(d *menu, x, y int) (item int, inside bool) {
-	left, top, width, rows, first := m.menuBox(d)
-	if x < left || x >= left+width+4 || y < top || y >= top+rows+4 {
+	b := m.menuBox(d)
+	if x < b.x || x >= b.x+b.width+4 || y < b.y || y >= b.y+b.rows+b.note+len(b.foot)+3 {
 		return -1, false
 	}
-	item = y - top - 2 + first // border and title
-	if y < top+2 || item >= first+rows || item >= len(d.items) || d.items[item].heading {
+	item = y - b.y - 2 + b.first // border and title
+	if y < b.y+2 || item >= b.first+b.rows || item >= len(d.items) || d.items[item].heading {
 		return -1, true
 	}
 	return item, true
 }
 
 func (m *model) clickMenu(x, y int) tea.Cmd {
+	if cmd, done := m.clickFoot(m.menu, x, y); done {
+		return cmd
+	}
 	item, inside := m.itemAt(m.menu, x, y)
 	switch {
 	case !inside:
@@ -337,9 +394,25 @@ func (m *model) clickMenu(x, y int) tea.Cmd {
 	return m.choose()
 }
 
+// clickFoot presses the key in the foot of a menu.
+func (m *model) clickFoot(d *menu, x, y int) (cmd tea.Cmd, done bool) {
+	b := m.menuBox(d)
+	for i, pieces := range b.foot {
+		for _, z := range m.zonesOf(strip{x: b.x + 2, y: b.y + 2 + b.rows + b.note + i, pieces: pieces}) {
+			if y == z.y && x >= z.from && x < z.to {
+				return z.click(), true
+			}
+		}
+	}
+	return nil, false
+}
+
 // clickPrompt chooses a suggestion. A click elsewhere closes the prompt.
 func (m *model) clickPrompt(x, y int) (cmd tea.Cmd, done bool) {
 	if d := m.prompt.menu(); d != nil {
+		if cmd, done := m.clickFoot(d, x, y); done {
+			return cmd, true
+		}
 		if item, inside := m.itemAt(d, x, y); inside {
 			if item < 0 {
 				return nil, true
@@ -350,5 +423,3 @@ func (m *model) clickPrompt(x, y int) (cmd tea.Cmd, done bool) {
 	m.prompt = nil
 	return nil, false
 }
-
-func menuHelp() string { return i18n.T("↑ ↓ select, Enter runs, Esc closes") }

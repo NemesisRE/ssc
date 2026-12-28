@@ -1,0 +1,133 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+)
+
+// A key looks the same wherever it is named: in the last line, in menus and in the
+// overview. The last line has the keys of an open menu, or its foot if there is not
+// enough room.
+
+func keycap() lipgloss.Style { return accent.Background(raised).Bold(true) }
+
+// hint is a key that works now.
+type hint struct {
+	key  tea.KeyPressMsg
+	name string
+	text string
+}
+
+const hintGap = 2
+
+func (h hint) width() int { return ansi.StringWidth(h.name+h.text) + 3 }
+
+func (h hint) pieces() []piece {
+	return []piece{{text: " " + h.name + " ", style: keycap(), key: h.key}, {text: " " + h.text, style: base, key: h.key}}
+}
+
+func hintsWidth(list []hint) int {
+	w := 0
+	for _, h := range list {
+		w += h.width() + hintGap
+	}
+	return max(0, w-hintGap)
+}
+
+func renderHints(list []hint) []piece {
+	var out []piece
+	for _, h := range list {
+		out = append(append(out, h.pieces()...), piece{text: strings.Repeat(" ", hintGap)})
+	}
+	return out
+}
+
+// menuHints are the keys of the open menu that do something now.
+func (d *menu) hints() []hint {
+	var out []hint
+	enter, same := d.enter, d.same
+	if enter == "" {
+		enter = i18n.T("select")
+	}
+	choices := 0
+	for i, it := range d.items {
+		if it.heading {
+			continue
+		}
+		choices++
+		if i != d.cursor {
+			continue
+		}
+		switch {
+		case it.enter != "":
+			enter, same = it.enter, 0
+		case it.label == i18n.T("Cancel"):
+			enter, same = i18n.T("cancel"), 0
+		}
+	}
+	if !d.info && same == 0 && enter != noEnter {
+		out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEnter}, "Enter", enter})
+	}
+	for _, k := range d.keys {
+		if k.works(d.cursor) {
+			name := string(k.key)
+			if k.key == same {
+				name = "Enter/" + name
+			}
+			out = append(out, hint{char(k.key), name, k.text})
+		}
+	}
+	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", i18n.T("close")})
+	if choices > 1 {
+		out = append(out, hint{name: "↑ ↓", text: i18n.T("move")})
+	}
+	return out
+}
+
+// splitHints puts all keys into the last line, or none of them if one had no room.
+// They are then in the menu above, so that nobody has to look at two places. The
+// arrows come last, and nobody misses them.
+func splitHints(list []hint, room int) (line, rest []hint) {
+	if hintsWidth(list) <= room {
+		return list, nil
+	}
+	if last := len(list) - 1; last >= 0 && list[last].key.Code == 0 {
+		list = list[:last]
+	}
+	if hintsWidth(list) <= room {
+		return list, nil
+	}
+	return nil, list
+}
+
+// foot returns the keys if the last line has no room for them, in lines of the width.
+func (m *model) foot(width int) [][]piece {
+	if m.menu == nil && m.prompt == nil {
+		return nil
+	}
+	_, rest := m.lastLine()
+	var out [][]piece
+	for len(rest) > 0 {
+		n := 1
+		for n < len(rest) && hintsWidth(rest[:n+1]) <= width {
+			n++
+		}
+		pieces := renderHints(rest[:n])
+		out = append(out, pieces[:len(pieces)-1]) // without the gap at the end
+		rest = rest[n:]
+	}
+	return out
+}
+
+// fitHints leaves out what does not fit, instead of showing half of it.
+func fitHints(list []hint, room int) []hint {
+	for len(list) > 0 && hintsWidth(list) > room {
+		list = list[:len(list)-1]
+	}
+	return list
+}

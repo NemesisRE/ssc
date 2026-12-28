@@ -340,7 +340,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 func teamTitle() string { return i18n.T("Shared lists") }
 
 func (m *model) teamMenu() *menu {
-	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, e edit, r refresh, l log in, d stop using, Esc closes")}
+	d := &menu{title: teamTitle()}
 	// g opens this menu, so gg leads to the first row, as in Vim.
 	d.other = func(name string) (tea.Cmd, bool) {
 		if name != "g" {
@@ -352,47 +352,39 @@ func (m *model) teamMenu() *menu {
 	}
 	defer func() {
 		if m.team.outdated && !m.newLists() { // taking over a list updates all files
-			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists, Enter updates them"), run: m.updateListFiles})
+			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
 		}
 	}()
-	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
+	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.askTeamList() }}
 	if len(m.team.lists) == 0 {
-		d.help = i18n.T("n new, Esc closes")
-		d.keys = []menuKey{add}
-		d.items = []menuItem{{label: i18n.T("No list yet, n adds one"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		d.keys, d.same = []menuKey{add}, 'n'
+		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
 		return d
 	}
 	for i, l := range m.team.lists {
-		state := i18n.T("up to date")
+		state, enter := i18n.T("up to date"), noEnter
 		switch {
 		case m.team.fetching:
 			state = i18n.T("is being fetched")
 		case l.next != nil:
-			state = i18n.T("new version, Enter shows it")
+			state, enter = i18n.T("new version"), i18n.T("show changes")
 		case l.missing:
-			state = i18n.T("does not exist yet, e fills it")
+			state = i18n.T("does not exist yet")
 		case l.err != "":
 			state = i18n.T("not up to date")
 		}
 		if !l.since.IsZero() {
 			state += ", " + i18n.Tf("in use since %s", l.since.Format("2006-01-02 15:04"))
 		}
-		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, run: func() tea.Cmd { return m.takeOver(i) }})
+		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.takeOver(i) }})
 	}
-	onList := func(do func(int) tea.Cmd) func(int) tea.Cmd {
-		return func(i int) tea.Cmd {
-			if i >= len(m.team.lists) { // the row about the files
-				return nil
-			}
-			return do(i)
-		}
-	}
+	onList := func(i int) bool { return i < len(m.team.lists) } // not on the row about the files
 	d.keys = []menuKey{
 		add,
-		{key: 'e', text: i18n.T("edit"), start: onList(m.editTeamList)},
+		{key: 'e', text: i18n.T("edit"), start: m.editTeamList, can: onList},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
-		{key: 'l', text: i18n.T("log in"), start: onList(m.loginTeam)},
-		{key: 'd', text: i18n.T("stop using"), start: onList(m.removeTeamList)},
+		{key: 'l', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
+		{key: 'd', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},
 	}
 	for _, l := range m.team.lists {
 		if l.err != "" {
