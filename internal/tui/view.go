@@ -19,9 +19,11 @@ import (
 const (
 	minWidth     = 40
 	minHeight    = 8
-	detailInner  = 41
-	detailWidth  = detailInner + 5
 	detailFrom   = 110 // show details beside the list from this width on
+	detailMin    = 46
+	detailShare  = 35  // percent of the window, as soon as the list has listRoom
+	listRoom     = 100 // enough for all columns with common names
+	detailFrame  = 5
 	columnGap    = 2
 	maxCellWidth = 48
 
@@ -424,10 +426,17 @@ func (m *model) listInner() int { return m.listWidth() - 2*m.layout().left }
 
 func (m *model) listWidth() int {
 	if m.width >= detailFrom {
-		return m.width - detailWidth
+		return m.width - m.detailWidth()
 	}
 	return m.width
 }
+
+func (m *model) detailWidth() int {
+	return max(detailMin, min(m.width*detailShare/100, m.width-listRoom))
+}
+
+// detailInner is the width of the details without their frame.
+func (m *model) detailInner() int { return m.detailWidth() - detailFrame }
 
 func (m *model) header(t tab) []string {
 	switch t {
@@ -703,7 +712,7 @@ func (m *model) detail() []string {
 			for i, t := range list {
 				parts[i] = renderTag(t)
 			}
-			lines = append(lines, flow(parts, detailInner)...)
+			lines = append(lines, flow(parts, m.detailInner())...)
 		}
 		if _, lost := team.JoinTags(m.teamTags(i), m.ownTags(i)); len(lost) > 0 {
 			lines = append(lines, bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
@@ -725,7 +734,7 @@ func (m *model) detail() []string {
 				title(iconPattern, i18n.T("Set by a pattern"))
 				inherited = true
 			}
-			lines = append(lines, dim.Render(sshconfig.Clean(o.Key))+" "+base.Render(sshconfig.Clean(o.Block.Title())))
+			lines = append(lines, renderOrigin(o, m.detailInner())...)
 		}
 		title(iconApp, i18n.T("Without ssc"))
 		lines = append(lines, accent.Render("ssh "+sshconfig.Clean(h.Name)))
@@ -807,9 +816,9 @@ func (m *model) detail() []string {
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(b.Title())), "")
+		lines = append(lines, renderBlockTitle(b, m.detailInner())...)
 		for _, o := range b.Options {
-			lines = append(lines, dim.Render(sshconfig.Clean(o.Key))+" "+base.Render(sshconfig.Clean(o.Value)))
+			lines = append(lines, renderOption(o, m.detailInner())...)
 		}
 		if hosts, known := m.appliesTo(i); known {
 			title(iconHost, i18n.T("Applies to")+" ("+strconv.Itoa(len(hosts))+")")
@@ -835,7 +844,7 @@ func (m *model) detail() []string {
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(p.Where())))
 	}
-	return strings.Split(lipgloss.Wrap(strings.Join(lines, "\n"), detailInner, "/"), "\n")
+	return strings.Split(lipgloss.Wrap(strings.Join(lines, "\n"), m.detailInner(), "/"), "\n")
 }
 
 func (m *model) renderState(open bool, text string) string {
@@ -909,12 +918,12 @@ func (m *model) renderDetail() []string {
 	}
 	lines = lines[:height]
 	if b := m.buttons(); b.y >= 0 {
-		lines[height-1] = renderPieces(b.pieces, detailInner)
+		lines[height-1] = renderPieces(b.pieces, m.detailInner())
 	}
 	framed := m.layout().framed
 	for i := range lines {
 		if framed {
-			lines[i] = " " + pad(lines[i], detailInner) + " "
+			lines[i] = " " + pad(lines[i], m.detailInner()) + " "
 		} else {
 			lines[i] = line.Render(" │ ") + lines[i]
 		}
@@ -922,7 +931,7 @@ func (m *model) renderDetail() []string {
 	if !framed {
 		return lines
 	}
-	lines = frame(lines, detailInner+2)
+	lines = frame(lines, m.detailInner()+2)
 	for i := range lines {
 		lines[i] = " " + lines[i]
 	}

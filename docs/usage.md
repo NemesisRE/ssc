@@ -21,7 +21,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check |
+| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
 | `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestEditTeamList(t *testing.T) {
@@ -84,6 +86,44 @@ func TestEditTeamList(t *testing.T) {
 	typed(m, "u", "down", "down", "enter")
 	if len(m.unsaved()) != 0 {
 		t.Error("the draft must be gone")
+	}
+}
+
+// The check has a title only if there is something to see, but 0 always opens it.
+func TestCheckHidesWithoutProblems(t *testing.T) {
+	m := start(t, 130, 30)
+	if !strings.Contains(screen(m), "0 Check (") {
+		t.Fatalf("problems need a title:\n%s", screen(m))
+	}
+	m.survey.Problems = nil
+	if strings.Contains(screen(m), "0 Check") {
+		t.Errorf("nothing to see:\n%s", screen(m))
+	}
+	if press(m, "5", "tab"); m.tab != tabHosts {
+		t.Errorf("Tab must leave it out, view %d", m.tab)
+	}
+	if press(m, "0"); m.tab != tabCheck || !strings.Contains(screen(m), "0 Check (0)") {
+		t.Errorf("0 does not open it:\n%s", screen(m))
+	}
+	if press(m, "tab"); m.tab != tabHosts {
+		t.Errorf("Tab leads to %d", m.tab)
+	}
+}
+
+func TestDetailWidth(t *testing.T) {
+	for width, want := range map[int]int{110: 46, 130: 46, 146: 46, 150: 50, 200: 70, 300: 105} {
+		m := start(t, width, 30)
+		if got := m.detailWidth(); got != want {
+			t.Errorf("window %d: details %d, want %d", width, got, want)
+		}
+		for _, view := range []string{"1", "2", "3", "4", "5", "0", "x"} {
+			press(m, view)
+			for l := range strings.SplitSeq(screen(m), "\n") {
+				if ansi.StringWidth(l) > width {
+					t.Fatalf("window %d, view %s: %q is too wide", width, view, l)
+				}
+			}
+		}
 	}
 }
 
