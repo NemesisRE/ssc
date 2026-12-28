@@ -96,8 +96,8 @@ func colourOf(text string) lipgloss.Style {
 
 // layout says on which line each part of the screen is.
 type layout struct {
-	boxed  bool // the frame also has the tabs and the search
-	framed bool // a frame around the list, the details and the form
+	boxed  bool // frames around the tabs and the search
+	framed bool // frames around the list, the details and the form
 
 	tabs, search, filter int // filter is -1 without a line for it
 	head, rows           int // column titles and the first row
@@ -111,17 +111,19 @@ func (m *model) layout() layout {
 	filtered := len(m.filter) > 0 && m.survey != nil
 	switch {
 	case style == theme.Frames && m.height >= 14:
-		if l.boxed = roomy; l.boxed {
-			l.tabs, l.search, l.filter = 1, 3, 5
+		// A low window has no room for frames everywhere.
+		if l.boxed = m.height >= 28; l.boxed {
+			l.tabs, l.search, l.filter = 1, 4, 6
 		} else {
 			l.search, l.filter = 1, 2
 		}
 		l.framed, l.left, l.below = true, 1, 2
-		if !filtered {
+		l.head = l.filter + 1
+		if filtered {
+			l.head++
+		} else {
 			l.filter = -1
 		}
-		// The last line above the column titles is a line of the frame.
-		l.head = max(l.search, l.filter) + 2
 	case style == theme.P10k:
 		l.search, l.filter, l.head = 1, 2, 3
 		if roomy {
@@ -166,8 +168,13 @@ func (m *model) top() []strip {
 		search = append([]piece{{text: "╰─", style: line}, {text: "❯ ", style: good.Bold(true)}}, m.searchLine(m.width-6)...)
 		search = append(search, piece{text: "─╯", style: line})
 		filter = append([]piece{{text: "   "}}, filter...)
-	case l.framed:
-		return m.framedTop(l, filter)
+	case l.boxed:
+		out := m.box(0, [][]piece{padPieces(m.tabPieces(), m.width-4)})
+		out = append(out, m.box(3, m.searchBoxes())...)
+		if l.filter >= 0 {
+			out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
+		}
+		return out
 	default:
 		tabs, search = padPieces(m.tabPieces(), m.width), m.searchLine(m.width)
 	}
@@ -181,75 +188,28 @@ func (m *model) top() []strip {
 	return out
 }
 
-// framedTop returns the lines above the list and all horizontal lines of the frame.
-// The parts share their lines, because a line of its own for each would need a gap
-// of a whole row between them.
-func (m *model) framedTop(l layout, filter []piece) []strip {
-	var out []strip
-	rule := func(y int, up, down []int) {
-		out = append(out, strip{y: y, pieces: []piece{{text: ruler(m.width, up, down, y == 0 || !l.boxed && y == l.head-1, y == m.height-l.below), style: line}}})
-	}
-	var body []int
-	if m.form == nil && m.width >= detailFrom {
-		body = []int{m.listWidth() - 1}
-	}
-	rule(m.height-l.below, body, nil)
-	if !l.boxed {
-		out = append(out, strip{y: l.tabs, pieces: padPieces(m.tabPieces(), m.width)}, strip{y: l.search, pieces: m.searchLine(m.width)})
-		if l.filter >= 0 {
-			out = append(out, strip{y: l.filter, pieces: filter})
+// box draws frames around groups of pieces, side by side, on three lines.
+func (m *model) box(y int, groups [][]piece) []strip {
+	edge := func(left, right string) []piece {
+		var out []piece
+		for i, g := range groups {
+			if i > 0 {
+				out = append(out, piece{text: " "})
+			}
+			out = append(out, piece{text: left + strings.Repeat("─", piecesWidth(g)+2) + right, style: line})
 		}
-		rule(l.head-1, nil, body)
 		return out
 	}
-	side := piece{text: "│", style: line}
-	row := func(y int, groups ...[]piece) (cuts []int) {
-		pieces, x := []piece{side}, 0
-		for _, g := range groups {
-			pieces = append(append(append(pieces, piece{text: " "}), g...), piece{text: " "}, side)
-			x += piecesWidth(g) + 3
-			cuts = append(cuts, x)
+	var middle []piece
+	for i, g := range groups {
+		if i > 0 {
+			middle = append(middle, piece{text: " "})
 		}
-		out = append(out, strip{y: y, pieces: pieces})
-		return cuts[:len(cuts)-1]
+		middle = append(middle, piece{text: "│ ", style: line})
+		middle = append(middle, g...)
+		middle = append(middle, piece{text: " │", style: line})
 	}
-	buttons, room := m.searchButtons(), m.width-4
-	for _, b := range buttons {
-		room -= piecesWidth(b) + 3
-	}
-	row(l.tabs, padPieces(m.tabPieces(), m.width-4))
-	cuts := row(l.search, append([][]piece{m.searchText(room)}, buttons...)...)
-	rule(0, nil, nil)
-	rule(l.search-1, nil, cuts)
-	if l.filter >= 0 {
-		row(l.filter, cutPieces(filter, m.width-4))
-		rule(l.filter-1, cuts, nil)
-		cuts = nil
-	}
-	rule(l.head-1, cuts, body)
-	return out
-}
-
-// ruler is a horizontal line of the frame. It joins the vertical lines that end or
-// begin at the columns up and down.
-func ruler(width int, up, down []int, top, bottom bool) string {
-	out := []rune(strings.Repeat("─", width))
-	for _, x := range up {
-		out[x] = '┴'
-	}
-	for _, x := range down {
-		if out[x] = '┬'; slices.Contains(up, x) {
-			out[x] = '┼'
-		}
-	}
-	out[0], out[width-1] = '├', '┤'
-	switch {
-	case top:
-		out[0], out[width-1] = '╭', '╮'
-	case bottom:
-		out[0], out[width-1] = '╰', '╯'
-	}
-	return string(out)
+	return []strip{{y: y, pieces: edge("╭", "╮")}, {y: y + 1, pieces: middle}, {y: y + 2, pieces: edge("╰", "╯")}}
 }
 
 func (m *model) hasSearchButtons() bool { return m.width >= 80 && m.form == nil }
@@ -283,6 +243,15 @@ func (m *model) searchButtons() [][]piece {
 		}
 	}
 	return buttons
+}
+
+// searchBoxes are the search and the buttons, each for a frame of its own.
+func (m *model) searchBoxes() [][]piece {
+	buttons, room := m.searchButtons(), m.width-4
+	for _, b := range buttons {
+		room -= piecesWidth(b) + 5
+	}
+	return append([][]piece{m.searchText(room)}, buttons...)
 }
 
 // searchLine is the search with the buttons in one line without frames.

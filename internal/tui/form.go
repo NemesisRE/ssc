@@ -368,9 +368,9 @@ func (m *model) renderForm() []string {
 		return lines
 	}
 	for i := range lines {
-		lines[i] = line.Render("│ ") + pad(lines[i], width) + line.Render(" │")
+		lines[i] = " " + pad(lines[i], width) + " "
 	}
-	return lines
+	return frame(lines, width+2)
 }
 
 func (m *model) formZones() []zone {

@@ -5,39 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
-
-// Lines of the frame that meet must be joined: a vertical line above or below needs
-// a character with an arm in this direction, and the other way round.
-func TestFrameIsJoined(t *testing.T) {
-	const up, down = "│┴┼├┤╰╯", "│┬┼├┤╭╮"
-	for _, size := range [][2]int{{160, 40}, {130, 26}, {100, 30}, {130, 20}, {60, 26}, {80, 24}} {
-		for _, open := range []bool{false, true} {
-			for _, filter := range []map[string][]string{nil, {"jump": {"gate"}}} {
-				m := start(t, size[0], size[1])
-				m.filter = filter
-				m.clamp()
-				if open {
-					m.openForm(&form{title: "New host", fields: []*input{{label: "Name"}}, read: func() func() (*edit.Plan, error) { return func() (*edit.Plan, error) { return nil, nil } }})
-				}
-				var rows [][]rune
-				for l := range strings.SplitSeq(screen(m), "\n") {
-					rows = append(rows, []rune(l+strings.Repeat(" ", size[0])))
-				}
-				for y := range len(rows) - 1 {
-					for x := range size[0] {
-						above, below := strings.ContainsRune(down, rows[y][x]), strings.ContainsRune(up, rows[y+1][x])
-						if above != below {
-							t.Fatalf("%v, form %v: the frame is open at column %d of line %d:\n%s", size, open, x, y, screen(m))
-						}
-					}
-				}
-			}
-		}
-	}
-}
 
 func TestSearchLineHasButtons(t *testing.T) {
 	t.Cleanup(func() { useLook("", "", false) })
