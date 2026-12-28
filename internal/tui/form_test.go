@@ -616,13 +616,13 @@ func TestSharedConnections(t *testing.T) {
 	known := control.Known{Name: "gate", Settings: m.survey.Settings[0]}
 	gate := control.Connection{Socket: "/run/b", Names: []string{"gate"}, Known: known, PID: 42, Since: now.Add(-26 * time.Hour)}
 	dead := control.Connection{Socket: "/run/c", State: control.Dead, Since: now}
-	m.Update(openMsg{shared: []control.Connection{gate, dead}})
+	m.Update(openMsg{turn: 99, shared: []control.Connection{gate, dead}})
 	typed(m, "4")
 	if s := screen(m); !strings.Contains(s, "me@192.0.2.9:2222") || !strings.Contains(s, "1 d 2 h") || !strings.Contains(s, "42") || !strings.Contains(s, "left over") {
 		t.Errorf("screen:\n%s", s)
 	}
 	// The list changes by itself. The selection must stay with its connection.
-	m.Update(openMsg{shared: []control.Connection{{Socket: "/run/a", Names: []string{"a"}}, gate, dead}})
+	m.Update(openMsg{turn: 99, shared: []control.Connection{{Socket: "/run/a", Names: []string{"a"}}, gate, dead}})
 	if c, _ := m.selectedConnection(); c.Socket != gate.Socket {
 		t.Fatalf("selected %+v", c)
 	}
@@ -645,7 +645,7 @@ func TestSharedConnections(t *testing.T) {
 	if len(list) != 1 || list[0].Names[0] != "gate" {
 		t.Fatalf("held %+v", list)
 	}
-	m.Update(openMsg{shared: list})
+	m.Update(openMsg{turn: 99, shared: list})
 	typed(m, "enter")
 	if len(m.menu.items) != 2 {
 		t.Errorf("ssc cannot let its own connection run out: %+v", m.menu.items)

@@ -5,7 +5,6 @@ package e2e
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"fmt"
 	"io"
 	"net"
@@ -14,12 +13,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/reach"
@@ -91,119 +86,6 @@ func keygen(t *testing.T, dir, name, passphrase string) string {
 		t.Fatalf("ssh-keygen: %v\n%s", err, out)
 	}
 	return path
-}
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// terminal is a program running in a pseudo terminal.
-type terminal struct {
-	t    *testing.T
-	pty  *os.File
-	mu   sync.Mutex
-	out  bytes.Buffer
-	done chan error
-}
-
-func open(t *testing.T, cmd *exec.Cmd) *terminal {
-	t.Helper()
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 30, Cols: 120})
-	if err != nil {
-		t.Fatal(err)
-	}
-	term := &terminal{t: t, pty: f, done: make(chan error, 1)}
-	go func() { _, _ = io.Copy(term, f) }()
-	// Not after the copy: a tunnel in the background keeps the terminal open.
-	go func() { term.done <- cmd.Wait() }()
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = f.Close()
-	})
-	return term
-}
-
-func (s *terminal) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.out.Write(p)
-}
-
-func (s *terminal) send(keys string) {
-	s.t.Helper()
-	if _, err := s.pty.WriteString(keys); err != nil {
-		s.t.Fatal(err)
-	}
-}
-
-// expect waits for text and then forgets all output up to and including it.
-func (s *terminal) expect(text string) {
-	s.t.Helper()
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		s.mu.Lock()
-		screen := ansi.Strip(s.out.String())
-		_, rest, found := strings.Cut(screen, text)
-		if found {
-			s.out.Reset()
-			s.out.WriteString(rest)
-		}
-		s.mu.Unlock()
-		if found {
-			return
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("%q did not appear in:\n%s", text, screen)
-		}
-	}
-}
-
-func (s *terminal) exits() {
-	s.t.Helper()
-	select {
-	case err := <-s.done:
-		if err != nil {
-			s.t.Fatalf("ssc ended with %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		s.t.Fatal("ssc did not end")
-	}
-}
-
-// openSSC builds ssc as for a release and starts it in a terminal.
-func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
-	t.Helper()
-	bin := filepath.Join(dir, "ssc")
-	build := exec.Command("go", "build", "-o", bin, "../cmd/ssc")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	t.Cleanup(cancel)
-	// The plain theme redraws whole texts, which the tests wait for.
-	settings := filepath.Join(dir, "settings", "ssc")
-	if err := os.MkdirAll(settings, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(settings, "config.yaml"), "theme: plain\n"+strings.Join(more, ""))
-	cmd := exec.CommandContext(ctx, bin, "-F", config)
-	// ssc's own files go to the test directory. ssh does not look at HOME.
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",
-		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_STATE_HOME="+filepath.Join(dir, "state"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
-	return open(t, cmd)
 }
 
 // TestSessionThroughBastion opens a shell on a target that only the bastion
@@ -431,14 +313,6 @@ Host *
 	if err := m.SpawnTunnel("web02", sshconfig.Settings{}); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Errorf("a failed login must be reported, got %v", err)
 	}
-}
-
-func reachable(port int) bool {
-	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err == nil {
-		_ = conn.Close()
-	}
-	return err == nil
 }
 
 // TestTeamListOnBastion reads a list from the jump host: without a question if

@@ -62,6 +62,7 @@ type model struct {
 	survey  *sshconfig.Survey
 	loadErr error
 	open    openMsg
+	lookups int
 	guesses guesses
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
@@ -219,17 +220,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.readConnections()
 		if msg.err != nil {
 			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
-		} else {
-			m.say(msg.done, false)
 		}
-		return m, m.refresh()
+		return m, m.refresh(msg.done)
 	case actionMsg:
 		if msg.err != nil {
 			m.say(oneLine(msg.err.Error()), true)
-		} else {
-			m.say(msg.done, false)
 		}
-		return m, m.refresh()
+		return m, m.refresh(msg.done)
 	case reachMsg:
 		return m, m.reached(msg)
 	case teamMsg:
@@ -248,7 +245,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.opened(msg)
 		return m, tea.Batch(m.fetchRemote(), m.autoReach())
 	case tickMsg:
-		return m, tea.Batch(m.refresh(), tick())
+		return m, tea.Batch(m.refresh(""), tick())
 	case tea.PasteMsg:
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
@@ -331,9 +328,9 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 		m.say(i18n.T("Config reloaded."), false)
 	}
 	if m.imports.done { // some may be in the config now
-		return tea.Batch(m.refresh(), m.scanImports(true))
+		return tea.Batch(m.refresh(""), m.scanImports(true))
 	}
-	return m.refresh()
+	return m.refresh("")
 }
 
 func (m *model) selectHost(name string) {
@@ -380,7 +377,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return m.show(m.back)
 		}
 		m.searching = false
-		m.setQuery("")
+		m.keepRow(func() { m.setQuery("") })
 	default:
 		if m.searching {
 			m.setQuery(editText(m.query, msg, name))
@@ -505,8 +502,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "f":
 		m.openMenu(m.filterMenu())
 	case "F":
-		m.filter = map[string][]string{}
-		m.clamp()
+		m.keepRow(func() { m.filter = map[string][]string{} })
 		m.saveView()
 	case "o":
 		m.openMenu(m.sortMenu())
@@ -701,6 +697,17 @@ func (m *model) findVisible(t tab) []int {
 	return out
 }
 
+// keepRow shows more rows and leaves the same one selected. The next key would
+// otherwise act on another host than the one that was just found.
+func (m *model) keepRow(show func()) {
+	row, had := m.selected()
+	show()
+	if pos := slices.Index(m.visible(m.tab), row); had && pos >= 0 {
+		m.cursor[m.tab] = pos
+	}
+	m.clamp()
+}
+
 func (m *model) rowCount() int { return len(m.visible(m.tab)) }
 
 // selected returns the index of the selected row in the survey.
@@ -742,6 +749,9 @@ func (m *model) connect(host string) tea.Cmd {
 func (m *model) foreground(s *session, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
-		return sessionMsg{host: host, done: done, err: err}
+		if err != nil {
+			return sessionMsg{host: host, err: err}
+		}
+		return sessionMsg{done: done}
 	})
 }

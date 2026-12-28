@@ -620,3 +620,34 @@ func TestTagSuggestions(t *testing.T) {
 		t.Error("a click elsewhere must close the prompt")
 	}
 }
+
+// Whoever finds a host and then clears the search or filter wants to go on with it.
+func TestFoundRowStaysSelected(t *testing.T) {
+	m := start(t, 120, 30)
+	typed(m, "s", "web", "esc")
+	if got := current(m); got != "web01_example" || m.rowCount() != 3 {
+		t.Errorf("after the search %q is selected", got)
+	}
+	m.selectHost("gate")
+	m.filter = map[string][]string{"jump": {noJump}}
+	m.clamp()
+	typed(m, "F")
+	if got := current(m); got != "gate" || m.rowCount() != 3 {
+		t.Errorf("after the filter %q is selected", got)
+	}
+}
+
+// A lookup from before a tunnel was started may end after a later one.
+func TestOldLookupIsIgnored(t *testing.T) {
+	m := start(t, 120, 30)
+	on := map[string]bool{"web01_example": true}
+	m.Update(openMsg{turn: 2, tunnels: on, done: "running"})
+	m.Update(openMsg{turn: 1})
+	if !m.open.tunnels["web01_example"] || m.status != "running" {
+		t.Errorf("tunnels %v, status %q", m.open.tunnels, m.status)
+	}
+	m.Update(openMsg{turn: 3})
+	if len(m.open.tunnels) != 0 {
+		t.Error("a newer lookup counts")
+	}
+}

@@ -3,13 +3,8 @@ package control_test
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
-	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +21,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/sshtest"
 	"github.com/NemesisRE/ssc/internal/state"
 )
 
@@ -38,88 +34,6 @@ func TestMain(m *testing.M) {
 		}
 	}
 	os.Exit(m.Run())
-}
-
-func newKey(t *testing.T) (ssh.Signer, ed25519.PrivateKey) {
-	t.Helper()
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewSignerFromKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return signer, private
-}
-
-// serve runs a small SSH server that forwards connections and answers every
-// command with greeting.
-func serve(t *testing.T, config *ssh.ServerConfig, greeting string) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = l.Close() })
-	go func() {
-		for {
-			conn, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				_, channels, requests, err := ssh.NewServerConn(conn, config)
-				if err != nil {
-					_ = conn.Close()
-					return
-				}
-				go ssh.DiscardRequests(requests)
-				for c := range channels {
-					go channel(c, greeting)
-				}
-			}()
-		}
-	}()
-	return l.Addr().String()
-}
-
-func channel(c ssh.NewChannel, greeting string) {
-	if c.ChannelType() == "direct-tcpip" {
-		var to struct {
-			Host     string
-			Port     uint32
-			From     string
-			FromPort uint32
-		}
-		_ = ssh.Unmarshal(c.ExtraData(), &to)
-		conn, err := net.Dial("tcp", net.JoinHostPort(to.Host, fmt.Sprint(to.Port)))
-		if err != nil {
-			_ = c.Reject(ssh.ConnectionFailed, "Connection refused")
-			return
-		}
-		ch, requests, err := c.Accept()
-		if err != nil {
-			return
-		}
-		go ssh.DiscardRequests(requests)
-		go func() { _, _ = io.Copy(conn, ch); _ = conn.Close() }()
-		_, _ = io.Copy(ch, conn)
-		_ = ch.Close()
-		return
-	}
-	ch, requests, err := c.Accept()
-	if err != nil {
-		return
-	}
-	for r := range requests {
-		_ = r.Reply(r.Type == "exec", nil)
-		if r.Type == "exec" {
-			_, _ = io.WriteString(ch, greeting)
-			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
-			_ = ch.Close()
-		}
-	}
 }
 
 // TestHold logs in to a jump host with a key that has a passphrase and a code,
@@ -141,39 +55,21 @@ func TestHold(t *testing.T) {
 		}
 		return filepath.ToSlash(path)
 	}
-	user, private := newKey(t)
-	block, err := ssh.MarshalPrivateKeyWithPassphrase(private, "", []byte("secret"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := write("id", string(pem.EncodeToMemory(block)))
+	user, private := sshtest.Key(t, "secret")
+	id := write("id", string(private))
 
-	bastionKey, _ := newKey(t)
-	bastionConfig := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
-		if !bytes.Equal(key.Marshal(), user.PublicKey().Marshal()) {
-			return nil, errors.New("unknown key")
-		}
-		return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{
-			KeyboardInteractiveCallback: func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
-				a, err := ask("", "", []string{"Verification code: "}, []bool{false})
-				if err != nil || len(a) != 1 || a[0] != "123456" {
-					return nil, errors.New("wrong code")
-				}
-				return nil, nil
-			},
-		}}
-	}}
-	bastionConfig.AddHostKey(bastionKey)
-	bastion := serve(t, bastionConfig, "")
-	targetKey, _ := newKey(t)
-	targetConfig := &ssh.ServerConfig{NoClientAuth: true}
-	targetConfig.AddHostKey(targetKey)
-	target := serve(t, targetConfig, "hello from the target")
+	bastionKey, _ := sshtest.Key(t, "")
+	bastion := sshtest.Serve(t, sshtest.Only(user.PublicKey(), func(code string) bool { return code == "123456" }), bastionKey, nil)
+	targetKey, _ := sshtest.Key(t, "")
+	target := sshtest.Serve(t, &ssh.ServerConfig{NoClientAuth: true}, targetKey, func(_ string, _ io.Reader, out io.Writer) uint32 {
+		_, _ = io.WriteString(out, "hello from the target")
+		return 0
+	})
 
-	port := func(address string) string { _, p, _ := net.SplitHostPort(address); return p }
-	known := write("known", knownhosts.Line([]string{target}, targetKey.PublicKey())+"\n")
-	config := write("config", fmt.Sprintf("Host gate\n  HostName 127.0.0.1\n  Port %s\n  IdentityFile \"%s\"\n  IdentitiesOnly yes\n  IdentityAgent none\nHost web01\n  HostName 127.0.0.1\n  Port %s\n  ProxyJump gate\nHost *\n  User me\n  UserKnownHostsFile \"%s\"\n",
-		port(bastion), id, port(target), known))
+	at := func(port int) []string { return []string{fmt.Sprintf("127.0.0.1:%d", port)} }
+	known := write("known", knownhosts.Line(at(target), targetKey.PublicKey())+"\n")
+	config := write("config", fmt.Sprintf("Host gate\n  HostName 127.0.0.1\n  Port %d\n  IdentityFile \"%s\"\n  IdentitiesOnly yes\n  IdentityAgent none\nHost web01\n  HostName 127.0.0.1\n  Port %d\n  ProxyJump gate\nHost *\n  User me\n  UserKnownHostsFile \"%s\"\n",
+		bastion, id, target, known))
 
 	ctx := context.Background()
 	r := sshconfig.Resolver{Config: config}
@@ -211,11 +107,11 @@ func TestHold(t *testing.T) {
 	if out, ok := login("secret\n123456\n"); ok || !strings.Contains(out, "not known yet") {
 		t.Fatalf("a jump host with an unknown key was accepted: %v %s", ok, out)
 	}
-	write("known", knownhosts.Line([]string{bastion}, targetKey.PublicKey())+"\n")
+	write("known", knownhosts.Line(at(bastion), targetKey.PublicKey())+"\n")
 	if out, ok := login("secret\n123456\n"); ok {
 		t.Fatalf("a jump host with a wrong key was accepted: %s", out)
 	}
-	write("known", knownhosts.Line([]string{bastion}, bastionKey.PublicKey())+"\n"+knownhosts.Line([]string{target}, targetKey.PublicKey())+"\n")
+	write("known", knownhosts.Line(at(bastion), bastionKey.PublicKey())+"\n"+knownhosts.Line(at(target), targetKey.PublicKey())+"\n")
 	if out, ok := login("secret\n\n"); ok || !strings.Contains(out, "canceled") {
 		t.Fatalf("no answer must cancel: %v %s", ok, out)
 	}

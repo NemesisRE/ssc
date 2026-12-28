@@ -19,6 +19,8 @@ type (
 		bastions map[string]bool
 		tunnels  map[string]bool
 		shared   []control.Connection // all of them, also those that ssc has not started
+		turn     int                  // counts the lookups, which can overtake each other
+		done     string               // what to say with the result
 	}
 	tickMsg struct{}
 	// actionMsg ends an attempt to open or close something in the background.
@@ -32,14 +34,18 @@ func tick() tea.Cmd {
 	return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// refresh looks up which connections are open, also those from other windows.
-func (m *model) refresh() tea.Cmd {
+// refresh looks up which connections are open, also those from other windows. It
+// says done together with the result: the next key on a tunnel that has just
+// started must stop it, not start it again.
+func (m *model) refresh(done string) tea.Cmd {
 	if m.survey == nil {
 		return nil
 	}
+	m.lookups++
+	turn := m.lookups
 	bastions, tunnels, shared := m.survey.Bastions, m.tunnelHosts(), m.lookUpShared()
 	return func() tea.Msg {
-		msg := openMsg{bastions: map[string]bool{}, tunnels: map[string]bool{}}
+		msg := openMsg{turn: turn, done: done, bastions: map[string]bool{}, tunnels: map[string]bool{}}
 		for _, b := range bastions {
 			msg.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
 		}
@@ -72,7 +78,12 @@ func (m *model) tunnelHosts() []string {
 
 // quietly runs a quick command without giving up the screen.
 func quietly(done string, f func() error) tea.Cmd {
-	return func() tea.Msg { return actionMsg{done: done, err: f()} }
+	return func() tea.Msg {
+		if err := f(); err != nil {
+			return actionMsg{err: err}
+		}
+		return actionMsg{done: done}
+	}
 }
 
 func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
