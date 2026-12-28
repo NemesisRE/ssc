@@ -89,7 +89,7 @@ func (m *model) render() string {
 	default:
 		body = m.renderList()
 	}
-	copy(lines[l.head-l.left:], body)
+	copy(lines[l.head:], body)
 	draw(m.bottom())
 	screen := strings.Join(lines, "\n")
 	if m.menu != nil {
@@ -101,15 +101,6 @@ func (m *model) render() string {
 		}
 	}
 	return screen
-}
-
-// frame puts a frame around lines of the same width.
-func frame(lines []string, width int) []string {
-	out := []string{line.Render("╭" + strings.Repeat("─", width) + "╮")}
-	for _, l := range lines {
-		out = append(out, line.Render("│")+l+line.Render("│"))
-	}
-	return append(out, line.Render("╰"+strings.Repeat("─", width)+"╯"))
 }
 
 type tabTitle struct {
@@ -415,7 +406,12 @@ func (m *model) detailWidth() int {
 }
 
 // detailInner is the width of the details without their frame.
-func (m *model) detailInner() int { return m.detailWidth() - detailFrame }
+func (m *model) detailInner() int {
+	if m.layout().framed {
+		return m.detailWidth() - 3 // the line on the left belongs to the list
+	}
+	return m.detailWidth() - detailFrame
+}
 
 func (m *model) header(t tab) []string {
 	switch t {
@@ -604,7 +600,10 @@ func (m *model) renderList() []string {
 		lines = append(lines, strings.Repeat(" ", width))
 	}
 	if m.layout().framed {
-		return frame(lines, width)
+		side := line.Render("│")
+		for i, l := range lines {
+			lines[i] = side + l + side
+		}
 	}
 	return lines
 }
@@ -844,7 +843,8 @@ func (m *model) buttons() strip {
 	if height := m.rowsHeight() + 1; !ok || m.width < detailFrom || len(m.detail()) > height-2 {
 		return strip{y: -1}
 	}
-	s := strip{x: m.listWidth() + 3, y: m.layout().head + m.rowsHeight()}
+	l := m.layout()
+	s := strip{x: m.listWidth() + 3 - 2*l.left, y: l.head + m.rowsHeight()}
 	add := func(key tea.KeyPressMsg, text string) {
 		look := chip
 		if len(s.pieces) == 0 {
@@ -907,17 +907,10 @@ func (m *model) renderDetail() []string {
 	framed := m.layout().framed
 	for i := range lines {
 		if framed {
-			lines[i] = " " + pad(lines[i], m.detailInner()) + " "
+			lines[i] = " " + pad(lines[i], m.detailInner()) + line.Render(" │")
 		} else {
 			lines[i] = line.Render(" │ ") + lines[i]
 		}
-	}
-	if !framed {
-		return lines
-	}
-	lines = frame(lines, m.detailInner()+2)
-	for i := range lines {
-		lines[i] = " " + lines[i]
 	}
 	return lines
 }
