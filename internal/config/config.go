@@ -36,17 +36,18 @@ type Config struct {
 	TeamLists []TeamList `yaml:"team_lists"` // the first one wins
 }
 
-// TeamList is where a list of hosts comes from, either Git or File.
+// TeamList is where a list of hosts comes from, one of Git, SSH and File.
 type TeamList struct {
 	Name string `yaml:"name"`
 	Git  string `yaml:"git,omitempty"`
-	Path string `yaml:"path,omitempty"` // the file in the repository
+	SSH  string `yaml:"ssh,omitempty"`  // a host, usually a jump host
+	Path string `yaml:"path,omitempty"` // the file in the repository or on the host
 	File string `yaml:"file,omitempty"`
 }
 
 // Source returns the list as one that keeps its state below dir.
 func (t TeamList) Source(dir string) team.Source {
-	return team.Source{Name: t.Name, Git: t.Git, Path: t.Path, File: xdg.Expand(t.File), Dir: filepath.Join(dir, t.Name)}
+	return team.Source{Name: t.Name, Git: t.Git, SSH: t.SSH, Path: t.Path, File: xdg.Expand(t.File), Dir: filepath.Join(dir, t.Name)}
 }
 
 // DefaultPath returns the settings file of the current user.

@@ -181,7 +181,7 @@ func (s *terminal) exits() {
 }
 
 // openSSC builds ssc as for a release and starts it in a terminal.
-func openSSC(t *testing.T, dir, config string) *terminal {
+func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
 	t.Helper()
 	bin := filepath.Join(dir, "ssc")
 	build := exec.Command("go", "build", "-o", bin, "../cmd/ssc")
@@ -196,7 +196,7 @@ func openSSC(t *testing.T, dir, config string) *terminal {
 	if err := os.MkdirAll(settings, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(settings, "config.yaml"), "theme: plain\n")
+	writeFile(t, filepath.Join(settings, "config.yaml"), "theme: plain\n"+strings.Join(more, ""))
 	cmd := exec.CommandContext(ctx, bin, "-F", config)
 	// ssc's own files go to the test directory. ssh does not look at HOME.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",
@@ -435,4 +435,72 @@ func reachable(port int) bool {
 		_ = conn.Close()
 	}
 	return err == nil
+}
+
+// TestTeamListOnBastion reads a list from the jump host: without a question if
+// ssh can log in by itself, and otherwise as soon as there is a connection.
+func TestTeamListOnBastion(t *testing.T) {
+	for name, c := range map[string]struct{ passphrase, options string }{
+		"key only":       {},
+		"shared login":   {passphrase: "secret", options: "ControlPath @DIR@/cm-%C"},
+		"asks each time": {passphrase: "secret"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			me, err := user.Current()
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := keygen(t, dir, "id", c.passphrase)
+			writeFile(t, filepath.Join(dir, "greeting"), "Authorized users only\n")
+			port := sshd(t, dir, "bastion", key+".pub", "Banner "+filepath.Join(dir, "greeting"))
+			config := filepath.Join(dir, "config")
+			writeFile(t, config, fmt.Sprintf(`Include %s/config.d/*
+Host gate
+  HostName 127.0.0.1
+  Port %d
+  IdentityFile %s
+  %s
+Host web01
+  HostName localhost
+  ProxyJump gate
+Host *
+  User %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, dir, port, key, strings.ReplaceAll(c.options, "@DIR@", dir), me.Username, filepath.Join(dir, "known_hosts")))
+			t.Cleanup(func() { _ = exec.Command("ssh", "-F", config, "-O", "exit", "gate").Run() })
+			if err := os.Mkdir(filepath.Join(dir, "config.d"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			list := filepath.Join(dir, "the team's $(hosts).yaml")
+			writeFile(t, list, "version: 1\nhosts:\n  - {name: db01.example.com, jump: gate}\njump_hosts:\n  - {name: gate, address: gate.example.com}\n")
+
+			term := openSSC(t, dir, config, fmt.Sprintf("team_lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
+			term.expect("2 of 2")
+			if c.passphrase != "" {
+				term.send("gl")
+				term.expect("Enter passphrase")
+				term.send(c.passphrase + "\r")
+			}
+			term.expect("New version of the team lists: infra")
+			term.send("\x1b")
+			time.Sleep(200 * time.Millisecond) // or Esc and g would be Alt+g
+			term.send("g\r")
+			term.expect("db01.example.com")
+			term.send("\x1b[B\r")
+			term.expect("Team list infra taken over")
+			term.send("q")
+			term.exits()
+			if data, err := os.ReadFile(filepath.Join(dir, "config.d", "zz-ssc-team.conf")); err != nil || !strings.Contains(string(data), "db01.example.com") {
+				t.Errorf("error %v, file:\n%s", err, data)
+			}
+		})
+	}
 }

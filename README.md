@@ -194,22 +194,23 @@ a host, `a` all of them, and `Enter` creates the selected ones after a preview. 
 no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
 
 `l` chooses where the hosts go: into your SSH config, into a [team list](#team-lists) or
-into a file.
-For a team list, the view shows what the list lacks, including hosts of your own config,
-and selects nothing by itself. `Enter` writes all selected hosts in one commit, together
-with the jump hosts that they need. The preview also offers to write the users that differ
-from your local one. Hosts behind several jump hosts are not offered,
-because a list cannot describe them.
+into a file. For a team list, the view shows what the list lacks, including hosts of
+your own config, and selects nothing by itself. `Enter` writes all selected hosts in one
+commit, together with the jump hosts that they need. The preview also offers to write
+the users that differ from your local one. Hosts behind several jump hosts are not
+offered, because a list cannot describe them.
 
-For a file, the view shows all hosts, also those from team lists. The file is a team list
-in YAML that you can put on a jump host, for example with `scp`. Only you can read it at
-first, so give others access there with `chmod`. A later export replaces the file, but
-ssc never replaces one that it did not export.
+For a file, the view shows all hosts, also those from team lists. The file is a team
+list in YAML that you can put on a jump host, for example with `scp`. Only you can read
+it at first, so give others access there with `chmod`. They add it as
+`bastion:/srv/ssc/hosts.yaml`, see [team lists](#team-lists). A later export replaces
+the file, but ssc never replaces one that it did not export.
 
 ### Team lists
 
 A team can share its hosts and jump hosts in a YAML file, in a Git repository such as
-one on GitLab or GitHub, or in a local file. `g` shows your lists, `n` adds one:
+one on GitLab or GitHub, on a jump host, or in a local file. `g` shows your lists, `n`
+adds one:
 
 ```yaml
 # hosts.yaml
@@ -230,6 +231,10 @@ hosts:
   have seen what changes. Jump hosts come first, because your logins go through them.
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
+- **On a jump host:** Enter `bastion:/srv/ssc/hosts.yaml` after `n`. ssc reads the file with
+  your `ssh`, as soon as the jump host is connected, and never writes there. `l` in the
+  list connects it if a code is needed. On Windows, a jump host that ssc can keep open
+  needs `l`, and its own login, each time.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
   list in the terminal, where Git can ask for one.
 - **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
@@ -276,6 +281,9 @@ team_lists:               # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
     path: hosts.yaml      # file in the repository, this is the default
+  - name: ops
+    ssh: bastion          # a host that your ssh knows, only for reading
+    path: /srv/ssc/hosts.yaml
   - name: lab
     file: ~/lab.yaml
 ```

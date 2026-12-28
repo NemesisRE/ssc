@@ -10,12 +10,14 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/detach"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -28,13 +30,17 @@ const (
 	DefaultPath = "hosts.yaml"
 )
 
-// Source is where a list comes from: a Git repository or a local file.
+// Source is where a list comes from: a Git repository, a file on another computer
+// or a local file.
 type Source struct {
 	Name string
 	Git  string // address of the repository
-	Path string // file in the repository, DefaultPath if empty
+	SSH  string // host that has the file, as ssh knows it
+	Path string // file in the repository, DefaultPath if empty, or on the host
 	File string // local file, instead of Git
 	Dir  string // where ssc keeps the last state
+
+	Resolver sshconfig.Resolver // runs ssh for SSH
 }
 
 // DefaultDir returns the folder for the team lists of the current user.
@@ -57,10 +63,12 @@ func (s Source) Check() error {
 	switch {
 	case !ValidName(s.Name):
 		return errors.New(i18n.Tf("A team list needs a name of letters, digits, dots and dashes, not %q", s.Name))
-	case (s.Git == "") == (s.File == ""):
-		return errors.New(i18n.Tf("The team list %s needs either git or file", s.Name))
+	case len(slices.DeleteFunc([]string{s.Git, s.SSH, s.File}, func(v string) bool { return v == "" })) != 1:
+		return errors.New(i18n.Tf("The team list %s needs one of git, ssh or file", s.Name))
+	case s.SSH != "":
+		return s.checkRemote()
 	case s.File != "" && s.Path != "":
-		return errors.New(i18n.Tf("The team list %s has a path, which belongs to git", s.Name))
+		return errors.New(i18n.Tf("The team list %s has a path, which belongs to git or ssh", s.Name))
 	case s.Git == "":
 		return nil
 	case strings.HasPrefix(s.Git, "-") || strings.Contains(s.Git, "::"):
@@ -135,6 +143,9 @@ func (s Source) FetchCommand(ctx context.Context) (*exec.Cmd, error) {
 
 // Fetch gets the current state without asking anything.
 func (s Source) Fetch(ctx context.Context) error {
+	if s.SSH != "" {
+		return s.fetchRemote(ctx)
+	}
 	if s.Git == "" {
 		return s.Check()
 	}
@@ -175,7 +186,11 @@ func (s Source) Read(ctx context.Context) (List, error) {
 
 func (s Source) content(ctx context.Context) ([]byte, error) {
 	if s.Git == "" {
-		f, err := os.Open(s.File)
+		file := s.File
+		if s.SSH != "" {
+			file = s.remoteFile()
+		}
+		f, err := os.Open(file) //nolint:gosec // from the settings
 		if err != nil {
 			return nil, err
 		}

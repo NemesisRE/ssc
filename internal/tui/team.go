@@ -38,6 +38,7 @@ type teamList struct {
 	since  time.Time // when, zero for never
 	next   *team.List
 	err    string
+	tried  bool // for a list on a jump host: fetched since that is connected
 }
 
 // teamMsg brings what was fetched, by the name of the source.
@@ -57,6 +58,9 @@ func (m *model) openTeam() {
 	m.team.lists = nil
 	for _, t := range m.own.TeamLists {
 		l := teamList{source: t.Source(m.team.dir)}
+		if l.source.SSH != "" {
+			l.source.Resolver = m.resolver
+		}
 		if i := slices.IndexFunc(old, func(o teamList) bool { return o.source == l.source }); i >= 0 {
 			l = old[i]
 		}
@@ -143,18 +147,75 @@ func (m *model) teamConflict(names []string, text string) string {
 // fetchTeam looks for new versions of all lists in the background, without
 // asking for a login.
 func (m *model) fetchTeam(loud bool) tea.Cmd {
-	if len(m.team.lists) == 0 || m.team.fetching {
+	return m.fetchLists(loud, func(l *teamList) bool { return l.source.SSH == "" || loud })
+}
+
+// fetchRemote does the same for lists on jump hosts, once as soon as there is a
+// connection.
+func (m *model) fetchRemote() tea.Cmd {
+	if m.team.fetching {
+		return nil // the next look at the connections comes soon
+	}
+	return m.fetchLists(false, func(l *teamList) bool {
+		if l.source.SSH == "" {
+			return false
+		}
+		before := l.tried
+		l.tried = m.remoteReady(l.source) == nil
+		return l.tried && !before
+	})
+}
+
+// remoteReady reports why ssh cannot read a list now without a question.
+func (m *model) remoteReady(s team.Source) error {
+	if err := m.remoteBlocked(); err != nil {
+		return err
+	}
+	b, known := m.bastion(s.SSH)
+	if known && m.control.CanShare(b.Settings) && (m.control.Children || !m.open.bastions[b.Dest]) {
+		// It may need a code. A held login on Windows only leads to hosts behind it.
+		return errors.New(i18n.Tf("Not connected to %s, l logs in.", s.SSH))
+	}
+	return nil
+}
+
+// remoteBlocked reports why ssh must not run at all.
+func (m *model) remoteBlocked() error {
+	if m.survey == nil {
+		return errors.New(i18n.T("reading settings …"))
+	}
+	if slices.ContainsFunc(m.survey.Problems, func(p sshconfig.Problem) bool { return p.Kind == sshconfig.JumpLoop }) {
+		return errors.New(i18n.T("A jump host leads back to itself, see 0.")) // ssh would start itself without end
+	}
+	return nil
+}
+
+func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
+	if m.team.fetching {
+		return nil
+	}
+	var sources []team.Source
+	msg := teamMsg{found: map[string]fetched{}, loud: loud}
+	for i := range m.team.lists {
+		l := &m.team.lists[i]
+		if !wanted(l) {
+			continue
+		}
+		if l.source.SSH != "" {
+			if err := m.remoteReady(l.source); err != nil {
+				msg.found[l.source.Name] = fetched{err: err}
+				continue
+			}
+		}
+		sources = append(sources, l.source)
+	}
+	if len(sources)+len(msg.found) == 0 {
 		return nil
 	}
 	m.team.fetching = true
-	sources := make([]team.Source, len(m.team.lists))
-	for i, l := range m.team.lists {
-		sources[i] = l.source
-	}
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		msg := teamMsg{found: map[string]fetched{}, loud: loud}
 		for _, s := range sources {
 			wg.Go(func() {
 				var f fetched
@@ -345,7 +406,7 @@ func (m *model) askTeamList() {
 		m.say(i18n.T("There is no folder for the settings"), true)
 		return
 	}
-	m.prompt = newPrompt(i18n.T("Git repository, or a YAML file on this computer:"), "", nil, func(address string) tea.Cmd {
+	m.prompt = newPrompt(i18n.T("Git repository or YAML file, also on a host such as bastion:/srv/hosts.yaml:"), "", nil, func(address string) tea.Cmd {
 		address = strings.TrimSpace(address)
 		t := config.TeamList{Name: team.NameFor(address, func(name string) bool {
 			return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return strings.EqualFold(l.source.Name, name) })
@@ -353,6 +414,10 @@ func (m *model) askTeamList() {
 		if address == "" {
 			m.prompt = nil
 			return nil
+		}
+		if host, path, ok := team.SplitRemote(address); ok {
+			t.SSH, t.Path = host, path
+			return m.addTeamList(t)
 		}
 		if !team.IsGit(address) {
 			t.File = address
@@ -393,6 +458,9 @@ func (m *model) addTeamList(t config.TeamList) tea.Cmd {
 // loginTeam fetches a list in the foreground, where Git can ask for a login.
 func (m *model) loginTeam(i int) tea.Cmd {
 	s := m.team.lists[i].source
+	if s.SSH != "" {
+		return m.loginRemote(s)
+	}
 	if s.Git == "" {
 		return m.fetchTeam(true)
 	}
@@ -408,6 +476,40 @@ func (m *model) loginTeam(i int) tea.Cmd {
 			f.err = errors.New(i18n.T("Git could not fetch the list."))
 		}
 		if err == nil {
+			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+		}
+		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
+	})
+}
+
+// loginRemote connects to the host of a list. If the connection can stay open,
+// the list follows by itself, see fetchRemote.
+func (m *model) loginRemote(s team.Source) tea.Cmd {
+	if err := m.remoteBlocked(); err != nil {
+		m.say(oneLine(err.Error()), true)
+		return nil
+	}
+	if b, known := m.bastion(s.SSH); known && m.control.CanShare(b.Settings) && !m.control.Children {
+		if m.open.bastions[b.Dest] {
+			return m.fetchLists(true, func(l *teamList) bool { return l.source == s })
+		}
+		return m.toggleBastion(b)
+	}
+	cmd, out, err := s.RemoteCommand(m.ctx)
+	if err != nil {
+		m.say(oneLine(err.Error()), true)
+		return nil
+	}
+	m.status = ""
+	return tea.Exec(&session{cmd: cmd, strict: true, output: true}, func(err error) tea.Msg {
+		f := fetched{err: err}
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			f.err = errors.New(i18n.Tf("ssh could not read the list on %s.", s.SSH))
+		}
+		if err == nil {
+			f.err = out.Save()
+		}
+		if f.err == nil {
 			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
 		}
 		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}

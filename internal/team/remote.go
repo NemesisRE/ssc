@@ -1,0 +1,100 @@
+package team
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/NemesisRE/ssc/internal/detach"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/xdg"
+)
+
+// A list can also be a file on another computer, usually a jump host. ssh reads
+// it with the settings and the login of the user. ssc never writes there.
+
+// SplitRemote takes an address like that of scp apart, such as
+// bastion:/srv/ssc/hosts.yaml. ok is false for repositories and local files.
+func SplitRemote(address string) (host, path string, ok bool) {
+	host, path, ok = strings.Cut(address, ":")
+	if !ok || IsGit(address) || len(host) < 2 || strings.ContainsAny(host, `/\`) { // C: is a drive
+		return "", "", false
+	}
+	return host, path, true
+}
+
+func (s Source) checkRemote() error {
+	bad := func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }
+	if strings.HasPrefix(s.SSH, "-") || strings.ContainsFunc(s.SSH, bad) {
+		return errors.New(i18n.Tf("%q is not the name of a host.", s.SSH))
+	}
+	if s.Path == "" || strings.ContainsFunc(s.Path, unicode.IsControl) {
+		return errors.New(i18n.Tf("The team list %s needs the path of the file on %s", s.Name, s.SSH))
+	}
+	return nil
+}
+
+func (s Source) remoteFile() string { return filepath.Join(s.Dir, "fetched.yaml") }
+
+// Remote is what ssh reads from the other computer.
+type Remote struct {
+	source Source
+	data   bytes.Buffer
+}
+
+// Write takes the output of ssh.
+func (r *Remote) Write(p []byte) (int, error) {
+	if r.data.Len()+len(p) > maxFile {
+		return 0, errors.New(i18n.T("The file is too large."))
+	}
+	return r.data.Write(p)
+}
+
+// Save keeps the file for Read.
+func (r *Remote) Save() error { return xdg.WriteFile(r.source.remoteFile(), r.data.Bytes()) }
+
+// RemoteCommand returns the command that reads the file, and the place for its
+// output. It may ask for a login on the terminal.
+func (s Source) RemoteCommand(ctx context.Context, options ...string) (*exec.Cmd, *Remote, error) {
+	if err := s.Check(); err != nil {
+		return nil, nil, err
+	}
+	options = append(options, "-T",
+		"-o", "ControlMaster=no", // use a shared connection, but do not become one
+		"-o", "ClearAllForwardings=yes",
+		"-o", "PermitLocalCommand=no",
+		"-o", "RemoteCommand=none")
+	// The shell over there sees the command. Without ~/ a path starts at home too.
+	path := strings.TrimPrefix(s.Path, "~/")
+	args := append(s.Resolver.Args(s.SSH, options...), "cat -- '"+strings.ReplaceAll(path, "'", `'\''`)+"'")
+	cmd := exec.CommandContext(ctx, s.Resolver.Program(), args...) //nolint:gosec // no shell here, the host follows "--"
+	out := &Remote{source: s}
+	cmd.Stdout = out
+	return cmd, out, nil
+}
+
+func (s Source) fetchRemote(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	// Without LogLevel, a greeting of the server would look like an error.
+	cmd, out, err := s.RemoteCommand(ctx, "-o", "BatchMode=yes", "-o", "LogLevel=ERROR")
+	if err != nil {
+		return err
+	}
+	detach.FromTerminal(cmd)
+	cmd.WaitDelay = time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return errors.New(i18n.Tf("%s does not answer.", s.SSH))
+		}
+		return errors.New(message(stderr.Bytes(), err))
+	}
+	return out.Save()
+}

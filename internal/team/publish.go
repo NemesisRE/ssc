@@ -20,6 +20,9 @@ import (
 //
 // ssc never forces a push. If somebody else was faster, the server refuses it.
 func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader, out, errOut io.Writer) error {
+	if s.SSH != "" {
+		return errors.New(i18n.Tf("ssc does not change files on %s.", s.SSH))
+	}
 	if s.Git == "" {
 		data, err := s.content(ctx)
 		if err == nil {

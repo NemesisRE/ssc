@@ -209,6 +209,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.applied(msg)
 	case openMsg:
 		m.open = msg
+		return m, m.fetchRemote()
 	case tickMsg:
 		return m, tea.Batch(m.refresh(), tick())
 	case tea.PasteMsg:

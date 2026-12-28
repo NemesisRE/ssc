@@ -21,12 +21,18 @@ type session struct {
 	cmd    *exec.Cmd
 	detach bool // the command moves to the background after the login
 	strict bool // every exit code but 0 is a failure
+	output bool // the output is not for the terminal
+	out    io.Writer
 	// ready reports that a command which never ends by itself has done its work.
 	ready func() bool
 }
 
-func (s *session) SetStdin(r io.Reader)  { s.cmd.Stdin = r }
-func (s *session) SetStdout(w io.Writer) { s.cmd.Stdout = w }
+func (s *session) SetStdin(r io.Reader) { s.cmd.Stdin = r }
+func (s *session) SetStdout(w io.Writer) {
+	if s.out = w; !s.output {
+		s.cmd.Stdout = w
+	}
+}
 func (s *session) SetStderr(w io.Writer) { s.cmd.Stderr = w }
 
 func (s *session) Run() error {
@@ -42,7 +48,7 @@ func (s *session) Run() error {
 	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
 		return nil
 	}
-	_, _ = fmt.Fprintf(s.cmd.Stdout, "\n%s", i18n.T("Press Enter to return to ssc."))
+	_, _ = fmt.Fprintf(s.out, "\n%s", i18n.T("Press Enter to return to ssc."))
 	_, _ = bufio.NewReader(s.cmd.Stdin).ReadString('\n')
 	return err
 }
