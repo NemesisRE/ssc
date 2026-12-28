@@ -51,9 +51,10 @@ ssc needs OpenSSH, which Windows 10 and 11 include as an optional feature.
 ```bash
 ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
-ssc list        # print all hosts
+ssc list        # print all hosts, with --json for scripts
 ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
+ssc help list   # explain a command, the same as ssc list --help
 ```
 
 | Key | Action |
@@ -85,6 +86,35 @@ ssc -F file     # use another config
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
 also works with the mouse.
+
+### Completion
+
+`ssc completion` prints what your shell needs to complete commands, options and, after
+`ssc ssh`, all hosts of your SSH config with their aliases.
+
+| Shell | How to use it |
+| :--- | :--- |
+| Bash | `eval "$(ssc completion bash)"` in `~/.bashrc` |
+| Zsh | `eval "$(ssc completion zsh)"` in `~/.zshrc`, after `compinit` |
+| Fish | `ssc completion fish > ~/.config/fish/completions/ssc.fish` |
+| PowerShell | `ssc completion powershell \| Out-String \| Invoke-Expression` in `$PROFILE` |
+| Nushell | `ssc completion nushell \| save -f ($nu.user-autoload-dirs.0 \| path join ssc.nu)` |
+| [carapace](https://carapace.sh) | `ssc completion carapace`, into `ssc.yaml` in its folder `specs` |
+| [lig](https://github.com/KevenGoncalves/lig) | `ssc completion lig`, into `ssc.toml` in its folder `specs` |
+
+Use either your shell's own completion or one of the last two. Those have their own
+completion for `ssh`, which `ssc ssh` then uses. Files that you save need to be written
+again when a new version of ssc has new commands.
+
+### Hosts for scripts
+
+`ssc list --json` prints an array with `name`, `aliases`, `address`, `user`, `port`,
+`jump`, `tags`, `file` and `line` of each host. A host that `ssh` cannot use also has an
+`error`. For example, to pick a host with `fzf`:
+
+```bash
+ssc ssh "$(ssc list --json | jq -r '.[].name' | fzf)"
+```
 
 ### Changes to your SSH config
 

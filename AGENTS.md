@@ -16,7 +16,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | Path | Purpose |
 | :--- | :--- |
 | `cmd/ssc` | Entry point |
-| `internal/cli` | Commands without interface: `check`, `list`, `version` |
+| `internal/cli` | Commands without interface, their help and the shell completion |
 | `internal/sshconfig` | Reads config files, finds problems, asks `ssh -G` |
 | `internal/edit` | Changes config files: plan, backup, write, check, undo |
 | `internal/inventory` | Finds hosts in `known_hosts`, the hosts file and Ansible inventories |

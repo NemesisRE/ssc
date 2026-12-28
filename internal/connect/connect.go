@@ -128,6 +128,21 @@ type call struct {
 	config  string // the value of -F
 	proxy   bool   // the call says itself which way to take
 	special bool   // it opens no session, for example ssh -O exit
+	open    byte   // the last option, if its value is still missing
+	ended   bool   // no more options after --
+}
+
+// Place is where a call with these arguments goes on, for the completion.
+type Place struct {
+	Host, Config string // what was given already
+	Option       byte   // whose value comes next
+	Ended        bool   // there can be no more options
+}
+
+// At returns the place behind args.
+func At(args []string) Place {
+	c := parse(args)
+	return Place{Host: c.host, Config: c.config, Option: c.open, Ended: c.ended}
 }
 
 // parse reads arguments as ssh does: options can stand together (-4vA), have
@@ -138,6 +153,7 @@ func parse(args []string) call {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
+			c.ended = true
 			if c.host == "" && i+1 < len(args) {
 				c.host = args[i+1]
 			}
@@ -158,6 +174,8 @@ func parse(args []string) call {
 				if value = a[j+1:]; value == "" && i+1 < len(args) {
 					i++
 					value = args[i]
+				} else if value == "" {
+					c.open = letter
 				}
 			}
 			switch letter {
