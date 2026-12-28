@@ -98,10 +98,10 @@ func (m *model) actions() []action {
 	if !m.tab.permanent() {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: "Esc", text: i18n.T("back")})
 	}
-	every('g', true, i18n.T("team lists"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
-	every('x', true, i18n.T("import and export"))
+	every('g', true, i18n.Tf("view: %s", i18n.T("Team lists")))
+	every('x', true, i18n.Tf("view: %s", i18n.T("Import/Export")))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}

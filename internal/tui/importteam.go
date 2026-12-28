@@ -30,6 +30,18 @@ func (m *model) target() string {
 	return m.importTarget
 }
 
+// targetName is the target for people.
+func (m *model) targetName() string {
+	switch t := m.target(); t {
+	case "":
+		return i18n.T("SSH config")
+	case fileTarget:
+		return i18n.T("file")
+	default:
+		return sshconfig.Clean(t)
+	}
+}
+
 func (m *model) targetList() int {
 	return slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == m.importTarget })
 }

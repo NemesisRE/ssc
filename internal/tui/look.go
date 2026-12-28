@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -107,7 +106,7 @@ type layout struct {
 }
 
 func (m *model) layout() layout {
-	l := layout{below: 2}
+	l := layout{below: 1}
 	filtered := len(m.filter) > 0 && m.survey != nil
 	switch {
 	case style == theme.Frames && m.height >= 14:
@@ -117,7 +116,7 @@ func (m *model) layout() layout {
 		} else {
 			l.search, l.filter = 1, 2
 		}
-		l.framed, l.left, l.below = true, 1, 3
+		l.framed, l.left, l.below = true, 1, 2
 		l.head = l.filter + 1
 		if filtered {
 			l.head++
@@ -160,14 +159,14 @@ func (m *model) top() []strip {
 		}
 		filter = append([]piece{{text: "   "}}, filter...)
 	case l.boxed:
-		out := m.box(0, [][]piece{append(tabs, m.bastionPieces(m.width-4-piecesWidth(tabs))...)})
+		out := m.box(0, [][]piece{padPieces(tabs, m.width-4)})
 		out = append(out, m.box(3, m.searchBoxes())...)
 		if l.filter >= 0 {
 			out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
 		}
 		return out
 	default:
-		tabs = append(tabs, m.bastionPieces(m.width-piecesWidth(tabs))...)
+		tabs = padPieces(tabs, m.width)
 	}
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}}
 	if l.filter >= 0 {
@@ -220,6 +219,7 @@ func (m *model) searchBoxes() [][]piece {
 			button('n', iconNew, m.newTitle())
 		}
 		if m.tab == tabImport {
+			button('L', iconFile, i18n.Tf("Target: %s", m.targetName()))
 			button('P', iconCheck, i18n.T("Check all"))
 		}
 		if l := m.edited(); m.tab == tabTeam && l != nil {
@@ -333,30 +333,16 @@ func (m *model) p10kTabs() []piece {
 			case t.bad:
 				s.style = bad.Background(raised)
 				count = s.style
+			case t.good:
+				count = good.Background(raised)
 			}
 			s.pieces = t.pieces(d, key, s.style, count)
 			left = append(left, s)
 		}
 		return append([]piece{{text: "╭─", style: line}}, powerline(left, true)...)
 	})
-	var right []segment
-	if m.survey != nil {
-		for _, b := range m.survey.Bastions {
-			look := dim.Background(raised)
-			if m.open.bastions[b.Dest] {
-				look = lipgloss.NewStyle().Foreground(background).Background(good.GetForeground())
-			}
-			s := newSegment(stateMark(m.open.bastions[b.Dest])+sshconfig.Clean(b.Name), look)
-			s.pieces[0].click = func() tea.Cmd { return m.toggleBastion(b) }
-			right = append(right, s)
-		}
-	}
-	end := append(powerline(right, false), piece{text: "─╮", style: line})
+	end := []piece{{text: "─╮", style: line}}
 	room := m.width - piecesWidth(out) - piecesWidth(end)
-	if room < 0 {
-		end = end[len(end)-1:]
-		room = m.width - piecesWidth(out) - piecesWidth(end)
-	}
 	if room < 0 {
 		return out
 	}

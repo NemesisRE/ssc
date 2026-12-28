@@ -99,6 +99,7 @@ type model struct {
 	searching     bool
 	status        string
 	statusBad     bool
+	said          int      // counts the messages
 	drawing       *drawing // only while render runs
 	menu          *menu
 	prompt        *prompt
@@ -107,6 +108,7 @@ type model struct {
 	lastClick    time.Time
 	lastClickRow int
 	now          func() time.Time
+	after        func(time.Duration, tea.Msg) tea.Cmd // nil keeps all messages
 }
 
 type (
@@ -132,7 +134,7 @@ type Settings struct {
 // Run opens the interface and returns when the user leaves it.
 func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) error {
 	m := newModel(ctx, path, r)
-	m.settings, m.own = own.Path, own.Config
+	m.settings, m.own, m.after = own.Path, own.Config, later
 	useLook(own.Theme, own.ColorTheme, own.NerdFont)
 	if own.Err != nil {
 		m.settingsErr = oneLine(own.Err.Error())
@@ -199,6 +201,17 @@ func (m *model) load(reload bool) tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	said := m.said
+	next, cmd := m.update(msg)
+	if m.said != said {
+		if forget := m.forget(); forget != nil {
+			cmd = tea.Batch(cmd, forget)
+		}
+	}
+	return next, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.tooSmall() {
 		switch key := msg.(type) {
 		case tea.KeyPressMsg:
@@ -244,6 +257,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openMsg:
 		m.opened(msg)
 		return m, tea.Batch(m.fetchRemote(), m.autoReach())
+	case forgetMsg:
+		if msg.said == m.said {
+			m.status = ""
+		}
 	case tickMsg:
 		return m, tea.Batch(m.refresh(""), tick())
 	case tea.PasteMsg:
@@ -537,7 +554,7 @@ func (m *model) enter() tea.Cmd {
 
 func (m *model) click(x, y int) tea.Cmd {
 	if m.menu != nil || m.prompt != nil {
-		for _, z := range m.zonesOf(m.hints()) {
+		for _, z := range m.zonesOf(m.bottom()) {
 			if y == z.y && x >= z.from && x < z.to {
 				return z.click()
 			}
@@ -637,8 +654,6 @@ func (m *model) setQuery(q string) {
 		m.cursor, m.offset = [tabCount]int{}, [tabCount]int{}
 	}
 }
-
-func (m *model) say(text string, bad bool) { m.status, m.statusBad = text, bad }
 
 func (m *model) move(delta int) {
 	m.cursor[m.tab] += delta

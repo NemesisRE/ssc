@@ -244,7 +244,7 @@ func editText(text string, msg tea.KeyPressMsg, name string) string {
 // menuBox returns the menu's position and how many items fit.
 func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	width = max(ansi.StringWidth(d.title), ansi.StringWidth(d.help))
-	if len(d.items) > m.height-m.layout().head-6 {
+	if len(d.items) > m.height-m.layout().head-5 {
 		width += 14 // for the note that there is more
 	}
 	for _, it := range d.items {
@@ -254,7 +254,7 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	width = max(1, min(width, m.width-6))
 	d.side = max(0, min(d.side, full-width))
 	top := m.layout().head
-	rows = min(len(d.items), m.height-top-6)
+	rows = min(len(d.items), m.height-top-5)
 	rows = max(1, rows)
 	first = max(0, d.cursor-rows+1)
 	// Show the heading above the first item as well.
@@ -263,10 +263,10 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	}
 	d.scroll = min(d.scroll, max(0, len(d.items)-rows-first))
 	first += d.scroll
-	x, y = 2, top
-	if d.at != nil { // beside the mouse, but completely visible
+	x, y = 0, m.height-rows-5 // right above the last line, where the prompt is
+	if d.at != nil {          // beside the mouse, but completely visible
 		x = max(0, min(d.at[0], m.width-width-4))
-		y = max(top, min(d.at[1], m.height-rows-4))
+		y = max(top, min(d.at[1], m.height-rows-5))
 	}
 	return x, y, width, rows, first
 }
