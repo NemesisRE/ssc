@@ -66,16 +66,13 @@ jobs:
         with:
           version: "~> v2"
           args: release --snapshot --clean
-        env:
-          NEXT_VERSION: ${{ steps.draft.outputs.resolved_version }}
       - name: Replace the prerelease
         if: steps.main.outputs.current
         env:
           CHANGES: ${{ steps.draft.outputs.body }}
         run: |
-          version=$(jq -r .version dist/metadata.json)
           {
-            echo "Built from the newest commit on \`main\`. Every merge replaces this prerelease."
+            echo "Built from the newest commit on \`main\`, $SHA. Every merge replaces this prerelease."
             echo
             echo "$CHANGES"
           } > notes.md
@@ -83,5 +80,5 @@ jobs:
             gh release delete preview --cleanup-tag --yes
           fi
           gh release create preview --target "$SHA" --prerelease --latest=false \
-            --title "Preview v$version" --notes-file notes.md \
+            --title Preview --notes-file notes.md \
             dist/*.tar.gz dist/*.zip dist/checksums.txt
