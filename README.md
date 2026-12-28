@@ -18,9 +18,8 @@
 `ssc` is a terminal interface for your SSH config. Your team keeps its hosts and jump
 hosts in one list, and everybody has them at hand, next to their own.
 
-> [!WARNING]
-> This is an early version. ssc makes a backup before it changes your SSH config, but
-> editing has not been tried by hand on Windows and macOS yet.
+> [!NOTE]
+> This is an early version. Editing has not been tried by hand on Windows and macOS yet.
 
 ## Shared lists
 
@@ -60,6 +59,8 @@ Press `g`, then `n` to add your first list. [More about team lists](docs/team-li
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping.
 - **Your config:** create and edit hosts and patterns, and find mistakes that `ssh`
   accepts silently.
+- **Safe changes:** see a preview first. ssc backs up every file before it changes it, and
+  takes the change back if `ssh` reports an error or other hosts change unexpectedly.
 - **Import:** from `known_hosts`, the hosts file and Ansible inventories.
 - **Keyboard or mouse:** search, tags, filters, Vim keys and themes, in English and German.
 
