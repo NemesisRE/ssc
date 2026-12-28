@@ -245,7 +245,7 @@ func TestWizardRepository(t *testing.T) {
 	// A new list in the same place. The jump host is there already.
 	typed(m, "esc", "g", "n", "down", "enter", "enter")
 	wantTitle(t, m, "Which repository?")
-	if s := screen(m); strings.Count(s, repo) != 1 || !strings.Contains(s, "In use: customer1, customer2") || !strings.Contains(s, "Another repository") {
+	if s := screen(m); m.menu.items[0].label != repo || strings.Count(s, "In use:") != 1 || !strings.Contains(s, "In use: customer1, customer2") || !strings.Contains(s, "Another repository") {
 		t.Fatalf("the known repositories:\n%s", s)
 	}
 	checkPlaces(t, m, nil)
