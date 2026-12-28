@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -98,26 +99,47 @@ func (f *input) choose(msg tea.KeyPressMsg, name string) bool {
 	return true
 }
 
-// choicePieces shows all values, with a mark that also works without colours.
-func (m *model) choicePieces(i int) []piece {
-	in := m.form.fields[i]
-	out := make([]piece, 0, len(in.choices))
-	for c, text := range in.choices {
-		if text == "" {
-			if text = i18n.T("not set"); in.hint != "" {
-				text += " (" + sshconfig.Clean(in.hint) + ")"
-			}
+// choiceText names a value, with a mark that also works without colours.
+func (f *input) choiceText(c int) string {
+	text := f.choices[c]
+	if text == "" {
+		if text = i18n.T("not set"); f.hint != "" {
+			text += " (" + f.hint + ")"
 		}
+	}
+	return stateMark(c == f.chosen) + sshconfig.Clean(text)
+}
+
+// choiceWidths returns the widths of the columns that the values of all fields share.
+func (f *form) choiceWidths() []int {
+	var out []int
+	for _, in := range f.fields {
+		for c := range in.choices {
+			if c == len(out) {
+				out = append(out, 0)
+			}
+			out[c] = max(out[c], ansi.StringWidth(in.choiceText(c)))
+		}
+	}
+	return out
+}
+
+// choicePieces shows all values of a field, below those of the others.
+func (m *model) choicePieces(i int) []piece {
+	in, widths := m.form.fields[i], m.form.choiceWidths()
+	out := make([]piece, 0, 2*len(in.choices))
+	for c := range in.choices {
+		text := in.choiceText(c)
 		look := dim
 		if c == in.chosen {
 			if look = strong; i == m.form.cursor {
 				look = selected
 			}
 		}
-		out = append(out, piece{text: stateMark(c == in.chosen) + sshconfig.Clean(text), style: look, click: func() tea.Cmd {
+		out = append(out, piece{text: text, style: look, click: func() tea.Cmd {
 			m.form.cursor, in.chosen = i, c
 			return m.replan()
-		}}, piece{text: "  "})
+		}}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
 	}
 	return out
 }

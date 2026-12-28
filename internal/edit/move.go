@@ -115,7 +115,7 @@ func (e Editor) Move(ctx context.Context, blocks []sshconfig.Block) (*Move, erro
 	out.Count = len(moving)
 	if len(moving) == 1 {
 		for _, list := range gain {
-			out.Preview = list[0]
+			out.Preview, out.Syntax = list[0], true
 		}
 	} else {
 		lines := make([]string, len(moving))

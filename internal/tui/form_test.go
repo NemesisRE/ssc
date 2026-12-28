@@ -763,3 +763,31 @@ func TestPathsBreakBetweenFolders(t *testing.T) {
 		}
 	}
 }
+
+// The values of all switches stand in columns, whatever the language calls them.
+func TestChoicesAreInColumns(t *testing.T) {
+	defer i18n.SetLanguage("en")
+	for _, language := range []string{"en", "de"} {
+		i18n.SetLanguage(language)
+		for _, more := range []string{"", "ForwardAgent yes", "ServerAliveInterval 12345", "ForwardAgent /run/agent.sock"} {
+			m := start(t, 130, 40)
+			s := newSwitches(more, map[string]string{"compression": "no", "identitiesonly": "yes", "serveraliveinterval": "0"})
+			m.form = &form{title: "x", fields: s.inputs}
+			var columns []int
+			for i, in := range s.inputs {
+				x := 0
+				for c, p := range m.choicePieces(i) {
+					if c%2 == 0 {
+						if c/2 == len(columns) {
+							columns = append(columns, x)
+						}
+						if columns[c/2] != x {
+							t.Errorf("%s, %q: value %d of %s begins at %d, above at %d", language, more, c/2, in.label, x, columns[c/2])
+						}
+					}
+					x += ansi.StringWidth(p.text)
+				}
+			}
+		}
+	}
+}

@@ -301,6 +301,7 @@ func (e Editor) add(ctx context.Context, p *Plan, file, block string) error {
 		p.Preview += "\n\n"
 	}
 	p.Preview += block
+	p.Syntax = true
 	return nil
 }
 
@@ -319,7 +320,7 @@ func (e Editor) change(ctx context.Context, b sshconfig.Block, do func(*text, sp
 	}
 	p := &Plan{}
 	if s.end > s.start {
-		p.Preview = t.show(s)
+		p.Preview, p.Syntax = t.show(s), true
 	}
 	c.after = t.bytes()
 	p.Changes = []FileChange{c}
@@ -892,7 +893,7 @@ func (e Editor) includeLine() string {
 // Setup plans what is missing for ssh to read ssc's files, or returns nil if
 // everything is in place. Without a config it proposes one.
 func (e Editor) Setup(ctx context.Context) (*Plan, error) {
-	p := &Plan{Wide: true}
+	p := &Plan{Wide: true, Syntax: true}
 	if e.Survey == nil {
 		body := e.includeLine() + "\n\nHost *\n  ServerAliveInterval 60\n  ServerAliveCountMax 3\n  ConnectTimeout 10\n"
 		if runtime.GOOS != "windows" {

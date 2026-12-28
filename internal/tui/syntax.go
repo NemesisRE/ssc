@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -63,6 +64,54 @@ func renderOption(o sshconfig.Option, width int) []string {
 		parts = append(parts, valueParts(w, base)...)
 	}
 	return layParts(parts, width, configIndent+configIndent)
+}
+
+// configLine splits a line of a config: indent, keyword, separator and the rest.
+var configLine = regexp.MustCompile(`^(\s*)([^\s=]*)(\s*=\s*|\s*)(.*)$`)
+
+// configPieces colours a line of a config file and keeps its spaces.
+func configPieces(line string) []piece {
+	line = sshconfig.Clean(strings.ReplaceAll(line, "\t", configIndent))
+	f := configLine.FindStringSubmatch(line)
+	if f == nil || strings.HasPrefix(f[2], "#") {
+		return []piece{{text: line, style: dim}}
+	}
+	isMatch := strings.EqualFold(f[2], "match")
+	key, plain := accent, base
+	if isMatch || strings.EqualFold(f[2], "host") {
+		key, plain = keywordStyle().Bold(true), strong
+	}
+	out := []piece{{text: f[1]}, {text: f[2], style: key}, {text: f[3], style: base}}
+	at := 0
+	for _, w := range word.FindAllStringIndex(f[4], -1) {
+		out = append(out, piece{text: f[4][at:w[0]], style: base})
+		at = w[1]
+		text := f[4][w[0]:w[1]]
+		if isMatch && criterion.MatchString(text) {
+			out = append(out, piece{text: text, style: accent})
+			continue
+		}
+		for _, p := range valueParts(text, plain) {
+			out = append(out, p.pieces...)
+		}
+	}
+	return out
+}
+
+// previewPieces shows what a plan writes, line by line.
+func previewPieces(p *edit.Plan, plain lipgloss.Style) [][]piece {
+	if p.Preview == "" {
+		return nil
+	}
+	var out [][]piece
+	for l := range strings.SplitSeq(p.Preview, "\n") {
+		if p.Syntax {
+			out = append(out, configPieces(l))
+		} else {
+			out = append(out, []piece{{text: sshconfig.Clean(strings.ReplaceAll(l, "\t", configIndent)), style: plain}})
+		}
+	}
+	return out
 }
 
 // valueParts colours one word. A list can go on in the next line after a comma.

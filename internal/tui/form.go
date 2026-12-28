@@ -327,8 +327,8 @@ func (m *model) formLines() (lines []string, at []int) {
 		if len(files) > 0 {
 			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
 		}
-		for l := range strings.SplitSeq(f.preview.Preview, "\n") {
-			lines = append(lines, good.Render(m.fit(noMarker+sshconfig.Clean(strings.ReplaceAll(l, "\t", "  ")), full)))
+		for _, l := range previewPieces(f.preview, good) {
+			lines = append(lines, noMarker+ansi.Truncate(renderPieces(l, piecesWidth(l)), full-len(noMarker), "…"))
 		}
 	}
 	// A low window shows the part around the current field.

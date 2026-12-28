@@ -95,10 +95,8 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 	for _, c := range p.Changes {
 		d.items = append(d.items, menuItem{label: c.Path, heading: true})
 	}
-	if p.Preview != "" {
-		for l := range strings.SplitSeq(p.Preview, "\n") {
-			d.items = append(d.items, menuItem{label: "  " + l, heading: true})
-		}
+	for _, l := range previewPieces(p, dim) {
+		d.items = append(d.items, menuItem{pieces: append([]piece{{text: configIndent}}, l...), heading: true})
 	}
 	m.openMenu(d)
 	return nil
