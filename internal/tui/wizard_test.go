@@ -84,11 +84,11 @@ func TestWizardCreatesList(t *testing.T) {
 		t.Errorf("the search:\n%s", s)
 	}
 	typed(m, "backspace", "backspace", "d", "b", "enter", "a")
-	if s := screen(m); !strings.Contains(s, "✓ db01") || strings.Contains(s, "web01.example.com  gate") {
+	if s := screen(m); !strings.Contains(s, "■ db01") || strings.Contains(s, "web01.example.com  gate") {
 		t.Errorf("only what was found:\n%s", s)
 	}
 	typed(m, "a", "esc")
-	if s := screen(m); !strings.Contains(s, "0 of 2 selected") || !strings.Contains(s, "  web01.example.com  gate") {
+	if s := screen(m); !strings.Contains(s, "0 of 2 selected") || !strings.Contains(s, "□ web01.example.com  gate") {
 		t.Errorf("everything again:\n%s", s)
 	}
 	typed(m, "esc") // back to the question, and in again
@@ -253,7 +253,7 @@ func TestWizardRepository(t *testing.T) {
 		t.Fatalf("the overview:\n%s", s)
 	}
 	typed(m, "end", " ")
-	if s := screen(m); !strings.Contains(s, "✓ Also add a pipeline") || !strings.Contains(s, ".gitlab-ci.yml checks all lists") {
+	if s := screen(m); !strings.Contains(s, "■ Also add a pipeline") || !strings.Contains(s, ".gitlab-ci.yml checks all lists") {
 		t.Fatalf("the pipeline:\n%s", s)
 	}
 	typed(m, "esc")

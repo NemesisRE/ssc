@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"charm.land/lipgloss/v2"
+
 	"github.com/NemesisRE/ssc/internal/reach"
 )
 
@@ -76,10 +78,24 @@ func (m *model) rowTarget(row int) reachTarget {
 	return m.hostTargets(row)[0]
 }
 
-// pickMark shows a selected host without colours, also in the current row.
+// pickMark is the box in front of everything that can be selected. It also works
+// without colours and in the current row.
 func pickMark(picked bool) string {
-	if picked {
-		return "✓ "
+	switch {
+	case picked && nerdFont:
+		return iconPicked + " "
+	case nerdFont:
+		return iconOpen + " "
+	case picked:
+		return "■ "
 	}
-	return "  "
+	return "□ "
+}
+
+// pickLook gives the box its colour.
+func pickLook(picked bool) lipgloss.Style {
+	if picked {
+		return accent
+	}
+	return dim
 }

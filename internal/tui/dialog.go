@@ -60,7 +60,8 @@ type menuItem struct {
 	heading bool    // not selectable
 	cancel  bool    // the same as Esc
 	toggle  bool    // on or off, Space changes it
-	picked  bool    // selected, see choice
+	choice  bool    // it has a box, see choice
+	picked  bool    // selected
 	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
@@ -82,10 +83,10 @@ type prompt struct {
 // cancelItem is the first answer to every question. It changes nothing.
 func cancelItem() menuItem { return menuItem{label: i18n.T("Cancel"), cancel: true} }
 
-// choice is an item that can be selected. It looks like a selected row in a view: a
-// check mark and a background. Dots are only for a status.
+// choice is an item that can be selected. It looks like a row in a view: a box,
+// and a background if it is selected. Dots are only for a status.
 func choice(picked bool, label string, run func() tea.Cmd) menuItem {
-	return menuItem{label: pickMark(picked) + label, picked: picked, run: run}
+	return menuItem{label: pickMark(picked) + label, choice: true, picked: picked, run: run}
 }
 
 // toggle is a choice that Space turns on and off.
@@ -474,6 +475,16 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		}
 		if i == d.cursor {
 			look, mark = selected, marker
+		}
+		if box := pickMark(it.picked); it.choice {
+			style := pickLook(it.picked)
+			if i == d.cursor {
+				style = look
+			}
+			lines = append(lines, line([]piece{
+				{text: mark, style: look}, {text: box, style: style}, {text: strings.TrimPrefix(label, box), style: look},
+			}, look, d.side))
+			continue
 		}
 		if it.key == "" {
 			lines = append(lines, look.Render(m.window(mark+strings.Repeat(" ", b.caps)+label, d.side, b.width)))

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -116,6 +117,9 @@ Host web[1-3].example.com *.example.net
 					t.Fatalf("seed %d: %d lines in a window of %d after %s", seed, len(lines), m.height, strings.Join(log[max(0, len(log)-15):], " "))
 				}
 				for _, l := range lines {
+					if !nerdFont && strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) {
+						t.Fatalf("seed %d: needs a Nerd Font without being asked to: %q", seed, l)
+					}
 					if w := lineWidth(l); w > m.width {
 						t.Fatalf("seed %d: a line of %d cells in a window of %d after %s:\n%s", seed, w, m.width, strings.Join(log[max(0, len(log)-15):], " "), l)
 					}

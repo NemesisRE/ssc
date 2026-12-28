@@ -138,8 +138,8 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 		t.Errorf("the question %q has to be a dialog that begins with its harmless answer", d.title)
 	}
 	for _, it := range d.items {
-		if strings.HasPrefix(it.label, "●") || strings.HasPrefix(it.label, "○") || strings.HasPrefix(it.label, "✓") != it.picked {
-			t.Errorf("%q in %q: what is selected has a check mark and a background, dots are for a status", it.label, d.title)
+		if strings.HasPrefix(it.label, "●") || strings.HasPrefix(it.label, "○") || it.choice != (strings.HasPrefix(it.label, pickMark(true)) || strings.HasPrefix(it.label, pickMark(false))) {
+			t.Errorf("%q in %q: a choice has a box, dots are for a status", it.label, d.title)
 		}
 	}
 	b := m.menuBox(d)

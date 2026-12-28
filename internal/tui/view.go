@@ -609,7 +609,11 @@ func (m *model) renderList() []string {
 			}
 			var columns strings.Builder
 			for i, c := range cells {
-				if t.widths[i] > 0 {
+				if box := pickMark(picked); m.tab.picks() && i == 0 && t.widths[0] > lipgloss.Width(box) {
+					columns.WriteString(back(pickLook(picked)).Render(box))
+					c = strings.TrimPrefix(c, box)
+					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]-lipgloss.Width(box)) + strings.Repeat(" ", columnGap)))
+				} else if t.widths[i] > 0 {
 					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]) + strings.Repeat(" ", columnGap)))
 				}
 			}

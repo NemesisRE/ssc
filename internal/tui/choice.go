@@ -127,7 +127,7 @@ func (f *form) choiceWidths() []int {
 // choicePieces shows all values of a field, below those of the others.
 func (m *model) choicePieces(i int) []piece {
 	in, widths := m.form.fields[i], m.form.choiceWidths()
-	out := make([]piece, 0, 2*len(in.choices))
+	out := make([]piece, 0, 3*len(in.choices))
 	for c := range in.choices {
 		text := in.choiceText(c)
 		look := dim
@@ -136,10 +136,16 @@ func (m *model) choicePieces(i int) []piece {
 				look = selected
 			}
 		}
-		out = append(out, piece{text: text, style: look, click: func() tea.Cmd {
+		click := func() tea.Cmd {
 			m.form.cursor, in.chosen = i, c
 			return m.replan()
-		}}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
+		}
+		box := pickMark(c == in.chosen)
+		mark := pickLook(c == in.chosen).Background(look.GetBackground())
+		if c == in.chosen && i == m.form.cursor {
+			mark = look
+		}
+		out = append(out, piece{text: box, style: mark, click: click}, piece{text: strings.TrimPrefix(text, box), style: look, click: click}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
 	}
 	return out
 }

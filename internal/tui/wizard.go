@@ -563,7 +563,7 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 	case !w.hosts.done:
 		line = i18n.T("Reading your hosts …")
 	case w.search:
-		line += "   " + i18n.Tf("Search: %s", w.query+"▏")
+		line += "   " + i18n.Tf("Search: %s", w.query+"█")
 	case w.query != "":
 		line += "   " + i18n.Tf("Search: %s", w.query)
 	}

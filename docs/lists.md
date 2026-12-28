@@ -145,7 +145,7 @@ check needs it. ssc also [checks by itself](connections.md#reachability) those t
 no login. The dot in front of a host shows the result, as in the host list.
 
 Hosts that answer are selected, unless only their IP address is known. A selected row has
-a background color and a `✓`. `Space` selects or deselects any host, and later checks
+a background color and a filled box. `Space` selects or deselects any host, and later checks
 leave that as it is. `a` goes through all that answer, all, and none.
 
 `Enter` creates the selected hosts after a preview, which says how many of them did not

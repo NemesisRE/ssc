@@ -113,7 +113,7 @@ func TestFromNothing(t *testing.T) {
 	term.send("f")
 	term.sees("Filter", "prod (1)")
 	term.pick("prod (1)")
-	term.sees("✓ prod (1)", "1 of 3")
+	term.sees("■ prod (1)", "1 of 3")
 	term.esc()
 	term.send(",")
 	term.sees("Settings")
@@ -226,9 +226,9 @@ func TestImportAndExport(t *testing.T) {
 	term.send("Ii")
 	term.sees("Ansible inventory, a file or a folder:")
 	term.send(ctrlU, inventory, enter)
-	term.sees("·   web01.example.org", "·   web02.example.org") // not checked
+	term.sees("· □ web01.example.org", "· □ web02.example.org") // not checked
 	term.send("a")
-	term.sees("✓ web01.example.org", "✓ web02.example.org")
+	term.sees("■ web01.example.org", "■ web02.example.org")
 	term.send(enter)
 	term.sees("Create ", "did not answer", "Host web02 web02.example.org")
 	term.pick("Create")
@@ -239,7 +239,7 @@ func TestImportAndExport(t *testing.T) {
 
 	list := filepath.Join(dir, "team.yaml")
 	term.send("X")
-	term.sees("hosts can go to a file", "·   web01.example.org")
+	term.sees("hosts can go to a file", "· □ web01.example.org")
 	term.send("a", enter)
 	term.sees("+ web02.example.org: Port 2222, ProxyJump gate")
 	term.pick("Choose the file")
