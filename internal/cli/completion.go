@@ -73,7 +73,11 @@ func carapace() ([]byte, error) {
 		names, values := map[string]string{}, map[string][]string{}
 		for _, o := range list {
 			if o.value != "" {
-				names[o.name+"="], values[strings.TrimLeft(o.name, "-")] = o.summary, []string{"$files"}
+				from := o.choices
+				if from == nil {
+					from = []string{"$files"}
+				}
+				names[o.name+"="], values[strings.TrimLeft(o.name, "-")] = o.summary, from
 			} else {
 				names[o.name] = o.summary
 			}
@@ -112,7 +116,10 @@ func lig() []byte {
 	options := func(table string, list []option) {
 		for _, o := range list {
 			line("\n[[%s]]\nname = %q\ndescription = %s", table, o.name, strconv.Quote(o.summary))
-			if o.value != "" {
+			switch {
+			case o.choices != nil:
+				line("args = { name = %q, suggestions = [%s] }", strings.TrimLeft(o.name, "-"), quoted(o.choices))
+			case o.value != "":
 				line("args = { name = %q, template = \"filepaths\" }", o.value)
 			}
 		}
@@ -127,15 +134,19 @@ func lig() []byte {
 		case c.files:
 			line("args = { name = %q, template = \"filepaths\", isVariadic = true }", i18n.T("file"))
 		case c.words != nil:
-			quoted := make([]string, len(c.words))
-			for i, w := range c.words {
-				quoted[i] = strconv.Quote(w)
-			}
-			line("args = { name = %s, suggestions = [%s] }", strconv.Quote(strings.Trim(c.args, "[]<>")), strings.Join(quoted, ", "))
+			line("args = { name = %s, suggestions = [%s] }", strconv.Quote(strings.Trim(c.args, "[]<>")), quoted(c.words))
 		}
 		options("subcommands.options", c.flags)
 	}
 	return []byte(b.String())
+}
+
+func quoted(words []string) string {
+	out := make([]string, len(words))
+	for i, w := range words {
+		out[i] = strconv.Quote(w)
+	}
+	return strings.Join(out, ", ")
 }
 
 // proposal is a value that fits the current word.
@@ -177,6 +188,17 @@ func proposals(word string, before []string) []proposal {
 	}
 	name, before := before[0], before[1:]
 	c, ok := find(name)
+	if ok && len(before) > 0 {
+		for _, o := range c.flags {
+			if o.name == before[len(before)-1] && o.choices != nil {
+				var out []proposal
+				for _, value := range o.choices {
+					out = append(out, proposal{value: value})
+				}
+				return out
+			}
+		}
+	}
 	switch {
 	case !ok, len(before) > 0 && before[len(before)-1] == "-F" && name != "ssh":
 		return nil
@@ -227,30 +249,30 @@ func sshProposals(word string, before []string, config string) []proposal {
 // sshOptions are those that people type. ssh has some more.
 func sshOptions() []option {
 	return []option{
-		{"-4", "", i18n.T("only IPv4")},
-		{"-6", "", i18n.T("only IPv6")},
-		{"-A", "", i18n.T("forward the agent")},
-		{"-C", "", i18n.T("compress")},
-		{"-D", "", i18n.T("open a SOCKS proxy on a local port")},
-		{"-F", "", i18n.T("use this SSH config instead of ~/.ssh/config")},
-		{"-f", "", i18n.T("go to the background after the login")},
-		{"-G", "", i18n.T("print the settings and do not connect")},
-		{"-i", "", i18n.T("key file")},
-		{"-J", "", i18n.T("connect through a jump host")},
-		{"-L", "", i18n.T("forward a local port")},
-		{"-l", "", i18n.T("user")},
-		{"-N", "", i18n.T("run no command, only forward ports")},
-		{"-O", "", i18n.T("control a shared connection")},
-		{"-o", "", i18n.T("set an option of the SSH config")},
-		{"-p", "", i18n.T("port")},
-		{"-q", "", i18n.T("show no warnings")},
-		{"-R", "", i18n.T("forward a port of the server")},
-		{"-T", "", i18n.T("no terminal")},
-		{"-t", "", i18n.T("always a terminal")},
-		{"-V", "", i18n.T("print the version")},
-		{"-v", "", i18n.T("show what ssh does")},
-		{"-W", "", i18n.T("connect input and output with a host and port")},
-		{"-X", "", i18n.T("forward X11")},
+		{name: "-4", summary: i18n.T("only IPv4")},
+		{name: "-6", summary: i18n.T("only IPv6")},
+		{name: "-A", summary: i18n.T("forward the agent")},
+		{name: "-C", summary: i18n.T("compress")},
+		{name: "-D", summary: i18n.T("open a SOCKS proxy on a local port")},
+		{name: "-F", summary: i18n.T("use this SSH config instead of ~/.ssh/config")},
+		{name: "-f", summary: i18n.T("go to the background after the login")},
+		{name: "-G", summary: i18n.T("print the settings and do not connect")},
+		{name: "-i", summary: i18n.T("key file")},
+		{name: "-J", summary: i18n.T("connect through a jump host")},
+		{name: "-L", summary: i18n.T("forward a local port")},
+		{name: "-l", summary: i18n.T("user")},
+		{name: "-N", summary: i18n.T("run no command, only forward ports")},
+		{name: "-O", summary: i18n.T("control a shared connection")},
+		{name: "-o", summary: i18n.T("set an option of the SSH config")},
+		{name: "-p", summary: i18n.T("port")},
+		{name: "-q", summary: i18n.T("show no warnings")},
+		{name: "-R", summary: i18n.T("forward a port of the server")},
+		{name: "-T", summary: i18n.T("no terminal")},
+		{name: "-t", summary: i18n.T("always a terminal")},
+		{name: "-V", summary: i18n.T("print the version")},
+		{name: "-v", summary: i18n.T("show what ssh does")},
+		{name: "-W", summary: i18n.T("connect input and output with a host and port")},
+		{name: "-X", summary: i18n.T("forward X11")},
 	}
 }
 

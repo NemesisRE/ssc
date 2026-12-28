@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -14,22 +13,22 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// listed is a host in the JSON output. Scripts depend on it: names stay, new
+// listed is a host in the output for scripts. They depend on it: names stay, new
 // ones can come. They are those of a list where it has them too.
 type listed struct {
-	Name    string   `json:"name"`
-	Aliases []string `json:"aliases"`
-	Address string   `json:"address"`
-	User    string   `json:"user"`
-	Port    string   `json:"port"`
-	Jump    string   `json:"jump"` // as in ProxyJump, empty for a direct connection
-	Tags    []string `json:"tags"`
-	File    string   `json:"file"`
-	Line    int      `json:"line"`
-	Error   string   `json:"error,omitempty"`
+	Name    string   `json:"name" yaml:"name"`
+	Aliases []string `json:"aliases" yaml:"aliases"`
+	Address string   `json:"address" yaml:"address"`
+	User    string   `json:"user" yaml:"user"`
+	Port    string   `json:"port" yaml:"port"`
+	Jump    string   `json:"jump" yaml:"jump"` // as in ProxyJump, empty for a direct connection
+	Tags    []string `json:"tags" yaml:"tags"`
+	File    string   `json:"file" yaml:"file"`
+	Line    int      `json:"line" yaml:"line"`
+	Error   string   `json:"error,omitempty" yaml:"error,omitempty"`
 }
 
-func listJSON(stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) int {
+func listFor(f format, stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) int {
 	code := exitOK
 	tagsOf := hostTags(stderr, own)
 	out := make([]listed, len(s.Hosts))
@@ -43,10 +42,7 @@ func listJSON(stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) 
 			out[i].Error, code = clean(set.Err.Error()), exitProblems
 		}
 	}
-	enc := json.NewEncoder(stdout)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(out); err != nil {
+	if err := encode(stdout, f, out); err != nil {
 		return fail(stderr, err)
 	}
 	return code
