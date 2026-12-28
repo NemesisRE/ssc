@@ -35,9 +35,9 @@ hosts:
   have seen what changes. Jump hosts come first, because your logins go through them.
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
-- **On a jump host:** ssc reads a file such as `/srv/ssc/hosts.yaml` with your `ssh`, as soon as the jump host is connected. `A` in the list connects it if a
-  code is needed. On Windows, a jump host that ssc can keep open needs `A`, and its own
-  login, each time.
+- **On a jump host:** ssc reads a file such as `/srv/ssc/hosts.yaml` with your `ssh`, as
+  soon as the jump host is connected. `A` in the list connects it if a code is needed. On
+  Windows, a jump host that ssc can keep open needs `A`, and its own login, each time.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `A` fetches a
   list in the terminal, where Git can ask for one.
 - **Write a single host:** `L` in the host list puts one of your own hosts into a list,
