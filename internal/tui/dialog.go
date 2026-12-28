@@ -23,6 +23,8 @@ type menu struct {
 	cancel func() tea.Cmd // instead of only closing it
 	keys   []menuKey      // more actions for the current item
 	at     *[2]int        // column and line of the mouse, nil for the usual place
+	info   bool           // only to read, there is nothing to choose
+	other  func(key string) (cmd tea.Cmd, known bool)
 }
 
 // menuKey is a letter that does something with the item under the cursor.
@@ -36,8 +38,9 @@ type menuKey struct {
 
 type menuItem struct {
 	label   string
-	key     string // runs the item at once
-	heading bool   // not selectable
+	key     string  // runs the item at once
+	heading bool    // not selectable
+	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
 
@@ -93,7 +96,9 @@ func (p *prompt) menu() *menu {
 
 func (m *model) openMenu(d *menu) {
 	m.menu = d
-	m.menu.step(0)
+	if !d.info {
+		d.step(0)
+	}
 }
 
 // step moves the cursor and skips headings.
@@ -118,6 +123,11 @@ func (d *menu) step(delta int) {
 }
 
 func (m *model) menuKey(name string) tea.Cmd {
+	if m.menu.other != nil {
+		if cmd, known := m.menu.other(name); known {
+			return cmd
+		}
+	}
 	for _, k := range m.menu.keys {
 		if name == string(k.key) {
 			d := m.menu
@@ -216,7 +226,7 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 		width += 14 // for the note that there is more
 	}
 	for _, it := range d.items {
-		width = max(width, ansi.StringWidth(it.label)+2)
+		width = max(width, ansi.StringWidth(it.label)+2, piecesWidth(it.pieces))
 	}
 	width = min(width, m.width-6)
 	top := m.layout().head
@@ -244,6 +254,15 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		it := d.items[i]
 		text := m.fit("  "+sshconfig.Clean(it.label), width)
 		switch {
+		case it.pieces != nil:
+			var b strings.Builder
+			left := width
+			for _, p := range it.pieces {
+				t := ansi.Truncate(p.text, left, "…")
+				left -= ansi.StringWidth(t)
+				b.WriteString(p.style.Background(panel).Render(t))
+			}
+			text = b.String() + base.Background(panel).Render(strings.Repeat(" ", left))
 		case it.heading:
 			text = dim.Background(panel).Render(m.fit(sshconfig.Clean(it.label), width))
 		case i == d.cursor:

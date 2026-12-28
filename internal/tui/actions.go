@@ -21,6 +21,7 @@ type action struct {
 	text  string
 	row   bool // it works on the selected row
 	quiet bool // not in the last line, which has little room
+	every bool // the same in every view
 }
 
 func (m *model) actions() []action {
@@ -36,6 +37,11 @@ func (m *model) actions() []action {
 		if letter(on, key, false, text); on {
 			out[len(out)-1].quiet = true
 		}
+	}
+	// every is for the keys that do the same in every view.
+	every := func(key rune, isQuiet bool, text string) {
+		letter(true, key, false, text)
+		out[len(out)-1].quiet, out[len(out)-1].every = isQuiet, true
 	}
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
@@ -67,18 +73,20 @@ func (m *model) actions() []action {
 	letter(hosts, 't', true, i18n.T("tags"))
 	letter(hosts, 'p', true, i18n.T("reachable?"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
-	letter(true, ':', false, i18n.T("commands"))
+	every(':', false, i18n.T("commands"))
 	letter(hosts, 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'w', true, i18n.T("tunnel"))
 	letter(hosts && len(m.team.lists) > 0, 'l', true, i18n.T("write to a team list"))
-	letter(true, 'q', false, i18n.T("quit"))
-	letter(true, 'r', false, i18n.T("reload"))
+	every('q', false, i18n.T("quit"))
+	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all hosts in the list"))
 	quiet(hosts && len(m.filter) > 0, 'F', i18n.T("clear filter"))
-	quiet(true, 's', i18n.T("search"))
-	quiet(true, 'C', i18n.T("check the setup of the SSH config"))
-	quiet(true, 'g', i18n.T("team lists"))
-	quiet(true, ',', i18n.T("settings"))
+	quiet(selected, 'm', i18n.T("menu of the selected row"))
+	every('s', true, i18n.T("search"))
+	every('C', true, i18n.T("check the setup of the SSH config"))
+	every('g', true, i18n.T("team lists"))
+	every(',', false, i18n.T("settings"))
+	every('?', true, i18n.T("keys"))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab, tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}
@@ -101,11 +109,81 @@ func (m *model) rowMenu() *menu {
 		width = max(width, ansi.StringWidth(a.name))
 	}
 	for _, a := range list {
-		d.items = append(d.items, menuItem{
-			label: a.name + strings.Repeat(" ", width-ansi.StringWidth(a.name)+2) + a.text,
-			key:   a.name,
-			run:   func() tea.Cmd { return m.act(a) },
-		})
+		d.items = append(d.items, m.actionItem(a, width))
+	}
+	return d
+}
+
+// actionItem shows an action in a menu, with room for the name of its key.
+func (m *model) actionItem(a action, width int) menuItem {
+	return menuItem{label: pad(a.name, width+2) + a.text, key: a.name, run: func() tea.Cmd { return m.act(a) }}
+}
+
+// twoColumns is the width from which the overview of the keys has two columns.
+const twoColumns = 100
+
+// keysMenu is an overview of the keys that work now. They work there too. Only
+// those that also belong to a menu, such as Enter and q, just close it.
+func (m *model) keysMenu() *menu {
+	var here, every []action
+	for _, a := range m.actions() {
+		switch {
+		case a.name == "?", a.name >= "0" && a.name <= "9":
+		case a.every:
+			every = append(every, a)
+		default:
+			here = append(here, a)
+		}
+	}
+	moves := []action{
+		{name: "↑ ↓", text: i18n.T("select a row")},
+		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
+		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
+		{name: "Tab", text: i18n.T("next view, with Shift the one before")},
+		{name: "1-" + string(tabKey(tabCheck-1)) + ", 0", text: i18n.T("open a view")},
+		{name: "Esc", text: i18n.T("clear the search")},
+	}
+	nameWidth := 0
+	for _, a := range slices.Concat(here, every, moves) {
+		nameWidth = max(nameWidth, ansi.StringWidth(a.name))
+	}
+	section := func(title string, list []action) [][]piece {
+		out := [][]piece{{{text: title, style: heading}}}
+		for _, a := range list {
+			out = append(out, []piece{{text: "  " + pad(a.name, nameWidth+2), style: accent}, {text: a.text, style: base}})
+		}
+		return out
+	}
+	left := section(i18n.Tf("In this view: %s", m.tabTitles()[m.tab].name), here)
+	right := append(section(i18n.T("Everywhere"), every), section(i18n.T("Move"), moves)...)
+	if m.width < twoColumns {
+		left, right = append(left, right...), nil
+	}
+	width := 0
+	for _, l := range left {
+		width = max(width, piecesWidth(l))
+	}
+	d := &menu{title: i18n.T("Keys"), help: i18n.T("The keys work here too, Esc closes"), info: true}
+	for i := range max(len(left), len(right)) {
+		var l []piece
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			l = append(append(l, piece{text: strings.Repeat(" ", width-piecesWidth(l)+4)}), right[i]...)
+		}
+		d.items = append(d.items, menuItem{heading: true, pieces: l})
+	}
+	d.other = func(name string) (tea.Cmd, bool) {
+		for _, a := range slices.Concat(here, every) {
+			if a.name == name && name != "q" {
+				return m.act(a), true
+			}
+		}
+		if name == "?" {
+			return m.closeMenu(), true
+		}
+		return nil, false
 	}
 	return d
 }

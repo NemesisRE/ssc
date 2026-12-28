@@ -312,7 +312,7 @@ func (m *model) hintPieces() []piece {
 		}
 		add(true, escKey, "Esc", i18n.T("cancel"))
 	case m.menu != nil:
-		add(true, enterKey, "Enter", i18n.T("select"))
+		add(!m.menu.info, enterKey, "Enter", i18n.T("select"))
 		for _, k := range m.menu.keys {
 			letter(true, k.key, k.text)
 		}
@@ -340,7 +340,7 @@ func (m *model) hintPieces() []piece {
 		}
 		add(m.searching, tabKey, "Tab", i18n.T("view"))
 		if !m.searching {
-			last = &hint{char(','), ",", i18n.T("settings")}
+			last = &hint{char('?'), "?", i18n.T("keys")}
 		}
 	}
 	var out []piece
