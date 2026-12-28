@@ -364,7 +364,7 @@ func (f *input) render(focus bool, width int) string {
 // changes. A small window makes it smaller.
 const (
 	formWidth  = 90
-	formHeight = 22
+	formHeight = 28
 )
 
 // formArea is the part of the screen inside the frame of a form.
