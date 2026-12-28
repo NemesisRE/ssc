@@ -48,6 +48,7 @@ var meanings = map[string][]string{
 	"U": {"look for a new version of ssc"},
 	"v": {"move to the files of ssc"},
 	"w": {"save (1)"},
+	"y": {"copy a command or the address"},
 	"I": {"view: Import"},
 	"X": {"view: Export"},
 	",": {"settings"},

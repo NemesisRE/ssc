@@ -73,6 +73,7 @@ func (m *model) actions() []action {
 	rare(m.hasPlaces(), 'E', i18n.T("open in your editor"))
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	rare(hosts || m.tab == tabBastions, 'H', i18n.T("compare the host key"))
+	rare(hosts || m.tab == tabBastions, 'y', i18n.T("copy a command or the address"))
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
 		letter(true, 'D', true, i18n.T("delete"))
