@@ -232,7 +232,7 @@ func TestCreate(t *testing.T) {
 	}
 	f = s.Probe(t.Context(), nil, true)
 	p := s.Pipelines(t.Context(), f, s.Path, "v0.2.0")
-	if len(p) != 1 || p[0].Path != ".gitlab-ci.yml" || p[0].Exists || !strings.Contains(p[0].Text, "check-list *.yaml\n") || !strings.Contains(p[0].Text, "/v0.2.0/ssc_0.2.0_linux_amd64.tar.gz") {
+	if len(p) != 1 || p[0].Path != ".gitlab-ci.yml" || p[0].Exists || !strings.Contains(p[0].Text, "check-list ./*.yaml\n") || !strings.Contains(p[0].Text, "/v0.2.0/ssc_0.2.0_linux_amd64.tar.gz") {
 		t.Fatalf("%+v", p)
 	}
 	l := parse(t, kundeList).Near(f.Files)
@@ -267,7 +267,7 @@ func TestCreate(t *testing.T) {
 
 func TestChecked(t *testing.T) {
 	f := Found{Files: []File{{Path: "infra.yaml"}, {Path: "teams/a.yml"}}, Paths: []string{".gitlab-ci.yml", "infra.yaml", "teams/a.yml", "teams/values.yml"}}
-	if got := checked(f, "kunde1.yaml"); got != "*.yaml teams/a.yml" {
+	if got := checked(f, "kunde1.yaml"); got != "./*.yaml teams/a.yml" {
 		t.Error(got)
 	}
 	if got := checked(Found{}, "my lists/a.yaml"); got != "'my lists'/*.yaml" {

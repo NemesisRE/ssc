@@ -471,7 +471,11 @@ func teamPreview(next, old team.List, notes []string) string {
 	var out []string
 	if len(jumps) > 0 {
 		out = append(out, i18n.T("Jump hosts. Your logins go through them, so only accept what you expect:"))
-		out = append(append(out, jumps...), "")
+		out = append(out, jumps...)
+		if slices.ContainsFunc(jumps, func(l string) bool { return strings.Contains(l, "(*.") }) {
+			out = append(out, i18n.T("Everything below the domains in brackets goes through them, also hosts that no list has."))
+		}
+		out = append(out, "")
 	}
 	if len(notes) > 0 {
 		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")

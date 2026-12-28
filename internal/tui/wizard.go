@@ -95,9 +95,9 @@ func (m *model) startWizard() {
 	}
 	m.openMenu(&menu{title: wizardTitle(1, i18n.T("What do you want to do?")), items: []menuItem{
 		{label: i18n.T("Use a list that exists already"), run: next(false)},
-		{label: "  " + i18n.T("A colleague has given you its address."), heading: true},
+		{label: "    " + i18n.T("A colleague has given you its address."), heading: true},
 		{label: i18n.T("Create a new list"), run: next(true)},
-		{label: "  " + i18n.T("For your team, or for all your own computers."), heading: true},
+		{label: "    " + i18n.T("For your team, or for all your own computers."), heading: true},
 	}})
 }
 
@@ -126,11 +126,11 @@ func (m *model) askPlace(w *listWizard) {
 	}
 	w.places = &menu{title: wizardTitle(2, i18n.T("Where is the list?")), items: []menuItem{
 		{label: i18n.T("Git repository"), run: next(inGit)},
-		{label: "  " + i18n.T("Best for a team: with history, reviews and checks."), heading: true},
+		{label: "    " + i18n.T("Best for a team: with history, reviews and checks."), heading: true},
 		{label: i18n.T("On a jump host or another computer"), run: next(onHost)},
-		{label: "  " + i18n.T("One file that ssc reads and writes with your ssh."), heading: true},
+		{label: "    " + i18n.T("One file that ssc reads and writes with your ssh."), heading: true},
 		{label: i18n.T("File on this computer"), run: next(inFile)},
-		{label: "  " + i18n.T("For yourself, or in a folder that others see too."), heading: true},
+		{label: "    " + i18n.T("For yourself, or in a folder that others see too."), heading: true},
 	}}
 	m.openMenu(w.places)
 }
@@ -351,7 +351,7 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 
 // askLists offers the lists of a repository.
 func (m *model) askLists(w *listWizard) {
-	d := &menu{title: wizardTitle(4, i18n.T("Which lists do you want to use?"))}
+	d := &menu{title: wizardTitle(4, i18n.T("Which lists?"))}
 	d.reopen = func() *menu { m.askLists(w); return m.menu }
 	var free []string
 	for _, f := range w.found.Files {
@@ -516,18 +516,18 @@ func (m *model) askNewFile(w *listWizard, back *menu) tea.Cmd {
 
 // askContent asks for the first hosts of a new list.
 func (m *model) askContent(w *listWizard, back *menu) {
-	d := &menu{title: wizardTitle(4, i18n.T("Which hosts does it get?")), items: []menuItem{
+	d := &menu{title: wizardTitle(4, i18n.T("Which hosts?")), items: []menuItem{
 		{label: i18n.T("Choose from your hosts"), run: func() tea.Cmd {
 			cmd := m.show(tabExport)
 			return tea.Batch(cmd, m.pickFor(true, newTarget))
 		}},
-		{label: "  " + i18n.T("Their jump hosts come along."), heading: true},
+		{label: "    " + i18n.T("Their jump hosts come along."), heading: true},
 		{label: i18n.T("None yet"), run: func() tea.Cmd {
 			w.add, w.notes, w.others = team.Additions{}, nil, false
 			m.askCreate(w)
 			return nil
 		}},
-		{label: "  " + i18n.T("You can add hosts at any time."), heading: true},
+		{label: "    " + i18n.T("You can add hosts at any time."), heading: true},
 	}}
 	w.content = d
 	m.wizardStep(d, back)

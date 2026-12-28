@@ -6,8 +6,14 @@ computers. You see what changes before it is used, and the hosts also work with 
 
 ## Add a list
 
-The YAML file can be in a Git repository such as one on GitLab or GitHub, on a jump
-host, or in a local file. `g` shows your shared lists, `n` adds one:
+`g` shows your shared lists, and `n` sets one up in five steps: use an existing list or
+create a new one, where it is, its address, which lists or hosts, and an overview. ssc
+checks at once whether it can read the place, and for a new list also whether it can write
+there. Nothing changes before you agree to the overview, and `Esc` goes back one step
+without losing what you have entered.
+
+The list is a YAML file in a Git repository such as one on GitLab or GitHub, on a jump
+host, or on this computer:
 
 ```yaml
 # hosts.yaml
@@ -29,8 +35,7 @@ hosts:
   have seen what changes. Jump hosts come first, because your logins go through them.
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
-- **On a jump host:** Enter `bastion:/srv/ssc/hosts.yaml` after `n`. ssc reads the file with
-  your `ssh`, as soon as the jump host is connected. `A` in the list connects it if a
+- **On a jump host:** ssc reads a file such as `/srv/ssc/hosts.yaml` with your `ssh`, as soon as the jump host is connected. `A` in the list connects it if a
   code is needed. On Windows, a jump host that ssc can keep open needs `A`, and its own
   login, each time.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `A` fetches a
@@ -47,6 +52,23 @@ hosts:
   starts with `zz` because `ssh` takes the first value it finds: this way, your own
   entries win, and then the list that comes first in the settings. Raw SSH options such as `ProxyCommand` are not possible in a list.
 
+### Several lists in one repository
+
+One Git repository can have a file for each topic or customer, such as `infra.yaml`,
+`mgmt.yaml` and `customer1.yaml`. After you have entered its address, ssc shows all lists
+in it, and everybody chooses the ones they need. One fetch and one login update all of
+them. Whoever may read the repository can read all its lists, so a list that not everybody
+may see needs a repository of its own.
+
+If hosts of a list go through a jump host that only another file of the repository has,
+ssc takes over that jump host as well, but no other hosts from there:
+
+- The preview names the file, and also shows later changes of that jump host. If it has
+  `domains`, these also count for hosts that no list has.
+- If two other files mean different machines by that name, ssc uses neither and says so.
+- If you use the other list too, the jump host is there only once.
+- From another repository, ssc takes nothing. It says which jump host is missing.
+
 A list from Ansible has the groups as tags such as `Ansible:web`. ssc only takes over
 names, addresses, ports and groups, no other variables:
 
@@ -62,8 +84,8 @@ hosts. If a jump host gets a new name, its hosts follow, and one that is still i
 cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 
-To create a list, add its address with `g` and `n`, even though there is no file yet. The first
-`w` creates it, also in an empty repository.
+`g` and `n` [create a list](#add-a-list), also in an empty repository. You can choose its
+first hosts from your own ones, or leave it empty at first.
 
 | Place | How ssc saves | If somebody else was faster |
 | :--- | :--- | :--- |
@@ -87,15 +109,25 @@ exclude each other. Each line names the file and the line in it. The exit code i
 errors, with `--strict` also for warnings, and 2 if a file cannot be read.
 `--format json` or `yaml` prints the same for scripts. Neither an SSH config nor a login is needed.
 
+When you create a list in a Git repository, ssc can add such a pipeline for GitLab or
+GitHub: `.gitlab-ci.yml` or `.github/workflows/ssc-lists.yml`. It checks all lists in one
+call, so that a jump host of one list counts for the others, and also finds lists that are
+added later. If there is a `.gitlab-ci.yml` already, ssc leaves it alone and shows what to
+add:
+
 ```yaml
-# .gitlab-ci.yml, with ssc in the image or fetched before
-check-hosts:
+check-ssc-lists:
+  image: alpine:3
+  before_script:
+    - wget -qO /tmp/ssc.tar.gz https://github.com/NemesisRE/ssc/releases/download/preview/ssc_preview_linux_amd64.tar.gz
+    - tar -xzf /tmp/ssc.tar.gz -C /tmp ssc
   script:
-    - ssc check-list --strict hosts.yaml
+    - /tmp/ssc check-list ./*.yaml
 ```
 
-Name all files in one call if people use the lists together, so that a jump host of one
-list counts for the others.
+The pipeline uses the version of ssc that has created it, so change the address for a newer
+one. Its runner needs access to GitHub, and an image with ssc works as well. GitHub only
+accepts the file if your login may change workflows.
 
 ## Import
 
@@ -133,6 +165,5 @@ behind several jump hosts are not offered, because a list cannot describe them.
 
 For a file, the view shows all hosts, also those from lists. The file is a list in YAML
 that you can put on a jump host, for example with `scp`. Only you can read it at first, so
-give others access there with `chmod`. They add it as `bastion:/srv/ssc/hosts.yaml`, see
-[above](#add-a-list). A later export replaces the file, but ssc never replaces one that it
+give others access there with `chmod`. They [add it](#add-a-list) with its path there. A later export replaces the file, but ssc never replaces one that it
 did not export.

@@ -67,13 +67,13 @@ func TestWizardCreatesList(t *testing.T) {
 		t.Fatal(err)
 	}
 	typed(m, "enter", "enter")
-	wantTitle(t, m, "Which hosts does it get?")
+	wantTitle(t, m, "Which hosts?")
 	typed(m, "enter")
 	if m.tab != tabExport || m.target() != newTarget || m.rowCount() != 2 {
 		t.Fatalf("no choice of hosts:\n%s", screen(m))
 	}
 	typed(m, "esc") // back to the question, and in again
-	wantTitle(t, m, "Which hosts does it get?")
+	wantTitle(t, m, "Which hosts?")
 	typed(m, "enter", "end", " ", "enter")
 	wantTitle(t, m, "Create the list team?")
 	if s := screen(m); !strings.Contains(s, "+ gate: gate.example.com") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "+ db01") {
@@ -185,7 +185,7 @@ func TestWizardRepository(t *testing.T) {
 	git("-c", "commit.gpgsign=false", "commit", "-qm", "x")
 
 	typed(m, "g", "n", "enter", "enter", repo, "enter")
-	wantTitle(t, m, "Which lists do you want to use?")
+	wantTitle(t, m, "Which lists?")
 	if s := screen(m); !strings.Contains(s, "infra.yaml  (1 jump hosts, 1 hosts)") || !strings.Contains(s, `unknown name "nme"`) {
 		t.Fatalf("the lists:\n%s", s)
 	}

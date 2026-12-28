@@ -94,7 +94,7 @@ func checked(f Found, list string) string {
 	for _, l := range lists {
 		pattern := word(path.Dir(l)) + "/*" + path.Ext(l)
 		if path.Dir(l) == "." {
-			pattern = "*" + path.Ext(l)
+			pattern = "./*" + path.Ext(l) // not an option, whatever its name is
 		}
 		others := slices.ContainsFunc(f.Paths, func(p string) bool {
 			return path.Dir(p) == path.Dir(l) && path.Ext(p) == path.Ext(l) && !strings.HasPrefix(path.Base(p), ".") && !slices.Contains(lists, p)
