@@ -28,6 +28,8 @@ const (
 	// The marker shows the selected row in terminals without colours.
 	marker   = "› "
 	noMarker = "  "
+	// In the host list, the marker is followed by the mark for reachability.
+	hostMarker = "   "
 )
 
 // zone is a clickable part of one line.
@@ -402,8 +404,8 @@ func (m *model) headerZones() []zone {
 	}
 	var out []zone
 	l := m.layout()
-	x := l.left + len(noMarker)
-	for i, w := range columnWidths(m.header(tabHosts), m.cells(tabHosts), m.listInner()-len(noMarker)) {
+	x := l.left + len(hostMarker)
+	for i, w := range columnWidths(m.header(tabHosts), m.cells(tabHosts), m.listInner()-len(hostMarker)) {
 		if w == 0 {
 			continue
 		}
@@ -511,24 +513,32 @@ func (m *model) renderList() []string {
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
 	head := m.header(m.tab)
-	widths := columnWidths(head, all, width-len(noMarker))
-	lines = append(lines, heading.Render(m.fit(noMarker+joinCells(head, widths), width)))
+	blank := noMarker
+	if m.tab == tabHosts {
+		blank = hostMarker
+	}
+	widths := columnWidths(head, all, width-len(blank))
+	lines = append(lines, heading.Render(m.fit(blank+joinCells(head, widths), width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
+		current, mark, look := marker, "", dim
+		if m.tab == tabHosts {
+			mark, look = m.reachMark(m.survey.Hosts[row].Name)
+			current = strings.TrimSpace(marker) + mark
+		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, selected.Render(m.fit(marker+joinCells(cells, widths), width-1))+accent.Render(arrowRight))
+			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width-1))+accent.Render(arrowRight))
 		case pos == m.cursor[m.tab]:
-			lines = append(lines, selected.Render(m.fit(marker+joinCells(cells, widths), width)))
+			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width)))
 		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
-			lines = append(lines, bad.Render(m.fit(noMarker+joinCells(cells, widths), width)))
+			lines = append(lines, bad.Render(m.fit(blank+joinCells(cells, widths), width)))
 		default:
 			var text strings.Builder
 			if m.tab == tabHosts {
-				mark, look := m.reachMark(m.survey.Hosts[row].Name)
-				text.WriteString(look.Render(mark))
+				text.WriteString(" " + look.Render(mark))
 			} else {
 				text.WriteString(noMarker)
 			}
@@ -638,6 +648,10 @@ func (m *model) detail() []string {
 		}
 		field(i18n.T("Last"), m.lastConnected(i), base)
 		if text, why, look := m.reachText(h.Name); text != "" {
+			if !m.reach.waiting[h.Name] {
+				mark, _ := m.reachMark(h.Name)
+				text = mark + text
+			}
 			field(i18n.T("Reachable"), text, look)
 			if why != "" {
 				lines = append(lines, dim.Render(sshconfig.Clean(why)))
