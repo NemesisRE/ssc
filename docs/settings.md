@@ -15,6 +15,7 @@ color_theme: one-dark-pro # see below
 nerd_font: false          # icons, arrows and round ends
 ansible_inventory: ""     # file or folder for the import
 check_reachability: true  # check by itself which hosts answer
+check_updates: true       # ask GitHub once a day for a new version
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
@@ -39,6 +40,18 @@ A change made in ssc shows at once and keeps your comments. The first previews u
 
 `SSC_LANG=en ssc` uses another language for a single call.
 
+## New versions
+
+Once a day, ssc asks GitHub in the background whether there is a newer version. A
+release only looks for newer releases, a preview for newer releases and previews. If
+there is one, `U` stands at the top right, and the key shows the versions and their
+pages. ssc does not download or replace anything.
+
+The request is the same for everybody: it does not contain your version, your hosts or
+anything else about you, but GitHub sees your IP address as with any request. Without a
+network nothing happens. `check_updates: false` turns it off, `U` then still asks. An ssc
+that you have built yourself does not ask.
+
 ## Files
 
 ssc follows the
@@ -53,4 +66,5 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
+| Known versions of ssc | `$XDG_STATE_HOME/ssc/releases.json` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |

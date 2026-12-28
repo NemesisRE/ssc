@@ -109,6 +109,7 @@ func (m *model) actions() []action {
 	}
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
+	every('U', true, i18n.T("look for a new version of ssc"))
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('x', true, i18n.Tf("view: %s", i18n.T("Import/Export")))
 	for t, title := range m.tabTitles() {

@@ -71,7 +71,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 
 	switch name {
 	case "":
-		if err := tui.Run(ctx, path, resolver, own); err != nil {
+		if err := tui.Run(ctx, path, version, resolver, own); err != nil {
 			return failConfig(stderr, path, err)
 		}
 		return exitOK
