@@ -31,7 +31,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |
 | `internal/release` | Asks GitHub for a newer ssc |
-| `internal/state` | Filter and sorting of the last session, last connections, may be lost |
+| `internal/state` | Sorting and details of the last session, last connections, may be lost |
 | `internal/sshtest` | Small SSH server for tests, also with one-time codes |
 | `internal/theme` | Styles and colors of the interface |
 | `internal/xdg` | Folders for ssc's own files |

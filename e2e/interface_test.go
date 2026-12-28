@@ -127,9 +127,9 @@ func TestFromNothing(t *testing.T) {
 	}
 
 	term = openSSC(t, dir, config, offline)
-	term.sees("1 von 3", "›· web01", "prod")
-	term.send("F")
-	term.sees("3 von 3")
+	term.sees("3 von 3", "prod") // the tag is there, the filter is gone
+	term.send(down)
+	term.sees("›· web01")
 	term.send("D")
 	term.sees("web01 wirklich löschen?")
 	term.send(down, enter)

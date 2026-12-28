@@ -185,7 +185,7 @@ func (m *model) tagSummary(host int) string {
 func (m *model) fields() []field {
 	out := []field{
 		{"jump", i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
-		{"source", i18n.T("Source"), func(i int) []string { return []string{m.sourceName(i)} }},
+		{"source", i18n.T("Source"), m.sources},
 	}
 	group := func(name string) func(int) []string {
 		return func(i int) []string {
@@ -274,7 +274,6 @@ func (m *model) toggleFilter(key, value string) {
 		m.selectHost(keep.Name)
 	}
 	m.clamp()
-	m.saveView()
 }
 
 // filterText describes the active filter in the order of the menu.

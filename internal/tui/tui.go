@@ -375,10 +375,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	}
 	// Keep the selected host selected, even if the list has changed.
 	keep, had := m.selectedHost()
-	first := m.survey == nil
-	if m.survey = msg.survey; first {
-		m.pruneFilter()
-	}
+	m.survey = msg.survey
 	if had {
 		m.selectHost(keep.Name)
 	}
@@ -608,7 +605,6 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		m.openMenu(m.filterMenu())
 	case "F":
 		m.keepRow(func() { m.filter = map[string][]string{} })
-		m.saveView()
 	case "o":
 		m.openMenu(m.sortMenu())
 	}

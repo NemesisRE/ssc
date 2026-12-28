@@ -259,7 +259,7 @@ func TestWriteTeamList(t *testing.T) {
 	if err := os.WriteFile(list, []byte(want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "g", "r", "g", "enter", "down", "enter")
+	typed(m, "g", "r", "g", "V", "down", "enter")
 	m.selectHost("db01")
 	typed(m, "e")
 	if m.form == nil {

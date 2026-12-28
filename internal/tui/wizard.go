@@ -50,6 +50,7 @@ type listWizard struct {
 	found    team.Found
 	files    map[string]bool // the lists of the repository that are selected
 	places   *menu           // the second step
+	known    *menu           // places that other lists have already, nil if there are none
 	access   *menu           // stands for the form of the third step
 	from     *menu           // where the check was started, Esc leads there
 	waiting  *menu           // shown during the check
@@ -123,7 +124,7 @@ func (m *model) askPlace(w *listWizard) {
 	next := func(p place) func() tea.Cmd {
 		return func() tea.Cmd {
 			w.place = p
-			return m.askAccess(w)
+			return m.askKnown(w)
 		}
 	}
 	w.places = &menu{title: wizardTitle(2, i18n.T("Where is the list?")), items: []menuItem{
@@ -135,6 +136,86 @@ func (m *model) askPlace(w *listWizard) {
 		{label: "    " + i18n.T("For yourself, or in a folder that others see too."), heading: true},
 	}}
 	m.wizardStep(w.places, nil)
+}
+
+// folderOf returns the folder of a list, with a separator at its end. A file without
+// one has none.
+func folderOf(t config.TeamList) string {
+	file, separators := t.Path, "/"
+	if t.File != "" {
+		file, separators = t.File, "/"+string(filepath.Separator)
+	}
+	return file[:strings.LastIndexAny(file, separators)+1]
+}
+
+// askKnown belongs to the second step as well. It offers the places of the lists in use.
+// A repository needs no address then, and the others only the name of the file.
+func (m *model) askKnown(w *listWizard) tea.Cmd {
+	type known struct{ git, host, folder string }
+	var places []known
+	lists := map[known][]string{}
+	for _, t := range m.own.TeamLists {
+		k := known{git: t.Git, host: t.SSH}
+		switch {
+		case w.place == inGit && t.Git == "", w.place == onHost && t.SSH == "", w.place == inFile && t.File == "":
+			continue
+		case w.place != inGit:
+			k.folder = folderOf(t)
+		}
+		if lists[k] == nil {
+			places = append(places, k)
+		}
+		lists[k] = append(lists[k], t.Name)
+	}
+	if w.known = nil; len(places) == 0 {
+		return m.askAccess(w)
+	}
+	title, other := i18n.T("Which folder?"), i18n.T("Another folder")
+	switch w.place {
+	case inGit:
+		title, other = i18n.T("Which repository?"), i18n.T("Another repository")
+	case onHost:
+		title, other = i18n.T("Which computer and folder?"), i18n.T("Another computer or folder")
+	}
+	d := &menu{title: wizardTitle(2, title)}
+	for _, k := range places {
+		label := cmp.Or(k.git, k.folder, "./")
+		if w.place == onHost {
+			label = k.host + ":" + k.folder
+		}
+		d.items = append(d.items, menuItem{label: sshconfig.Clean(label), run: func() tea.Cmd {
+			switch w.place {
+			case inGit:
+				w.git, w.access, w.from = k.git, d, d
+				return m.checkAccess(w)
+			case onHost:
+				if w.host != k.host || folderOf(config.TeamList{Path: w.path}) != k.folder {
+					w.host, w.path = k.host, k.folder
+				}
+			default:
+				if folderOf(config.TeamList{File: w.file}) != k.folder {
+					w.file = k.folder
+				}
+			}
+			return m.askAccess(w)
+		}}, menuItem{label: "    " + i18n.Tf("In use: %s", strings.Join(lists[k], ", ")), heading: true})
+	}
+	d.items = append(d.items, menuItem{label: other, run: func() tea.Cmd {
+		for _, k := range places { // what a known place has filled in
+			switch {
+			case w.place == inGit && w.git == k.git:
+				w.git = ""
+			case w.place == onHost && w.host == k.host && w.path == k.folder:
+				w.host, w.path = "", ""
+			case w.place == inFile && w.file == k.folder:
+				w.file = ""
+			}
+		}
+		return m.askAccess(w)
+	}})
+	w.known = d
+	m.wizardStep(d, w.places)
+	return nil
 }
 
 // wizardSource is the place that the wizard looks at. It has no name of its own yet.
@@ -210,16 +291,25 @@ func (m *model) askAccess(w *listWizard) tea.Cmd {
 		return func() (*edit.Plan, error) { return &edit.Plan{}, err }
 	}
 	f.then = func() tea.Cmd { return m.checkAccess(w) }
-	w.access = &menu{title: f.title, back: w.places, open: func() tea.Cmd { return m.askAccess(w) }}
+	back := w.places
+	if w.known != nil {
+		back = w.known
+	}
+	w.access = &menu{title: f.title, back: back, open: func() tea.Cmd { return m.askAccess(w) }}
 	w.from = w.access
-	return m.openForm(f)
+	cmd := m.openForm(f)
+	f.back = back
+	if w.place == onHost && w.host != "" && strings.HasSuffix(w.path, "/") { // only the name of the file is missing
+		f.cursor = 1
+	}
+	return cmd
 }
 
 func (m *model) checkAddress(w *listWizard) error {
 	switch {
 	case w.place == inGit && w.git == "":
 		return errors.New(i18n.T("The address of the repository is missing."))
-	case w.place == onHost && (w.host == "" || w.path == ""), w.place == inFile && w.file == "":
+	case w.place == onHost && (w.host == "" || w.path == "" || strings.HasSuffix(w.path, "/")), w.place == inFile && (w.file == "" || folderOf(config.TeamList{File: w.file}) == w.file):
 		return errors.New(i18n.T("The name of a file is missing."))
 	}
 	s := m.wizardSource(w)

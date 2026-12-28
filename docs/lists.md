@@ -11,7 +11,11 @@ create a new one, where it is, its address, which lists or hosts, and an overvie
 checks at once whether it can read the place, and for a new list also whether it can write
 there. Nothing changes before you agree to the overview, and `Esc` goes back one step
 without losing what you have entered. `Space` selects lists and hosts, and `Enter` goes on
-with them.
+with them. If you use lists already, ssc offers their repositories, computers and folders,
+so that you do not enter an address twice.
+
+`Enter` on a list shows only its hosts, also those that your own config or another list
+has as well. `F` shows all hosts again.
 
 The list is a YAML file in a Git repository such as one on GitLab or GitHub, on a jump
 host, or on this computer:
@@ -33,7 +37,8 @@ hosts:
 - **Several lists:** Your own config always wins. After that, the order in the
   [settings](settings.md#settings-file) counts. ssc shows where the lists disagree.
 - **Changes:** ssc looks for a new version when it starts, but uses it only after you
-  have seen what changes. Jump hosts come first, because your logins go through them.
+  have seen what changes: `g`, then `V` on the list. Jump hosts come first, because your
+  logins go through them.
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
 - **On a jump host:** ssc reads a file such as `/srv/ssc/hosts.yaml` with your `ssh`, as

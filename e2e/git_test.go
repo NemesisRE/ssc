@@ -131,7 +131,7 @@ Host git.example.com
 	git("update-ref", "refs/heads/main", branch)
 	term = openSSC(t, dir, config)
 	term.sees("New version of the lists: hosts")
-	term.send("g", enter)
+	term.send("g", "V")
 	term.sees("+ db01.example.com")
 	term.pick("Take over")
 	term.sees("List hosts taken over", "db01")

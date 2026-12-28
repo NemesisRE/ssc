@@ -31,7 +31,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `T` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern, or the selected problem in the check view |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
-| `f`, `F` | Filter, clear the filter |
+| `f`, `F` | Filter, clear the filter. It ends with ssc |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
 | `L` | Write the selected host to a list |
@@ -47,7 +47,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
-| `g` | Lists, `e` there [edits](lists.md#create-and-edit) one |
+| `g` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `Esc` | One step back: from a form to the menu that opened it, then to the list. It never quits ssc |
