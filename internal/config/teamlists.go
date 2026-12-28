@@ -12,7 +12,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
-const teamKey = "team_lists"
+const listsKey = "lists"
 
 // AddTeamList writes a further list to the file, behind the others. The rest of
 // the file stays as it is.
@@ -21,11 +21,11 @@ func AddTeamList(path string, t TeamList) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	data, err = yamlfile.AddItem(data, teamKey, "# Lists of hosts that teams share. The first one wins.\n", t)
+	data, err = yamlfile.AddItem(data, listsKey, "# Shared lists of hosts. The first one wins.\n", t)
 	if err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
-	return write(path, string(data), teamKey, func(all Config) bool {
+	return write(path, string(data), listsKey, func(all Config) bool {
 		return len(all.TeamLists) > 0 && all.TeamLists[len(all.TeamLists)-1] == t
 	})
 }
@@ -36,14 +36,14 @@ func RemoveTeamList(path, name string) error {
 	if err != nil {
 		return err
 	}
-	data, err = yamlfile.ChangeItem(data, teamKey, func(item *yaml.Node) bool {
+	data, err = yamlfile.ChangeItem(data, listsKey, func(item *yaml.Node) bool {
 		var t TeamList
 		return item.Decode(&t) == nil && t.Name == name
 	}, nil)
 	if err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
-	return write(path, string(data), teamKey, func(all Config) bool {
+	return write(path, string(data), listsKey, func(all Config) bool {
 		return !slices.ContainsFunc(all.TeamLists, func(t TeamList) bool { return t.Name == name })
 	})
 }

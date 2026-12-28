@@ -125,7 +125,7 @@ func (m *model) askTagText(names []string, old string) {
 // setTag adds a tag, or changes the tag old if there is one.
 func (m *model) setTag(names []string, old, text string, replace bool) {
 	if fixed := m.teamConflict(names, text); fixed != "" {
-		m.prompt.err = i18n.Tf("A team list already sets %s.", fixed)
+		m.prompt.err = i18n.Tf("A list already sets %s.", fixed)
 		return
 	}
 	list, err := tags.Change(m.tags.Get(names), old, text, replace)

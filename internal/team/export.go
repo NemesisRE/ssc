@@ -14,7 +14,7 @@ import (
 // replaced by the next one.
 const exported = "# Exported by ssc, which replaces this file with the next export.\n"
 
-// Export writes a list to a file, which others can add as a team list.
+// Export writes a list to a file, which others can add as a list.
 func (l List) Export(path string) error {
 	data, err := l.Encode()
 	if err != nil {

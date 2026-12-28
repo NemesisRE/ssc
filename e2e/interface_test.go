@@ -240,7 +240,7 @@ func TestImportAndExport(t *testing.T) {
 	term.sees("hosts written to")
 	term.send("q")
 	term.exits()
-	if out, err := exec.Command(program(t), "check-team", "--strict", list).CombinedOutput(); err != nil {
+	if out, err := exec.Command(program(t), "check-list", "--strict", list).CombinedOutput(); err != nil {
 		t.Errorf("%v: %s", err, out)
 	}
 	if got := read(t, list); !strings.Contains(got, "  - name: gate\n    address: gate.example.com\n") || !strings.Contains(got, "  - name: web02.example.org\n    port: 2222\n    jump: gate\n") {

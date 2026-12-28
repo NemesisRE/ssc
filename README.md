@@ -2,7 +2,7 @@
 
 # SSH Session Console
 
-**The SSH hosts of your team, shared as a file and used with plain `ssh`.**
+**Your SSH hosts in one shared list, for your team or all your computers, used with plain `ssh`.**
 
 [![CI](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml)
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -15,8 +15,9 @@
 
 </div>
 
-`ssc` is a terminal interface for your SSH config. Your team keeps its hosts and jump
-hosts in one list, and everybody has them at hand, next to their own.
+`ssc` is a terminal interface for your SSH config. Keep hosts and jump
+hosts in one shared list, and your team or all your computers have them at hand, next to
+their own.
 
 > [!NOTE]
 > This is an early version. Editing has not been tried by hand on Windows and macOS yet.
@@ -41,15 +42,15 @@ hosts:
 - **No surprises:** a new version is used only after you have seen what changes.
 - **Edit together:** create and change lists in ssc. It never overwrites what somebody
   else has saved in the meantime.
-- **Checked in CI:** `ssc check-team hosts.yaml` finds mistakes before your team gets them.
-- **No lock-in:** the hosts are written to your SSH config, so `ssh`, `scp` and `git` know
-  them too, even without ssc.
+- **Checked in CI:** `ssc check-list hosts.yaml` finds mistakes before others get them.
+- **No lock-in:** each list becomes a file of its own in your SSH config, so `ssh`, `scp`
+  and `git` know the hosts too, even without ssc. Your own files stay as they are.
 
 <div align="center">
-<img src="docs/images/team-update.png" alt="ssc shows which hosts a new version of a team list adds, changes and removes" width="750">
+<img src="docs/images/list-update.png" alt="ssc shows which hosts a new version of a list adds, changes and removes" width="750">
 </div>
 
-Press `g`, then `n` to add your first list. [More about team lists](docs/team-lists.md)
+Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
 
 ## And everything around it
 
@@ -85,7 +86,7 @@ ssc                         # open the interface
 ssc ssh web01               # ssh, but ssc remembers the connection
 ssc list --json             # all hosts, for scripts
 ssc check                   # look for problems in your SSH config
-ssc check-team hosts.yaml   # check a team list
+ssc check-list hosts.yaml   # check a list
 ```
 
 > [!TIP]
@@ -95,7 +96,7 @@ ssc check-team hosts.yaml   # check a team list
 
 | | |
 | :--- | :--- |
-| [Team lists](docs/team-lists.md) | Create, edit, check, import and export |
+| [Lists](docs/lists.md) | Create, edit, check, import and export |
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
 | [Connections](docs/connections.md) | Jump hosts, shared connections, reachability |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |

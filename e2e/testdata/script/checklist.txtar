@@ -1,38 +1,38 @@
-# A pipeline checks team lists by the exit code.
-exec ssc check-team good.yaml
+# A pipeline checks lists by the exit code.
+exec ssc check-list good.yaml
 stdout '^good.yaml: 1 jump hosts, 1 hosts, no problems found\.$'
 stdin good.yaml
-exec ssc check-team -
+exec ssc check-list -
 stdout 'no problems found'
 
-! exec ssc check-team bad.yaml
+! exec ssc check-list bad.yaml
 cmp stdout bad.txt
-! exec ssc check-team --json bad.yaml
+! exec ssc check-list --json bad.yaml
 stdout '"line": 5,'
 stdout '"severity": "error"'
 
-! exec ssc check-team typo.yaml
+! exec ssc check-list typo.yaml
 stdout '^typo.yaml:3: error: unknown name "adress"$'
-! exec ssc check-team broken.yaml
+! exec ssc check-list broken.yaml
 stdout '^broken.yaml:[0-9]+: error: '
-! exec ssc check-team old.yaml
+! exec ssc check-list old.yaml
 stdout 'old.yaml:1: error: .*version 7'
 
 # Warnings only count with --strict.
-exec ssc check-team warn.yaml
+exec ssc check-list warn.yaml
 cmp stdout warn.txt
-! exec ssc check-team --strict warn.yaml
-exec ssc check-team --json good.yaml
+! exec ssc check-list --strict warn.yaml
+exec ssc check-list --json good.yaml
 stdout '^\[\]$'
 
 # Lists that are used together know each other's jump hosts.
-exec ssc check-team good.yaml second.yaml
+exec ssc check-list good.yaml second.yaml
 ! stdout 'no jump host'
 stdout 'second.yaml: warning: web01.example.com: User is "me" in second.yaml, "deploy"'
 
-! exec ssc check-team missing.yaml
+! exec ssc check-list missing.yaml
 stderr 'missing.yaml'
-! exec ssc check-team
+! exec ssc check-list
 stderr 'which file'
 
 -- good.yaml --

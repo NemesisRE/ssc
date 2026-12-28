@@ -49,13 +49,13 @@ func commands() []command {
 		},
 		{
 			name: "export-ansible", args: "< " + i18n.T("file"),
-			summary: i18n.T("turn the output of \"ansible-inventory --list\" into a team list"),
+			summary: i18n.T("turn the output of \"ansible-inventory --list\" into a list of hosts"),
 		},
 		{
-			name: "check-team", args: "<" + i18n.T("file") + "> ...", summary: i18n.T("check team lists, for example in a pipeline"),
+			name: "check-list", args: "<" + i18n.T("file") + "> ...", summary: i18n.T("check lists, for example in a pipeline"),
 			details: i18n.T("- reads the standard input. Several files are checked as lists that are used together.\nThe exit code is 1 if there are errors, so that a pipeline fails. It needs neither an\nSSH config nor a terminal.") + `
 
-  ssc check-team hosts.yaml`,
+  ssc check-list hosts.yaml`,
 			flags: []option{{"--strict", "", i18n.T("treat warnings as errors")}, {"--json", "", i18n.T("print JSON for scripts")}},
 			files: true,
 		},

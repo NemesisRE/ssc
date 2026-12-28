@@ -105,8 +105,8 @@ func (e Editor) Editable(ctx context.Context, path string) error {
 	if rel, err := filepath.Rel(folder, abs); err != nil || !filepath.IsLocal(rel) {
 		return errors.New(i18n.Tf("%s is outside of %s, ssc does not change it", path, folder))
 	}
-	if sshconfig.IsTeamFile(abs) {
-		return errors.New(i18n.T("This comes from a team list, please change it there."))
+	if sshconfig.IsListFile(abs) {
+		return errors.New(i18n.T("This comes from a list, please change it there."))
 	}
 	if managed(ctx, abs) {
 		return errors.New(i18n.Tf("chezmoi manages %s, please change it there", path))

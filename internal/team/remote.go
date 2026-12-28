@@ -39,7 +39,7 @@ func (s Source) checkRemote() error {
 		return errors.New(i18n.Tf("%q is not the name of a host.", s.SSH))
 	}
 	if s.Path == "" || strings.ContainsFunc(s.Path, unicode.IsControl) {
-		return errors.New(i18n.Tf("The team list %s needs the path of the file on %s", s.Name, s.SSH))
+		return errors.New(i18n.Tf("The list %s needs the path of the file on %s", s.Name, s.SSH))
 	}
 	return nil
 }

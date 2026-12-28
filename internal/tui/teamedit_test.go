@@ -92,7 +92,7 @@ func TestRareViews(t *testing.T) {
 	title := func(name string) bool {
 		return strings.Contains(strings.Join(strings.Split(screen(m), "\n")[:3], ""), name)
 	}
-	if title("Import") || title("Team lists") {
+	if title("Import") || title("Shared lists") {
 		t.Errorf("rare views need no permanent title:\n%s", screen(m))
 	}
 	press(m, "2", "x")
