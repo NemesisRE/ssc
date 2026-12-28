@@ -8,6 +8,7 @@ package xdg
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -67,7 +68,8 @@ func Expand(path string) string {
 	return path
 }
 
-// WriteFile replaces a file in one step, so a crash never leaves half a file.
+// WriteFile replaces a file in one step, so a crash never leaves half a file. The
+// permissions stay, a new file is only for its owner.
 func WriteFile(path string, data []byte) error {
 	// Follow a link, as dotfile managers use them, instead of replacing it.
 	if target, err := filepath.EvalSymlinks(path); err == nil {
@@ -77,13 +79,18 @@ func WriteFile(path string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	mode := fs.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	// The name starts with a dot, so that no Include of ssh reads the unfinished file.
 	tmp, err := os.CreateTemp(dir, ".ssc-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	_, err = tmp.Write(data)
-	if err := errors.Join(err, tmp.Close()); err != nil {
+	if err := errors.Join(err, tmp.Sync(), tmp.Close(), os.Chmod(tmp.Name(), mode)); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)

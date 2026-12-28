@@ -48,6 +48,7 @@
   "%s saved, Enter starts it": "%s gespeichert, Enter startet ihn",
   "%s still goes through %s.": "%s geht noch über %s.",
   "%s uses no jump host": "%s läuft ohne Bastion",
+  "%s was changed by somebody else during the check, so ssc has not restored it. Please look at it.": "%s wurde während der Prüfung von jemand anderem geändert, deshalb hat ssc die Datei nicht zurückgesetzt. Bitte ansehen.",
   "%s: %q in %s is not a tag": "%s: %q in %s ist kein Tag",
   "%s: %s %q is not valid": "%s: %s %q ist ungültig",
   "%s: %s is %q in %s, %q from another list wins.": "%s: %s ist %q in %s, %q aus einer anderen Liste gilt.",

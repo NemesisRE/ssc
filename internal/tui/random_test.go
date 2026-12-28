@@ -1,0 +1,109 @@
+package tui
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/theme"
+)
+
+// TestRandomInput presses keys and clicks at random in windows of all sizes. ssc
+// must never crash, and never draw more than fits.
+func TestRandomInput(t *testing.T) {
+	own, _ := realConfig(t, "Include @DIR@/config.d/*\n", `Host gate gate.example.com
+  HostName gate.example.com
+Host web01 web01.example.com
+  HostName web01.example.com
+  ProxyJump gate
+  LocalForward 8080 localhost:80
+  LocalForward 8443 localhost:443
+Host db01 db02
+  User admin
+Host web[1-3].example.com *.example.net
+  ProxyJump gate
+`)
+	t.Setenv("PATH", "") // from here on, nothing may start
+	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
+		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 5 a b c C d e f F g G h i j k l L m n o p P q r s t u w x , : ? . ä - * @", " ")
+	codes := map[string]tea.KeyPressMsg{
+		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
+		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
+		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "enter": {Code: tea.KeyEnter},
+		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "}, "backspace": {Code: tea.KeyBackspace},
+		"delete": {Code: tea.KeyDelete}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
+		"ctrl+d": {Code: 'd', Mod: tea.ModCtrl},
+	}
+	rounds := 24
+	if testing.Short() {
+		rounds = 10
+	}
+	for seed := range uint64(rounds) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		m := start(t, 40+r.IntN(120), 8+r.IntN(40))
+		if seed%3 > 0 {
+			m.path, m.survey = own.path, nil
+			m.Update(surveyMsg{survey: own.survey})
+		}
+		i18n.SetLanguage([]string{"en", "de"}[seed%2])
+		useLook(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
+		m.team.dir = t.TempDir()
+		m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
+		m.openTeam()
+		m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{
+			JumpHosts: []team.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
+			Hosts:     []team.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
+		}}}})
+		m.imports = imports{done: true, rows: []importRow{
+			{Address: "new01.example.com", Sources: []string{"known_hosts"}, picked: true},
+			{Address: "192.0.2.9", Port: "2222", Sources: []string{"hosts"}},
+		}}
+		var log []string
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("seed %d, window %dx%d: %v after %s", seed, m.width, m.height, p, strings.Join(log[max(0, len(log)-15):], " "))
+					panic(p)
+				}
+			}()
+			for range 400 {
+				var msg tea.Msg
+				switch n := r.IntN(20); {
+				case n == 0:
+					msg = tea.WindowSizeMsg{Width: 1 + r.IntN(160), Height: 1 + r.IntN(50)}
+				case n < 4:
+					button := []tea.MouseButton{tea.MouseLeft, tea.MouseRight}[r.IntN(2)]
+					msg = tea.MouseClickMsg{X: r.IntN(m.width), Y: r.IntN(m.height), Button: button}
+				case n == 4:
+					button := []tea.MouseButton{tea.MouseWheelUp, tea.MouseWheelDown, tea.MouseWheelLeft, tea.MouseWheelRight}[r.IntN(4)]
+					msg = tea.MouseWheelMsg{Button: button}
+				default:
+					k := keys[r.IntN(len(keys))]
+					if msg = codes[k]; codes[k].Code == 0 {
+						msg = char([]rune(k)[0])
+					}
+				}
+				log = append(log, fmt.Sprint(msg))
+				if m.prompt != nil && m.prompt.label == i18n.T("Write to this file:") {
+					m.prompt = nil // would create one
+				}
+				m.Update(msg)
+				lines := strings.Split(m.render(), "\n")
+				if m.width >= minWidth && m.height >= minHeight && len(lines) != m.height {
+					t.Fatalf("seed %d: %d lines in a window of %d after %s", seed, len(lines), m.height, strings.Join(log[max(0, len(log)-15):], " "))
+				}
+				for _, l := range lines {
+					if w := lineWidth(l); w > m.width {
+						t.Fatalf("seed %d: a line of %d cells in a window of %d after %s:\n%s", seed, w, m.width, strings.Join(log[max(0, len(log)-15):], " "), l)
+					}
+				}
+			}
+		}()
+	}
+}

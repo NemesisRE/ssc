@@ -496,6 +496,9 @@ Host nas 192.0.2.7
 			t.Errorf("web01 has no jump host: %+v", res.Survey.Settings[i])
 		}
 	}
+	if _, err := e.NewHosts(ctx, []Entry{{Address: "nas2.example.org"}, {Address: "nas3.example.org", Aliases: "nas2.example.org"}}); err == nil {
+		t.Error("an alias that belongs to a new host must be an error")
+	}
 	if _, err := e.NewHosts(ctx, []Entry{{Address: "a b"}}); err == nil {
 		t.Error("an invalid address must be an error")
 	}
@@ -577,5 +580,45 @@ func TestAliases(t *testing.T) {
 	}
 	if got := edit("new", func(v *Entry) { v.Aliases = "" }); !strings.HasPrefix(got, "Host new test.example.com\n") {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+// The check takes a while. Whoever saves a file in that time keeps that state.
+func TestUndoLeavesNewerFiles(t *testing.T) {
+	dir := t.TempDir()
+	mine, theirs, fresh := filepath.Join(dir, "mine"), filepath.Join(dir, "theirs"), filepath.Join(dir, "fresh")
+	put(t, mine, "after")
+	put(t, theirs, "newer")
+	put(t, fresh, "after")
+	err := undo([]FileChange{
+		{Path: mine, before: []byte("before"), after: []byte("after"), exists: true},
+		{Path: theirs, before: []byte("before"), after: []byte("after"), exists: true},
+		{Path: fresh, after: []byte("after")},
+	})
+	if err == nil || !strings.Contains(err.Error(), theirs) || strings.Contains(err.Error(), mine) {
+		t.Errorf("error %v", err)
+	}
+	if get(t, mine) != "before" || get(t, theirs) != "newer" {
+		t.Errorf("restored %q, left %q", get(t, mine), get(t, theirs))
+	}
+	if _, err := os.Stat(fresh); err == nil {
+		t.Error("a new file must be gone again")
+	}
+}
+
+func TestMixedLineEnds(t *testing.T) {
+	for _, s := range []string{"a\r\nb\r\n", "a\nb\r\nc\n", "a\nb\n"} {
+		if got := string(parseText([]byte(s)).bytes()); got != s {
+			t.Errorf("%q became %q", s, got)
+		}
+	}
+}
+
+func TestAddressCannotCarryOptions(t *testing.T) {
+	e, _ := setup(t)
+	for _, bad := range []string{"%h\n  ProxyCommand x", "%h x", "-%h"} {
+		if _, err := e.NewHost(ctx, Entry{Name: "web01", Address: bad}, false); err == nil {
+			t.Errorf("the address %q was accepted", bad)
+		}
 	}
 }

@@ -32,4 +32,7 @@ func TestBusyPort(t *testing.T) {
 	if got := BusyPort(local); got != "" {
 		t.Errorf("a free port was reported: %q", got)
 	}
+	if got := BusyPort([]sshconfig.Forward{{Listen: "1"}}); got != "" {
+		t.Errorf("a port that only root may open is not in use: %q", got)
+	}
 }

@@ -191,7 +191,7 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 		return nil, ErrNoInclude
 	}
 	grown := *e.Survey // also knows the new names
-	grown.Hosts = slices.Clone(grown.Hosts)
+	grown.Hosts, grown.Settings = slices.Clone(grown.Hosts), slices.Clone(grown.Settings)
 	all := Editor{Survey: &grown, Path: e.Path, Resolver: e.Resolver}
 	var short, full []sshconfig.Host
 	var blocks []*text
@@ -208,7 +208,7 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 		if !strings.EqualFold(v.Name, v.Address) {
 			host.Aliases = []string{v.Address}
 		}
-		grown.Hosts = append(grown.Hosts, host)
+		grown.Hosts, grown.Settings = append(grown.Hosts, host), append(grown.Settings, sshconfig.Settings{HostName: v.Address})
 		t := &text{lines: []string{"Host " + strings.Join(host.Names(), " ")}}
 		if _, err := t.fill(span{0, 1}, v, nil); err != nil {
 			return nil, err
@@ -780,7 +780,7 @@ func (v Entry) trim() Entry {
 func (e Editor) checkEntry(v Entry, own []string) error {
 	valid := func(s string) bool { return address.MatchString(s) && s[0] != '-' && sshconfig.IsName(s) }
 	switch {
-	case !valid(v.Address) && !strings.Contains(v.Address, "%h"):
+	case !valid(strings.ReplaceAll(v.Address, "%h", "h")):
 		return fail(i18n.T("The address must be a name or an IP address, without spaces."))
 	case !valid(v.Name):
 		return fail(i18n.T("A name can contain letters, digits, dots, hyphens and underscores."))

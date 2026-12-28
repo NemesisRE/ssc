@@ -175,13 +175,18 @@ func (s *Store) Get(names []string) []string {
 }
 
 // Set stores the tags of a host under the last of names, its most complete one,
-// so that they survive a new short name. It writes the file at once.
+// so that they survive a new short name. It writes the file at once, and keeps
+// what another window has saved there since.
 func (s *Store) Set(names, list []string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	next := make(map[string][]string, len(s.hosts)+1)
-	for name, l := range s.hosts {
+	saved, err := Open(s.path)
+	if err != nil {
+		return err
+	}
+	next := make(map[string][]string, len(saved.hosts)+1)
+	for name, l := range saved.hosts {
 		if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
 			next[name] = l
 		}

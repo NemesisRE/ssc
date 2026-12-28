@@ -30,11 +30,12 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |
 | `internal/state` | Filter and sorting of the last session, last connections, may be lost |
+| `internal/sshtest` | Small SSH server for tests, also with one-time codes |
 | `internal/theme` | Styles and colors of the interface |
 | `internal/xdg` | Folders for ssc's own files |
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/i18n` | Texts, English is the key, translations in `locales` |
-| `e2e` | Tests with real OpenSSH |
+| `e2e` | Tests that use ssc like a person: `sees` waits for the screen, `pick` chooses in a menu |
 | `docs` | Everything that is too long for the README, with its pictures |
 
 ## Rules with a reason
@@ -54,6 +55,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   not affected and takes a change back if other hosts change without warning.
 - Never connect with a config whose jump host leads back to itself, not even in a
   test: `ssh` then starts itself without end. `ssh -G` is safe.
+- A change of the config that runs in the background goes through `writeLock`, so that
+  ssc cannot end between writing and checking.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.
 - Say in the pull request what was not tested, for example on real Windows.

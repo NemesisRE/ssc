@@ -46,11 +46,14 @@ type Change struct {
 // pass. It returns nil if there is nothing to gain, and always a resolver for
 // the config with a second pass and a function that removes its temporary file.
 func (s *Survey) checkShortNames(ctx context.Context, r Resolver) (*ShortNames, Resolver, func(), error) {
+	if s.Config.finalPass {
+		return nil, r, func() {}, nil
+	}
 	file, err := wrap("", s.Config.Path, r.Config == "", "Match final all\n")
 	if err != nil {
 		return nil, r, func() {}, err
 	}
-	twice := Resolver{SSH: r.SSH, Config: file}
+	twice := Resolver{SSH: r.SSH, Config: file}.remembering()
 	done := func() { _ = os.Remove(file) }
 
 	var hosts []Host

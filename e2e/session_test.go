@@ -5,7 +5,6 @@ package e2e
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"fmt"
 	"io"
 	"net"
@@ -14,12 +13,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/reach"
@@ -93,119 +88,6 @@ func keygen(t *testing.T, dir, name, passphrase string) string {
 	return path
 }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// terminal is a program running in a pseudo terminal.
-type terminal struct {
-	t    *testing.T
-	pty  *os.File
-	mu   sync.Mutex
-	out  bytes.Buffer
-	done chan error
-}
-
-func open(t *testing.T, cmd *exec.Cmd) *terminal {
-	t.Helper()
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 30, Cols: 120})
-	if err != nil {
-		t.Fatal(err)
-	}
-	term := &terminal{t: t, pty: f, done: make(chan error, 1)}
-	go func() { _, _ = io.Copy(term, f) }()
-	// Not after the copy: a tunnel in the background keeps the terminal open.
-	go func() { term.done <- cmd.Wait() }()
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = f.Close()
-	})
-	return term
-}
-
-func (s *terminal) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.out.Write(p)
-}
-
-func (s *terminal) send(keys string) {
-	s.t.Helper()
-	if _, err := s.pty.WriteString(keys); err != nil {
-		s.t.Fatal(err)
-	}
-}
-
-// expect waits for text and then forgets all output up to and including it.
-func (s *terminal) expect(text string) {
-	s.t.Helper()
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		s.mu.Lock()
-		screen := ansi.Strip(s.out.String())
-		_, rest, found := strings.Cut(screen, text)
-		if found {
-			s.out.Reset()
-			s.out.WriteString(rest)
-		}
-		s.mu.Unlock()
-		if found {
-			return
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("%q did not appear in:\n%s", text, screen)
-		}
-	}
-}
-
-func (s *terminal) exits() {
-	s.t.Helper()
-	select {
-	case err := <-s.done:
-		if err != nil {
-			s.t.Fatalf("ssc ended with %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		s.t.Fatal("ssc did not end")
-	}
-}
-
-// openSSC builds ssc as for a release and starts it in a terminal.
-func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
-	t.Helper()
-	bin := filepath.Join(dir, "ssc")
-	build := exec.Command("go", "build", "-o", bin, "../cmd/ssc")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	t.Cleanup(cancel)
-	// The plain theme redraws whole texts, which the tests wait for.
-	settings := filepath.Join(dir, "settings", "ssc")
-	if err := os.MkdirAll(settings, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(settings, "config.yaml"), "theme: plain\n"+strings.Join(more, ""))
-	cmd := exec.CommandContext(ctx, bin, "-F", config)
-	// ssc's own files go to the test directory. ssh does not look at HOME.
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=en",
-		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_STATE_HOME="+filepath.Join(dir, "state"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
-	return open(t, cmd)
-}
-
 // TestSessionThroughBastion opens a shell on a target that only the bastion
 // can reach by name, then returns to ssc.
 func TestSessionThroughBastion(t *testing.T) {
@@ -241,35 +123,35 @@ Host *
 
 	term := openSSC(t, dir, config)
 
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("P")
-	term.expect("2 reachable, 1 not")
+	term.sees("2 reachable, 1 not")
 	term.send("sweb")
-	term.expect("1 of 3")
+	term.sees("1 of 3")
 	term.send("\r")
 	term.expect("[target-reached]")
 	term.send("hello\r")
 	term.expect("[got hello]")
 	// The remote command ends with code 3, which is not an ssh error.
-	term.expect("Connection to web01 closed.")
+	term.sees("Connection to web01 closed.")
 	connections := filepath.Join(dir, "state", "ssc", "connections.jsonl")
 	if last := state.Connections(connections, config); last["web01"].IsZero() || len(last) != 1 {
 		t.Errorf("connections %v", last)
 	}
 
 	term.send("\x1b")
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("sbroken")
-	term.expect("1 of 3")
+	term.sees("1 of 3")
 	term.send("\r")
 	term.expect("Press Enter to return to ssc.")
 	term.send("\r")
-	term.expect("ended with an error")
+	term.sees("ended with an error")
 	if last := state.Connections(connections, config); len(last) != 1 {
 		t.Errorf("a failed connection was remembered: %v", last)
 	}
 	term.send("\x1b")
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("q")
 	term.exits()
 }
@@ -277,12 +159,7 @@ Host *
 // TestBastionAndTunnel logs in to a bastion once, with a question on the
 // terminal, and then runs a tunnel without another one.
 func TestBastionAndTunnel(t *testing.T) {
-	// Socket paths must be short, and the test folders of macOS are not.
-	dir, err := os.MkdirTemp("/tmp", "ssc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -333,28 +210,28 @@ Host *
 	})
 
 	term := openSSC(t, dir, config)
-	term.expect("2 of 2")
+	term.sees("2 of 2")
 	term.send("\x1b[Bp")
-	term.expect("Connect gate first, with b.")
+	term.sees("Connect gate first, with b.")
 	term.send("2")
-	term.expect("disconnected")
+	term.sees("○ disconnected")
 	term.send("\r")
 	term.expect("Enter passphrase")
 	term.send("secret\r")
-	term.expect("gate connected")
+	term.sees("gate connected,")
 	term.send("1")
-	term.expect("Reachable     ● yes") // checked without being asked
+	term.sees("Reachable     ● yes") // checked without being asked
 	term.send("p")
-	term.expect("web01 reachable: yes")
+	term.sees("web01 reachable: yes")
 	term.send("2")
 
 	term.send("3")
-	term.expect("stopped")
+	term.sees("○ stopped")
 	if reachable(local) {
 		t.Fatal("the port is open before the tunnel is")
 	}
 	term.send("\r")
-	term.expect("Tunnel web01 is running") // no second question for the passphrase
+	term.sees("Tunnel web01 is running") // no second question for the passphrase
 	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", local))
 	if err != nil {
 		t.Fatal(err)
@@ -369,20 +246,20 @@ Host *
 	term.send("q")
 	term.exits()
 	term = openSSC(t, dir, config)
-	term.expect("● gate")
+	term.sees("● gate")
 	term.send("3")
-	term.expect("running")
+	term.sees("● running")
 	term.send("\r")
-	term.expect("Tunnel web01 stopped")
+	term.sees("Tunnel web01 stopped")
 	for deadline := time.Now().Add(5 * time.Second); reachable(local); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the port is still open after the tunnel was stopped")
 		}
 	}
 	term.send("2")
-	term.expect("connected")
+	term.sees("● connected")
 	term.send("\r")
-	term.expect("gate disconnected")
+	term.sees("gate disconnected")
 	term.send("q")
 	term.exits()
 }
@@ -433,14 +310,6 @@ Host *
 	}
 }
 
-func reachable(port int) bool {
-	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err == nil {
-		_ = conn.Close()
-	}
-	return err == nil
-}
-
 // TestTeamListOnBastion reads a list from the jump host: without a question if
 // ssh can log in by itself, and otherwise as soon as there is a connection.
 func TestTeamListOnBastion(t *testing.T) {
@@ -451,11 +320,7 @@ func TestTeamListOnBastion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			dir := shortDir(t)
 			me, err := user.Current()
 			if err != nil {
 				t.Fatal(err)
@@ -487,37 +352,37 @@ Host *
 			writeFile(t, list, "version: 1\nhosts:\n  - {name: db01.example.com, jump: gate}\njump_hosts:\n  - {name: gate, address: gate.example.com}\n")
 
 			term := openSSC(t, dir, config, fmt.Sprintf("team_lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
-			term.expect("2 of 2")
+			term.sees("2 of 2")
 			if c.passphrase != "" {
 				term.send("gl")
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
-			term.expect("New version of the team lists: infra")
+			term.sees("New version of the team lists: infra")
 			term.send("\x1b")
 			time.Sleep(200 * time.Millisecond) // or Esc and g would be Alt+g
 			term.send("g\r")
-			term.expect("db01.example.com")
+			term.sees("db01.example.com")
 			term.send("\x1b[B\r")
-			term.expect("Team list infra taken over")
+			term.sees("Team list infra taken over")
 
 			// A change goes back the same way.
 			term.send("ge")
-			term.expect("gate.example.com")
+			term.sees("KIND", "gate.example.com")
 			term.send("n\r")
-			term.expect("New host in the team list infra")
+			term.sees("New host in the team list infra")
 			term.send("db02.example.com\r")
-			term.expect("w saves them")
+			term.sees("w saves them")
 			term.send("w")
-			term.expect("Save on gate")
+			term.sees("Save on gate")
 			term.send("\x1b[B\r")
 			if name == "asks each time" {
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
-			term.expect("Use the new version of infra")
+			term.sees("Use the new version of infra")
 			term.send("\x1b[B\r")
-			term.expect("Team list infra taken over")
+			term.sees("Team list infra taken over")
 			if data, err := os.ReadFile(list); err != nil || !strings.HasSuffix(string(data), "\n  - name: db02.example.com\n") && !strings.Contains(string(data), "  - name: db02.example.com\njump_hosts:") {
 				t.Errorf("error %v, list:\n%s", err, data)
 			}
@@ -533,11 +398,7 @@ Host *
 // TestCheckWithoutLogin makes sure that a check that nobody has asked for never
 // logs in, even if ssh could do it without a question.
 func TestCheckWithoutLogin(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -579,11 +440,7 @@ Host *
 // TestSharedConnections looks at connections that ssc has not started, ends them
 // in both ways and removes the file of a dead one.
 func TestSharedConnections(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -726,15 +583,13 @@ Host *
 	start("gate")
 	in, done = use()
 	term := openSSC(t, dir, config)
-	term.expect("3 of 3")
+	term.sees("3 of 3")
 	term.send("4")
-	term.expect("2 of 2")
-	term.expect("shared")
+	term.sees("2 of 2", "shared")
 	term.send("\x1b[Bd")
-	term.expect("Really disconnect gate at once?")
-	term.expect("web01")
+	term.sees("Really disconnect gate at once?", "web01")
 	term.send("\x1b[B\r")
-	term.expect("gate disconnected")
+	term.sees("gate disconnected")
 	select {
 	case err := <-done:
 		if err == nil {

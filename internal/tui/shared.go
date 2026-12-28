@@ -106,6 +106,12 @@ func held(survey *sshconfig.Survey, open openMsg) []control.Connection {
 // opened takes over what is open now and keeps the selected connection selected:
 // the list changes by itself, and nobody should end the wrong one.
 func (m *model) opened(msg openMsg) {
+	if msg.done != "" {
+		m.say(msg.done, false)
+	}
+	if msg.turn < m.open.turn {
+		return
+	}
 	keep := ""
 	if rows := m.visible(tabShared); m.cursor[tabShared] < len(rows) {
 		keep = connectionKey(m.open.shared[rows[m.cursor[tabShared]]])

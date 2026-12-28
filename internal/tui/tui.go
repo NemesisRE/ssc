@@ -3,10 +3,14 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -41,15 +45,24 @@ const (
 	tabCount
 )
 
+// drawing keeps the rows while one picture is drawn. Several parts of it need them,
+// and with many hosts they take most of the time.
+type drawing struct {
+	cells   map[tab][][]string
+	visible map[tab][]int
+}
+
 type model struct {
 	ctx      context.Context
 	path     string
 	resolver sshconfig.Resolver
 	control  *control.Manager
+	writing  writeLock
 
 	survey  *sshconfig.Survey
 	loadErr error
 	open    openMsg
+	lookups int
 	guesses guesses
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
@@ -86,6 +99,7 @@ type model struct {
 	searching     bool
 	status        string
 	statusBad     bool
+	drawing       *drawing // only while render runs
 	menu          *menu
 	prompt        *prompt
 	form          *form
@@ -144,8 +158,11 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	if home, err := sshconfig.HomeDir(); err == nil {
 		m.knownHosts = filepath.Join(home, ".ssh", "known_hosts")
 	}
+	// Closing the terminal must not end ssc within a change either.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+	defer stop()
 	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	if err != nil {
+	if err := errors.Join(err, m.writing.finish(os.Stderr)); err != nil {
 		return err
 	}
 	if m, ok := final.(*model); ok {
@@ -182,6 +199,17 @@ func (m *model) load(reload bool) tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.tooSmall() {
+		switch key := msg.(type) {
+		case tea.KeyPressMsg:
+			if key.String() == "ctrl+c" {
+				return m, tea.Quit
+			}
+			return m, nil // nobody sees what it would do
+		case tea.MouseMsg, tea.PasteMsg:
+			return m, nil
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -192,17 +220,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.readConnections()
 		if msg.err != nil {
 			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
-		} else {
-			m.say(msg.done, false)
 		}
-		return m, m.refresh()
+		return m, m.refresh(msg.done)
 	case actionMsg:
 		if msg.err != nil {
 			m.say(oneLine(msg.err.Error()), true)
-		} else {
-			m.say(msg.done, false)
 		}
-		return m, m.refresh()
+		return m, m.refresh(msg.done)
 	case reachMsg:
 		return m, m.reached(msg)
 	case teamMsg:
@@ -221,7 +245,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.opened(msg)
 		return m, tea.Batch(m.fetchRemote(), m.autoReach())
 	case tickMsg:
-		return m, tea.Batch(m.refresh(), tick())
+		return m, tea.Batch(m.refresh(""), tick())
 	case tea.PasteMsg:
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
@@ -304,9 +328,9 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 		m.say(i18n.T("Config reloaded."), false)
 	}
 	if m.imports.done { // some may be in the config now
-		return tea.Batch(m.refresh(), m.scanImports(true))
+		return tea.Batch(m.refresh(""), m.scanImports(true))
 	}
-	return m.refresh()
+	return m.refresh("")
 }
 
 func (m *model) selectHost(name string) {
@@ -353,7 +377,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return m.show(m.back)
 		}
 		m.searching = false
-		m.setQuery("")
+		m.keepRow(func() { m.setQuery("") })
 	default:
 		if m.searching {
 			m.setQuery(editText(m.query, msg, name))
@@ -478,8 +502,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "f":
 		m.openMenu(m.filterMenu())
 	case "F":
-		m.filter = map[string][]string{}
-		m.clamp()
+		m.keepRow(func() { m.filter = map[string][]string{} })
 		m.saveView()
 	case "o":
 		m.openMenu(m.sortMenu())
@@ -635,12 +658,25 @@ func (m *model) clamp() {
 
 // visible returns the indexes of the rows that match the search.
 func (m *model) visible(t tab) []int {
+	if m.drawing == nil {
+		return m.findVisible(t)
+	}
+	if _, known := m.drawing.visible[t]; !known {
+		m.drawing.visible[t] = m.findVisible(t)
+	}
+	return m.drawing.visible[t]
+}
+
+func (m *model) findVisible(t tab) []int {
 	var out []int
 	if m.survey == nil {
 		return nil
 	}
 	words := strings.Fields(strings.ToLower(m.query))
-	fields := m.fields()
+	var fields []field
+	if len(m.filter) > 0 {
+		fields = m.fields()
+	}
 	all := m.cells(t)
 	for i, cells := range all {
 		text := strings.ToLower(strings.Join(cells, "\n"))
@@ -659,6 +695,17 @@ func (m *model) visible(t tab) []int {
 		m.sortHosts(out, all)
 	}
 	return out
+}
+
+// keepRow shows more rows and leaves the same one selected. The next key would
+// otherwise act on another host than the one that was just found.
+func (m *model) keepRow(show func()) {
+	row, had := m.selected()
+	show()
+	if pos := slices.Index(m.visible(m.tab), row); had && pos >= 0 {
+		m.cursor[m.tab] = pos
+	}
+	m.clamp()
 }
 
 func (m *model) rowCount() int { return len(m.visible(m.tab)) }
@@ -685,6 +732,9 @@ func (m *model) selectedHost() (sshconfig.Host, bool) {
 
 // connect hands the terminal to ssh until the session ends.
 func (m *model) connect(host string) tea.Cmd {
+	if i := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == host }); i >= 0 && m.refuseLoop(m.survey.Settings[i]) {
+		return nil
+	}
 	program, args, env, err := connect.Command(m.ctx, m.control.Self, m.resolver.Args(host))
 	if err != nil {
 		m.say(err.Error(), true)
@@ -699,6 +749,9 @@ func (m *model) connect(host string) tea.Cmd {
 func (m *model) foreground(s *session, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
-		return sessionMsg{host: host, done: done, err: err}
+		if err != nil {
+			return sessionMsg{host: host, err: err}
+		}
+		return sessionMsg{done: done}
 	})
 }

@@ -14,8 +14,16 @@ import (
 	"github.com/NemesisRE/ssc/internal/cli"
 )
 
+// tests removes what the tests share when they are done.
+type tests struct{ *testing.M }
+
+func (m tests) Run() int {
+	defer func() { _ = os.RemoveAll(programs.dir) }()
+	return m.M.Run()
+}
+
 func TestMain(m *testing.M) {
-	testscript.Main(m, map[string]func(){
+	testscript.Main(tests{m}, map[string]func(){
 		"ssc": func() {
 			os.Exit(cli.Run(context.Background(), "v0.0.0-test", os.Args[1:], os.Stdout, os.Stderr))
 		},

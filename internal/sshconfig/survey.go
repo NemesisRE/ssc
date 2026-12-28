@@ -50,6 +50,7 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	if err != nil {
 		return nil, err
 	}
+	r = r.remembering()
 	hosts, twice := cfg.findHosts()
 	s := &Survey{Config: cfg, Hosts: hosts, Patterns: cfg.Patterns()}
 	s.Settings = r.ResolveAll(ctx, s.Hosts)

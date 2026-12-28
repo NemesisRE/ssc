@@ -62,6 +62,22 @@ func (m *model) jumpLoop() bool {
 	return slices.ContainsFunc(m.survey.Problems, func(p sshconfig.Problem) bool { return p.Kind == sshconfig.JumpLoop })
 }
 
+// refuseLoop reports whether the way to a host leads back to itself, and says so.
+// ssh would start itself until the computer has no memory left.
+func (m *model) refuseLoop(s sshconfig.Settings) bool {
+	seen := map[string]bool{}
+	for hop := sshconfig.FirstHop(s.ProxyJump); hop != ""; {
+		if seen[strings.ToLower(hop)] {
+			m.say(i18n.T("A jump host leads back to itself, see 0."), true)
+			return true
+		}
+		seen[strings.ToLower(hop)] = true
+		b, _ := m.bastion(hop)
+		hop = sshconfig.FirstHop(b.Settings.ProxyJump)
+	}
+	return false
+}
+
 // checkReach checks hosts of the survey that the user has asked for.
 func (m *model) checkReach(hosts []int) tea.Cmd {
 	r := &m.reach

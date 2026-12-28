@@ -26,9 +26,11 @@ golangci-lint run           # lint
 golangci-lint fmt           # format
 ```
 
-The end-to-end tests in `e2e/` start real OpenSSH servers on localhost and drive
-ssc in a pseudo terminal. They are skipped if `sshd` is not installed; CI always
-runs them. The tests with `sshd` do not run on Windows, the command line tests do.
+The end-to-end tests in `e2e/` drive ssc in a pseudo terminal, press keys, read the
+screen and compare the result with what the plain `ssh` says. Most of them run on Linux,
+macOS and Windows, with a small SSH server from `internal/sshtest`. Those that need a
+real OpenSSH server do not run on Windows, and are skipped if `sshd` is not installed;
+CI always runs them.
 
 ## Texts
 

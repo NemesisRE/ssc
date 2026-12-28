@@ -16,8 +16,13 @@ type text struct {
 
 func parseText(data []byte) *text {
 	s := string(data)
-	t := &text{crlf: strings.Contains(s, "\r\n")}
-	s = strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	// With both kinds of line ends in a file, each line keeps its own.
+	windows := strings.Count(s, "\r\n")
+	t := &text{crlf: windows > 0 && windows == strings.Count(s, "\n")}
+	if t.crlf {
+		s = strings.ReplaceAll(s, "\r\n", "\n")
+	}
+	s = strings.TrimSuffix(s, "\n")
 	if s != "" {
 		t.lines = strings.Split(s, "\n")
 	}
