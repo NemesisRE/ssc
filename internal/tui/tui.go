@@ -250,6 +250,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.imported(msg)
 	case importPlanMsg:
 		return m, m.confirmImport(msg)
+	case movePlanMsg:
+		return m, m.confirmMove(msg)
+	case editedMsg:
+		return m, m.editorClosed(msg)
+	case checkedMsg:
+		return m, m.checked(msg)
 	case planMsg:
 		m.planned(msg)
 	case appliedMsg:
@@ -389,6 +395,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.show(m.nextTab(tabCount - 1))
 	case "enter":
 		return m.enter()
+	case "f2": // the search takes all letters
+		m.searching = false
+		return m.command("m")
 	case "esc":
 		if !m.searching && m.query == "" && !m.tab.permanent() {
 			return m.show(m.back)
@@ -469,6 +478,14 @@ func (m *model) command(name string) tea.Cmd {
 	case "C":
 		if m.survey != nil {
 			return m.askSetup()
+		}
+	case "E":
+		if m.survey != nil {
+			return m.openEditor()
+		}
+	case "v":
+		if m.survey != nil {
+			return m.askMove()
 		}
 	case "n", "e", "d":
 		if c, ok := m.selectedConnection(); ok && name == "d" {

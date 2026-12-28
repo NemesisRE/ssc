@@ -322,6 +322,9 @@ func (m *model) hints(room int) (line, rest []hint) {
 				add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
 			}
 		}
+		if _, selected := m.selected(); selected {
+			add(m.searching, tea.KeyPressMsg{Code: tea.KeyF2}, "F2", i18n.T("menu of the selected row"))
+		}
 		add(m.searching, tabKey, "Tab", i18n.T("view"))
 		if !m.searching {
 			last = &hint{char('?'), "?", i18n.T("keys")}

@@ -59,8 +59,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   This also works on Windows.
 - **Tunnels:** create, start and stop port forwards.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping.
-- **Your config:** create and edit hosts and patterns, and find mistakes that `ssh`
-  accepts silently.
+- **Your config:** create and edit hosts and patterns, in ssc or in your own editor, and
+  find mistakes that `ssh` accepts silently.
 - **Safe changes:** see a preview first. ssc backs up every file before it changes it, and
   takes the change back if `ssh` reports an error or other hosts change unexpectedly.
 - **Import:** from `known_hosts`, the hosts file and Ansible inventories.

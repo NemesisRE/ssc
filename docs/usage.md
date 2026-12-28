@@ -24,6 +24,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
 | `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
+| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
+| `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
 | `f`, `F` | Filter, clear the filter |
@@ -38,7 +40,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `L`, `w`, `u` | In the view for lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
-| `m` or a right click | Everything you can do with the selected row |
+| `m` or a right click | Everything you can do with the selected row. While you type in the search, press `F2`: it keeps the search and leads back to the keys above |
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
 | `g` | Lists, `e` there [edits](lists.md#create-and-edit) one |

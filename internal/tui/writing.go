@@ -18,6 +18,14 @@ type writeLock struct {
 	err error // of the last change
 }
 
+// do is for small changes that need no check.
+func (l *writeLock) do(change func() error) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = change()
+	return l.err
+}
+
 func (l *writeLock) apply(ctx context.Context, e edit.Editor, p *edit.Plan) (*edit.Result, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

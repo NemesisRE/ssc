@@ -21,6 +21,36 @@ ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers t
 add the line, or to create the file if you have none. It leaves files alone that
 [chezmoi](https://www.chezmoi.io) manages, and files outside of `~/.ssh`.
 
+## Move entries to the files of ssc
+
+`v` moves entries from your own files to the ones in the table above: the selected one,
+all that the view shows, so a search or filter narrows them down, or all from the same
+file. The text moves as it is, together with the comment lines right above it.
+
+`ssh` takes the first value it finds, and an entry in another file is read earlier or
+later than before. ssc therefore asks `ssh` for all options of all names with the
+changes in a temporary copy, and shows every difference before it writes. You can then
+move only the entries that stay the same.
+
+`Match` blocks, entries from shared lists and files that chezmoi manages stay where they
+are. If you want to move an entry from chezmoi, take it out of the source yourself,
+otherwise the next `chezmoi apply` brings it back.
+
+## Your own editor
+
+`E` opens the file of the selected entry in `$VISUAL` or `$EDITOR`, at the right line if
+ssc knows how to tell the editor. Without both, it takes `editor`, `nano`, `vim` or `vi`,
+on Windows `edit` or `notepad`. ssc waits until the editor ends and adds `--wait` for
+those that would return at once, such as VS Code.
+
+There is a backup of the previous version, as for every change. Afterwards ssc reads the
+config again. If `ssh` cannot use it, you can open the editor again, take the old version
+back or leave it.
+
+Files that chezmoi manages open with `chezmoi edit --apply`, so that the change goes to
+the source. Files of shared lists do not open, because the next update would
+overwrite them.
+
 ## Short names
 
 `ssh` compares patterns with the name you type. With `Host web01` and `HostName

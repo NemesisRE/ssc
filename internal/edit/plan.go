@@ -680,9 +680,9 @@ func (e Editor) ReadTunnels(h sshconfig.Host) ([]Tunnel, []sshconfig.Block) {
 }
 
 // EditTunnel plans new values for a forward, or removes it if v is nil. An entry
-// that ssc made only for this forward goes away completely.
+// that is only there for this forward goes away completely.
 func (e Editor) EditTunnel(ctx context.Context, h sshconfig.Host, b sshconfig.Block, old Tunnel, v *Tunnel) (*Plan, error) {
-	if v == nil && filepath.Base(b.File) == TunnelFile {
+	if list, _ := e.ReadTunnels(h); v == nil && filepath.Base(b.File) == TunnelFile && len(list) == 1 {
 		return e.DeleteHost(ctx, h)
 	}
 	if v != nil {

@@ -64,6 +64,15 @@ func (m *model) actions() []action {
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
 	letter(m.editable(), 'd', true, i18n.T("delete"))
+	rare := func(on bool, key rune, text string) { // for a row, but not in the last line
+		if n := len(out); on {
+			if letter(on, key, true, text); len(out) > n {
+				out[n].quiet = true
+			}
+		}
+	}
+	rare(m.hasPlaces(), 'E', i18n.T("open in your editor"))
+	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
 		letter(true, 'd', true, i18n.T("delete"))
