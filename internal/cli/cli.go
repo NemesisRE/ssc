@@ -32,7 +32,8 @@ const (
 func Run(ctx context.Context, version string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("ssc", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	sshConfig := flags.String("F", "", "")
+	var set settable
+	flags.StringVar(&set.config, "F", "", "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			settings()
@@ -45,21 +46,20 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	own := settings()
 
 	name, rest := flags.Arg(0), flags.Args()
-	asJSON := false
 	if c, ok := find(name); ok && name != "ssh" { // whose options are for the real ssh
 		var err error
-		if rest, err = c.parse(rest[1:], sshConfig, &asJSON); errors.Is(err, flag.ErrHelp) {
+		if rest, err = c.parse(rest[1:], &set); errors.Is(err, flag.ErrHelp) {
 			c.help(stdout)
 			return exitOK
 		} else if err != nil {
 			return fail(stderr, err)
 		}
-		if most := map[bool]int{true: 1}[c.words != nil]; len(rest) > most {
+		if most := c.most(); most >= 0 && len(rest) > most {
 			return fail(stderr, errors.New(i18n.Tf("unexpected argument %q", rest[most])))
 		}
 	}
 
-	path := *sshConfig
+	path := set.config
 	if path == "" {
 		var err error
 		if path, err = sshconfig.DefaultPath(); err != nil {
@@ -67,7 +67,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		}
 	}
 	// Without -F, ssh also reads the system-wide file, so -F is only passed on.
-	resolver := sshconfig.Resolver{Config: *sshConfig}
+	resolver := sshconfig.Resolver{Config: set.config}
 
 	switch name {
 	case "":
@@ -84,7 +84,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 			return failConfig(stderr, path, err)
 		}
 		switch {
-		case asJSON:
+		case set.json:
 			return listJSON(stdout, stderr, s, own.Config)
 		case name == "list":
 			return list(stdout, stderr, s)
@@ -103,8 +103,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return exitOK
 	case "ssh":
 		args := flags.Args()[1:]
-		if *sshConfig != "" {
-			args = append([]string{"-F", *sshConfig}, args...)
+		if set.config != "" {
+			args = append([]string{"-F", set.config}, args...)
 		}
 		return ssh(ctx, args, stderr)
 	case connect.ConnectedCommand:
@@ -112,6 +112,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return exitOK
 	case "export-ansible":
 		return exportAnsible(os.Stdin, stdout, stderr)
+	case "check-team":
+		return checkTeam(rest, set, os.Stdin, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "ssc", version)
 		return exitOK

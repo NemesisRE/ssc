@@ -21,6 +21,7 @@ type command struct {
 	details string // more than the summary, for its own help
 	flags   []option
 	words   []string // what its argument can be
+	files   bool     // it takes any number of files
 }
 
 type option struct{ name, value, summary string }
@@ -49,6 +50,14 @@ func commands() []command {
 		{
 			name: "export-ansible", args: "< " + i18n.T("file"),
 			summary: i18n.T("turn the output of \"ansible-inventory --list\" into a team list"),
+		},
+		{
+			name: "check-team", args: "<" + i18n.T("file") + "> ...", summary: i18n.T("check team lists, for example in a pipeline"),
+			details: i18n.T("- reads the standard input. Several files are checked as lists that are used together.\nThe exit code is 1 if there are errors, so that a pipeline fails. It needs neither an\nSSH config nor a terminal.") + `
+
+  ssc check-team hosts.yaml`,
+			flags: []option{{"--strict", "", i18n.T("treat warnings as errors")}, {"--json", "", i18n.T("print JSON for scripts")}},
+			files: true,
 		},
 		{
 			name: "completion", args: "<" + i18n.T("shell") + ">", summary: i18n.T("print the completion for a shell"),
@@ -127,16 +136,35 @@ func table(w io.Writer, rows [][2]string) {
 	}
 }
 
+// settable is what the options set.
+type settable struct {
+	config       string
+	json, strict bool
+}
+
+// most is how many arguments a command takes, or -1 for any number.
+func (c command) most() int {
+	switch {
+	case c.files:
+		return -1
+	case c.words != nil:
+		return 1
+	}
+	return 0
+}
+
 // parse reads the options of a command. They can stand before or after it.
-func (c command) parse(args []string, config *string, asJSON *bool) ([]string, error) {
+func (c command) parse(args []string, set *settable) ([]string, error) {
 	flags := flag.NewFlagSet(c.name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	for _, o := range c.flags {
 		switch o.name {
 		case "-F":
-			flags.StringVar(config, "F", *config, "")
+			flags.StringVar(&set.config, "F", set.config, "")
 		case "--json":
-			flags.BoolVar(asJSON, "json", false, "")
+			flags.BoolVar(&set.json, "json", false, "")
+		case "--strict":
+			flags.BoolVar(&set.strict, "strict", false, "")
 		}
 	}
 	err := flags.Parse(args)

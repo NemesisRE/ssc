@@ -76,33 +76,19 @@ func Parse(data []byte) (List, error) {
 		return List{}, errors.New(i18n.Tf("ssc does not know version %d of the team list", l.Version))
 	}
 	var wrong []error
-	seen := map[string]bool{}
-	once := func(name string) {
-		if key := strings.ToLower(name); seen[key] {
-			wrong = append(wrong, errors.New(i18n.Tf("%s is listed twice", name)))
-		} else {
-			seen[key] = true
-		}
-	}
-	for _, j := range l.JumpHosts {
-		once(j.Name)
-		for n, d := range j.Domains {
-			j.Domains[n] = strings.TrimPrefix(d, "*.")
-		}
-		wrong = append(wrong, j.check()...)
-	}
-	for _, h := range l.Hosts {
-		once(h.Name)
-		for _, a := range h.Aliases {
-			once(a)
-		}
-		wrong = append(wrong, h.Check()...)
+	for _, p := range l.validate() {
+		wrong = append(wrong, errors.New(p.text))
 	}
 	if len(wrong) > 0 {
 		return List{}, errors.Join(wrong...)
 	}
 	return l, nil
 }
+
+// invalid is a value that a list cannot have.
+type invalid struct{ field, text string }
+
+func (e invalid) Error() string { return e.text }
 
 // checker collects the values of an entry that are not valid.
 type checker struct {
@@ -112,7 +98,7 @@ type checker struct {
 
 func (c *checker) want(ok bool, field, value string) {
 	if !ok {
-		c.wrong = append(c.wrong, errors.New(i18n.Tf("%s: %s %q is not valid", c.name, field, value)))
+		c.wrong = append(c.wrong, invalid{field, i18n.Tf("%s: %s %q is not valid", c.name, field, value)})
 	}
 }
 

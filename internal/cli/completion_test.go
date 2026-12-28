@@ -18,13 +18,13 @@ func TestProposals(t *testing.T) {
 	}
 	hosts := "192.0.2.7 gate web01"
 	tests := []struct{ word, before, want string }{
-		{"", "", "check completion export-ansible help list ssh version"},
+		{"", "", "check check-team completion export-ansible help list ssh version"},
 		{"-", "", "--help -F"},
 		{"", "-F", ""},
 		{"-", "list", "--help --json -F"},
 		{"", "list", ""},
 		{"", "list -F", ""},
-		{"", "help", "check completion export-ansible help list ssh version"},
+		{"", "help", "check check-team completion export-ansible help list ssh version"},
 		{"", "help list", ""},
 		{"", "completion", "bash carapace fish lig nushell powershell zsh"},
 		{"", "nonsense", ""},

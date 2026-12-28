@@ -52,6 +52,7 @@ ssc needs OpenSSH, which Windows 10 and 11 include as an optional feature.
 ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
 ssc list        # print all hosts, with --json for scripts
+ssc check-team hosts.yaml   # check a team list, for example in a pipeline
 ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
 ssc help list   # explain a command, the same as ssc list --help
@@ -343,6 +344,24 @@ names, addresses, ports and groups, no other variables:
 ```bash
 ansible-inventory --list | ssc export-ansible > ansible.yaml
 ```
+
+### Check team lists in a pipeline
+
+`ssc check-team hosts.yaml` finds typos, invalid values and names that are listed twice.
+It warns if a jump host is missing, if two hosts have the same address, or if tags
+exclude each other. Each line names the file and the line in it. The exit code is 1 for
+errors, with `--strict` also for warnings, and 2 if a file cannot be read. `--json`
+prints the same for scripts. Neither an SSH config nor a login is needed.
+
+```yaml
+# .gitlab-ci.yml, with ssc in the image or fetched before
+check-hosts:
+  script:
+    - ssc check-team --strict hosts.yaml
+```
+
+Name all files in one call if people use the lists together, so that a jump host of one
+list counts for the others.
 
 ### Tags
 
