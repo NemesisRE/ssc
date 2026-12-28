@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // repo creates a repository with files and returns its address and a function that
@@ -144,6 +145,15 @@ func TestBorrow(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(copies); len(left) != 1 {
 		t.Error("infra still needs the repository")
+	}
+	Tidy(state, nil)
+	left, _ := os.ReadDir(copies)
+	if len(left) != 1 {
+		t.Fatal("another ssc may be looking at it")
+	}
+	yesterday := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(filepath.Join(copies, left[0].Name()), yesterday, yesterday); err != nil {
+		t.Fatal(err)
 	}
 	Tidy(state, []Source{infra})
 	if left, _ := os.ReadDir(copies); len(left) != 1 {

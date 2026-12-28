@@ -169,6 +169,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	if dir, err := team.DefaultDir(); err == nil {
 		m.team.dir = dir
 		m.openTeam()
+		if own.Err == nil {
+			m.tidyTeam()
+		}
 	}
 	m.hostsFile = inventory.HostsPath()
 	if home, err := sshconfig.HomeDir(); err == nil {

@@ -78,6 +78,15 @@ func (m *model) openTeam() {
 	m.combineTeam()
 }
 
+// tidyTeam removes what lists that are gone have left behind.
+func (m *model) tidyTeam() {
+	var used []team.Source
+	for _, l := range m.team.lists {
+		used = append(used, l.source)
+	}
+	team.Tidy(m.team.dir, used)
+}
+
 // combineTeam works out the tags and sources of the hosts.
 func (m *model) combineTeam() {
 	if m.survey == nil {

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -305,7 +306,8 @@ func canWrite(file string) error {
 }
 
 // Tidy removes the copies of repositories that no list uses, for example because
-// somebody only had a look at one.
+// somebody only had a look at one. Another ssc may just be looking at one, so it
+// keeps those of the last day.
 func Tidy(dir string, used []Source) {
 	keep := map[string]bool{}
 	for _, s := range used {
@@ -316,7 +318,8 @@ func Tidy(dir string, used []Source) {
 	copies := filepath.Join(dir, ".repositories")
 	entries, _ := os.ReadDir(copies)
 	for _, e := range entries {
-		if !keep[e.Name()] {
+		info, err := e.Info()
+		if err == nil && !keep[e.Name()] && time.Since(info.ModTime()) > 24*time.Hour {
 			_ = os.RemoveAll(filepath.Join(copies, e.Name()))
 		}
 	}
