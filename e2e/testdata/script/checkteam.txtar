@@ -1,0 +1,90 @@
+# A pipeline checks team lists by the exit code.
+exec ssc check-team good.yaml
+stdout '^good.yaml: 1 jump hosts, 1 hosts, no problems found\.$'
+stdin good.yaml
+exec ssc check-team -
+stdout 'no problems found'
+
+! exec ssc check-team bad.yaml
+cmp stdout bad.txt
+! exec ssc check-team --json bad.yaml
+stdout '"line": 5,'
+stdout '"severity": "error"'
+
+! exec ssc check-team typo.yaml
+stdout '^typo.yaml:3: error: unknown name "adress"$'
+! exec ssc check-team broken.yaml
+stdout '^broken.yaml:[0-9]+: error: '
+! exec ssc check-team old.yaml
+stdout 'old.yaml:1: error: .*version 7'
+
+# Warnings only count with --strict.
+exec ssc check-team warn.yaml
+cmp stdout warn.txt
+! exec ssc check-team --strict warn.yaml
+exec ssc check-team --json good.yaml
+stdout '^\[\]$'
+
+# Lists that are used together know each other's jump hosts.
+exec ssc check-team good.yaml second.yaml
+! stdout 'no jump host'
+stdout 'second.yaml: warning: web01.example.com: User is "me" in second.yaml, "deploy"'
+
+! exec ssc check-team missing.yaml
+stderr 'missing.yaml'
+! exec ssc check-team
+stderr 'which file'
+
+-- good.yaml --
+version: 1
+jump_hosts:
+  - name: gate
+    address: 192.0.2.1
+hosts:
+  - name: web01.example.com
+    user: deploy
+    jump: gate
+-- second.yaml --
+version: 1
+hosts:
+  - name: web01.example.com
+    user: me
+  - name: db01.example.com
+    jump: gate
+-- bad.yaml --
+version: 1
+hosts:
+  - name: web01.example.com
+    # a comment
+    port: 99999
+  - name: WEB01.example.com
+    user: "-oProxyCommand=x"
+-- bad.txt --
+bad.yaml:5: error: web01.example.com: port "99999" is not valid
+bad.yaml:6: error: WEB01.example.com is listed twice
+bad.yaml:7: error: WEB01.example.com: user "-oProxyCommand=x" is not valid
+-- typo.yaml --
+version: 1
+hosts:
+  - adress: 192.0.2.7
+-- broken.yaml --
+version: 1
+hosts:
+  - name: [
+-- old.yaml --
+version: 7
+-- warn.yaml --
+version: 1
+hosts:
+  - name: web01.example.com
+    address: 192.0.2.7
+    jump: gate
+  - name: web02.example.com
+    address: 192.0.2.7
+    jump: gate
+    tags: [ENV::prod, ENV::test]
+-- warn.txt --
+warn.yaml:5: warning: web01.example.com: the list has no jump host gate, so the host is missing for everybody without one of that name
+warn.yaml:7: warning: web02.example.com has the same address as web01.example.com
+warn.yaml:8: warning: web02.example.com: the list has no jump host gate, so the host is missing for everybody without one of that name
+warn.yaml:9: warning: web02.example.com: the tag ENV::test excludes another one of the same host

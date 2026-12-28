@@ -92,6 +92,9 @@ func carapace() ([]byte, error) {
 		case c.flags != nil:
 			s.Completion = &completion{}
 			s.Flags, s.Completion.Flag = flags(c.flags)
+			if c.files {
+				s.Completion.PositionalAny = []string{"$files"}
+			}
 		}
 		top.Commands = append(top.Commands, s)
 	}
@@ -121,6 +124,8 @@ func lig() []byte {
 		switch {
 		case c.name == "ssh":
 			line("loadSpec = \"ssh\"")
+		case c.files:
+			line("args = { name = %q, template = \"filepaths\", isVariadic = true }", i18n.T("file"))
 		case c.words != nil:
 			quoted := make([]string, len(c.words))
 			for i, w := range c.words {
