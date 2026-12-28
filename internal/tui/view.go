@@ -122,11 +122,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import/Export"), i18n.T("Shared lists"), i18n.T("Check")}
-	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconFile, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Check")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconExport, iconFile, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.teamRows()), len(m.survey.Problems)}
+		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -136,7 +136,7 @@ func (m *model) tabTitles() []tabTitle {
 			out[i].click = func() tea.Cmd { return m.show(tabTeam) }
 		}
 		if counts != nil {
-			if t == tabImport && !m.imports.done {
+			if t.picks() && !m.imports.done {
 				continue // not known yet
 			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
@@ -230,7 +230,9 @@ func tabKey(t tab) rune {
 	case tabCheck:
 		return '0'
 	case tabImport:
-		return 'x'
+		return 'I'
+	case tabExport:
+		return 'X'
 	case tabTeam:
 		return 'g'
 	}
@@ -319,7 +321,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 		}
 		for _, a := range m.actions() {
 			switch {
-			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "W" || a.name == "P")):
+			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab.picks() && a.name == "P"):
 			default:
 				add(true, a.key, a.name, a.text)
 			}
@@ -430,7 +432,7 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("ADDRESS"), i18n.T("USER"), i18n.T("HOSTS")}
 	case tabTunnels:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("PORT"), i18n.T("SERVICE"), i18n.T("JUMP HOST")}
-	case tabImport:
+	case tabImport, tabExport:
 		return []string{i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
 	case tabShared:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("TARGET"), i18n.T("SINCE"), i18n.T("PROCESS")}
@@ -486,7 +488,7 @@ func (m *model) readCells(t tab) [][]string {
 				joinForwards(s.Forwards, func(f sshconfig.Forward) string { return f.Target }), jumpLabel(s),
 			})
 		}
-	case tabImport:
+	case tabImport, tabExport:
 		for _, r := range m.imports.rows {
 			out = append(out, []string{pickMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
 		}
@@ -539,7 +541,7 @@ func (m *model) renderList() []string {
 		picked, room := false, width
 		if m.hasDots() {
 			mark, look = m.reachMark(m.rowTarget(row))
-			picked = m.tab == tabImport && m.imports.rows[row].picked
+			picked = m.tab.picks() && m.imports.rows[row].picked
 		}
 		back := func(s lipgloss.Style) lipgloss.Style {
 			if picked {
@@ -586,10 +588,12 @@ func (m *model) renderList() []string {
 		switch {
 		case m.survey == nil:
 			text = i18n.T("reading settings …")
-		case m.tab == tabImport && m.imports.scanning:
+		case m.tab.picks() && m.imports.scanning:
 			text = i18n.T("looking for hosts …")
-		case m.tab == tabImport && m.query == "" && m.targetList() >= 0:
+		case m.tab == tabExport && m.query == "" && m.targetList() >= 0:
 			text = i18n.Tf("The list %s has all hosts that ssc knows.", m.target())
+		case m.tab == tabExport && m.query == "":
+			text = i18n.T("Nothing to export. i reads an Ansible inventory.")
 		case m.tab == tabImport && m.query == "":
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabCheck && m.query == "":
@@ -628,7 +632,7 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	if m.tab == tabTeam {
 		return m.teamRow(row).style(column)
 	}
-	if m.tab == tabImport && column == 1 {
+	if m.tab.picks() && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
 	}
 	if m.tab == tabHosts {
@@ -762,7 +766,7 @@ func (m *model) detail() []string {
 		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		title(iconApp, i18n.T("Without ssc"))
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
-	case m.tab == tabImport:
+	case m.tab.picks():
 		r := m.imports.rows[i]
 		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
 		title(iconPath, i18n.T("Connection"))
@@ -867,7 +871,7 @@ func (m *model) buttons() strip {
 		add(enter, map[bool]string{false: i18n.T("Connect"), true: i18n.T("Disconnect")}[m.isOpen(i)])
 	case tabTunnels:
 		add(enter, map[bool]string{false: i18n.T("Start"), true: i18n.T("Stop")}[m.isOpen(i)])
-	case tabImport:
+	case tabImport, tabExport:
 		if m.target() == "" {
 			add(enter, i18n.Tf("Create %d", len(m.picked())))
 		} else {

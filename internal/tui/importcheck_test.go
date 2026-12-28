@@ -42,7 +42,7 @@ func startImport(t *testing.T) *model {
 	if err := os.WriteFile(m.knownHosts, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "x")
+	typed(m, "I")
 	if m.rowCount() != 5 {
 		t.Fatalf("%d rows, status %q", m.rowCount(), m.status)
 	}
@@ -134,7 +134,7 @@ func TestAutoReachChecksOpenImport(t *testing.T) {
 	if has("a.example.com") {
 		t.Error("nobody looks at the import view")
 	}
-	press(m, "x")
+	press(m, "I")
 	off := false
 	m.own = config.Config{CheckReachability: &off}
 	if m.autoReach() != nil {
@@ -160,5 +160,46 @@ func TestInventoryWhileScanning(t *testing.T) {
 		t.Fatal("the new inventory is not read")
 	} else if m.imported(cmd().(importMsg)); len(m.imports.rows) != 1 {
 		t.Errorf("rows %+v", m.imports.rows)
+	}
+}
+
+// The import and each target of the export keep their own selection, and a scan that
+// ends after a change of the view does not get in the way.
+func TestImportAndExportAreApart(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n")
+	m.knownHosts = filepath.Join(dir, "known_hosts")
+	if err := os.WriteFile(m.knownHosts, []byte("mail01.example.com ssh-ed25519 A\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "I", "a")
+	if m.tab != tabImport || m.rowCount() != 1 || len(m.picked()) != 1 {
+		t.Fatalf("import: %d rows, %d selected", m.rowCount(), len(m.picked()))
+	}
+	typed(m, "X") // there is only a file to choose
+	if m.tab != tabExport || m.menu != nil || m.rowCount() != 2 || len(m.picked()) != 0 {
+		t.Fatalf("export: %d rows, %d selected, menu %v", m.rowCount(), len(m.picked()), m.menu)
+	}
+	typed(m, "a", "I")
+	if m.rowCount() != 1 || len(m.picked()) != 1 {
+		t.Errorf("import again: %d rows, %d selected", m.rowCount(), len(m.picked()))
+	}
+	typed(m, "X")
+	if m.rowCount() != 2 || len(m.picked()) != 2 {
+		t.Errorf("export again: %d rows, %d selected", m.rowCount(), len(m.picked()))
+	}
+
+	m.imports, m.kept = imports{}, nil
+	m.show(tabHosts)
+	late := m.show(tabImport)
+	if m.show(tabExport) != nil {
+		t.Fatal("only one scan at a time")
+	}
+	_, next := m.Update(late())
+	if m.imports.done || next == nil {
+		t.Fatal("the result for the import is not for the export")
+	}
+	m.Update(next())
+	if !m.imports.done || m.rowCount() != 2 {
+		t.Errorf("%d rows after the second scan", m.rowCount())
 	}
 }

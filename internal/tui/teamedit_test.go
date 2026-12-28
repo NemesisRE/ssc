@@ -116,7 +116,7 @@ func TestDetailWidth(t *testing.T) {
 		if got := m.detailWidth(); got != want {
 			t.Errorf("window %d: details %d, want %d", width, got, want)
 		}
-		for _, view := range []string{"1", "2", "3", "4", "5", "0", "x"} {
+		for _, view := range []string{"1", "2", "3", "4", "5", "0", "I", "X"} {
 			press(m, view)
 			for l := range strings.SplitSeq(screen(m), "\n") {
 				if ansi.StringWidth(l) > width {
@@ -135,8 +135,8 @@ func TestRareViews(t *testing.T) {
 	if title("Import") || title("Shared lists") {
 		t.Errorf("rare views need no permanent title:\n%s", screen(m))
 	}
-	press(m, "2", "x")
-	if m.tab != tabImport || !title("x Import/Export") {
+	press(m, "2", "I")
+	if m.tab != tabImport || !title("I Import") {
 		t.Errorf("view %d:\n%s", m.tab, screen(m))
 	}
 	if press(m, "esc"); m.tab != tabBastions || title("Import") {
@@ -148,7 +148,7 @@ func TestRareViews(t *testing.T) {
 		}
 	}
 	// From a rare view, Tab goes on to a permanent one.
-	if press(m, "x", "tab"); m.tab != tabCheck {
+	if press(m, "X", "tab"); m.tab != tabCheck {
 		t.Errorf("Tab leads to %d, want %d", m.tab, tabCheck)
 	}
 }

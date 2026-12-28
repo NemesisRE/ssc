@@ -213,7 +213,7 @@ func TestImportAndExport(t *testing.T) {
 	writeFile(t, inventory, "[web]\nweb01.example.org\nweb02.example.org ansible_port=2222\n")
 	term := openSSC(t, dir, config, offline)
 	term.sees("1 of 1")
-	term.send("xi")
+	term.send("Ii")
 	term.sees("Ansible inventory, a file or a folder:")
 	term.send(ctrlU, inventory, enter)
 	term.sees("·   web01.example.org", "·   web02.example.org") // not checked
@@ -228,9 +228,7 @@ func TestImportAndExport(t *testing.T) {
 	}
 
 	list := filepath.Join(dir, "team.yaml")
-	term.send("W")
-	term.sees("› ")
-	term.pick("a file")
+	term.send("X")
 	term.sees("hosts can go to a file", "·   web01.example.org")
 	term.send("a", enter)
 	term.sees("+ web02.example.org: Port 2222, ProxyJump gate")

@@ -15,26 +15,49 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// The import tab can also fill a list or a file. It then shows what the list
-// lacks, or everything for a file, including hosts of the user's own config.
+// The import shows what the user's config lacks. The export fills a list or a file.
+// It shows what the list lacks, or everything for a file: hosts of the user's own
+// config, and those that the import finds as well.
 
 // fileTarget stands for a file. No list can have this name.
 const fileTarget = "\x00file"
 
-// target is the list that the import tab fills, fileTarget, or "" for the
-// own config.
+// target is where the selected hosts go: "" for the own config, the name of a list,
+// or fileTarget.
 func (m *model) target() string {
-	if m.importTarget != fileTarget && m.targetList() < 0 {
+	switch {
+	case !m.exporting:
 		return ""
+	case m.targetList() < 0:
+		return fileTarget
 	}
-	return m.importTarget
+	return m.exportTarget
 }
 
-// targetName is the target for people.
+// pickFor shows the hosts for a target. Each one keeps what was selected for it.
+func (m *model) pickFor(exporting bool, target string) tea.Cmd {
+	before := m.target()
+	if m.imports.done {
+		if m.kept == nil {
+			m.kept = map[string]imports{}
+		}
+		m.kept[before] = m.imports
+	}
+	m.exporting, m.exportTarget = exporting, target
+	if now := m.target(); now != before {
+		scanning := m.imports.scanning // imported starts the next one
+		m.imports = m.kept[now]
+		m.imports.scanning = scanning
+		m.clamp()
+	} else if m.imports.done {
+		return nil
+	}
+	return m.scanImports(m.imports.done)
+}
+
+// targetName is the target of the export for people.
 func (m *model) targetName() string {
 	switch t := m.target(); t {
-	case "":
-		return i18n.T("SSH config")
 	case fileTarget:
 		return i18n.T("file")
 	default:
@@ -43,7 +66,7 @@ func (m *model) targetName() string {
 }
 
 func (m *model) targetList() int {
-	return slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == m.importTarget })
+	return slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == m.exportTarget })
 }
 
 // latest is the newest state of a list, even if it is not in use yet.
@@ -57,28 +80,26 @@ func (l teamList) latest() team.List {
 	return l.used
 }
 
-// askTarget asks where the hosts of the import tab go.
+// askTarget asks where the selected hosts go, if there is a choice.
 func (m *model) askTarget() {
-	d := &menu{title: i18n.T("Write the selected hosts to")}
+	d := &menu{title: i18n.T("Export to")}
 	add := func(name, label string) {
+		if name == m.target() {
+			d.cursor = len(d.items)
+		}
 		d.items = append(d.items, menuItem{label: stateMark(name == m.target()) + label, run: func() tea.Cmd {
-			if name == m.target() {
-				return nil
-			}
-			m.importTarget = name
-			m.imports.rows = nil
-			return m.scanImports(false)
+			return m.pickFor(true, name)
 		}})
 	}
-	add("", i18n.T("your SSH config"))
-	for _, l := range m.team.lists {
-		if !l.known() {
-			continue // nobody knows what it lacks
-		}
-		add(l.source.Name, i18n.Tf("list %s", l.source.Name))
-	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
-	m.openMenu(d)
+	for _, l := range m.team.lists {
+		if l.known() { // otherwise nobody knows what it lacks
+			add(l.source.Name, i18n.Tf("list %s", l.source.Name))
+		}
+	}
+	if len(d.items) > 1 {
+		m.openMenu(d)
+	}
 }
 
 // rescanImports brings the tab up to date after a change of a list.

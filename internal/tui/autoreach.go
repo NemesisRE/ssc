@@ -66,8 +66,8 @@ func (m *model) dueForReach() []reachTarget {
 			out = append(out, t)
 		}
 	}
-	if m.tab == tabImport { // hosts that nobody looks at are not worth a connection
-		for _, i := range m.visible(tabImport) {
+	if m.tab.picks() { // hosts that nobody looks at are not worth a connection
+		for _, i := range m.visible(m.tab) {
 			add(m.imports.rows[i].target())
 		}
 	}

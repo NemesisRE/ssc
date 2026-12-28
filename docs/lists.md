@@ -39,8 +39,8 @@ hosts:
   `e` and `D` change hosts that come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
   has another user than your local one, you choose whether the list gets it. Aliases
-  can be changed before you save; the import view does not add them. The
-  [import](#import-and-export) view adds many hosts at once.
+  can be changed before you save; the export does not add them. The
+  [export](#export) adds many hosts at once.
 - **Without ssc:** Each list has a file of its own next to your others, such as
   `config.d/zz-ssc-shared-01-git-infra.conf`. Plain `ssh` uses it as well. Hosts of a list
   never get into your own files, and `D` removes the file together with the list. The name
@@ -97,9 +97,9 @@ check-hosts:
 Name all files in one call if people use the lists together, so that a jump host of one
 list counts for the others.
 
-## Import and export
+## Import
 
-`x` lists hosts that you already use but that are missing in your SSH config:
+`I` lists hosts that you already use but that are missing in your SSH config:
 
 - from `~/.ssh/known_hosts`, except for hashed names, which nobody can read
 - from the hosts file of your system
@@ -119,15 +119,20 @@ leave that as it is. `a` goes through all that answer, all, and none.
 answer or were not checked. ssc runs no inventory scripts and ignores `ansible_user`,
 the user of Ansible itself.
 
-`W` chooses where the hosts go: into your SSH config, into a [list](#add-a-list) or
-into a file. For a list, the view shows what the list lacks, including hosts of
-your own config, and selects nothing by itself. `Enter` writes all selected hosts in one
-commit, together with the jump hosts that they need. The preview also offers to write
-the users that differ from your local one. Hosts behind several jump hosts are not
-offered, because a list cannot describe them.
+## Export
 
-For a file, the view shows all hosts, also those from lists. The file is a list
-in YAML that you can put on a jump host, for example with `scp`. Only you can read
-it at first, so give others access there with `chmod`. They add it as
-`bastion:/srv/ssc/hosts.yaml`, see [above](#add-a-list). A later export replaces
-the file, but ssc never replaces one that it did not export.
+`X` writes hosts to a file or into a [list](#add-a-list), and asks which one if you have
+lists. Press it again to choose another one. It offers the hosts of your own config and
+also everything that the [import](#import) finds, so that those hosts can go straight into
+a list. Selecting works as in the import, but ssc selects nothing by itself.
+
+For a list, the view shows what the list lacks, including hosts of your own config.
+`Enter` writes all selected hosts in one commit, together with the jump hosts that they
+need. The preview also offers to write the users that differ from your local one. Hosts
+behind several jump hosts are not offered, because a list cannot describe them.
+
+For a file, the view shows all hosts, also those from lists. The file is a list in YAML
+that you can put on a jump host, for example with `scp`. Only you can read it at first, so
+give others access there with `chmod`. They add it as `bastion:/srv/ssc/hosts.yaml`, see
+[above](#add-a-list). A later export replaces the file, but ssc never replaces one that it
+did not export.

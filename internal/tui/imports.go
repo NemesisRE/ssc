@@ -19,7 +19,8 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// imports is what the import tab knows. It is empty until the tab is opened.
+// imports is what the views for import and export know. It is empty until one of
+// them is opened.
 type imports struct {
 	rows     []importRow
 	target   string // the list that rows were picked for, or ""
@@ -126,13 +127,17 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 }
 
 func (m *model) imported(msg importMsg) tea.Cmd {
+	if msg.found.target != m.target() { // another view was opened since
+		m.imports.scanning = false
+		return m.scanImports(m.imports.done)
+	}
 	m.imports = msg.found
 	m.pickReachable() // some have been checked before
 	m.clamp()
-	if msg.survey != m.survey || msg.found.target != m.target() || msg.found.ansible != m.own.AnsibleInventory { // something has changed since
+	if msg.survey != m.survey || msg.found.ansible != m.own.AnsibleInventory { // something has changed since
 		return m.scanImports(msg.quiet)
 	}
-	if m.tab != tabImport {
+	if !m.tab.picks() {
 		return nil
 	}
 	if msg.quiet {
@@ -160,7 +165,7 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	return m.autoReach()
 }
 
-// importCommand runs the keys of the import tab.
+// importCommand runs the keys of the views for import and export.
 func (m *model) importCommand(name string) tea.Cmd {
 	switch name {
 	case "space":
@@ -175,7 +180,7 @@ func (m *model) importCommand(name string) tea.Cmd {
 		}
 	case "P":
 		var all []reachTarget
-		for _, i := range m.visible(tabImport) {
+		for _, i := range m.visible(m.tab) {
 			all = append(all, m.imports.rows[i].target())
 		}
 		return m.checkReach(all)
@@ -185,8 +190,6 @@ func (m *model) importCommand(name string) tea.Cmd {
 		}
 	case "i":
 		m.askInventory()
-	case "W":
-		m.askTarget()
 	}
 	return nil
 }
