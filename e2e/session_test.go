@@ -602,3 +602,88 @@ Host *
 	term.send("q")
 	term.exits()
 }
+
+// TestCopyCommands runs the commands from the clipboard for a target behind a jump host.
+func TestCopyCommands(t *testing.T) {
+	dir := t.TempDir()
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	target := sshd(t, dir, "target", key+".pub", "Subsystem sftp internal-sftp")
+	bastion := sshd(t, dir, "bastion", key+".pub", fmt.Sprintf("PermitOpen localhost:%d", target))
+	config := filepath.Join(dir, "config")
+	writeFile(t, config, fmt.Sprintf(`
+Host gate
+  HostName 127.0.0.1
+  Port %d
+Host web01
+  HostName localhost
+  Port %d
+  ProxyJump gate
+Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, bastion, target, me.Username, key, filepath.Join(dir, "known_hosts")))
+	from := filepath.Join(dir, "from.txt")
+	writeFile(t, from, "content")
+
+	// Stand-ins for the clipboard of Linux and macOS.
+	bin, clipboard := filepath.Join(dir, "bin"), filepath.Join(dir, "clipboard")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"xclip", "pbcopy"} {
+		writeFile(t, filepath.Join(bin, name), "#!/bin/sh\ncat > "+clipboard+"\n")
+		if err := os.Chmod(filepath.Join(bin, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "", "SSH_CONNECTION": "", "SSH_TTY": ""} {
+		t.Setenv(name, value)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	term := openSSC(t, dir, config)
+	term.sees("2 of 2")
+	term.send("sweb\r")
+	term.sees("1 of 2")
+	for _, program := range []string{"scp", "rsync"} {
+		if _, err := exec.LookPath(program); err != nil {
+			continue // ssc does not offer it either
+		}
+		term.send("y")
+		term.sees("Copy from web01")
+		term.pick(program)
+		term.sees("Copied: " + program)
+		line := read(t, clipboard)
+		run := func(more string) error {
+			cmd := exec.Command("sh", "-c", line+more)
+			cmd.Dir = t.TempDir()
+			out, err := cmd.CombinedOutput()
+			if files, _ := os.ReadDir(cmd.Dir); len(files) > 0 {
+				t.Errorf("%s%s copies to the wrong place", line, more)
+			}
+			if err != nil {
+				return fmt.Errorf("%s%s: %w\n%s", line, more, err, out)
+			}
+			return nil
+		}
+		if program == "scp" && run("") == nil { // rsync would list the whole home folder
+			t.Error("scp does something without a path")
+		}
+		to := filepath.Join(dir, program+".txt")
+		if err := run(from + " " + to); err != nil {
+			t.Error(err)
+		}
+		if got, err := os.ReadFile(to); err != nil || string(got) != "content" {
+			t.Errorf("%s: %q, %v", program, got, err)
+		}
+	}
+	term.send("q")
+	term.exits()
+}

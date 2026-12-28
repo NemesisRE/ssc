@@ -6,6 +6,19 @@ instead, so that only the maintainer can read it.
 
 Only the latest release gets fixes.
 
+## Check a download
+
+GitHub signs where every file of a release and of the preview comes from. With the
+[GitHub CLI](https://cli.github.com), you can check that this repository has built your
+file and that nobody has changed it since:
+
+```bash
+gh attestation verify ssc_preview_linux_amd64.tar.gz --repo NemesisRE/ssc
+```
+
+This does not prove that the code is free of mistakes. `checksums.txt` only finds damaged
+downloads: whoever can replace a file can replace the checksums too.
+
 ## What ssc does and does not do
 
 - ssc starts the `ssh` that is installed on your system. Host keys, keys and
