@@ -36,7 +36,10 @@ func (m *model) targetList() int {
 
 // latest is the newest state of a list, even if it is not in use yet.
 func (l teamList) latest() team.List {
-	if l.next != nil {
+	switch {
+	case l.missing:
+		return team.List{}
+	case l.next != nil:
 		return *l.next
 	}
 	return l.used
@@ -57,8 +60,8 @@ func (m *model) askTarget() {
 	}
 	add("", i18n.T("your SSH config"))
 	for _, l := range m.team.lists {
-		if l.source.SSH != "" || l.next == nil && l.since.IsZero() {
-			continue // ssc does not write there, or nobody knows what it lacks
+		if !l.known() {
+			continue // nobody knows what it lacks
 		}
 		add(l.source.Name, i18n.Tf("team list %s", l.source.Name))
 	}

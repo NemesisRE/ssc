@@ -185,9 +185,9 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.form = nil
-	case "tab", "down":
+	case "tab", "down", "ctrl+n":
 		f.cursor = (f.cursor + 1) % len(f.fields)
-	case "shift+tab", "up":
+	case "shift+tab", "up", "ctrl+p":
 		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
 	case "enter":
 		return m.saveForm()

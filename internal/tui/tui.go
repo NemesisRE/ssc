@@ -28,12 +28,15 @@ const doubleClick = 500 * time.Millisecond
 type tab int
 
 const (
+	// What people connect with comes first, then what is behind it.
 	tabHosts tab = iota
-	tabPatterns
 	tabBastions
 	tabTunnels
-	tabImport
 	tabShared
+	tabPatterns
+	// These two are needed rarely, see shown.
+	tabImport
+	tabTeam
 	tabCheck
 	tabCount
 )
@@ -75,8 +78,10 @@ type model struct {
 
 	width, height int
 	tab           tab
+	back          tab           // where Esc leads from a view without a permanent title
 	cursor        [tabCount]int // position within the filtered rows
 	offset        [tabCount]int // first visible row
+	side          [tabCount]int // steps to the right, see table
 	query         string
 	searching     bool
 	status        string
@@ -240,7 +245,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseWheelMsg:
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
+		if msg.Mod == tea.ModShift && delta != 0 {
+			msg.Button = map[int]tea.MouseButton{-1: tea.MouseWheelLeft, 1: tea.MouseWheelRight}[delta]
+			delta = 0
+		}
 		switch {
+		case msg.Button == tea.MouseWheelLeft && m.prompt == nil && m.form == nil:
+			m.sideways(-1)
+		case msg.Button == tea.MouseWheelRight && m.prompt == nil && m.form == nil:
+			m.sideways(1)
 		case delta == 0:
 		case m.menu != nil:
 			m.menu.step(delta)
@@ -317,21 +330,28 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.promptKey(msg, name)
 	}
 	switch name {
-	case "up":
+	case "up", "ctrl+p":
 		m.move(-1)
-	case "down":
+	case "down", "ctrl+n":
 		m.move(1)
+	case "left":
+		m.sideways(-1)
+	case "right":
+		m.sideways(1)
 	case "pgup":
 		m.move(-m.rowsHeight())
 	case "pgdown":
 		m.move(m.rowsHeight())
 	case "tab":
-		return m.show((m.tab + 1) % tabCount)
+		return m.show(m.nextTab(1))
 	case "shift+tab":
-		return m.show((m.tab + tabCount - 1) % tabCount)
+		return m.show(m.nextTab(tabCount - 1))
 	case "enter":
 		return m.enter()
 	case "esc":
+		if !m.searching && m.query == "" && !m.tab.permanent() {
+			return m.show(m.back)
+		}
 		m.searching = false
 		m.setQuery("")
 	default:
@@ -347,17 +367,31 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
+	case "x":
+		return m.show(tabImport)
 	case "k":
 		m.move(-1)
 	case "j":
 		m.move(1)
-	case "home":
+	case "h":
+		m.sideways(-1)
+	case "l":
+		m.sideways(1)
+	case "ctrl+u":
+		m.move(-max(1, m.rowsHeight()/2))
+	case "ctrl+d":
+		m.move(max(1, m.rowsHeight()/2))
+	case "ctrl+b":
+		m.move(-m.rowsHeight())
+	case "ctrl+f":
+		m.move(m.rowsHeight())
+	case "home": // also gg, see teamMenu
 		m.move(-m.rowCount())
-	case "end":
+	case "end", "G":
 		m.move(m.rowCount())
 	case "s", "/":
 		m.searching = true
@@ -378,7 +412,7 @@ func (m *model) command(name string) tea.Cmd {
 	case ",":
 		m.openMenu(m.settingsMenu())
 	case "q":
-		return tea.Quit
+		return m.quit()
 	case "a":
 		switch {
 		case m.survey == nil:
@@ -399,7 +433,11 @@ func (m *model) command(name string) tea.Cmd {
 		if c, ok := m.selectedConnection(); ok && name == "d" {
 			return m.askDisconnectOrRemove(c)
 		}
-		if m.survey != nil {
+		switch {
+		case m.survey == nil:
+		case m.tab == tabTeam:
+			return m.teamCommand(name)
+		default:
 			return m.editCommand(name)
 		}
 	default:
@@ -409,6 +447,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.hostCommand(name)
 		case m.tab == tabImport:
 			return m.importCommand(name)
+		case m.tab == tabTeam:
+			return m.teamCommand(name)
 		}
 	}
 	return nil
@@ -426,7 +466,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		return m.checkReach(m.visible(tabHosts))
 	case "t":
 		m.tagMenu()
-	case "l":
+	case "L":
 		return m.shareHost()
 	case "w":
 		if h, ok := m.selectedHost(); ok {
@@ -464,6 +504,8 @@ func (m *model) enter() tea.Cmd {
 		return m.planImport()
 	case tabShared:
 		return m.endConnection()
+	case tabTeam:
+		return m.teamCommand("enter")
 	case tabCheck:
 		return m.fixProblem()
 	}
@@ -534,7 +576,26 @@ func (m *model) rightClick(x, y int) {
 	}
 }
 
+// permanent reports whether a view is always among the titles.
+func (t tab) permanent() bool { return t != tabImport && t != tabTeam }
+
+// shown reports whether a view is among the titles now.
+func (m *model) shown(t tab) bool {
+	return t.permanent() || t == m.tab || t == tabTeam && len(m.unsaved()) > 0
+}
+
+func (m *model) nextTab(step tab) tab {
+	next := (m.tab + step) % tabCount
+	for !m.shown(next) {
+		next = (next + step) % tabCount
+	}
+	return next
+}
+
 func (m *model) show(t tab) tea.Cmd {
+	if m.tab.permanent() {
+		m.back = m.tab
+	}
 	m.tab = t
 	m.lastClickRow = -1
 	m.clamp()
@@ -545,7 +606,7 @@ func (m *model) show(t tab) tea.Cmd {
 }
 
 // editable reports whether n, e and d work in the current view.
-func (m *model) editable() bool { return m.tab < tabImport }
+func (m *model) editable() bool { return m.tab < tabImport && m.tab != tabShared }
 
 func (m *model) setQuery(q string) {
 	if q != m.query {

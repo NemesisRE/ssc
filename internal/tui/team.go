@@ -24,6 +24,7 @@ const maxTeamHosts = 200
 
 // teamState is what the interface knows of the team lists.
 type teamState struct {
+	edit     string // name of the list in the view for team lists
 	dir      string // where ssc keeps them, empty if there is no place
 	lists    []teamList
 	fetching bool
@@ -39,6 +40,11 @@ type teamList struct {
 	next   *team.List
 	err    string
 	tried  bool // for a list on a jump host: fetched since that is connected
+
+	missing  bool        // the file does not exist yet
+	edits    []team.Edit // the draft, not saved yet
+	work     team.List   // the newest state with the draft
+	conflict string      // why the draft does not work any more
 }
 
 // teamMsg brings what was fetched, by the name of the source.
@@ -65,6 +71,7 @@ func (m *model) openTeam() {
 			l = old[i]
 		}
 		l.used, l.since = l.source.Accepted()
+		l.redo()
 		m.team.lists = append(m.team.lists, l)
 	}
 	m.combineTeam()
@@ -236,10 +243,20 @@ func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
 func (m *model) fetchedTeam(msg teamMsg) {
 	m.team.fetching = false
 	var fresh, failed []string
+	created := -1
 	for i := range m.team.lists {
 		l := &m.team.lists[i]
 		f, ok := msg.found[l.source.Name]
 		if !ok {
+			continue
+		}
+		gone, missing := errors.AsType[*team.MissingError](f.err)
+		if l.missing = missing; missing {
+			l.next, l.err = nil, oneLine(gone.Error())
+			l.redo()
+			if created = i; !msg.loud {
+				failed = append(failed, l.source.Name)
+			}
 			continue
 		}
 		if l.err = ""; f.err != nil {
@@ -252,12 +269,18 @@ func (m *model) fetchedTeam(msg teamMsg) {
 			l.next = &f.list
 			fresh = append(fresh, l.source.Name)
 		}
+		l.redo()
 	}
 	switch {
 	case len(fresh) > 0:
 		m.say(i18n.Tf("New version of the team lists: %s. g shows what changes.", strings.Join(fresh, ", ")), false)
 	case len(failed) > 0:
 		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
+	case created >= 0:
+		m.say(i18n.Tf("%s n adds the first entry, w creates it.", m.team.lists[created].err), false)
+		if msg.loud && len(msg.found) == 1 { // the user has just added it
+			_ = m.editTeamList(created)
+		}
 	case msg.loud:
 		m.say(i18n.T("The team lists are up to date."), false)
 	}
@@ -271,7 +294,16 @@ func (m *model) fetchedTeam(msg teamMsg) {
 func teamTitle() string { return i18n.T("Team lists") }
 
 func (m *model) teamMenu() *menu {
-	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, r refresh, l log in, d stop using, Esc closes")}
+	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, e edit, r refresh, l log in, d stop using, Esc closes")}
+	// g opens this menu, so gg leads to the first row, as in Vim.
+	d.other = func(name string) (tea.Cmd, bool) {
+		if name != "g" {
+			return nil, false
+		}
+		m.menu = nil
+		m.move(-m.rowCount())
+		return nil, true
+	}
 	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
 	if len(m.team.lists) == 0 {
 		d.help = i18n.T("n new, Esc closes")
@@ -286,6 +318,8 @@ func (m *model) teamMenu() *menu {
 			state = i18n.T("is being fetched")
 		case l.next != nil:
 			state = i18n.T("new version, Enter shows it")
+		case l.missing:
+			state = i18n.T("does not exist yet, e fills it")
 		case l.err != "":
 			state = i18n.T("not up to date")
 		}
@@ -296,6 +330,7 @@ func (m *model) teamMenu() *menu {
 	}
 	d.keys = []menuKey{
 		add,
+		{key: 'e', text: i18n.T("edit"), start: m.editTeamList},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
 		{key: 'l', text: i18n.T("log in"), start: m.loginTeam},
 		{key: 'd', text: i18n.T("stop using"), start: m.removeTeamList},
@@ -473,9 +508,11 @@ func (m *model) loginTeam(i int) tea.Cmd {
 	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg {
 		f := fetched{err: err}
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			f.err = errors.New(i18n.T("Git could not fetch the list."))
+			if f.err = nil; !s.Empty(m.ctx, nil, nil) {
+				f.err = errors.New(i18n.T("Git could not fetch the list."))
+			}
 		}
-		if err == nil {
+		if f.err == nil {
 			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
 		}
 		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
@@ -501,11 +538,8 @@ func (m *model) loginRemote(s team.Source) tea.Cmd {
 		return nil
 	}
 	m.status = ""
-	return tea.Exec(&session{cmd: cmd, strict: true, output: true}, func(err error) tea.Msg {
-		f := fetched{err: err}
-		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			f.err = errors.New(i18n.Tf("ssh could not read the list on %s.", s.SSH))
-		}
+	return tea.Exec(&session{cmd: cmd, strict: true, output: true, quiet: team.ExitMissing}, func(err error) tea.Msg {
+		f := fetched{err: s.Failed(err)}
 		if err == nil {
 			f.err = out.Save()
 		}

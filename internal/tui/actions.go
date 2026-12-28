@@ -46,6 +46,7 @@ func (m *model) actions() []action {
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"), tabShared: i18n.T("end the connection"),
+		tabTeam: i18n.T("edit"),
 	}[m.tab]
 	if t := m.target(); m.tab == tabImport && t == fileTarget {
 		enter = i18n.T("write selected to a file")
@@ -63,11 +64,20 @@ func (m *model) actions() []action {
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
 	letter(m.editable(), 'd', true, i18n.T("delete"))
+	if m.tab == tabTeam {
+		letter(true, 'n', false, i18n.T("new"))
+		letter(true, 'd', true, i18n.T("delete"))
+		letter(true, 'L', false, i18n.T("other list"))
+		if l := m.edited(); l != nil && len(l.edits) > 0 {
+			letter(true, 'w', false, i18n.Tf("save (%d)", len(l.edits)))
+			letter(true, 'u', false, i18n.T("undo"))
+		}
+	}
 	letter(m.tab == tabShared, 'd', true, i18n.T("disconnect"))
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
-	letter(m.tab == tabImport, 'l', false, i18n.T("choose the target"))
+	letter(m.tab == tabImport, 'L', false, i18n.T("choose the target"))
 	letter(m.tab == tabImport, 'a', false, i18n.T("all or none"))
 	letter(m.tab == tabImport, 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
@@ -76,7 +86,7 @@ func (m *model) actions() []action {
 	every(':', false, i18n.T("commands"))
 	letter(hosts, 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'w', true, i18n.T("tunnel"))
-	letter(hosts && len(m.team.lists) > 0, 'l', true, i18n.T("write to a team list"))
+	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a team list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all connections"))
@@ -84,11 +94,15 @@ func (m *model) actions() []action {
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
+	if !m.tab.permanent() {
+		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: "Esc", text: i18n.T("back")})
+	}
 	every('g', true, i18n.T("team lists"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
+	every('x', true, i18n.T("import and export"))
 	for t, title := range m.tabTitles() {
-		quiet(tab(t) != m.tab, tabKey(tab(t)), i18n.Tf("view: %s", title.name))
+		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}
 	return out
 }
@@ -136,11 +150,16 @@ func (m *model) keysMenu() *menu {
 		}
 	}
 	moves := []action{
-		{name: "↑ ↓", text: i18n.T("select a row")},
+		{name: "↑ ↓ k j", text: i18n.T("select a row")},
+		{name: "← → h l", text: i18n.T("sideways, if something does not fit")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
+		{name: "gg G", text: i18n.T("first or last row")},
+		{name: "Ctrl+U/D", text: i18n.T("half a page up or down")},
+		{name: "Ctrl+B/F", text: i18n.T("one page up or down")},
+		{name: "Ctrl+P/N", text: i18n.T("up or down, also while typing")},
 		{name: "Tab", text: i18n.T("next view, with Shift the one before")},
-		{name: "1-" + string(tabKey(tabCheck-1)) + ", 0", text: i18n.T("open a view")},
+		{name: "1-" + string(tabKey(tabPatterns)) + ", 0", text: i18n.T("open a view")},
 		{name: "Esc", text: i18n.T("clear the search")},
 	}
 	nameWidth := 0

@@ -55,10 +55,14 @@ func start(t *testing.T, width, height int) *model {
 func press(m *model, keys ...string) (cmd tea.Cmd) {
 	special := map[string]rune{
 		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
-		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd,
-		"right": tea.KeyRight,
+		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd, "home": tea.KeyHome,
+		"left": tea.KeyLeft, "right": tea.KeyRight,
 	}
 	for _, k := range keys {
+		if letter, ok := strings.CutPrefix(k, "ctrl+"); ok {
+			_, cmd = m.Update(tea.KeyPressMsg{Code: rune(letter[0]), Mod: tea.ModCtrl})
+			continue
+		}
 		if code, ok := special[k]; ok {
 			_, cmd = m.Update(tea.KeyPressMsg{Code: code})
 			continue
@@ -115,7 +119,7 @@ func TestSearch(t *testing.T) {
 
 func TestOnlyHostsConnect(t *testing.T) {
 	m := start(t, 120, 20)
-	press(m, "2")
+	press(m, "5")
 	if m.tab != tabPatterns || press(m, "enter") != nil {
 		t.Error("Enter must do nothing outside the host list")
 	}
@@ -148,7 +152,7 @@ func TestMouse(t *testing.T) {
 	if current(m) != "gate" {
 		t.Error("the wheel moves the selection")
 	}
-	x := strings.Index(ansi.Strip(strings.Split(m.render(), "\n")[0]), "2 Patterns")
+	x := strings.Index(ansi.Strip(strings.Split(m.render(), "\n")[0]), "5 Patterns")
 	click(x+3, 0)
 	if m.tab != tabPatterns {
 		t.Error("a click on a tab opens it")
@@ -349,11 +353,11 @@ func TestJumpHostsAndTunnels(t *testing.T) {
 	if top := strings.Split(ansi.Strip(m.render()), "\n")[1]; !strings.HasSuffix(top, "● gate │") {
 		t.Errorf("header = %q", top)
 	}
-	press(m, "3")
+	press(m, "2")
 	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "connected") || !strings.Contains(screen, "web01_example") {
 		t.Errorf("jump hosts:\n%s", screen)
 	}
-	press(m, "4")
+	press(m, "3")
 	screen := ansi.Strip(m.render())
 	for _, want := range []string{"8200 → localhost:8200", "SOCKS", "Other computers", "ssh -N web01_example", "stopped"} {
 		if !strings.Contains(screen, want) {
@@ -362,7 +366,7 @@ func TestJumpHostsAndTunnels(t *testing.T) {
 	}
 	m.survey.Bastions[0].Settings.ControlPath = ""
 	m.open = openMsg{}
-	press(m, "3")
+	press(m, "2")
 	if press(m, "enter") != nil || !strings.Contains(m.status, "ControlPath") {
 		t.Errorf("status = %q", m.status)
 	}
@@ -441,7 +445,7 @@ func TestLooks(t *testing.T) {
 				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
 					t.Errorf("%s: an icon without a Nerd Font", name)
 				}
-				for _, keys := range []string{"", "1", "2", "3", "4", "5", "6", "0", "1f", "n", ","} {
+				for _, keys := range []string{"", "1", "2", "3", "4", "5", "x", "0", "1f", "n", ","} {
 					m.menu, m.form = nil, nil
 					press(m, keys)
 					lines := strings.Split(m.render(), "\n")

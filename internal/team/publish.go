@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,17 +22,21 @@ import (
 // ssc never forces a push. If somebody else was faster, the server refuses it.
 func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader, out, errOut io.Writer) error {
 	if s.SSH != "" {
-		return errors.New(i18n.Tf("ssc does not change files on %s.", s.SSH))
+		return s.publishRemote(ctx, e, errOut)
 	}
 	if s.Git == "" {
-		data, err := s.content(ctx)
-		if err == nil {
-			data, err = e.Apply(data)
-		}
+		data, err := s.apply(ctx, e)
 		if err != nil {
 			return err
 		}
-		return xdg.WriteFile(s.File, data)
+		mode := fs.FileMode(0o600)
+		if info, err := os.Stat(s.File); err == nil {
+			mode = info.Mode().Perm() // others may read it too
+		}
+		if err := xdg.WriteFile(s.File, data); err != nil {
+			return err
+		}
+		return os.Chmod(s.File, mode)
 	}
 	run := func(cmd *exec.Cmd) error {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
@@ -41,18 +46,23 @@ func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader
 	if err != nil {
 		return err
 	}
+	empty := false
 	if err := run(fetch); err != nil {
-		return errors.New(i18n.T("Git could not fetch the list."))
+		if empty = s.Empty(ctx, in, errOut); !empty {
+			return errors.New(i18n.T("Git could not fetch the list."))
+		}
+		if branch != "" {
+			return errors.New(i18n.T("The repository is empty. The first version can only be saved for everybody at once."))
+		}
 	}
-	data, err := s.content(ctx)
-	if err == nil {
-		data, err = e.Apply(data)
-	}
+	data, err := s.apply(ctx, e)
 	if err != nil {
 		return err
 	}
 	target := branch
-	if target == "" {
+	if empty {
+		target = "main"
+	} else if target == "" {
 		cmd := s.git(ctx, "ls-remote", "--symref", "--", s.Git, "HEAD")
 		cmd.Stdin, cmd.Stderr = in, errOut
 		refs, err := cmd.Output()
@@ -77,6 +87,21 @@ func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader
 	return err
 }
 
+// newList is what a list starts with.
+const newList = "version: 1\n"
+
+// apply makes a change in the last known text. A missing list is a new one.
+func (s Source) apply(ctx context.Context, e Edit) ([]byte, error) {
+	data, err := s.content(ctx)
+	if _, ok := errors.AsType[*MissingError](err); ok {
+		data, err = []byte(newList), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return e.Apply(data)
+}
+
 func defaultBranch(refs string) string {
 	for l := range strings.Lines(refs) {
 		if ref, ok := strings.CutPrefix(l, "ref: refs/heads/"); ok {
@@ -87,7 +112,7 @@ func defaultBranch(refs string) string {
 	return ""
 }
 
-// commit creates a commit on top of the fetched one, without a working copy.
+// commit creates a commit on top of the fetched one, if any, without a working copy.
 func (s Source) commit(ctx context.Context, data []byte, title string) (string, error) {
 	dir, err := os.MkdirTemp(s.Dir, "index-")
 	if err != nil {
@@ -106,22 +131,27 @@ func (s Source) commit(ctx context.Context, data []byte, title string) (string, 
 	if err != nil {
 		return "", err
 	}
-	entry, err := s.output(s.git(ctx, "ls-tree", fetchedRef, "--", file))
-	if err != nil {
-		return "", err
+	mode, message := "", []string{"commit-tree", "-m", title}
+	if s.git(ctx, "rev-parse", "--quiet", "--verify", fetchedRef).Run() == nil {
+		entry, err := s.output(s.git(ctx, "ls-tree", fetchedRef, "--", file))
+		if err != nil {
+			return "", err
+		}
+		mode, _, _ = strings.Cut(entry, " ")
+		if _, err = s.output(index("read-tree", fetchedRef)); err != nil {
+			return "", err
+		}
+		message = append(message, "-p", fetchedRef)
 	}
-	mode, _, _ := strings.Cut(entry, " ")
-	if _, err = s.output(index("read-tree", fetchedRef)); err != nil {
-		return "", err
-	}
-	if _, err = s.output(index("update-index", "--cacheinfo", mode+","+blob+","+file)); err != nil {
+	mode = cmp.Or(mode, "100644")
+	if _, err = s.output(index("update-index", "--add", "--cacheinfo", mode+","+blob+","+file)); err != nil {
 		return "", err
 	}
 	tree, err := s.output(index("write-tree"))
 	if err != nil {
 		return "", err
 	}
-	return s.output(s.git(ctx, "commit-tree", "-p", fetchedRef, "-m", title, tree))
+	return s.output(s.git(ctx, append(message, tree)...))
 }
 
 func (s Source) output(cmd *exec.Cmd) (string, error) {

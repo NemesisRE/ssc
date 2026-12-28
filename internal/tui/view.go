@@ -132,19 +132,24 @@ type tabTitle struct {
 	icon, name, count string
 	key               tea.KeyPressMsg
 	active, bad       bool
+	hidden            bool
+	click             func() tea.Cmd // instead of key
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Import/Export"), i18n.T("Sockets"), i18n.T("Check")}
-	icons := []string{iconHost, iconPattern, iconBastion, iconTunnel, iconImport, iconShared, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import/Export"), i18n.T("Team lists"), i18n.T("Check")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconFile, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Patterns), len(m.survey.Bastions), len(m.tunnels()), len(m.imports.rows), len(m.open.shared), len(m.survey.Problems)}
+		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.teamRows()), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
 		t := tab(i)
-		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab}
+		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab, hidden: !m.shown(t)}
+		if t == tabTeam { // its key opens the menu of all lists
+			out[i].click = func() tea.Cmd { return m.show(tabTeam) }
+		}
 		if counts != nil {
 			if t == tabImport && !m.imports.done {
 				continue // not known yet
@@ -162,7 +167,8 @@ func (m *model) tabTitles() []tabTitle {
 type tabDetail int
 
 const (
-	tabShort tabDetail = iota // long names are cut, but not the one of the current view
+	tabTiny  tabDetail = iota // like tabShort, but shorter
+	tabShort                  // long names are cut, but not the one of the current view
 	tabNames
 	tabCounts
 	tabIcons
@@ -170,8 +176,7 @@ const (
 
 // pieces keeps the key and the number of entries apart, by colour and brackets.
 func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
-	const short = 5
-	if d == tabShort && !t.active {
+	if short := map[tabDetail]int{tabTiny: 4, tabShort: 5}[d]; short > 0 && !t.active {
 		t.name = ansi.Truncate(t.name, short, "…")
 	}
 	out := []piece{
@@ -183,17 +188,20 @@ func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
 	if d >= tabCounts {
 		out = append(out, piece{text: t.count, style: count, key: t.key})
 	}
+	for i := range out {
+		out[i].click = t.click
+	}
 	return out
 }
 
 // fitTabs takes the most detailed version that fits.
 func fitTabs(width int, build func(tabDetail) []piece) []piece {
-	for d := tabIcons; d > tabShort; d-- {
+	for d := tabIcons; d > tabTiny; d-- {
 		if out := build(d); piecesWidth(out) <= width {
 			return out
 		}
 	}
-	return build(tabShort)
+	return build(tabTiny)
 }
 
 func (m *model) tabPieces() []piece {
@@ -204,6 +212,9 @@ func (m *model) tabPieces() []piece {
 	out := fitTabs(room, func(d tabDetail) []piece {
 		out := []piece{{text: " " + when(d >= tabIcons, icon(iconApp)) + "ssc ", style: selected.Bold(true)}}
 		for _, t := range m.tabTitles() {
+			if t.hidden {
+				continue
+			}
 			name, count := base, dim
 			switch {
 			case t.active:
@@ -223,8 +234,13 @@ func (m *model) tabPieces() []piece {
 
 // tabKey is the key of a view. The check stays on 0 when views are added.
 func tabKey(t tab) rune {
-	if t == tabCheck {
+	switch t {
+	case tabCheck:
 		return '0'
+	case tabImport:
+		return 'x'
+	case tabTeam:
+		return 'g'
 	}
 	return rune("123456789"[t])
 }
@@ -397,20 +413,34 @@ func (m *model) zonesOf(strips ...strip) []zone {
 	return out
 }
 
-// headerZones makes the column titles of the host list sort it.
+// headerZones makes the arrows beside the column titles go sideways, and the titles
+// of the host list sort it.
 func (m *model) headerZones() []zone {
-	if m.tab != tabHosts || m.survey == nil {
+	if m.survey == nil {
 		return nil
 	}
 	var out []zone
-	l := m.layout()
-	x := l.left + len(hostMarker)
-	for i, w := range columnWidths(m.header(tabHosts), m.cells(tabHosts), m.listInner()-len(hostMarker)) {
-		if w == 0 {
-			continue
+	l, t := m.layout(), m.table()
+	x := l.left + len(noMarker)
+	if m.tab == tabHosts {
+		x = l.left + len(hostMarker)
+	}
+	arrow := func(at, delta int) {
+		out = append(out, zone{y: l.head, from: x + at, to: x + at + 1, click: func() tea.Cmd { m.sideways(delta); return nil }})
+	}
+	if t.from >= 0 {
+		arrow(t.fixed-1, -1)
+	}
+	if m.side[m.tab] < t.steps {
+		arrow(t.room-1, 1)
+	}
+	if m.tab != tabHosts {
+		return out
+	}
+	for i := range t.widths {
+		if from, to, ok := t.column(i); ok {
+			out = append(out, zone{y: l.head, from: x + from, to: x + to, click: func() tea.Cmd { m.sortBy(i); return nil }})
 		}
-		out = append(out, zone{y: l.head, from: x, to: x + w, click: func() tea.Cmd { m.sortBy(i); return nil }})
-		x += w + columnGap
 	}
 	return out
 }
@@ -442,6 +472,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
 	case tabShared:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("TARGET"), i18n.T("SINCE"), i18n.T("PROCESS")}
+	case tabTeam:
+		return []string{i18n.T("NAME"), i18n.T("KIND"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("PORT"), i18n.T("ALIASES, DOMAINS")}
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
@@ -490,6 +522,10 @@ func (m *model) cells(t tab) [][]string {
 		for _, c := range m.open.shared {
 			out = append(out, []string{connectionName(c), stateMark(c.State == control.Open) + connectionState(c), connectionKind(c), connectionTarget(c), m.connectionAge(c), processID(c)})
 		}
+	case tabTeam:
+		for _, r := range m.teamRows() {
+			out = append(out, r.cells())
+		}
 	case tabCheck:
 		for _, p := range m.survey.Problems {
 			out = append(out, []string{oneLine(p.Message()), baseName(p.File) + ":" + strconv.Itoa(max(1, p.Line))})
@@ -512,13 +548,18 @@ func (m *model) renderList() []string {
 	width, height := m.listInner(), m.rowsHeight()
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
-	head := m.header(m.tab)
 	blank := noMarker
 	if m.tab == tabHosts {
 		blank = hostMarker
 	}
-	widths := columnWidths(head, all, width-len(blank))
-	lines = append(lines, heading.Render(m.fit(blank+joinCells(head, widths), width)))
+	t := m.table()
+	join := func(cells []string) string { return t.line(joinAll(cells, t.widths)) }
+	title := t.arrows(m.side[m.tab], join(m.header(m.tab)))
+	before := blank
+	if t.from >= 0 && t.fixed == 0 {
+		before = blank[1:] + "‹"
+	}
+	lines = append(lines, heading.Render(m.fit(before+title, width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
@@ -529,12 +570,12 @@ func (m *model) renderList() []string {
 		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width-1))+accent.Render(arrowRight))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width-1))+accent.Render(arrowRight))
 		case pos == m.cursor[m.tab]:
-			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width)))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width)))
 		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
-			lines = append(lines, bad.Render(m.fit(blank+joinCells(cells, widths), width)))
+			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
 		default:
 			var text strings.Builder
 			if m.tab == tabHosts {
@@ -542,12 +583,13 @@ func (m *model) renderList() []string {
 			} else {
 				text.WriteString(noMarker)
 			}
+			var columns strings.Builder
 			for i, c := range cells {
-				if widths[i] > 0 {
-					text.WriteString(m.cellStyle(row, i).Render(m.fit(c, widths[i])) + strings.Repeat(" ", columnGap))
+				if t.widths[i] > 0 {
+					columns.WriteString(m.cellStyle(row, i).Render(m.fit(c, t.widths[i])) + strings.Repeat(" ", columnGap))
 				}
 			}
-			lines = append(lines, pad(text.String(), width))
+			lines = append(lines, pad(text.String()+t.line(columns.String()), width))
 		}
 	}
 	if len(rows) == 0 {
@@ -563,6 +605,8 @@ func (m *model) renderList() []string {
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabCheck && m.query == "":
 			text = i18n.T("No problems found.")
+		case m.tab == tabTeam && m.query == "":
+			text = m.emptyTeamText()
 		case m.tab == tabShared && m.query == "":
 			text = i18n.T("No shared connection is open.")
 		case m.tab == tabBastions && m.query == "":
@@ -591,6 +635,9 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 			return good
 		}
 		return dim
+	}
+	if m.tab == tabTeam {
+		return m.teamRows()[row].style(column)
 	}
 	if m.tab == tabImport && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
@@ -628,6 +675,8 @@ func (m *model) detail() []string {
 	}
 	i, ok := m.selected()
 	switch {
+	case !ok && m.tab == tabTeam && m.edited() != nil:
+		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case !ok:
 	case m.tab == tabHosts:
 		h, s := m.survey.Hosts[i], m.survey.Settings[i]
@@ -743,6 +792,18 @@ func (m *model) detail() []string {
 		c := m.open.shared[i]
 		lines = append(lines, strong.Render(sshconfig.Clean(connectionName(c))), m.renderState(c.State == control.Open, connectionState(c)))
 		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
+	case m.tab == tabTeam:
+		r := m.teamRows()[i]
+		c := r.cells()
+		names := []string{"", "", i18n.T("Address"), i18n.T("Jump host"), i18n.T("Tags"), i18n.T("User"), i18n.T("Port"), i18n.T("Aliases")}
+		if r.jump != nil {
+			names[7] = i18n.T("Domains")
+		}
+		lines = append(lines, strong.Render(sshconfig.Clean(c[0])), dim.Render(c[1]), "")
+		for at := 2; at < len(c); at++ {
+			field(names[at], c[at], r.style(at))
+		}
+		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
 		lines = append(lines, strong.Render(sshconfig.Clean(b.Title())), "")
@@ -822,6 +883,10 @@ func (m *model) buttons() strip {
 			add(enter, i18n.T("End"))
 			add(char('d'), i18n.T("Disconnect"))
 		}
+		return s
+	case tabTeam:
+		add(enter, i18n.T("Edit"))
+		add(char('d'), i18n.T("Delete"))
 		return s
 	case tabCheck:
 		if fixable(m.survey.Problems[i]) {
