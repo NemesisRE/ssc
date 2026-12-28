@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -41,11 +40,7 @@ func (n newlines) Read(p []byte) (int, error) {
 // once, so everything behind it has to share the first login: a session, a check
 // and a tunnel, on Windows as well, where the ssh cannot do that.
 func TestOneTimeCode(t *testing.T) {
-	dir, err := os.MkdirTemp("", "ssc") // short, for the socket
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, private := sshtest.Key(t, "")
 	id := filepath.Join(dir, "id")
 	writeFile(t, id, string(private))

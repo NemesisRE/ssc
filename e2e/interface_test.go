@@ -34,7 +34,7 @@ func read(t *testing.T, path string) string {
 // TestFromNothing starts without an SSH config and does everything that a new user
 // does. After each step, the plain ssh has to know about it.
 func TestFromNothing(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortDir(t)
 	config := filepath.Join(dir, "config")
 	hosts := filepath.Join(dir, "config.d", "00-ssc-hosts.conf")
 	says := func(host string, wants ...string) {
@@ -135,7 +135,7 @@ func TestFromNothing(t *testing.T) {
 
 // TestMouse does with the mouse what the other tests do with the keyboard.
 func TestMouse(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortDir(t)
 	config := filepath.Join(dir, "config")
 	writeFile(t, config, "Host gate\n  HostName 192.0.2.1\nHost web01 web01.example.com\n  HostName web01.example.com\n  ProxyJump gate\n")
 	term := openSSC(t, dir, config, offline)
@@ -156,7 +156,7 @@ func TestMouse(t *testing.T) {
 
 // TestFixProblems lets ssc correct what it complains about.
 func TestFixProblems(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortDir(t)
 	config := filepath.Join(dir, "config")
 	if err := os.Mkdir(filepath.Join(dir, "config.d"), 0o700); err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ Host *.example.com
 // TestImportAndExport takes hosts from an Ansible inventory and writes them to a
 // file for others.
 func TestImportAndExport(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortDir(t)
 	ssh := filepath.Join(dir, "ssh")
 	if err := os.MkdirAll(filepath.Join(ssh, "config.d"), 0o700); err != nil {
 		t.Fatal(err)

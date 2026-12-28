@@ -284,6 +284,22 @@ func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
 	return open(t, cmd)
 }
 
+// shortDir is a folder for a test. The usual ones are too long on macOS: for the
+// path of a socket, and for a screen that shows it.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	parent := "/tmp"
+	if runtime.GOOS == "windows" {
+		parent = ""
+	}
+	dir, err := os.MkdirTemp(parent, "ssc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil

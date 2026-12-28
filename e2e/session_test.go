@@ -159,12 +159,7 @@ Host *
 // TestBastionAndTunnel logs in to a bastion once, with a question on the
 // terminal, and then runs a tunnel without another one.
 func TestBastionAndTunnel(t *testing.T) {
-	// Socket paths must be short, and the test folders of macOS are not.
-	dir, err := os.MkdirTemp("/tmp", "ssc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -325,11 +320,7 @@ func TestTeamListOnBastion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			dir := shortDir(t)
 			me, err := user.Current()
 			if err != nil {
 				t.Fatal(err)
@@ -407,11 +398,7 @@ Host *
 // TestCheckWithoutLogin makes sure that a check that nobody has asked for never
 // logs in, even if ssh could do it without a question.
 func TestCheckWithoutLogin(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -453,11 +440,7 @@ Host *
 // TestSharedConnections looks at connections that ssc has not started, ends them
 // in both ways and removes the file of a dead one.
 func TestSharedConnections(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)

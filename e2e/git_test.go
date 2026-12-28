@@ -18,7 +18,7 @@ func TestTeamListInGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("needs git")
 	}
-	dir := t.TempDir()
+	dir := shortDir(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
