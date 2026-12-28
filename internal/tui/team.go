@@ -355,10 +355,10 @@ func (m *model) teamMenu() *menu {
 			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
 		}
 	}()
-	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
+	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.askTeamList() }}
 	if len(m.team.lists) == 0 {
-		d.keys = []menuKey{add}
-		d.items = []menuItem{{label: i18n.T("No list yet"), enter: noEnter, run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		d.keys, d.same = []menuKey{add}, 'n'
+		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
 		return d
 	}
 	for i, l := range m.team.lists {

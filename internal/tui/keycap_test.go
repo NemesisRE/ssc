@@ -6,6 +6,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/reach"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 // Every key of a menu is on the screen once, however narrow it is, and a click
@@ -57,7 +60,33 @@ func TestEmptyTagsOfferOnlyNew(t *testing.T) {
 	m.selectHost("gate")
 	press(m, "t")
 	s := screen(m)
-	if !strings.Contains(s, "No tags yet") || !strings.Contains(s, " n  new") || strings.Contains(s, " d  delete") || strings.Contains(s, " Enter ") || !strings.Contains(s, "Esc  close") {
+	if !strings.Contains(s, "No tags yet") || !strings.Contains(s, " Enter/n  new tag") || strings.Contains(s, " d  delete") || !strings.Contains(s, "Esc  close") {
 		t.Errorf("wrong keys:\n%s", s)
+	}
+	typed(m, "enter", "first", "enter")
+	if s := screen(m); !strings.Contains(s, " Enter/e  edit") || !strings.Contains(s, " d  delete") {
+		t.Errorf("wrong keys with a tag:\n%s", s)
+	}
+}
+
+// The dot of the current row has the same colour as in every other row.
+func TestCurrentRowKeepsItsDot(t *testing.T) {
+	defer useLook("", "", false)
+	for _, look := range theme.Styles() {
+		for _, scheme := range theme.SchemeIDs() {
+			m := start(t, 130, 30)
+			useLook(look, scheme, true)
+			for _, s := range []struct {
+				state reach.State
+				want  string
+			}{{reach.Up, good.Render("● ")}, {reach.Down, bad.Render("○ ")}} {
+				at, _ := m.selected()
+				target := m.rowTarget(at)
+				m.reach.results = map[string]reachResult{target.target(): {Result: reach.Result{State: s.state}}}
+				if !strings.Contains(strings.Join(m.renderList(), "\n"), accent.Render("›")+s.want) {
+					t.Errorf("%s, %s: the dot has lost its colour", look, scheme)
+				}
+			}
+		}
 	}
 }

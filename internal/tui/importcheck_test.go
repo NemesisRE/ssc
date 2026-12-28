@@ -108,7 +108,7 @@ func TestImportRow(t *testing.T) {
 			r, g, b, _ := pickedBack.RGBA()
 			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
 			for _, l := range m.renderList() {
-				if got, want := strings.Contains(l, back), strings.Contains(l, "✓") && cursor != 0; got != want {
+				if got, want := strings.Contains(l, back), strings.Contains(l, "✓"); got != want {
 					t.Errorf("%s: cursor %d: color of a selected row is %v: %q", s, cursor, got, l)
 				}
 			}

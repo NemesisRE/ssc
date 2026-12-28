@@ -531,27 +531,32 @@ func (m *model) renderList() []string {
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
 		current, mark, look := marker, "", dim
-		picked := false
+		picked, room := false, width
 		if m.hasDots() {
 			mark, look = m.reachMark(m.rowTarget(row))
-			current = strings.TrimSpace(marker) + mark
 			picked = m.tab == tabImport && m.imports.rows[row].picked
+		}
+		back := func(s lipgloss.Style) lipgloss.Style {
+			if picked {
+				return s.Background(pickedBack)
+			}
+			return s
+		}
+		front := ""
+		if m.hasDots() && pos == m.cursor[m.tab] {
+			// The dot keeps its colour, so the highlight starts behind it.
+			front = back(accent).Render(strings.TrimSpace(marker)) + back(look).Render(mark)
+			current, room = "", width-ansi.StringWidth(front)
 		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, selected.Render(m.fit(current+join(cells), width-1))+accent.Render(arrowRight))
+			lines = append(lines, front+selected.Render(m.fit(current+join(cells), room-1))+accent.Render(arrowRight))
 		case pos == m.cursor[m.tab]:
-			lines = append(lines, selected.Render(m.fit(current+join(cells), width)))
+			lines = append(lines, front+selected.Render(m.fit(current+join(cells), room)))
 		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
 			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
 		default:
-			back := func(s lipgloss.Style) lipgloss.Style {
-				if picked {
-					return s.Background(pickedBack)
-				}
-				return s
-			}
 			var text strings.Builder
 			if m.hasDots() {
 				text.WriteString(back(base).Render(" ") + back(look).Render(mark))

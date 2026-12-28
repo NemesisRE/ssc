@@ -118,7 +118,7 @@ func (m *model) rowMenu() *menu {
 	if len(list) == 0 {
 		return nil
 	}
-	d := &menu{title: m.cells(m.tab)[i][0]}
+	d := &menu{title: m.cells(m.tab)[i][0], enter: i18n.T("run")}
 	for _, a := range list {
 		d.items = append(d.items, m.actionItem(a))
 	}

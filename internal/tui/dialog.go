@@ -25,10 +25,11 @@ type menu struct {
 	at     *[2]int        // column and line of the mouse, nil for the usual place
 	info   bool           // only to read, there is nothing to choose
 	enter  string         // what Enter does, "select" by default
+	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
 }
 
-// noEnter leaves Enter out of the hints, because another key says the same.
+// noEnter leaves Enter out of the hints, because it does nothing useful.
 const noEnter = "-"
 
 // menuKey is a letter that does something with the item under the cursor.

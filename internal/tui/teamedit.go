@@ -182,7 +182,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 
 // teamListMenu chooses the list of the view.
 func (m *model) teamListMenu() *menu {
-	d := &menu{title: i18n.T("Edit which list?")}
+	d := &menu{title: i18n.T("Edit which list?"), enter: i18n.T("edit")}
 	for i, l := range m.team.lists {
 		label := stateMark(l.source.Name == m.edited().source.Name) + l.source.Name
 		if n := len(l.edits); n > 0 {
@@ -190,7 +190,7 @@ func (m *model) teamListMenu() *menu {
 		}
 		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.editTeamList(i) }})
 	}
-	d.items = append(d.items, menuItem{label: noMarker + i18n.T("New or further list"), run: func() tea.Cmd { m.askTeamList(); return nil }})
+	d.items = append(d.items, menuItem{label: noMarker + i18n.T("New or further list"), enter: i18n.T("new list"), run: func() tea.Cmd { m.askTeamList(); return nil }})
 	return d
 }
 

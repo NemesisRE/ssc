@@ -500,6 +500,8 @@
   "move backups to a folder that no Include covers, e.g. ~/.ssh/config.backup": "Backups in einen Ordner legen, den kein Include lädt, z. B. ~/.ssh/config.backup",
   "move the Include to the top of the file": "das Include an den Anfang der Datei setzen",
   "new": "neu",
+  "new list": "neue Liste",
+  "new tag": "neuer Tag",
   "new version": "neuer Stand",
   "next field": "nächstes Feld",
   "next view, with Shift the one before": "nächste Ansicht, mit Umschalt die vorige",

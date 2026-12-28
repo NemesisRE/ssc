@@ -50,7 +50,7 @@ func renderHints(list []hint) []piece {
 // menuHints are the keys of the open menu that do something now.
 func (d *menu) hints() []hint {
 	var out []hint
-	enter := d.enter
+	enter, same := d.enter, d.same
 	if enter == "" {
 		enter = i18n.T("select")
 	}
@@ -60,16 +60,26 @@ func (d *menu) hints() []hint {
 			continue
 		}
 		choices++
-		if i == d.cursor && it.enter != "" {
-			enter = it.enter
+		if i != d.cursor {
+			continue
+		}
+		switch {
+		case it.enter != "":
+			enter, same = it.enter, 0
+		case it.label == i18n.T("Cancel"):
+			enter, same = i18n.T("cancel"), 0
 		}
 	}
-	if !d.info && enter != noEnter {
+	if !d.info && same == 0 && enter != noEnter {
 		out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEnter}, "Enter", enter})
 	}
 	for _, k := range d.keys {
 		if k.works(d.cursor) {
-			out = append(out, hint{char(k.key), string(k.key), k.text})
+			name := string(k.key)
+			if k.key == same {
+				name = "Enter/" + name
+			}
+			out = append(out, hint{char(k.key), name, k.text})
 		}
 	}
 	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", i18n.T("close")})

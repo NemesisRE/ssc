@@ -89,7 +89,7 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 	}
 	d := &menu{title: title, items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
-		{label: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
+		{label: yes, enter: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
 		{heading: true},
 	}}
 	for _, c := range p.Changes {
@@ -412,7 +412,10 @@ func (m *model) changeTunnel(h sshconfig.Host, remove bool) tea.Cmd {
 	case 1:
 		return change(0)
 	}
-	d := &menu{title: i18n.Tf("Forwards of %s", h.Name)}
+	d := &menu{title: i18n.Tf("Forwards of %s", h.Name), enter: i18n.T("edit")}
+	if remove {
+		d.enter = i18n.T("delete")
+	}
 	for i, t := range list {
 		d.items = append(d.items, menuItem{label: strings.TrimSpace(t.Kind.Keyword() + " " + t.Listen + " " + t.Target), run: func() tea.Cmd { return change(i) }})
 	}
