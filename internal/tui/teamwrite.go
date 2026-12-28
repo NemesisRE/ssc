@@ -199,7 +199,7 @@ func (m *model) teamHostForm(l teamList, now team.List, old *team.Host, v team.H
 		change = c
 		return func() (*edit.Plan, error) { return editPreview(c), err }
 	}
-	f.then = func() { then(change) }
+	f.then = func() tea.Cmd { then(change); return nil }
 	return m.openForm(f)
 }
 

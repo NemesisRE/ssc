@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math/rand/v2"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,6 +30,7 @@ Host db01 db02
 Host web[1-3].example.com *.example.net
   ProxyJump gate
 `)
+	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
 		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 5 a A b c C d D e E f F g G h i j k l L m n o p P q r s t T u v w W x X I , : ? . ä - * @", " ")
@@ -54,6 +56,7 @@ Host web[1-3].example.com *.example.net
 		i18n.SetLanguage([]string{"en", "de"}[seed%2])
 		useLook(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
 		m.team.dir = t.TempDir()
+		m.settings = filepath.Join(t.TempDir(), "config.yaml")
 		m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
 		m.openTeam()
 		m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{

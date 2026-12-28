@@ -58,14 +58,25 @@ Host git.example.com
 	// The first list, in an empty repository.
 	term := openSSC(t, dir, config, offline)
 	term.sees("1 of 1")
-	term.send("gn")
-	term.sees("Git repository or YAML file")
-	term.send(fmt.Sprintf("ssh://git.example.com%s", repo), enter)
-	term.sees("File in the repository: hosts.yaml")
+	address := fmt.Sprintf("ssh://git.example.com%s", repo)
+	wizard := func(what string) {
+		t.Helper()
+		term.send("gn")
+		term.sees("step 1 of 5")
+		term.pick(what)
+		term.sees("step 2 of 5")
+		term.pick("Git repository")
+		term.sees("Address and access")
+		term.send(address, enter)
+	}
+	wizard("Create a new list")
+	term.sees("Name of the list", "hosts.yaml")
 	term.send(enter)
-	term.sees("Press Enter")
-	term.send(enter, "ge")
-	term.sees("This list does not exist yet")
+	term.sees("Which hosts does it get?")
+	term.pick("None yet")
+	term.sees("Create the list hosts?")
+	term.pick("Save for everybody at once")
+	term.sees("List hosts created. n adds the first entry.")
 	add := func(host string) {
 		t.Helper()
 		term.send("n")
@@ -129,4 +140,57 @@ Host git.example.com
 	if got := read(t, filepath.Join(dir, "config.d", "zz-ssc-shared-01-git-hosts.conf")); !strings.Contains(got, "db01.example.com") {
 		t.Errorf("for ssh:\n%s", got)
 	}
+
+	// A second list in the same repository, with a host of the own config and a pipeline.
+	// The server refuses the first try, and nothing that was entered is lost.
+	term = openSSC(t, dir, config)
+	term.sees("3 of 3")
+	wizard("Create a new list")
+	term.sees("There are already: hosts.yaml")
+	term.send("customer1.yaml", enter)
+	term.sees("Which hosts does it get?")
+	term.pick("Choose from your hosts")
+	term.sees("Target: new list", "git.example.com")
+	term.send(" ")
+	term.sees("✓ git.example.com")
+	term.send(enter)
+	term.sees("Create the list customer1?", "+ git.example.com")
+	term.pick("Also add a pipeline for GitLab")
+	term.sees(".gitlab-ci.yml checks all lists")
+	term.send("\x1b[H")
+	term.sees("› Back")
+	term.pick("Save for everybody at once")
+	term.sees("main is protected", "Press Enter")
+	term.send(enter)
+	term.sees("Create the list customer1?", ".gitlab-ci.yml checks all lists")
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	term.pick("Save for everybody at once")
+	term.sees("Use the new version of customer1?")
+	term.pick("Take over")
+	term.sees("List customer1 taken over")
+	if got := git("ls-tree", "--name-only", "main"); got != ".gitlab-ci.yml\ncustomer1.yaml\nhosts.yaml\n" {
+		t.Errorf("files:\n%s", got)
+	}
+
+	// A file on another computer, which ssc creates there.
+	term.send("gn")
+	term.sees("step 1 of 5")
+	term.pick("Create a new list")
+	term.sees("step 2 of 5")
+	term.pick("On a jump host or another computer")
+	term.sees("Address and access")
+	remote := filepath.Join(dir, "remote.yaml")
+	term.send("git.example.com", "\t", remote, enter)
+	term.sees("Which hosts does it get?")
+	term.pick("None yet")
+	term.sees("Create the list remote?")
+	term.pick("Save on git.example.com")
+	term.sees("List remote created.")
+	if got := read(t, remote); got != "version: 1\n" {
+		t.Errorf("on the other computer:\n%s", got)
+	}
+	term.send("q")
+	term.exits()
 }

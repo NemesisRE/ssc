@@ -159,7 +159,7 @@ func TestProbe(t *testing.T) {
 	address, _ := repo(t, map[string]string{"infra.yaml": infraList})
 	s := Source{Name: "x", Git: address, Dir: filepath.Join(t.TempDir(), "x")}
 	for _, terminal := range []*Terminal{nil, {In: strings.NewReader(""), Out: io.Discard, ErrOut: io.Discard}} {
-		if f := s.Probe(t.Context(), terminal); f.Read != nil || f.Write != nil || len(f.Files) != 1 {
+		if f := s.Probe(t.Context(), terminal, true); f.Read != nil || f.Write != nil || len(f.Files) != 1 {
 			t.Errorf("%+v", f)
 		}
 	}
@@ -169,27 +169,27 @@ func TestProbe(t *testing.T) {
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url."+address+"-elsewhere.pushInsteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", address)
-	if f := s.Probe(t.Context(), nil); f.Read != nil || f.Write == nil {
+	if f := s.Probe(t.Context(), nil, true); f.Read != nil || f.Write == nil {
 		t.Errorf("only to read: %+v", f)
 	}
 	s.Git += "-gone"
-	if f := s.Probe(t.Context(), nil); f.Read == nil {
+	if f := s.Probe(t.Context(), nil, true); f.Read == nil {
 		t.Error("a repository that is not there")
 	}
 
 	empty, _ := repo(t, nil)
 	s.Git = empty
 	t.Setenv("GIT_CONFIG_COUNT", "0")
-	if f := s.Probe(t.Context(), nil); f.Read != nil || f.Write != nil || len(f.Files) != 0 {
+	if f := s.Probe(t.Context(), nil, true); f.Read != nil || f.Write != nil || len(f.Files) != 0 {
 		t.Errorf("an empty repository: %+v", f)
 	}
 
 	file := Source{Name: "x", File: filepath.Join(t.TempDir(), "hosts.yaml")}
-	if f := file.Probe(t.Context(), nil); !isMissing(f.Read) || f.Write != nil {
+	if f := file.Probe(t.Context(), nil, true); !isMissing(f.Read) || f.Write != nil {
 		t.Errorf("a new file: %+v", f)
 	}
 	file.File = filepath.Join(filepath.Dir(file.File), "gone", "hosts.yaml")
-	if f := file.Probe(t.Context(), nil); !isMissing(f.Read) || f.Write == nil {
+	if f := file.Probe(t.Context(), nil, true); !isMissing(f.Read) || f.Write == nil {
 		t.Errorf("no folder: %+v", f)
 	}
 }
@@ -202,17 +202,17 @@ func TestProbeRemote(t *testing.T) {
 			if err := os.WriteFile(s.Resolver.SSH, []byte(strings.Replace(string(program), "echo Welcome\n", "", 1)), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if f := s.Probe(t.Context(), nil); !isMissing(f.Read) || f.Write != nil {
+			if f := s.Probe(t.Context(), nil, true); !isMissing(f.Read) || f.Write != nil {
 				t.Errorf("a new file: %+v", f)
 			}
 			if err := os.WriteFile(file, []byte(infraList), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if f := s.Probe(t.Context(), nil); f.Read != nil || f.Write != nil || len(f.List.Hosts) != 1 {
+			if f := s.Probe(t.Context(), nil, true); f.Read != nil || f.Write != nil || len(f.List.Hosts) != 1 {
 				t.Errorf("%+v", f)
 			}
 			s.Path = filepath.Join(filepath.Dir(file), "gone", "hosts.yaml")
-			if f := s.Probe(t.Context(), nil); !isMissing(f.Read) || f.Write == nil {
+			if f := s.Probe(t.Context(), nil, true); !isMissing(f.Read) || f.Write == nil {
 				t.Errorf("no folder: %+v", f)
 			}
 		})
@@ -222,7 +222,7 @@ func TestProbeRemote(t *testing.T) {
 func TestCreate(t *testing.T) {
 	address, _ := repo(t, map[string]string{"infra.yaml": infraList, "README.md": "keep\n"})
 	s := Source{Name: "kunde1", Git: address, Path: "kunde1.yaml", Dir: filepath.Join(t.TempDir(), "kunde1")}
-	f := s.Probe(t.Context(), nil)
+	f := s.Probe(t.Context(), nil, true)
 	if both := s.Pipelines(t.Context(), f, s.Path, ""); len(both) != 2 {
 		t.Fatalf("nobody knows which one fits: %+v", both)
 	}
@@ -230,7 +230,7 @@ func TestCreate(t *testing.T) {
 	if err := os.Rename(address, s.Git); err != nil {
 		t.Fatal(err)
 	}
-	f = s.Probe(t.Context(), nil)
+	f = s.Probe(t.Context(), nil, true)
 	p := s.Pipelines(t.Context(), f, s.Path, "v0.2.0")
 	if len(p) != 1 || p[0].Path != ".gitlab-ci.yml" || p[0].Exists || !strings.Contains(p[0].Text, "check-list *.yaml\n") || !strings.Contains(p[0].Text, "/v0.2.0/ssc_0.2.0_linux_amd64.tar.gz") {
 		t.Fatalf("%+v", p)
@@ -246,7 +246,7 @@ func TestCreate(t *testing.T) {
 	if err := create(Create{Name: "kunde1", List: l}); err == nil {
 		t.Error("the list exists by now")
 	}
-	f = s.Probe(t.Context(), nil)
+	f = s.Probe(t.Context(), nil, true)
 	if want := []string{".gitlab-ci.yml", "README.md", "infra.yaml", "kunde1.yaml"}; !slices.Equal(f.Paths, want) {
 		t.Errorf("files: %v", f.Paths)
 	}

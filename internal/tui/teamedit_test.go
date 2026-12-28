@@ -16,7 +16,7 @@ func TestEditTeamList(t *testing.T) {
 	read := func() string { data, _ := os.ReadFile(list); return string(data) }
 
 	// A list that does not exist yet.
-	typed(m, "g", "n", list, "enter")
+	addList(t, m, list)
 	if !strings.Contains(m.status, "There is no file "+list+" yet. n adds the first entry") || m.tab != tabTeam {
 		t.Fatalf("status %q", m.status)
 	}

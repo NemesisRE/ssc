@@ -295,12 +295,16 @@ func (m *model) hints(room int) (line, rest []hint) {
 	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
 	switch {
 	case m.form != nil:
-		add(true, enterKey, "Enter", i18n.T("save"))
-		add(true, tabKey, "Tab", i18n.T("next field"))
+		enter, esc := i18n.T("save"), i18n.T("cancel")
+		if m.form.step {
+			enter, esc = i18n.T("continue"), i18n.T("back")
+		}
+		add(true, enterKey, "Enter", enter)
+		add(len(m.form.fields) > 1, tabKey, "Tab", i18n.T("next field"))
 		if m.form.fields[m.form.cursor].choices != nil {
 			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
 		}
-		add(true, escKey, "Esc", i18n.T("cancel"))
+		add(true, escKey, "Esc", esc)
 	case m.menu != nil:
 		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:
@@ -329,6 +333,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 			}
 			if a.name == "Enter" {
 				add(!m.searching && m.query != "", escKey, "Esc", i18n.T("clear"))
+				add(!m.searching && m.query == "" && m.target() == newTarget, escKey, "Esc", i18n.T("back"))
 			}
 		}
 		add(m.searching, tabKey, "Tab", i18n.T("view"))
@@ -893,9 +898,12 @@ func (m *model) buttons() strip {
 	case tabTunnels:
 		add(enter, map[bool]string{false: i18n.T("Start"), true: i18n.T("Stop")}[m.isOpen(i)])
 	case tabImport, tabExport:
-		if m.target() == "" {
+		switch m.target() {
+		case "":
 			add(enter, i18n.Tf("Create %d", len(m.picked())))
-		} else {
+		case newTarget:
+			add(enter, i18n.Tf("Continue with %d", len(m.picked())))
+		default:
 			add(enter, i18n.Tf("Write %d", len(m.picked())))
 		}
 		add(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Select"))

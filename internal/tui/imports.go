@@ -152,6 +152,8 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	case "":
 	case fileTarget:
 		text = i18n.Tf("%d hosts can go to a file", len(m.imports.rows))
+	case newTarget:
+		text = i18n.Tf("%d hosts can go into the new list", len(m.imports.rows))
 	default:
 		text = i18n.Tf("%d hosts are missing in the list %s", len(m.imports.rows), t)
 	}
@@ -210,6 +212,9 @@ func (m *model) planImport() tea.Cmd {
 	if len(list) == 0 {
 		m.say(i18n.T("Nothing is selected, the space key does that"), false)
 		return nil
+	}
+	if m.target() == newTarget {
+		return m.contentChosen()
 	}
 	if m.target() != "" {
 		m.publishImport(false)

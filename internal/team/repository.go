@@ -221,8 +221,9 @@ type Terminal struct {
 }
 
 // Probe finds out whether the user can read and write a list, without changing
-// anything. It asks for a login only with a terminal.
-func (s Source) Probe(ctx context.Context, t *Terminal) Found {
+// anything. It asks for a login only with a terminal. Without write, it does not try
+// whether a server would take a change, which can need a login of its own.
+func (s Source) Probe(ctx context.Context, t *Terminal, write bool) Found {
 	if err := s.Check(); err != nil {
 		return Found{Read: err}
 	}
@@ -239,7 +240,7 @@ func (s Source) Probe(ctx context.Context, t *Terminal) Found {
 		return Found{Read: err}
 	}
 	var f Found
-	if f.Files, f.Paths, f.Read = s.Files(ctx); f.Read == nil {
+	if f.Files, f.Paths, f.Read = s.Files(ctx); f.Read == nil && write {
 		f.Write = s.canPush(ctx, t)
 	}
 	return f

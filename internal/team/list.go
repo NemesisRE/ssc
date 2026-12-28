@@ -193,6 +193,7 @@ type Combined struct {
 	jumps map[string]string // the same for jump hosts
 	order []string          // names of the sources
 	Notes []string          // what the lists disagree about
+	Lacks []string          // jump hosts that hosts need, but no list has
 }
 
 // Combine merges lists. The first one that sets a value wins. own tells whether
@@ -270,6 +271,9 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 		_, isJump := jumps[strings.ToLower(h.Name)]
 		if h.Jump != "" && !known && !own(h.Jump) {
 			note(i18n.Tf("%s is missing: no list has its jump host %s.", h.Name, h.Jump))
+			if !slices.Contains(out.Lacks, strings.ToLower(h.Jump)) {
+				out.Lacks = append(out.Lacks, strings.ToLower(h.Jump))
+			}
 			return true
 		}
 		return isJump

@@ -49,7 +49,9 @@ func (m *model) actions() []action {
 		tabTeam: i18n.T("edit"),
 	}[m.tab]
 	if t := m.target(); m.tab == tabExport && t != fileTarget {
-		enter = i18n.Tf("write selected to %s", t)
+		if enter = i18n.Tf("write selected to %s", t); t == newTarget {
+			enter = i18n.T("continue with the selected hosts")
+		}
 	}
 	if selected && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
 		enter = i18n.T("correct")

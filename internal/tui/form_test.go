@@ -610,7 +610,8 @@ func TestAliases(t *testing.T) {
 	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - name: old.example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	addList(t, m, list)
+	typed(m, "g", "enter", "down", "enter")
 	m.selectHost("test")
 	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {

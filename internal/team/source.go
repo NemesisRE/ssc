@@ -271,7 +271,7 @@ func (s Source) Accepted() (List, time.Time) {
 	if err != nil || statErr != nil {
 		return List{}, time.Time{}
 	}
-	if err := a.List.valid(); err != nil {
+	if err := a.valid(); err != nil {
 		return List{}, time.Time{}
 	}
 	a.List.Borrowed = a.Borrowed

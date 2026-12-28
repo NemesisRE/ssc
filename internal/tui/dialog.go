@@ -24,6 +24,7 @@ type menu struct {
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
 	back   *menu          // where it was opened, Esc leads there
+	open   func() tea.Cmd // it stands for a form, which Esc opens again
 	passes bool           // it only presses keys for the user and is no step of its own
 	keys   []menuKey      // more actions for the current item
 	at     *[2]int        // column and line of the mouse, nil for the usual place
@@ -212,15 +213,20 @@ func (m *model) closeMenu() tea.Cmd {
 		m.menu = nil
 		return d.cancel()
 	}
-	m.goBack(d.back)
-	return nil
+	return m.goBack(d.back)
 }
 
 // goBack opens the menu again that led to a menu, a question or a form.
-func (m *model) goBack(to *menu) {
+func (m *model) goBack(to *menu) tea.Cmd {
+	if to != nil && to.open != nil {
+		cmd := to.open()
+		m.form.back = to.back
+		return cmd
+	}
 	if m.menu = to; to != nil && to.reopen != nil {
 		m.menu = to.again()
 	}
+	return nil
 }
 
 // again returns the menu with its current content.
@@ -239,7 +245,7 @@ func (m *model) leadsBack(from *menu) {
 	switch {
 	case m.menu != nil && m.menu != from:
 		m.menu.back = from
-		for d := from; d != nil && !m.menu.dialog; d = d.back {
+		for d := from; d != nil; d = d.back {
 			if d.title == m.menu.title { // the same one after a change
 				m.menu.back = d.back
 			}
@@ -277,7 +283,7 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.prompt = nil
-		m.goBack(p.back)
+		return m.goBack(p.back)
 	case "up", "ctrl+p":
 		p.step(-1)
 	case "down", "ctrl+n":

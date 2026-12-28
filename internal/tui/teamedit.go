@@ -126,7 +126,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 	l := m.edited()
 	if l == nil {
 		if name == "n" {
-			m.askTeamList()
+			m.startWizard()
 		}
 		return nil
 	}
@@ -288,9 +288,10 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 		c := change
 		return func() (*edit.Plan, error) { return editPreview(c), err }
 	}
-	f.then = func() {
+	f.then = func() tea.Cmd {
 		m.addEdit(change)
 		m.selectEntry(change.New.Name)
+		return nil
 	}
 	return m.openForm(f)
 }

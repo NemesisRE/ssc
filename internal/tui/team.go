@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -147,7 +146,15 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 			all = append(all, l.source.Named(*list))
 		}
 	}
-	return team.Combine(all, m.editor().Own())
+	out := team.Combine(all, m.editor().Own())
+	for _, jump := range out.Lacks {
+		for i, l := range m.team.lists {
+			if i != at && l.next != nil && slices.ContainsFunc(l.next.JumpHosts, func(j team.JumpHost) bool { return strings.EqualFold(j.Name, jump) }) {
+				out.Notes = append(out.Notes, i18n.Tf("The new version of the list %s has the jump host %s, so take that over as well.", l.source.Name, jump))
+			}
+		}
+	}
+	return out
 }
 
 func (m *model) teamHost(host int) (team.Host, bool) {
@@ -384,10 +391,10 @@ func (m *model) teamMenu() *menu {
 			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
 		}
 	}()
-	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.askTeamList() }}
+	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.startWizard() }}
 	if len(m.team.lists) == 0 {
 		d.keys, d.same = []menuKey{add}, 'n'
-		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.startWizard(); return nil }}}
 		return d
 	}
 	for i, l := range m.team.lists {
@@ -510,62 +517,6 @@ func (m *model) reloadTeam() {
 	}
 	m.openTeam()
 	m.clamp()
-}
-
-// askTeamList asks for the address of a new list, and for the file if it is a
-// repository.
-func (m *model) askTeamList() {
-	if m.settings == "" || m.team.dir == "" {
-		m.say(i18n.T("There is no folder for the settings"), true)
-		return
-	}
-	m.prompt = newPrompt(i18n.T("Git repository or YAML file, also on a host such as bastion:/srv/hosts.yaml:"), "", nil, func(address string) tea.Cmd {
-		address = strings.TrimSpace(address)
-		t := config.TeamList{Name: team.NameFor(address, func(name string) bool {
-			return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return strings.EqualFold(l.source.Name, name) })
-		})}
-		if address == "" {
-			m.prompt = nil
-			return nil
-		}
-		if host, path, ok := team.SplitRemote(address); ok {
-			t.SSH, t.Path = host, path
-			return m.addTeamList(t)
-		}
-		if !team.IsGit(address) {
-			t.File = address
-			if abs, err := filepath.Abs(address); err == nil && !strings.HasPrefix(address, "~") {
-				t.File = abs
-			}
-			return m.addTeamList(t)
-		}
-		t.Git = address
-		if err := t.Source(m.team.dir).Check(); err != nil {
-			m.prompt.err = oneLine(err.Error())
-			return nil
-		}
-		m.prompt = newPrompt(i18n.T("File in the repository:"), team.DefaultPath, nil, func(path string) tea.Cmd {
-			if path = strings.TrimSpace(path); path != team.DefaultPath {
-				t.Path = path
-			}
-			return m.addTeamList(t)
-		})
-		return nil
-	})
-}
-
-func (m *model) addTeamList(t config.TeamList) tea.Cmd {
-	err := t.Source(m.team.dir).Check()
-	if err == nil {
-		err = config.AddTeamList(m.settings, t)
-	}
-	if err != nil {
-		m.prompt.err = oneLine(err.Error())
-		return nil
-	}
-	m.prompt = nil
-	m.reloadTeam()
-	return m.loginTeam(len(m.team.lists) - 1)
 }
 
 // loginTeam fetches a list in the foreground, where Git can ask for a login.

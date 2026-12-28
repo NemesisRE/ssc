@@ -86,6 +86,7 @@ type model struct {
 	reach        reachState
 	keys         keyState
 	team         teamState
+	wizard       *listWizard // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -271,6 +272,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fetchedTeam(msg)
 	case publishedMsg:
 		return m, m.published(msg)
+	case wizardFoundMsg:
+		return m, m.accessChecked(msg)
+	case wizardSavedMsg:
+		return m, m.created(msg)
 	case importMsg:
 		return m, m.imported(msg)
 	case importPlanMsg:
@@ -432,6 +437,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.enter()
 	case "esc":
+		if !m.searching && m.query == "" && m.tab == tabExport && m.target() == newTarget {
+			m.tab, m.menu = m.back, m.wizard.content
+			return nil
+		}
 		if !m.searching && m.query == "" && !m.tab.permanent() {
 			return m.show(m.back)
 		}
@@ -457,6 +466,9 @@ func (m *model) command(name string) tea.Cmd {
 	case "I":
 		return m.show(tabImport)
 	case "X":
+		if m.exportTarget == newTarget && m.tab != tabExport { // the wizard is over, or waits for its hosts
+			m.exportTarget = ""
+		}
 		cmd := m.show(tabExport)
 		m.askTarget()
 		return cmd

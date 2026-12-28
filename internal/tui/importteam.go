@@ -28,6 +28,8 @@ func (m *model) target() string {
 	switch {
 	case !m.exporting:
 		return ""
+	case m.exportTarget == newTarget && m.wizard != nil:
+		return newTarget
 	case m.targetList() < 0:
 		return fileTarget
 	}
@@ -60,6 +62,8 @@ func (m *model) targetName() string {
 	switch t := m.target(); t {
 	case fileTarget:
 		return i18n.T("file")
+	case newTarget:
+		return i18n.T("new list")
 	default:
 		return sshconfig.Clean(t)
 	}
@@ -90,6 +94,9 @@ func (m *model) askTarget() {
 		d.items = append(d.items, menuItem{label: stateMark(name == m.target()) + label, run: func() tea.Cmd {
 			return m.pickFor(true, name)
 		}})
+	}
+	if m.target() == newTarget {
+		add(newTarget, i18n.T("the new list"))
 	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
 	for _, l := range m.team.lists {
@@ -181,6 +188,9 @@ func rank(r importRow) int {
 
 // targetHosts is what the target has already.
 func (m *model) targetHosts() team.List {
+	if m.target() == newTarget {
+		return team.List{}.Near(m.wizard.found.Files)
+	}
 	if at := m.targetList(); at >= 0 {
 		return m.team.lists[at].latest()
 	}

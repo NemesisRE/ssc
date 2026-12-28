@@ -6,8 +6,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/reach"
+	"github.com/NemesisRE/ssc/internal/team"
 )
+
+// addList includes a file without the wizard, and does not take it over yet.
+func addList(t *testing.T, m *model, file string) {
+	t.Helper()
+	name := team.NameFor(file, func(string) bool { return false })
+	if err := config.AddTeamList(m.settings, config.TeamList{Name: name, File: file}); err != nil {
+		t.Fatal(err)
+	}
+	m.reloadTeam()
+	settle(m, m.loginTeam(len(m.team.lists)-1))
+}
 
 func TestTeamList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\nHost *.example.com\n  User me\n")
@@ -28,7 +41,7 @@ hosts:
 `
 	write(first)
 
-	typed(m, "g", "n", list, "enter")
+	addList(t, m, list)
 	if !strings.Contains(m.status, "New version of the lists: hosts") {
 		t.Fatalf("status %q", m.status)
 	}
@@ -120,7 +133,7 @@ func TestFilePerList(t *testing.T) {
 		t.Errorf("no hint:\n%s", s)
 	}
 	for _, name := range []string{"db", "infra"} {
-		typed(m, "g", "n", put(name+".yaml", "version: 1\nhosts: [{name: "+name+"01.example.com}]\n"), "enter")
+		addList(t, m, put(name+".yaml", "version: 1\nhosts: [{name: "+name+"01.example.com}]\n"))
 		m.status = ""
 		if s := screen(m); !strings.Contains(s, "New version of a shared list: g") {
 			t.Errorf("no hint:\n%s", s)
@@ -211,7 +224,8 @@ func TestWriteTeamList(t *testing.T) {
 		}
 		return string(data)
 	}
-	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	addList(t, m, list)
+	typed(m, "g", "enter", "down", "enter")
 
 	// An own host, with the jump host that the list lacks.
 	m.selectHost("web01")
@@ -280,7 +294,8 @@ func TestImportIntoTeamList(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	addList(t, m, list)
+	typed(m, "g", "enter", "down", "enter")
 
 	typed(m, "I")
 	answers(m, reach.Up, "mail01.example.com", "private.example.org")
@@ -350,7 +365,8 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - {name: app01.example.com, user: deploy}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	addList(t, m, list)
+	typed(m, "g", "enter", "down", "enter")
 	typed(m, "X", "enter", "a", "enter")
 	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
 		t.Errorf("only the user of the list goes along unasked:\n%s", s)
