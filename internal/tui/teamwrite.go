@@ -73,7 +73,7 @@ func (m *model) shareHost() tea.Cmd {
 			h.Aliases = append(h.Aliases, n)
 		}
 	}
-	d := &menu{title: i18n.Tf("Add %s to a list", m.survey.Hosts[i].Name), help: menuHelp()}
+	d := &menu{title: i18n.Tf("Add %s to a list", m.survey.Hosts[i].Name)}
 	for at, l := range m.team.lists {
 		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return m.shareForm(at, nil, h) }})
 	}
@@ -266,7 +266,7 @@ func (m *model) askPublish(at int, c team.Edit, notes ...string) {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
-	d := &menu{title: i18n.Tf("Change the list %s?", l.source.Name), help: menuHelp(), items: []menuItem{
+	d := &menu{title: i18n.Tf("Change the list %s?", l.source.Name), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 	}}
 	switch {

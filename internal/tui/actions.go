@@ -118,20 +118,15 @@ func (m *model) rowMenu() *menu {
 	if len(list) == 0 {
 		return nil
 	}
-	d := &menu{title: m.cells(m.tab)[i][0], help: menuHelp()}
-	width := 0
+	d := &menu{title: m.cells(m.tab)[i][0]}
 	for _, a := range list {
-		width = max(width, ansi.StringWidth(a.name))
-	}
-	for _, a := range list {
-		d.items = append(d.items, m.actionItem(a, width))
+		d.items = append(d.items, m.actionItem(a))
 	}
 	return d
 }
 
-// actionItem shows an action in a menu, with room for the name of its key.
-func (m *model) actionItem(a action, width int) menuItem {
-	return menuItem{label: pad(a.name, width+2) + a.text, key: a.name, run: func() tea.Cmd { return m.act(a) }}
+func (m *model) actionItem(a action) menuItem {
+	return menuItem{label: a.text, key: a.name, run: func() tea.Cmd { return m.act(a) }}
 }
 
 // twoColumns is the width from which the overview of the keys has two columns.
@@ -170,7 +165,11 @@ func (m *model) keysMenu() *menu {
 	section := func(title string, list []action) [][]piece {
 		out := [][]piece{{{text: title, style: heading}}}
 		for _, a := range list {
-			out = append(out, []piece{{text: "  " + pad(a.name, nameWidth+2), style: accent}, {text: a.text, style: base}})
+			out = append(out, []piece{
+				{text: "  "},
+				{text: " " + a.name + " ", style: keycap()},
+				{text: strings.Repeat(" ", nameWidth-ansi.StringWidth(a.name)+hintGap) + a.text, style: base},
+			})
 		}
 		return out
 	}
@@ -183,7 +182,7 @@ func (m *model) keysMenu() *menu {
 	for _, l := range left {
 		width = max(width, piecesWidth(l))
 	}
-	d := &menu{title: i18n.T("Keys"), help: i18n.T("The keys work here too, Esc closes"), info: true}
+	d := &menu{title: i18n.T("Keys, they work here too"), info: true}
 	for i := range max(len(left), len(right)) {
 		var l []piece
 		if i < len(left) {
@@ -217,11 +216,15 @@ func (m *model) act(a action) tea.Cmd {
 // askCommand lists all commands by name. Typing narrows the list.
 func (m *model) askCommand() {
 	run := map[string]action{}
+	keys := map[string]string{}
 	var names []string
 	for _, a := range m.actions() {
 		if a.name != ":" {
-			name := a.text + " (" + a.name + ")"
-			run[name] = a
+			name := a.text
+			if _, twice := run[name]; twice {
+				name += " (" + a.name + ")"
+			}
+			run[name], keys[name] = a, a.name
 			names = append(names, name)
 		}
 	}
@@ -240,7 +243,7 @@ func (m *model) askCommand() {
 		}
 		return nil
 	})
-	m.prompt.title, m.prompt.enter = i18n.T("Commands"), i18n.T("run")
+	m.prompt.title, m.prompt.enter, m.prompt.keys = i18n.T("Commands"), i18n.T("run"), keys
 }
 
 // findApplies works out once which hosts each pattern applies to.

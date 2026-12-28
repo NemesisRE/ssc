@@ -231,7 +231,7 @@ func (m *model) endConnection() tea.Cmd {
 		return nil
 	}
 	name := connectionName(c)
-	d := &menu{title: i18n.Tf("End the connection to %s?", name), help: menuHelp(), items: []menuItem{
+	d := &menu{title: i18n.Tf("End the connection to %s?", name), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 	}}
 	note := func(text string) { d.items = append(d.items, menuItem{label: text, heading: true}) }
@@ -265,7 +265,7 @@ func (m *model) askDisconnectOrRemove(c control.Connection) tea.Cmd {
 // askDisconnect says what would be lost before it ends a connection.
 func (m *model) askDisconnect(c control.Connection) tea.Cmd {
 	name := connectionName(c)
-	d := &menu{title: i18n.Tf("Really disconnect %s at once?", name), help: menuHelp(), items: []menuItem{
+	d := &menu{title: i18n.Tf("Really disconnect %s at once?", name), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 		{label: i18n.T("Disconnect"), run: func() tea.Cmd {
 			return quietly(i18n.Tf("%s disconnected", name), func() error { return m.control.Disconnect(m.ctx, c) })

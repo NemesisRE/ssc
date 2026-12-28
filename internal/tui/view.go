@@ -277,13 +277,9 @@ func (m *model) searchPieces() []piece {
 	return out
 }
 
-// hintPieces shows the most important keys, as many as there is room for.
-func (m *model) hintPieces(room int) []piece {
-	type hint struct {
-		key  tea.KeyPressMsg
-		name string
-		text string
-	}
+// hints returns the most important keys, as many as there is room for. The rest is
+// only not empty with an open menu.
+func (m *model) hints(room int) (line, rest []hint) {
 	var hints []hint
 	var last *hint // always there, whatever else fits
 	add := func(on bool, key tea.KeyPressMsg, name, text string) {
@@ -291,7 +287,6 @@ func (m *model) hintPieces(room int) []piece {
 			hints = append(hints, hint{key, name, text})
 		}
 	}
-	letter := func(on bool, key rune, text string) { add(on, char(key), string(key), text) }
 	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
 	switch {
 	case m.form != nil:
@@ -302,19 +297,18 @@ func (m *model) hintPieces(room int) []piece {
 		}
 		add(true, escKey, "Esc", i18n.T("cancel"))
 	case m.menu != nil:
-		add(!m.menu.info, enterKey, "Enter", i18n.T("select"))
-		for _, k := range m.menu.keys {
-			letter(true, k.key, k.text)
-		}
-		add(true, escKey, "Esc", i18n.T("close"))
+		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:
 		enter := m.prompt.enter
 		if enter == "" {
 			enter = i18n.T("save")
 		}
 		add(true, enterKey, "Enter", enter)
-		add(len(m.prompt.matches()) > 0, tabKey, "Tab", i18n.T("take over"))
+		some := len(m.prompt.matches()) > 0
+		add(some, tabKey, "Tab", i18n.T("take over"))
 		add(true, escKey, "Esc", i18n.T("cancel"))
+		add(some, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
+		return splitHints(hints, room)
 	default:
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
@@ -333,28 +327,13 @@ func (m *model) hintPieces(room int) []piece {
 			last = &hint{char('?'), "?", i18n.T("keys")}
 		}
 	}
-	var out []piece
-	width := func(h hint) int { return ansi.StringWidth(h.name+h.text) + 5 }
-	left := room + 2 // the gap behind the last one needs no room
-	if last != nil {
-		if left -= width(*last); left < 0 {
-			return nil
-		}
+	if last == nil {
+		return fitHints(hints, room), nil
 	}
-	fits := 0
-	for fits < len(hints) && width(hints[fits]) <= left {
-		left -= width(hints[fits])
-		fits++
+	if room -= last.width(); room < 0 {
+		return nil, nil
 	}
-	// Leave out what does not fit, instead of showing half of it.
-	if hints = hints[:fits]; last != nil {
-		hints = append(hints, *last)
-	}
-	for _, h := range hints {
-		out = append(out, piece{text: " " + h.name + " ", style: accent.Background(raised).Bold(true), key: h.key},
-			piece{text: " " + h.text, style: base, key: h.key}, piece{text: "  "})
-	}
-	return out
+	return append(fitHints(hints, room-hintGap), *last), nil
 }
 
 func (m *model) zones() []zone {

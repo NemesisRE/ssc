@@ -49,7 +49,7 @@ func (m *model) sortBy(column int) {
 func (m *model) sortMenu() *menu {
 	d := &menu{
 		title:  i18n.T("Sort by"),
-		help:   i18n.T("Enter sorts, again turns the order, Esc closes"),
+		enter:  i18n.T("sort, again turns the order"),
 		stay:   true,
 		reopen: m.sortMenu,
 	}

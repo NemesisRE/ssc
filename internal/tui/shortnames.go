@@ -22,7 +22,7 @@ func (m *model) askShortNames() {
 		m.say(i18n.T("No Include covers a folder next to your config. Add this line to it yourself: Match final all"), true)
 		return
 	}
-	d := &menu{title: i18n.T("Treat short names like full names"), help: menuHelp()}
+	d := &menu{title: i18n.T("Treat short names like full names")}
 	d.items = append(
 		d.items,
 		menuItem{label: i18n.Tf("Create %s", n.File), run: func() tea.Cmd {

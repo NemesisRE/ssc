@@ -146,7 +146,7 @@ func TestFilePerList(t *testing.T) {
 	for _, key := range []string{"e", "l", "d"} { // that row is no list
 		typed(m, "g")
 		m.menu.cursor = 1
-		typed(m, key)
+		typed(m, key, "esc")
 	}
 	typed(m, "g")
 	m.menu.cursor = 1

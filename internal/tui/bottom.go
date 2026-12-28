@@ -51,23 +51,34 @@ func later(d time.Duration, msg tea.Msg) tea.Cmd {
 }
 
 func (m *model) bottom() strip {
-	out := strip{y: m.height - 1}
+	out, _ := m.lastLine()
+	return out
+}
+
+// lastLine also returns the keys that had no room.
+func (m *model) lastLine() (out strip, rest []hint) {
+	out.y = m.height - 1
 	const gap = 2
+	keys := func(room int) (pieces []piece) {
+		var line []hint
+		line, rest = m.hints(room)
+		return renderHints(line)
+	}
 	if m.prompt != nil {
 		text := m.promptLine() + strings.Repeat(" ", gap)
-		out.pieces = append([]piece{{text: text}}, m.hintPieces(m.width-ansi.StringWidth(text))...)
-		return out
+		out.pieces = append([]piece{{text: text}}, keys(m.width-ansi.StringWidth(text))...)
+		return out, rest
 	}
 	if m.status == "" {
 		news := m.news()
 		if news == "" || m.menu != nil || m.form != nil {
-			out.pieces = m.hintPieces(m.width)
-			return out
+			out.pieces = keys(m.width)
+			return out, rest
 		}
-		out.pieces = m.hintPieces(m.width - ansi.StringWidth(news+": g") - gap)
+		out.pieces = keys(m.width - ansi.StringWidth(news+": g") - gap)
 		room := max(0, m.width-piecesWidth(out.pieces))
 		out.pieces = append(out.pieces, piece{text: ansi.Truncate(news+": g", room, "…"), style: accent, key: char('g')})
-		return out
+		return out, rest
 	}
 	look, symbol := good, iconCheck
 	if m.statusBad {
@@ -75,10 +86,10 @@ func (m *model) bottom() strip {
 	}
 	text := icon(symbol) + m.status
 	// A long message is worth more than the keys, which come back after it.
-	out.pieces = m.hintPieces(m.width - ansi.StringWidth(text) - gap)
+	out.pieces = keys(m.width - ansi.StringWidth(text) - gap)
 	room := m.width - piecesWidth(out.pieces)
 	out.pieces = append(out.pieces, piece{text: ansi.Truncate(text, room, "…"), style: look})
-	return out
+	return out, rest
 }
 
 func (m *model) promptLine() string {
