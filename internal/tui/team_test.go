@@ -80,7 +80,7 @@ hosts:
 		t.Errorf("status %q", m.status)
 	}
 
-	typed(m, "g", "d", "down", "enter")
+	typed(m, "g", "D", "down", "enter")
 	if !strings.Contains(m.status, "no longer used") || len(m.survey.Hosts) != 1 || len(m.own.TeamLists) != 0 {
 		t.Errorf("status %q, %d hosts", m.status, len(m.survey.Hosts))
 	}
@@ -136,14 +136,14 @@ func TestFilePerList(t *testing.T) {
 		t.Errorf("%d hosts:\n%s", len(m.survey.Hosts), screen(m))
 	}
 
-	typed(m, "g", "d", "down", "enter")
+	typed(m, "g", "D", "down", "enter")
 	if got := files(); got != "zz-ssc-shared-01-file-infra.conf" {
 		t.Errorf("after the removal of the first list: %q, %s", got, m.status)
 	}
 
 	put("config.d/zz-ssc-shared-07-git-gone.conf", old)
 	typed(m, "r")
-	for _, key := range []string{"e", "l", "d"} { // that row is no list
+	for _, key := range []string{"e", "A", "D"} { // that row is no list
 		typed(m, "g")
 		m.menu.cursor = 1
 		typed(m, key, "esc")
@@ -261,7 +261,7 @@ func TestWriteTeamList(t *testing.T) {
 	}
 	typed(m, "down", "enter")
 	m.selectHost("db01")
-	typed(m, "d", "down", "enter")
+	typed(m, "D", "down", "enter")
 	if got := read(); got != want+"  # the big one\n" {
 		t.Errorf("list is now:\n%s", got)
 	}
@@ -287,7 +287,7 @@ func TestImportIntoTeamList(t *testing.T) {
 	if len(m.picked()) != 2 {
 		t.Fatalf("%d hosts selected for the own config, want 2", len(m.picked()))
 	}
-	typed(m, "L", "down", "enter")
+	typed(m, "W", "down", "enter")
 	if s := screen(m); m.target() != "hosts" || m.rowCount() != 4 || !strings.Contains(s, "your SSH config") || strings.Contains(s, "old.example.com") {
 		t.Fatalf("target %q, %d rows, status %q:\n%s", m.target(), m.rowCount(), m.status, s)
 	}
@@ -337,7 +337,7 @@ jump_hosts:
 		t.Errorf("%d rows, only the private host is left", m.rowCount())
 	}
 	// Back to the own config, nothing is carried over.
-	typed(m, "a", "L", "up", "enter")
+	typed(m, "a", "W", "up", "enter")
 	if m.target() != "" || len(m.picked()) != 1 {
 		t.Errorf("target %q, %d selected", m.target(), len(m.picked()))
 	}
@@ -351,7 +351,7 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
-	typed(m, "x", "L", "down", "down", "enter", "a", "enter")
+	typed(m, "x", "W", "down", "down", "enter", "a", "enter")
 	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
 		t.Errorf("only the user of the list goes along unasked:\n%s", s)
 	}
@@ -360,7 +360,7 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 func TestExportToFile(t *testing.T) {
 	m, _ := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  ProxyJump gate\n  User me\nHost gate\n  HostName gate.example.com\n")
 	path := filepath.Join(t.TempDir(), "hosts.yaml")
-	typed(m, "x", "L", "down", "enter")
+	typed(m, "x", "W", "down", "enter")
 	if m.target() != fileTarget || m.rowCount() != 1 || len(m.picked()) != 0 {
 		t.Fatalf("target %q, %d rows, %d selected", m.target(), m.rowCount(), len(m.picked()))
 	}
@@ -400,7 +400,7 @@ func TestExportToFile(t *testing.T) {
 		if export(file); m.prompt == nil || !strings.Contains(m.prompt.err, want) {
 			t.Errorf("%s must be refused, status %q", file, m.status)
 		}
-		typed(m, "esc")
+		typed(m, "esc", "esc")
 	}
 	if data, _ := os.ReadFile(path); string(data) != "mine" {
 		t.Error("a foreign file must stay")

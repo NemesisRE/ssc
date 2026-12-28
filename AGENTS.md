@@ -58,6 +58,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   test: `ssh` then starts itself without end. `ssh -G` is safe.
 - A change of the config that runs in the background goes through `writeLock`, so that
   ssc cannot end between writing and checking.
+- A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.
 - Say in the pull request what was not tested, for example on real Windows.

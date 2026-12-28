@@ -114,11 +114,11 @@ func TestCreateEditDelete(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(dir, "config.backup")); len(entries) != 1 {
 		t.Errorf("%d backups", len(entries))
 	}
-	typed(m, "d", "enter") // the first choice is to cancel
+	typed(m, "D", "enter") // the first choice is to cancel
 	if !strings.Contains(hostNames(m), "www") {
 		t.Error("deleted without a yes")
 	}
-	typed(m, "d", "down", "enter")
+	typed(m, "D", "down", "enter")
 	if hostNames(m) != "db01 gate" {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
@@ -152,7 +152,7 @@ func TestFormMouse(t *testing.T) {
 	}
 	for y, l := range lines {
 		if strings.Contains(l, "Key file") {
-			m.Update(tea.MouseClickMsg{X: 5, Y: y, Button: tea.MouseLeft})
+			m.Update(tea.MouseClickMsg{X: m.width / 2, Y: y, Button: tea.MouseLeft})
 		}
 	}
 	if got := m.form.fields[m.form.cursor].label; got != "Key file" {
@@ -175,11 +175,11 @@ func TestOtherForms(t *testing.T) {
 	if len(m.survey.Patterns) != 5 { // three of them old, one from the jump host
 		t.Errorf("%d patterns, status %q", len(m.survey.Patterns), m.status)
 	}
-	typed(m, "1", "w", "enter", "8080", "tab", "localhost:80", "enter")
+	typed(m, "1", "T", "enter", "8080", "tab", "localhost:80", "enter")
 	if m.tab != tabTunnels || !strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "d", "down", "enter")
+	typed(m, "D", "down", "enter")
 	if strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("status %q", m.status)
 	}
@@ -206,8 +206,10 @@ func TestSetupInTheInterface(t *testing.T) {
 	}
 
 	m, _ = realConfig(t, "", "")
-	typed(m, "esc")
-	if m.loadErr == nil {
+	if typed(m, "esc"); m.menu == nil || m.loadErr != nil {
+		t.Error("Esc must not end ssc")
+	}
+	if typed(m, "enter"); m.loadErr == nil {
 		t.Error("without a config ssc has to end")
 	}
 
@@ -234,7 +236,7 @@ func TestBackspace(t *testing.T) {
 		if got := m.prompt.value(); got != "ab" {
 			t.Errorf("%s: the tag is %q", name, got)
 		}
-		press(m, "esc", "s", "abc")
+		press(m, "esc", "esc", "s", "abc") // the question, then the menu
 		m.Update(key)
 		if m.query != "ab" {
 			t.Errorf("%s: the search is %q", name, m.query)
@@ -543,6 +545,13 @@ func TestRowMenuAndCommands(t *testing.T) {
 	if m.menu == nil || m.menu.title == "db01" {
 		t.Error("t must open the tags")
 	}
+	typed(m, "n", "esc")
+	if m.menu == nil || m.menu.title == "db01" {
+		t.Error("Esc must lead from the question back to the tags")
+	}
+	if typed(m, "esc"); m.menu == nil || m.menu.title != "db01" {
+		t.Error("Esc must lead from the tags back to the menu of the row")
+	}
 	typed(m, "esc")
 
 	// A right click near the edge selects the row, and the menu stays visible.
@@ -556,7 +565,7 @@ func TestRowMenuAndCommands(t *testing.T) {
 	if m.form == nil {
 		t.Errorf("the click must edit the host:\n%s", screen(m))
 	}
-	typed(m, "esc")
+	typed(m, "esc", "esc")
 
 	typed(m, ":", "tunnels", "enter")
 	if m.tab != tabTunnels || m.prompt != nil {
@@ -638,8 +647,8 @@ func TestSharedConnections(t *testing.T) {
 	if s := screen(m); m.menu == nil || m.menu.cursor != 0 || !strings.Contains(s, "Really disconnect gate") || !strings.Contains(s, "web01") {
 		t.Errorf("no question:\n%s", s)
 	}
-	typed(m, "esc", "down", "d")
-	if s := screen(m); !strings.Contains(s, "Remove the file") || strings.Contains(s, "Disconnect ") {
+	typed(m, "esc", "esc", "down", "D")
+	if s := screen(m); !strings.Contains(s, "Remove the file") || len(m.menu.items) != 4 {
 		t.Errorf("a dead one can only be removed:\n%s", s)
 	}
 	typed(m, "esc")

@@ -21,6 +21,7 @@ type form struct {
 	info   string
 	fields []*input
 	cursor int
+	back   *menu // where it was opened, Esc leads there
 
 	// read takes the current values and returns what to do with them. That runs in
 	// the background, so it must not look at the fields any more.
@@ -185,6 +186,7 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.form = nil
+		m.goBack(f.back)
 	case "tab", "down", "ctrl+n":
 		f.cursor = (f.cursor + 1) % len(f.fields)
 	case "shift+tab", "up", "ctrl+p":
@@ -270,14 +272,14 @@ func (m *model) labelWidth() int {
 	for _, in := range m.form.fields {
 		width = max(width, ansi.StringWidth(in.label))
 	}
-	_, _, full, _ := m.area()
+	_, _, full, _ := m.formArea()
 	return min(width, full/2-4)
 }
 
 // formLines returns the visible lines and the line of each field in them.
 func (m *model) formLines() (lines []string, at []int) {
 	f, width := m.form, m.labelWidth()
-	_, _, full, height := m.area()
+	_, _, full, height := m.formArea()
 	lines = append(lines, heading.Render(m.fit(f.title, full)), "")
 	at = make([]int, len(f.fields))
 	for i, in := range f.fields {
@@ -358,24 +360,34 @@ func (f *input) render(focus bool, width int) string {
 	return out
 }
 
-func (m *model) renderForm() []string {
+// A form always has the same size, so that it stays where it is while its preview
+// changes. A small window makes it smaller.
+const (
+	formWidth  = 90
+	formHeight = 22
+)
+
+// formArea is the part of the screen inside the frame of a form.
+func (m *model) formArea() (x, y, width, height int) {
+	width, height = max(1, min(formWidth, m.width-4)), max(1, min(formHeight, m.height-3))
+	return (m.width - width) / 2, (m.height - 1 - height) / 2, width, height
+}
+
+func (m *model) renderForm(screen string) string {
 	lines, _ := m.formLines()
-	_, _, width, height := m.area()
+	x, y, width, height := m.formArea()
 	for len(lines) < height {
 		lines = append(lines, "")
 	}
-	if !m.layout().framed {
-		return lines
-	}
 	for i := range lines {
-		lines[i] = " " + pad(lines[i], width) + " "
+		lines[i] = onPanel(pad(lines[i], width))
 	}
-	return frame(lines, width+2)
+	return overlay(screen, lines, x-2, y-1, m.width, m.height)
 }
 
 func (m *model) formZones() []zone {
 	_, at := m.formLines()
-	left, top, _, height := m.area()
+	left, top, width, height := m.formArea()
 	var out []zone
 	for i, y := range at {
 		if y < 0 || y >= height {
@@ -384,7 +396,7 @@ func (m *model) formZones() []zone {
 		if m.form.fields[i].choices != nil {
 			out = append(out, m.zonesOf(strip{x: left + m.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
 		}
-		out = append(out, zone{y: top + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
+		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
 	}
 	return out
 }

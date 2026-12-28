@@ -66,7 +66,7 @@ func (d *menu) hints() []hint {
 		switch {
 		case it.enter != "":
 			enter, same = it.enter, 0
-		case it.label == i18n.T("Cancel"):
+		case it.cancel && it.label == i18n.T("Cancel"):
 			enter, same = i18n.T("cancel"), 0
 		}
 	}
@@ -82,7 +82,7 @@ func (d *menu) hints() []hint {
 			out = append(out, hint{char(k.key), name, k.text})
 		}
 	}
-	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", i18n.T("close")})
+	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, "Esc", map[bool]string{false: i18n.T("close"), true: i18n.T("back")}[d.back != nil]})
 	if choices > 1 {
 		out = append(out, hint{name: "↑ ↓", text: i18n.T("move")})
 	}

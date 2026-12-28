@@ -143,14 +143,6 @@ func (m *model) layout() layout {
 	return l
 }
 
-// area is the part of the screen between the search and the status, inside of
-// its frame.
-func (m *model) area() (x, y, width, height int) {
-	l := m.layout()
-	x = l.left * 2
-	return x, l.head, m.width - 2*x, m.height - l.below - l.head
-}
-
 // strip is a line of pieces, some of them clickable.
 type strip struct {
 	x, y   int
@@ -212,7 +204,7 @@ func (m *model) box(y int, groups [][]piece) []strip {
 	return []strip{{y: y, pieces: edge("╭", "╮")}, {y: y + 1, pieces: middle}, {y: y + 2, pieces: edge("╰", "╯")}}
 }
 
-func (m *model) hasSearchButtons() bool { return m.width >= 80 && m.form == nil }
+func (m *model) hasSearchButtons() bool { return m.width >= 80 }
 
 // searchButtons are the buttons beside the search, if there is room.
 func (m *model) searchButtons() [][]piece {
@@ -232,12 +224,12 @@ func (m *model) searchButtons() [][]piece {
 		button('n', iconNew, m.newTitle())
 	}
 	if m.tab == tabImport {
-		button('L', iconFile, i18n.Tf("Target: %s", m.targetName()))
+		button('W', iconFile, i18n.Tf("Target: %s", m.targetName()))
 		button('P', iconCheck, i18n.T("Check all"))
 	}
 	if l := m.edited(); m.tab == tabTeam && l != nil {
 		button('n', iconNew, i18n.T("New entry"))
-		button('L', iconFile, sshconfig.Clean(l.source.Name))
+		button('g', iconFile, sshconfig.Clean(l.source.Name))
 		if n := len(l.edits); n > 0 {
 			button('w', iconCheck, i18n.Tf("Save (%d)", n))
 		}

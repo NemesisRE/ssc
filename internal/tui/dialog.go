@@ -11,7 +11,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
-// menu is a list of choices above the current view.
+// menu is a window above the current view. A list of choices opens at the bottom left
+// and always has the same size there. What asks a question or only informs is a dialog
+// in the middle, as large as its text.
 type menu struct {
 	title  string
 	items  []menuItem
@@ -21,9 +23,12 @@ type menu struct {
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
 	cancel func() tea.Cmd // instead of only closing it
+	back   *menu          // where it was opened, Esc leads there
+	passes bool           // it only presses keys for the user and is no step of its own
 	keys   []menuKey      // more actions for the current item
 	at     *[2]int        // column and line of the mouse, nil for the usual place
-	info   bool           // only to read, there is nothing to choose
+	dialog bool           // a question, in the middle
+	info   bool           // only to read, there is nothing to choose, also in the middle
 	enter  string         // what Enter does, "select" by default
 	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
@@ -49,6 +54,7 @@ type menuItem struct {
 	key     string  // runs the item at once, and stands in front of it
 	enter   string  // what Enter does here, if it differs from the menu
 	heading bool    // not selectable
+	cancel  bool    // the same as Esc
 	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
@@ -64,7 +70,11 @@ type prompt struct {
 	picked  int               // position in matches, -1 for the text itself
 	typed   bool              // the text has changed
 	submit  func(string) tea.Cmd
+	back    *menu // where it was opened, Esc leads there
 }
+
+// cancelItem is the first answer to every question. It changes nothing.
+func cancelItem() menuItem { return menuItem{label: i18n.T("Cancel"), cancel: true} }
 
 func newPrompt(label, text string, suggest []string, submit func(string) tea.Cmd) *prompt {
 	return &prompt{input: newInput(label, "", text), suggest: suggest, picked: -1, submit: submit}
@@ -89,10 +99,10 @@ func (p *prompt) step(delta int) { p.picked = max(-1, min(p.picked+delta, len(p.
 
 // menu shows the suggestions. It is nil without any.
 func (p *prompt) menu() *menu {
-	list := p.matches()
-	if len(list) == 0 {
+	if len(p.suggest) == 0 {
 		return nil
 	}
+	list := p.matches()
 	title := p.title
 	if title == "" {
 		title = i18n.T("Suggestions")
@@ -100,6 +110,9 @@ func (p *prompt) menu() *menu {
 	d := &menu{title: title, cursor: p.picked}
 	for _, s := range list {
 		d.items = append(d.items, menuItem{label: s, key: p.keys[s], run: func() tea.Cmd { return p.submit(s) }})
+	}
+	if len(list) == 0 {
+		d.items = []menuItem{{label: i18n.T("no suggestion fits"), heading: true}}
 	}
 	return d
 }
@@ -152,9 +165,12 @@ func (m *model) menuKey(name string) tea.Cmd {
 			d := m.menu
 			m.menu = nil
 			if k.start != nil {
-				return k.start(d.cursor)
+				cmd := k.start(d.cursor)
+				m.leadsBack(d)
+				return cmd
 			}
 			k.run(d.cursor)
+			m.leadsBack(d)
 			return nil
 		}
 	}
@@ -189,16 +205,57 @@ func (m *model) menuKey(name string) tea.Cmd {
 	return nil
 }
 
+// closeMenu goes one step back.
 func (m *model) closeMenu() tea.Cmd {
-	cancel := m.menu.cancel
-	if m.menu = nil; cancel != nil {
-		return cancel()
+	d := m.menu
+	if d.cancel != nil {
+		m.menu = nil
+		return d.cancel()
 	}
+	m.goBack(d.back)
 	return nil
+}
+
+// goBack opens the menu again that led to a menu, a question or a form.
+func (m *model) goBack(to *menu) {
+	if m.menu = to; to != nil && to.reopen != nil {
+		m.menu = to.again()
+	}
+}
+
+// again returns the menu with its current content.
+func (d *menu) again() *menu {
+	next := d.reopen()
+	next.back, next.at = d.back, d.at
+	next.cursor = min(d.cursor, len(next.items)-1)
+	return next
+}
+
+// leadsBack remembers for what a choice has opened that Esc leads back to the menu.
+func (m *model) leadsBack(from *menu) {
+	if from == nil || from.passes {
+		return
+	}
+	switch {
+	case m.menu != nil && m.menu != from:
+		m.menu.back = from
+		for d := from; d != nil && !m.menu.dialog; d = d.back {
+			if d.title == m.menu.title { // the same one after a change
+				m.menu.back = d.back
+			}
+		}
+	case m.prompt != nil:
+		m.prompt.back = from
+	case m.form != nil:
+		m.form.back = from
+	}
 }
 
 func (m *model) choose() tea.Cmd {
 	d := m.menu
+	if d.cursor < len(d.items) && d.items[d.cursor].cancel {
+		return m.closeMenu()
+	}
 	if d.cursor >= len(d.items) || d.items[d.cursor].run == nil {
 		m.menu = nil
 		return nil
@@ -208,11 +265,10 @@ func (m *model) choose() tea.Cmd {
 		if m.menu == d {
 			m.menu = nil
 		}
+		m.leadsBack(d)
 		return cmd
 	}
-	cursor := d.cursor
-	m.menu = d.reopen()
-	m.menu.cursor = min(cursor, len(m.menu.items)-1)
+	m.menu = d.again()
 	return cmd
 }
 
@@ -221,15 +277,19 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.prompt = nil
+		m.goBack(p.back)
 	case "up", "ctrl+p":
 		p.step(-1)
 	case "down", "ctrl+n":
 		p.step(1)
 	case "enter":
+		text := p.value()
 		if p.picked >= 0 {
-			return p.submit(p.matches()[p.picked])
+			text = p.matches()[p.picked]
 		}
-		return p.submit(p.value())
+		cmd := p.submit(text)
+		m.leadsBack(p.back)
+		return cmd
 	case "tab":
 		if list := p.matches(); len(list) > 0 {
 			p.input = newInput(p.label, "", list[max(0, p.picked)])
@@ -259,6 +319,13 @@ type menuBox struct {
 	foot        [][]piece // keys, if the last line has no room for them
 }
 
+// The size of a menu at the bottom left, if the window has enough room for it, and the
+// smallest width of a dialog.
+const (
+	menuWidth = 60
+	menuRows  = 12
+)
+
 // box works out the place of a menu and how many items fit.
 func (m *model) menuBox(d *menu) menuBox {
 	b := menuBox{width: ansi.StringWidth(d.title)}
@@ -271,17 +338,34 @@ func (m *model) menuBox(d *menu) menuBox {
 		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, piecesWidth(it.pieces))
 	}
 	full := b.width
+	centered := d.dialog || d.info
+	list := !centered && d.at == nil
 	most := max(1, m.width-6)
+	switch {
+	case list:
+		b.width = menuWidth
+	case centered:
+		b.width = max(b.width, menuWidth)
+	}
 	b.foot = m.foot(min(max(b.width, 30), most))
 	for _, l := range b.foot {
-		b.width = max(b.width, piecesWidth(l))
+		if !list {
+			b.width = max(b.width, piecesWidth(l))
+		}
 	}
 	b.width = max(1, min(b.width, most))
 	d.side = max(0, min(d.side, full-b.width))
 	top := m.layout().head
-	room := m.height - top - 4 - len(b.foot) // the frame, the title and the last line
+	if centered {
+		top = 0
+	}
+	room := m.height - top - 4 // the frame, the title and the last line
+	if list {
+		room = min(room, max(menuRows, room/2)+1) // one for the note
+	}
+	room -= len(b.foot)
 	b.rows = len(d.items)
-	if b.rows > room {
+	if b.rows > room || list {
 		b.rows, b.note = room-1, 1
 	}
 	b.rows = max(1, b.rows)
@@ -293,7 +377,10 @@ func (m *model) menuBox(d *menu) menuBox {
 	b.first += d.scroll
 	height := b.rows + b.note + len(b.foot) + 4
 	b.y = m.height - height // right above the last line, where the prompt is
-	if d.at != nil {        // beside the mouse, but completely visible
+	if centered {
+		b.x, b.y = (m.width-b.width-4)/2, (m.height-1-height+1)/2
+	}
+	if d.at != nil { // beside the mouse, but completely visible
 		b.x = max(0, min(d.at[0], m.width-b.width-4))
 		b.y = max(top, min(d.at[1], m.height-height))
 	}
@@ -319,7 +406,11 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		return ansi.Cut(text.String(), side, side+b.width)
 	}
 	plain := base.Background(panel)
-	for i := b.first; i < min(b.first+b.rows, len(d.items)); i++ {
+	for i := b.first; i < b.first+b.rows; i++ {
+		if i >= len(d.items) {
+			lines = append(lines, plain.Render(strings.Repeat(" ", b.width)))
+			continue
+		}
 		it := d.items[i]
 		label := sshconfig.Clean(it.label)
 		switch {
@@ -355,14 +446,25 @@ func (m *model) renderMenu(d *menu, screen string) string {
 	for _, pieces := range b.foot {
 		lines = append(lines, line(pieces, plain, 0))
 	}
+	return overlay(screen, lines, b.x, b.y, m.width, m.height)
+}
+
+// overlay puts lines in a frame above the screen.
+func overlay(screen string, lines []string, x, y, width, height int) string {
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
 		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
-	canvas := lipgloss.NewCanvas(m.width, m.height)
+	canvas := lipgloss.NewCanvas(width, height)
 	canvas.Compose(lipgloss.NewCompositor(
 		lipgloss.NewLayer(screen),
-		lipgloss.NewLayer(box).X(b.x).Y(b.y).Z(1),
+		lipgloss.NewLayer(box).X(x).Y(y).Z(1),
 	))
 	return canvas.Render()
+}
+
+// onPanel gives a line with colours the background of windows, wherever it has none.
+func onPanel(text string) string {
+	back, _, _ := strings.Cut(lipgloss.NewStyle().Background(panel).Render("x"), "x")
+	return back + strings.NewReplacer("\x1b[m", "\x1b[m"+back, "\x1b[0m", "\x1b[m"+back).Replace(text) + "\x1b[m"
 }
 
 // itemAt returns the item of an open menu at that place, or -1, and whether the
@@ -409,7 +511,8 @@ func (m *model) clickFoot(d *menu, x, y int) (cmd tea.Cmd, done bool) {
 
 // clickPrompt chooses a suggestion. A click elsewhere closes the prompt.
 func (m *model) clickPrompt(x, y int) (cmd tea.Cmd, done bool) {
-	if d := m.prompt.menu(); d != nil {
+	p := m.prompt
+	if d := p.menu(); d != nil {
 		if cmd, done := m.clickFoot(d, x, y); done {
 			return cmd, true
 		}
@@ -417,7 +520,9 @@ func (m *model) clickPrompt(x, y int) (cmd tea.Cmd, done bool) {
 			if item < 0 {
 				return nil, true
 			}
-			return d.items[item].run(), true
+			cmd := d.items[item].run()
+			m.leadsBack(p.back)
+			return cmd, true
 		}
 	}
 	m.prompt = nil

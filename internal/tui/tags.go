@@ -92,7 +92,7 @@ func (m *model) tagMenu() {
 	}
 	d.same = 'e'
 	change := func(i int) { m.askTagText(names, list[i]) }
-	d.keys = append(d.keys, menuKey{key: 'e', text: i18n.T("edit"), run: change}, menuKey{key: 'd', text: i18n.T("delete"), run: func(i int) {
+	d.keys = append(d.keys, menuKey{key: 'e', text: i18n.T("edit"), run: change}, menuKey{key: 'D', text: i18n.T("delete"), run: func(i int) {
 		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
 		m.reopenTags(names, i)
 	}})
@@ -136,13 +136,14 @@ func (m *model) setTag(names []string, old, text string, replace bool) {
 	case errors.As(err, &conflict):
 		m.prompt = nil
 		m.openMenu(&menu{
-			title: i18n.Tf("Conflict: %s and %s exclude each other", conflict.New, conflict.Old),
+			title:  i18n.Tf("Conflict: %s and %s exclude each other", conflict.New, conflict.Old),
+			dialog: true,
 			items: []menuItem{
+				cancelItem(),
 				{label: i18n.Tf("Replace %s with %s", conflict.Old, conflict.New), run: func() tea.Cmd {
 					m.setTag(names, old, text, true)
 					return nil
 				}},
-				{label: i18n.Tf("Keep %s", conflict.Old), run: func() tea.Cmd { return nil }},
 			},
 		})
 		return

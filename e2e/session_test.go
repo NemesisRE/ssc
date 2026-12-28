@@ -354,7 +354,7 @@ Host *
 			term := openSSC(t, dir, config, fmt.Sprintf("lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
 			term.sees("2 of 2")
 			if c.passphrase != "" {
-				term.send("gl")
+				term.send("gA")
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
@@ -586,7 +586,7 @@ Host *
 	term.sees("3 of 3")
 	term.send("4")
 	term.sees("2 of 2", "shared")
-	term.send("\x1b[Bd")
+	term.send("\x1b[BD")
 	term.sees("Really disconnect gate at once?", "web01")
 	term.send("\x1b[B\r")
 	term.sees("gate disconnected")

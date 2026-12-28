@@ -15,6 +15,7 @@ type View struct {
 	Filter     map[string][]string `json:"filter,omitempty"` // field -> wanted values
 	Sort       string              `json:"sort,omitempty"`   // column, empty for the default
 	Descending bool                `json:"descending,omitempty"`
+	NoDetails  bool                `json:"no_details,omitempty"`
 }
 
 type file struct {

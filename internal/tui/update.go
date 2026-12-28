@@ -88,7 +88,8 @@ func releaseName(r release.Release) string {
 func (m *model) updateTitle() string { return releaseName(m.updates.newer[0]) }
 
 func (m *model) updateMenu() *menu {
-	d := &menu{title: i18n.T("New version of ssc"), items: []menuItem{{label: i18n.T("Close"), run: func() tea.Cmd { return nil }}}}
+	d := &menu{title: i18n.T("New version of ssc"), dialog: true, items: []menuItem{cancelItem()}}
+	d.items[0].label = i18n.T("Close")
 	if m.own.ChecksUpdates() {
 		d.items = append(d.items, menuItem{label: i18n.T("Do not look for new versions anymore"), run: func() tea.Cmd {
 			m.set("check_updates", false)

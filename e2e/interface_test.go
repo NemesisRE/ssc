@@ -84,7 +84,7 @@ func TestFromNothing(t *testing.T) {
 	}
 
 	service := freePort(t)
-	term.send("w")
+	term.send("T")
 	term.sees("Open a service of the target here (-L)")
 	term.send(enter)
 	term.sees("Port on your computer")
@@ -120,7 +120,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("1 von 3", "›· web01", "prod")
 	term.send("F")
 	term.sees("3 von 3")
-	term.send("d")
+	term.send("D")
 	term.sees("web01 wirklich löschen?")
 	term.send(down, enter)
 	term.sees("web01 gelöscht", "2 von 2")
@@ -175,7 +175,7 @@ Host *.example.com
 `)
 	term := openSSC(t, dir, config, offline)
 	term.sees("0 Check (2)")
-	term.send("0", "a")
+	term.send("0", "c")
 	term.sees("Replace db[1-2].example.com by")
 	term.pick("Hosts: db1.example.com db2.example.com")
 	term.sees("Host db1.example.com db2.example.com")
@@ -188,7 +188,7 @@ Host *.example.com
 		t.Errorf("the comment is gone:\n%s", got)
 	}
 
-	term.send("a")
+	term.send("c")
 	term.sees("Treat short names like full names", "web01: ProxyJump gate")
 	term.pick("Create ")
 	term.sees("0 Check (0)")
@@ -228,7 +228,7 @@ func TestImportAndExport(t *testing.T) {
 	}
 
 	list := filepath.Join(dir, "team.yaml")
-	term.send("L")
+	term.send("W")
 	term.sees("› ")
 	term.pick("a file")
 	term.sees("hosts can go to a file", "·   web01.example.org")

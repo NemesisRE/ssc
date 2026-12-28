@@ -266,8 +266,8 @@ func (m *model) askPublish(at int, c team.Edit, notes ...string) {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
-	d := &menu{title: i18n.Tf("Change the list %s?", l.source.Name), items: []menuItem{
-		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
+	d := &menu{title: i18n.Tf("Change the list %s?", l.source.Name), dialog: true, items: []menuItem{
+		cancelItem(),
 	}}
 	switch {
 	case l.source.SSH != "":

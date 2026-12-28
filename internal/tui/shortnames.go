@@ -22,9 +22,10 @@ func (m *model) askShortNames() {
 		m.say(i18n.T("No Include covers a folder next to your config. Add this line to it yourself: Match final all"), true)
 		return
 	}
-	d := &menu{title: i18n.T("Treat short names like full names")}
+	d := &menu{title: i18n.T("Treat short names like full names"), dialog: true}
 	d.items = append(
 		d.items,
+		cancelItem(),
 		menuItem{label: i18n.Tf("Create %s", n.File), run: func() tea.Cmd {
 			if err := n.Enable(); err != nil {
 				m.say(i18n.Tf("The file could not be created: %v", err), true)
@@ -32,7 +33,6 @@ func (m *model) askShortNames() {
 			}
 			return m.load(true)
 		}},
-		menuItem{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 		menuItem{label: "", heading: true},
 		menuItem{label: i18n.Tf("Hosts that change: %d", len(n.Changes)), heading: true},
 	)
