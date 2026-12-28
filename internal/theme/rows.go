@@ -2,11 +2,8 @@ package theme
 
 import "fmt"
 
-// UpRow is the colour behind a row whose host answers.
-func (s Scheme) UpRow() string { return mix(s.Background, s.Good, 16) }
-
-// DownRow is the colour behind a row whose host does not answer.
-func (s Scheme) DownRow() string { return mix(s.Background, s.Bad, 10) }
+// PickedRow is the colour behind a selected row.
+func (s Scheme) PickedRow() string { return mix(s.Background, s.Accent, 22) }
 
 // mix adds some percent of a second colour.
 func mix(a, b string, percent int) string {

@@ -1,14 +1,11 @@
 package tui
 
 import (
-	"image/color"
-
-	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 )
 
 // The import view can check its hosts, and then selects those that answer. The
-// whole row shows the result, because the mark in front of it is the selection.
+// dot in front of a row is the result, the colour of the row is the selection.
 
 func (r importRow) target() reachTarget { return reachTarget{r.Address, r.settings} }
 
@@ -69,38 +66,20 @@ func (m *model) pickedUnchecked() int {
 	return n
 }
 
-// reachWord says in a column what the colour of the row means.
-func (m *model) reachWord(r importRow) string {
-	if m.reach.waiting[r.Address] {
-		return "…"
+// hasDots reports whether a dot in front of every row shows if the host answers.
+func (m *model) hasDots() bool { return m.tab == tabHosts || m.tab == tabImport }
+
+func (m *model) rowTarget(row int) reachTarget {
+	if m.tab == tabImport {
+		return m.imports.rows[row].target()
 	}
-	result, checked := m.reach.results[r.target().target()]
-	switch {
-	case !checked:
-		return ""
-	case result.State == reach.Up:
-		return i18n.T("yes")
-	case result.State == reach.Down:
-		return i18n.T("no")
-	}
-	return i18n.T("unknown")
+	return m.hostTargets(row)[0]
 }
 
-// rowLook is the colour behind a row, nil for the usual one.
-type rowLook struct {
-	back, cursor color.Color
-	quiet        bool // no colours for the columns
-}
-
-func (m *model) importLook(r importRow) rowLook {
-	if m.reach.waiting[r.Address] {
-		return rowLook{}
+// pickMark shows a selected host without colours, also in the current row.
+func pickMark(picked bool) string {
+	if picked {
+		return "✓ "
 	}
-	switch m.importState(r) {
-	case reach.Up:
-		return rowLook{back: upBack, cursor: good.GetForeground()}
-	case reach.Down:
-		return rowLook{back: downBack, cursor: bad.GetForeground(), quiet: true}
-	}
-	return rowLook{}
+	return "  "
 }

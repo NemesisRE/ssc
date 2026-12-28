@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,8 +88,9 @@ func TestImportCheckAsksForJumpHost(t *testing.T) {
 	}
 }
 
-// The result must be visible on every row, also on the current one and without colours.
-func TestImportRowShowsResult(t *testing.T) {
+// The dot is the result, the colour of the row the selection. Both must also be
+// visible in the current row and without colours.
+func TestImportRow(t *testing.T) {
 	t.Cleanup(func() { useLook("", "", false) })
 	m := startImport(t)
 	answers(m, reach.Up, "a.example.com")
@@ -97,19 +99,18 @@ func TestImportRowShowsResult(t *testing.T) {
 		useLook(s, "", true)
 		for cursor := range 3 {
 			m.cursor[tabImport] = cursor
-			lines := m.renderList()
 			plain := screen(m)
-			for _, want := range []string{"● a.example.com       yes", "○ b.example.com       no "} {
+			for _, want := range []string{"● ✓ a.example.com", "○   b.example.com", "·   behind.example.com"} {
 				if !strings.Contains(plain, want) {
 					t.Errorf("%s: %q is missing:\n%s", s, want, plain)
 				}
 			}
-			up, down := m.importLook(m.imports.rows[0]), m.importLook(m.imports.rows[1])
-			if up.back == nil || down.back == nil || up.back == down.back || up.cursor == down.cursor {
-				t.Errorf("%s: the colours do not differ", s)
-			}
-			if len(lines) < 4 {
-				t.Fatalf("%s: %d lines", s, len(lines))
+			r, g, b, _ := pickedBack.RGBA()
+			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
+			for _, l := range m.renderList() {
+				if got, want := strings.Contains(l, back), strings.Contains(l, "✓") && cursor != 0; got != want {
+					t.Errorf("%s: cursor %d: color of a selected row is %v: %q", s, cursor, got, l)
+				}
 			}
 		}
 	}

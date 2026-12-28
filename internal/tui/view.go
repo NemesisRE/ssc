@@ -426,7 +426,7 @@ func (m *model) headerZones() []zone {
 	var out []zone
 	l, t := m.layout(), m.table()
 	x := l.left + len(noMarker)
-	if m.tab == tabHosts {
+	if m.hasDots() {
 		x = l.left + len(hostMarker)
 	}
 	arrow := func(at, delta int) {
@@ -473,7 +473,7 @@ func (m *model) header(t tab) []string {
 	case tabTunnels:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("PORT"), i18n.T("SERVICE"), i18n.T("JUMP HOST")}
 	case tabImport:
-		return []string{i18n.T("ADDRESS"), i18n.T("REACHABLE"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
+		return []string{i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
 	case tabShared:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("TARGET"), i18n.T("SINCE"), i18n.T("PROCESS")}
 	case tabTeam:
@@ -530,7 +530,7 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabImport:
 		for _, r := range m.imports.rows {
-			out = append(out, []string{stateMark(r.picked) + r.Address, m.reachWord(r), jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
+			out = append(out, []string{pickMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
 		}
 	case tabShared:
 		for _, c := range m.open.shared {
@@ -563,7 +563,7 @@ func (m *model) renderList() []string {
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
 	blank := noMarker
-	if m.tab == tabHosts {
+	if m.hasDots() {
 		blank = hostMarker
 	}
 	t := m.table()
@@ -578,52 +578,44 @@ func (m *model) renderList() []string {
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
 		current, mark, look := marker, "", dim
-		if m.tab == tabHosts {
-			mark, look = m.reachMark(m.hostTargets(row)[0])
+		picked := false
+		if m.hasDots() {
+			mark, look = m.reachMark(m.rowTarget(row))
 			current = strings.TrimSpace(marker) + mark
-		}
-		tinted, cursor, tip := rowLook{}, selected, accent
-		if m.tab == tabImport {
-			if tinted = m.importLook(m.imports.rows[row]); tinted.cursor != nil {
-				cursor = selected.Background(tinted.cursor)
-				tip = accent.Foreground(tinted.cursor)
-			}
+			picked = m.tab == tabImport && m.imports.rows[row].picked
 		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, cursor.Render(m.fit(current+join(cells), width-1))+tip.Render(arrowRight))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width-1))+accent.Render(arrowRight))
 		case pos == m.cursor[m.tab]:
-			lines = append(lines, cursor.Render(m.fit(current+join(cells), width)))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width)))
 		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
 			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
-		case tinted.quiet:
-			lines = append(lines, dim.Background(tinted.back).Render(m.fit(blank+join(cells), width)))
 		default:
-			var text strings.Builder
-			if m.tab == tabHosts {
-				text.WriteString(" " + look.Render(mark))
-			} else {
-				text.WriteString(noMarker)
-			}
-			tint := func(s lipgloss.Style) lipgloss.Style {
-				if tinted.back != nil {
-					return s.Background(tinted.back)
+			back := func(s lipgloss.Style) lipgloss.Style {
+				if picked {
+					return s.Background(pickedBack)
 				}
 				return s
+			}
+			var text strings.Builder
+			if m.hasDots() {
+				text.WriteString(back(base).Render(" ") + back(look).Render(mark))
+			} else {
+				text.WriteString(noMarker)
 			}
 			var columns strings.Builder
 			for i, c := range cells {
 				if t.widths[i] > 0 {
-					columns.WriteString(tint(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]) + strings.Repeat(" ", columnGap)))
+					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]) + strings.Repeat(" ", columnGap)))
 				}
 			}
-			if tinted.back != nil {
-				rest := t.line(columns.String())
-				lines = append(lines, tint(base).Render(noMarker)+rest+tint(base).Render(strings.Repeat(" ", max(0, width-len(noMarker)-ansi.StringWidth(rest)))))
-				continue
+			line := text.String() + t.line(columns.String())
+			if picked {
+				line += back(base).Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(line))))
 			}
-			lines = append(lines, pad(text.String()+t.line(columns.String()), width))
+			lines = append(lines, pad(line, width))
 		}
 	}
 	if len(rows) == 0 {
@@ -673,7 +665,7 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	if m.tab == tabTeam {
 		return m.teamRow(row).style(column)
 	}
-	if m.tab == tabImport && column == 2 {
+	if m.tab == tabImport && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
 	}
 	if m.tab == tabHosts {
@@ -809,12 +801,16 @@ func (m *model) detail() []string {
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab == tabImport:
 		r := m.imports.rows[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), m.renderState(r.picked, map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked]))
+		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
 		title(iconPath, i18n.T("Connection"))
 		field(i18n.T("Path"), jumpLabel(r.settings), jump)
 		field(i18n.T("User"), r.settings.User, base)
 		field(i18n.T("Port"), r.settings.Port, base)
 		if text, why, look := m.reachText(r.target()); text != "" {
+			if !m.reach.waiting[r.Address] {
+				mark, _ := m.reachMark(r.target())
+				text = mark + text
+			}
 			field(i18n.T("Reachable"), text, look)
 			if why != "" {
 				lines = append(lines, dim.Render(sshconfig.Clean(why)))

@@ -21,7 +21,7 @@ var (
 	nerdFont bool
 
 	background, panel, raised, foreground, frameColour color.Color
-	upBack, downBack                                   color.Color // of rows, for hosts that answer or not
+	pickedBack                                         color.Color // of rows that the user has selected
 	palette                                            []color.Color
 
 	base, strong, dim, heading, accent, good, bad, jump, active, selected, line, chip lipgloss.Style
@@ -38,7 +38,7 @@ func useLook(newStyle, scheme string, icons bool) {
 	s := theme.Find(scheme)
 	background, panel, raised = lipgloss.Color(s.Background), lipgloss.Color(s.Panel), lipgloss.Color(s.Raised)
 	foreground, frameColour = lipgloss.Color(s.Foreground), lipgloss.Color(s.Line)
-	upBack, downBack = lipgloss.Color(s.UpRow()), lipgloss.Color(s.DownRow())
+	pickedBack = lipgloss.Color(s.PickedRow())
 	palette = nil
 	for _, c := range s.Palette {
 		palette = append(palette, lipgloss.Color(c))

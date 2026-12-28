@@ -216,9 +216,9 @@ func TestImportAndExport(t *testing.T) {
 	term.send("xi")
 	term.sees("Ansible inventory, a file or a folder:")
 	term.send(ctrlU, inventory, enter)
-	term.sees("○ web01.example.org", "○ web02.example.org") // not checked
+	term.sees("·   web01.example.org", "·   web02.example.org") // not checked
 	term.send("a")
-	term.sees("● web01.example.org", "● web02.example.org")
+	term.sees("✓ web01.example.org", "✓ web02.example.org")
 	term.send(enter)
 	term.sees("Create ", "did not answer", "Host web02 web02.example.org")
 	term.pick("Create")
@@ -231,7 +231,7 @@ func TestImportAndExport(t *testing.T) {
 	term.send("L")
 	term.sees("› ")
 	term.pick("a file")
-	term.sees("hosts can go to a file", "○ web01.example.org")
+	term.sees("hosts can go to a file", "·   web01.example.org")
 	term.send("a", enter)
 	term.sees("+ web02.example.org: Port 2222, ProxyJump gate")
 	term.pick("Choose the file")
