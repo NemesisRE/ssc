@@ -87,9 +87,9 @@ func (m *model) askTarget() {
 		if name == m.target() {
 			d.cursor = len(d.items)
 		}
-		d.items = append(d.items, menuItem{label: stateMark(name == m.target()) + label, run: func() tea.Cmd {
+		d.items = append(d.items, choice(name == m.target(), label, func() tea.Cmd {
 			return m.pickFor(true, name)
-		}})
+		}))
 	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
 	for _, l := range m.team.lists {
@@ -252,15 +252,11 @@ func (m *model) publishImport(users bool) {
 		return
 	}
 	end := slices.IndexFunc(m.menu.items, func(i menuItem) bool { return i.heading })
-	m.menu.items = slices.Insert(m.menu.items, end, menuItem{
-		label:  stateMark(users) + i18n.T("Write users as well, if they differ from the local one"),
-		toggle: true,
-		run: func() tea.Cmd {
-			m.publishImport(!users)
-			m.menu.cursor = end // so that the same key switches back
-			return nil
-		},
-	})
+	m.menu.items = slices.Insert(m.menu.items, end, toggle(users, i18n.T("Write users as well, if they differ from the local one"), func() tea.Cmd {
+		m.publishImport(!users)
+		m.menu.cursor = end // so that the same key switches back
+		return nil
+	}))
 }
 
 // askExport shows what goes into the file.

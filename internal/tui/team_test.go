@@ -234,7 +234,7 @@ func TestWriteTeamList(t *testing.T) {
 		t.Fatalf("no form, status %q", m.status)
 	}
 	// The user differs from the local one, so it can go along, but only if chosen.
-	if s := screen(m); !strings.Contains(s, "● everybody their own") || !strings.Contains(s, "○ me") || strings.Contains(m.form.preview.Preview, "User me") {
+	if s := screen(m); !strings.Contains(s, "✓ everybody their own") || strings.Contains(s, "✓ me") || strings.Contains(m.form.preview.Preview, "User me") {
 		t.Errorf("no choice of the user:\n%s", s)
 	}
 	typed(m, "tab", "tab", "tab", "tab", "right")
@@ -318,11 +318,11 @@ func TestImportIntoTeamList(t *testing.T) {
 	}
 	// The user of web01 differs from the local one. It only goes along if chosen.
 	typed(m, "down", "down", "enter")
-	if s := screen(m); !strings.Contains(s, "● Write users") || !strings.Contains(s, "+ web01.example.com: User me") {
+	if s := screen(m); !strings.Contains(s, "✓ Write users") || !strings.Contains(s, "+ web01.example.com: User me") {
 		t.Fatalf("the user must go along:\n%s", s)
 	}
 	typed(m, "enter")
-	if s := screen(m); !strings.Contains(s, "○ Write users") || strings.Contains(s, "User me") {
+	if s := screen(m); strings.Contains(s, "✓ Write users") || strings.Contains(s, "User me") {
 		t.Fatalf("the user must stay here:\n%s", s)
 	}
 	typed(m, "up", "enter")

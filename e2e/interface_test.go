@@ -113,7 +113,7 @@ func TestFromNothing(t *testing.T) {
 	term.send("f")
 	term.sees("Filter", "prod (1)")
 	term.pick("prod (1)")
-	term.sees("● prod (1)", "1 of 3")
+	term.sees("✓ prod (1)", "1 of 3")
 	term.esc()
 	term.send(",")
 	term.sees("Settings")

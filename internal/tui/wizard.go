@@ -376,16 +376,12 @@ func (m *model) askLists(w *listWizard) {
 			d.items = append(d.items, menuItem{label: noMarker + name + ": " + oneLine(f.Err.Error()), heading: true})
 		default:
 			at := len(d.items)
-			d.items = append(d.items, menuItem{
-				label:  stateMark(w.files[f.Path]) + name + "  " + i18n.Tf("(%d jump hosts, %d hosts)", len(f.List.JumpHosts), len(f.List.Hosts)),
-				toggle: true,
-				run: func() tea.Cmd {
-					w.files[f.Path] = !w.files[f.Path]
-					m.askLists(w)
-					m.menu.cursor = at
-					return nil
-				},
-			})
+			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(%d jump hosts, %d hosts)", len(f.List.JumpHosts), len(f.List.Hosts)), func() tea.Cmd {
+				w.files[f.Path] = !w.files[f.Path]
+				m.askLists(w)
+				m.menu.cursor = at
+				return nil
+			}))
 		}
 	}
 	d.next = func() tea.Cmd {
@@ -555,11 +551,11 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 			continue
 		}
 		shown = append(shown, i)
-		d.items = append(d.items, menuItem{label: stateMark(r.picked) + text, toggle: true, run: func() tea.Cmd {
+		d.items = append(d.items, toggle(r.picked, text, func() tea.Cmd {
 			w.hosts.rows[i].picked = !r.picked
 			again()
 			return nil
-		}})
+		}))
 	}
 	// The line for the search is the first one, as in the views.
 	line := i18n.Tf("%d of %d selected", picked, len(w.hosts.rows))
@@ -703,22 +699,18 @@ func (m *model) askCreate(w *listWizard) {
 					lines = append(lines, i18n.T("GitHub only takes it if your login may change workflows."))
 				}
 			}
-			d.items = append(d.items, menuItem{
-				toggle: true,
-				label:  stateMark(on) + i18n.Tf("Also add a pipeline for %s that checks the lists", p.Kind),
-				run: again(func() {
-					if w.pipeline = p.Kind; on {
-						w.pipeline = ""
-					}
-				}),
-			})
+			d.items = append(d.items, toggle(on, i18n.Tf("Also add a pipeline for %s that checks the lists", p.Kind), again(func() {
+				if w.pipeline = p.Kind; on {
+					w.pipeline = ""
+				}
+			})))
 		}
 	}
 	if w.others {
-		d.items = append(d.items, menuItem{toggle: true, label: stateMark(w.users) + i18n.T("Write users as well, if they differ from the local one"), run: again(func() {
+		d.items = append(d.items, toggle(w.users, i18n.T("Write users as well, if they differ from the local one"), again(func() {
 			w.users = !w.users
 			w.add, w.notes, w.others = m.chosen(w.hosts.rows, newTarget, w.users)
-		})})
+		})))
 	}
 	where := wherever(s)
 	if s.Git != "" {

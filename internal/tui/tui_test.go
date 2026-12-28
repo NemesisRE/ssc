@@ -387,7 +387,7 @@ func TestMenuMouse(t *testing.T) {
 		t.Fatalf("%d lines with a menu", len(lines))
 	}
 	for y, l := range lines {
-		if strings.Contains(l, "○ direct (1)") {
+		if strings.Contains(l, "  direct (1)") {
 			m.Update(tea.MouseClickMsg{X: 8, Y: y, Button: tea.MouseLeft})
 		}
 	}
@@ -412,7 +412,7 @@ func TestSettingsMenu(t *testing.T) {
 			if strings.HasSuffix(it.label, label) && !it.heading {
 				m.menu.cursor = i
 				press(m, "enter")
-				if m.statusBad || !strings.HasPrefix(m.menu.items[m.menu.cursor].label, "●") {
+				if m.statusBad || !strings.HasPrefix(m.menu.items[m.menu.cursor].label, "✓") {
 					t.Errorf("%s: status %q", label, m.status)
 				}
 				return

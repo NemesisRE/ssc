@@ -291,7 +291,7 @@ func TestSwitches(t *testing.T) {
 	}
 	typed(m, "right") // yes
 	field("Compression")
-	if s := screen(m); !strings.Contains(s, "○ not set       ● yes  ○ no") || !strings.Contains(s, "slow lines") {
+	if s := screen(m); !strings.Contains(s, "  not set       ✓ yes    no") || !strings.Contains(s, "slow lines") {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
@@ -314,7 +314,7 @@ func TestSwitches(t *testing.T) {
 	// With the mouse.
 	typed(m, "esc", "n", "web01.example.com")
 	for y, l := range strings.Split(screen(m), "\n") {
-		if before, _, ok := strings.Cut(l, "○ yes"); ok && strings.Contains(l, "ForwardAgent ") {
+		if before, _, ok := strings.Cut(l, "  yes"); ok && strings.Contains(l, "ForwardAgent ") {
 			_, cmd := m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
 			settle(m, cmd)
 			break

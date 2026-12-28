@@ -23,10 +23,10 @@ func (m *model) settingsMenu() *menu {
 	d := &menu{title: i18n.T("Settings"), stay: true, reopen: m.settingsMenu}
 	group := func(title string) { d.items = append(d.items, menuItem{label: title, heading: true}) }
 	add := func(on bool, label, key string, value any) {
-		d.items = append(d.items, menuItem{label: stateMark(on) + label, run: func() tea.Cmd {
+		d.items = append(d.items, choice(on, label, func() tea.Cmd {
 			m.set(key, value)
 			return nil
-		}})
+		}))
 	}
 	group(i18n.T("Theme"))
 	for _, id := range theme.Styles() {

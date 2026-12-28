@@ -107,7 +107,7 @@ func (f *input) choiceText(c int) string {
 			text += " (" + f.hint + ")"
 		}
 	}
-	return stateMark(c == f.chosen) + sshconfig.Clean(text)
+	return pickMark(c == f.chosen) + sshconfig.Clean(text)
 }
 
 // choiceWidths returns the widths of the columns that the values of all fields share.
@@ -132,7 +132,7 @@ func (m *model) choicePieces(i int) []piece {
 		text := in.choiceText(c)
 		look := dim
 		if c == in.chosen {
-			if look = strong; i == m.form.cursor {
+			if look = strong.Background(pickedBack); i == m.form.cursor {
 				look = selected
 			}
 		}

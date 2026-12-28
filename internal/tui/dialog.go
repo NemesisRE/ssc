@@ -60,6 +60,7 @@ type menuItem struct {
 	heading bool    // not selectable
 	cancel  bool    // the same as Esc
 	toggle  bool    // on or off, Space changes it
+	picked  bool    // selected, see choice
 	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
@@ -80,6 +81,19 @@ type prompt struct {
 
 // cancelItem is the first answer to every question. It changes nothing.
 func cancelItem() menuItem { return menuItem{label: i18n.T("Cancel"), cancel: true} }
+
+// choice is an item that can be selected. It looks like a selected row in a view: a
+// check mark and a background. Dots are only for a status.
+func choice(picked bool, label string, run func() tea.Cmd) menuItem {
+	return menuItem{label: pickMark(picked) + label, picked: picked, run: run}
+}
+
+// toggle is a choice that Space turns on and off.
+func toggle(on bool, label string, run func() tea.Cmd) menuItem {
+	it := choice(on, label, run)
+	it.toggle = true
+	return it
+}
 
 func newPrompt(label, text string, suggest []string, submit func(string) tea.Cmd) *prompt {
 	return &prompt{input: newInput(label, "", text), suggest: suggest, picked: -1, submit: submit}
@@ -455,6 +469,9 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			continue
 		}
 		look, mark := plain, noMarker
+		if it.picked {
+			look = base.Background(pickedBack)
+		}
 		if i == d.cursor {
 			look, mark = selected, marker
 		}

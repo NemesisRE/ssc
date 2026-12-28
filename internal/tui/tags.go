@@ -249,15 +249,11 @@ func (m *model) filterMenu() *menu {
 		slices.SortFunc(values, compareFold)
 		d.items = append(d.items, menuItem{label: f.name, heading: true})
 		for _, v := range values {
-			mark := "○ "
-			if containsFold(m.filter[f.key], v) {
-				mark = "● "
-			}
-			d.items = append(d.items, menuItem{
-				label:  mark + valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
-				toggle: true,
-				run:    func() tea.Cmd { m.toggleFilter(f.key, v); return nil },
-			})
+			label := valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")"
+			d.items = append(d.items, toggle(containsFold(m.filter[f.key], v), label, func() tea.Cmd {
+				m.toggleFilter(f.key, v)
+				return nil
+			}))
 		}
 	}
 	return d
