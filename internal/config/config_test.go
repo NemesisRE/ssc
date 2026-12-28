@@ -181,22 +181,23 @@ func TestTeamLists(t *testing.T) {
 	for _, before := range []string{
 		"",
 		"language: de",
-		"team_lists:\n",
-		"team_lists: []\n# end\n",
-		"# Mine\nlanguage: de # why\nteam_lists:\n# first\n- name: old\n  file: ~/old.yaml # here\n\n# colours\ntheme: plain\n",
-		"team_lists:\n    - name: old\n      file: old.yaml\n",
+		"lists:\n",
+		"lists: []\n# end\n",
+		"# Mine\nlists:\n# first\n- name: old\n  file: ~/old.yaml # here\n\n# colours\ntheme: plain\n",
+		"# Mine\nlanguage: de # why\nlists:\n# first\n- name: old\n  file: ~/old.yaml # here\n\n# colours\ntheme: plain\n",
+		"lists:\n    - name: old\n      file: old.yaml\n",
 	} {
 		path := file(t, before)
 		had, _ := Load(path)
 		for _, l := range []TeamList{infra, db, win} {
 			if err := AddTeamList(path, l); err != nil {
-				if before == "team_lists: []\n# end\n" {
+				if before == "lists: []\n# end\n" {
 					break // has to be changed by hand
 				}
 				t.Fatalf("%q: %v", before, err)
 			}
 		}
-		if before == "team_lists: []\n# end\n" {
+		if before == "lists: []\n# end\n" {
 			if got, _ := os.ReadFile(path); string(got) != before {
 				t.Errorf("changed to %q", got)
 			}
@@ -222,7 +223,7 @@ func TestTeamLists(t *testing.T) {
 			t.Errorf("%q: afterwards %+v, %v", before, got, err)
 		}
 	}
-	got, err := Load(file(t, "team_lists:\n- {name: a, file: x}\n- {name: A, file: y}\n- {name: b}\n- {name: c, git: 'http://x/y'}\n"))
+	got, err := Load(file(t, "lists:\n- {name: a, file: x}\n- {name: A, file: y}\n- {name: b}\n- {name: c, git: 'http://x/y'}\n"))
 	if err == nil || len(got.TeamLists) != 1 {
 		t.Errorf("%+v, %v", got.TeamLists, err)
 	}

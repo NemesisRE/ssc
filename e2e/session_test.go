@@ -351,26 +351,26 @@ Host *
 			list := filepath.Join(dir, "the team's $(hosts).yaml")
 			writeFile(t, list, "version: 1\nhosts:\n  - {name: db01.example.com, jump: gate}\njump_hosts:\n  - {name: gate, address: gate.example.com}\n")
 
-			term := openSSC(t, dir, config, fmt.Sprintf("team_lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
+			term := openSSC(t, dir, config, fmt.Sprintf("lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
 			term.sees("2 of 2")
 			if c.passphrase != "" {
 				term.send("gl")
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
-			term.sees("New version of the team lists: infra")
+			term.sees("New version of the lists: infra")
 			term.send("\x1b")
 			time.Sleep(200 * time.Millisecond) // or Esc and g would be Alt+g
 			term.send("g\r")
 			term.sees("db01.example.com")
 			term.send("\x1b[B\r")
-			term.sees("Team list infra taken over")
+			term.sees("List infra taken over")
 
 			// A change goes back the same way.
 			term.send("ge")
 			term.sees("KIND", "gate.example.com")
 			term.send("n\r")
-			term.sees("New host in the team list infra")
+			term.sees("New host in the list infra")
 			term.send("db02.example.com\r")
 			term.sees("w saves them")
 			term.send("w")
@@ -382,13 +382,13 @@ Host *
 			}
 			term.sees("Use the new version of infra")
 			term.send("\x1b[B\r")
-			term.sees("Team list infra taken over")
+			term.sees("List infra taken over")
 			if data, err := os.ReadFile(list); err != nil || !strings.HasSuffix(string(data), "\n  - name: db02.example.com\n") && !strings.Contains(string(data), "  - name: db02.example.com\njump_hosts:") {
 				t.Errorf("error %v, list:\n%s", err, data)
 			}
 			term.send("q")
 			term.exits()
-			if data, err := os.ReadFile(filepath.Join(dir, "config.d", "zz-ssc-team.conf")); err != nil || !strings.Contains(string(data), "db01.example.com") {
+			if data, err := os.ReadFile(filepath.Join(dir, "config.d", "zz-ssc-shared-01-ssh-infra.conf")); err != nil || !strings.Contains(string(data), "db01.example.com") {
 				t.Errorf("error %v, file:\n%s", err, data)
 			}
 		})

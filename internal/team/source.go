@@ -49,13 +49,24 @@ type MissingError struct{ Path string }
 
 func (e *MissingError) Error() string { return i18n.Tf("There is no file %s yet.", e.Path) }
 
-// DefaultDir returns the folder for the team lists of the current user.
+// DefaultDir returns the folder for the lists of the current user.
 func DefaultDir() (string, error) {
 	dir, err := xdg.Data()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "team"), nil
+	return filepath.Join(dir, "lists"), nil
+}
+
+// Kind says how ssc reads a list, for its file name.
+func (s Source) Kind() string {
+	switch {
+	case s.Git != "":
+		return "git"
+	case s.SSH != "":
+		return "ssh"
+	}
+	return "file"
 }
 
 // ValidName reports whether a source can have this name, which is also that of
@@ -68,13 +79,13 @@ func ValidName(name string) bool {
 func (s Source) Check() error {
 	switch {
 	case !ValidName(s.Name):
-		return errors.New(i18n.Tf("A team list needs a name of letters, digits, dots and dashes, not %q", s.Name))
+		return errors.New(i18n.Tf("A list needs a name of letters, digits, dots and dashes, not %q", s.Name))
 	case len(slices.DeleteFunc([]string{s.Git, s.SSH, s.File}, func(v string) bool { return v == "" })) != 1:
-		return errors.New(i18n.Tf("The team list %s needs one of git, ssh or file", s.Name))
+		return errors.New(i18n.Tf("The list %s needs one of git, ssh or file", s.Name))
 	case s.SSH != "":
 		return s.checkRemote()
 	case s.File != "" && s.Path != "":
-		return errors.New(i18n.Tf("The team list %s has a path, which belongs to git or ssh", s.Name))
+		return errors.New(i18n.Tf("The list %s has a path, which belongs to git or ssh", s.Name))
 	case s.Git == "":
 		return nil
 	case strings.HasPrefix(s.Git, "-") || strings.Contains(s.Git, "::"):
@@ -135,7 +146,7 @@ func (s Source) FetchCommand(ctx context.Context) (*exec.Cmd, error) {
 		return nil, err
 	}
 	if _, err := exec.LookPath("git"); err != nil {
-		return nil, errors.New(i18n.T("This team list needs git, which is not installed."))
+		return nil, errors.New(i18n.T("This list needs git, which is not installed."))
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, err

@@ -59,7 +59,14 @@ func (m *model) bottom() strip {
 		return out
 	}
 	if m.status == "" {
-		out.pieces = m.hintPieces(m.width)
+		news := m.news()
+		if news == "" || m.menu != nil || m.form != nil {
+			out.pieces = m.hintPieces(m.width)
+			return out
+		}
+		out.pieces = m.hintPieces(m.width - ansi.StringWidth(news+": g") - gap)
+		room := max(0, m.width-piecesWidth(out.pieces))
+		out.pieces = append(out.pieces, piece{text: ansi.Truncate(news+": g", room, "…"), style: accent, key: char('g')})
 		return out
 	}
 	look, symbol := good, iconCheck

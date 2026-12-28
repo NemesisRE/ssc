@@ -15,7 +15,7 @@ import (
 )
 
 // listed is a host in the JSON output. Scripts depend on it: names stay, new
-// ones can come. They are those of a team list where it has them too.
+// ones can come. They are those of a list where it has them too.
 type listed struct {
 	Name    string   `json:"name"`
 	Aliases []string `json:"aliases"`
@@ -52,7 +52,7 @@ func listJSON(stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) 
 	return code
 }
 
-// hostTags returns a function for the tags of a host, those of the team lists and
+// hostTags returns a function for the tags of a host, those of the lists and
 // the user's own.
 func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string {
 	var store *tags.Store

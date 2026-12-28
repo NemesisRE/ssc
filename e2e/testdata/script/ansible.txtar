@@ -1,4 +1,4 @@
-# An inventory becomes a team list, without its secrets.
+# An inventory becomes a list, without its secrets.
 stdin inventory.json
 exec ssc export-ansible
 cmp stdout want.yaml

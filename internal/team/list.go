@@ -73,7 +73,7 @@ func Parse(data []byte) (List, error) {
 		return List{}, err
 	}
 	if l.Version != version {
-		return List{}, errors.New(i18n.Tf("ssc does not know version %d of the team list", l.Version))
+		return List{}, errors.New(i18n.Tf("ssc does not know version %d of the list", l.Version))
 	}
 	var wrong []error
 	for _, p := range l.validate() {
@@ -150,28 +150,30 @@ type Named struct {
 type Combined struct {
 	List
 	From  map[string]string // host in lower case -> source that named it first
+	jumps map[string]string // the same for jump hosts
+	order []string          // names of the sources
 	Notes []string          // what the lists disagree about
 }
 
 // Combine merges lists. The first one that sets a value wins. own tells whether
 // the user's config has a name.
 func Combine(lists []Named, own func(name string) bool) Combined {
-	out := Combined{Version: version, From: map[string]string{}}
+	out := Combined{Version: version, From: map[string]string{}, jumps: map[string]string{}}
 	note := func(text string) { out.Notes = append(out.Notes, text) }
 	jumps, hosts, domains := map[string]int{}, map[string]int{}, map[string]string{}
-	jumpFrom := map[string]string{}
 	for _, src := range lists {
+		out.order = append(out.order, src.Name)
 		foreign := map[string]bool{} // names that mean another machine here
 		for _, j := range src.List.JumpHosts {
 			key := strings.ToLower(j.Name)
 			at, ok := jumps[key]
 			if !ok {
 				at = len(out.JumpHosts)
-				jumps[key], jumpFrom[key] = at, src.Name
+				jumps[key], out.jumps[key] = at, src.Name
 				out.JumpHosts = append(out.JumpHosts, JumpHost{Name: j.Name, Address: j.Address, Port: j.Port})
 			} else if o := out.JumpHosts[at]; !strings.EqualFold(o.Address, j.Address) || cmp.Or(o.Port, 22) != cmp.Or(j.Port, 22) {
 				foreign[key] = true
-				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", j.Name, src.Name, jumpFrom[key], src.Name))
+				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", j.Name, src.Name, out.jumps[key], src.Name))
 				continue
 			}
 			for _, d := range j.Domains {
@@ -272,15 +274,15 @@ func JoinTags(list, more []string) (joined, lost []string) {
 	return list, lost
 }
 
-// Render writes the file for ssh. It is read after the user's own files, so what
-// they say wins. own reports names that the user's config has already; these
-// hosts are left out.
-func (l List) Render(own func(name string) bool) string {
+// Render writes the file for ssh with what comes from one of the lists. It is
+// empty if the others or the user have everything already. ssh reads these files
+// after the user's own ones, so what they say wins. own reports names that the
+// user's config has; these hosts are left out.
+func (l Combined) Render(source string, own func(name string) bool) string {
 	var b strings.Builder
-	b.WriteString("# Created by ssc from the team lists. ssc replaces this file, so do not edit it.\n")
 	short := l.shortNames(own)
 	for _, j := range l.JumpHosts {
-		if own(j.Name) {
+		if own(j.Name) || l.jumps[strings.ToLower(j.Name)] != source {
 			continue
 		}
 		names := []string{j.Name}
@@ -294,7 +296,7 @@ func (l List) Render(own func(name string) bool) string {
 		b.WriteString("  ProxyJump none\n")
 	}
 	for _, h := range l.Hosts {
-		if own(h.Name) {
+		if own(h.Name) || l.From[strings.ToLower(h.Name)] != source {
 			continue
 		}
 		names := []string{h.Name}
@@ -323,7 +325,7 @@ func (l List) Render(own func(name string) bool) string {
 		}
 	}
 	for _, j := range l.JumpHosts {
-		if len(j.Domains) == 0 {
+		if len(j.Domains) == 0 || l.jumps[strings.ToLower(j.Name)] != source {
 			continue
 		}
 		var words []string
@@ -333,9 +335,33 @@ func (l List) Render(own func(name string) bool) string {
 		for _, other := range l.JumpHosts { // a jump host never goes through another one
 			words = append(words, "!"+other.Address)
 		}
+		for _, address := range l.exceptions(j, source, own) {
+			words = append(words, "!"+address)
+		}
 		fmt.Fprintf(&b, "\nMatch final host %s\n  ProxyJump %s\n", strings.Join(words, ","), j.Name)
 	}
-	return b.String()
+	if b.Len() == 0 {
+		return ""
+	}
+	return fmt.Sprintf("# Created by ssc from the shared list %s. ssc replaces this file, so do not edit it.\n", source) + b.String()
+}
+
+// exceptions returns the addresses in the domains of a jump host that have to go
+// through another one, as a list further down says. ssh reads the file of that
+// list later, and would take the domain first.
+func (l Combined) exceptions(j JumpHost, source string, own func(string) bool) []string {
+	var out []string
+	for _, h := range l.Hosts {
+		address := strings.ToLower(cmp.Or(h.Address, h.Name))
+		later := slices.Index(l.order, l.From[strings.ToLower(h.Name)]) > slices.Index(l.order, source)
+		if !later || h.Jump == "" || strings.EqualFold(h.Jump, j.Name) || own(h.Name) || slices.Contains(out, address) {
+			continue
+		}
+		if slices.ContainsFunc(j.Domains, func(d string) bool { return strings.HasSuffix(address, "."+strings.ToLower(d)) }) {
+			out = append(out, address)
+		}
+	}
+	return out
 }
 
 // shortNames gives hosts their first label as a name. If it is not clear which

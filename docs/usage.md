@@ -6,7 +6,7 @@
 ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
 ssc list        # print all hosts, with --json for scripts
-ssc check-team hosts.yaml   # check a team list, for example in a pipeline
+ssc check-list hosts.yaml   # check a list, for example in a pipeline
 ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
 ssc help list   # explain a command, the same as ssc list --help
@@ -22,26 +22,26 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check |
-| `x` | [Import and export](team-lists.md#import-and-export), `Esc` leads back |
+| `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
-| `L` | Write the selected host to a team list |
+| `L` | Write the selected host to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import view |
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `Space`, `a`, `L`, `i` | In the import view: select, reachable or all or none, target for the export, Ansible inventory |
 | `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
-| `L`, `w`, `u` | In the view for team lists: choose the list, save, undo |
+| `L`, `w`, `u` | In the view for lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
-| `g` | Team lists, `e` there [edits](team-lists.md#create-and-edit) one |
+| `g` | Lists, `e` there [edits](lists.md#create-and-edit) one |
 | `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 

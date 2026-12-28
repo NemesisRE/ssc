@@ -119,7 +119,7 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import/Export"), i18n.T("Team lists"), i18n.T("Check")}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import/Export"), i18n.T("Shared lists"), i18n.T("Check")}
 	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconFile, iconCheck}
 	var counts []int
 	if m.survey != nil {
@@ -591,7 +591,7 @@ func (m *model) renderList() []string {
 		case m.tab == tabImport && m.imports.scanning:
 			text = i18n.T("looking for hosts …")
 		case m.tab == tabImport && m.query == "" && m.targetList() >= 0:
-			text = i18n.Tf("The team list %s has all hosts that ssc knows.", m.target())
+			text = i18n.Tf("The list %s has all hosts that ssc knows.", m.target())
 		case m.tab == tabImport && m.query == "":
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabCheck && m.query == "":
@@ -706,7 +706,7 @@ func (m *model) detail() []string {
 			lines = append(lines, flow(parts, detailInner)...)
 		}
 		if _, lost := team.JoinTags(m.teamTags(i), m.ownTags(i)); len(lost) > 0 {
-			lines = append(lines, bad.Render(sshconfig.Clean(i18n.Tf("A team list overrides your tag: %s", strings.Join(lost, ", ")))))
+			lines = append(lines, bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
 		if len(h.Aliases) > 0 {
 			title(iconName, i18n.T("Also known as"))

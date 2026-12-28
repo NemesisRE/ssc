@@ -3,6 +3,7 @@ package sshconfig
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,17 +24,31 @@ type Survey struct {
 // BastionFile is the file in which ssc creates jump hosts.
 const BastionFile = "00-ssc-bastions.conf"
 
-// TeamFile is the file that ssc creates from the team lists. ssh reads it after
-// all others but ShortNameFile, so that the user's own patterns win.
-const TeamFile = "zz-ssc-team.conf"
+// ssc writes a file for each shared list, and nothing else goes there. ssh takes
+// the first value it finds and reads files in alphabetical order: these come after
+// all others but ShortNameFile, so that the user's own hosts and patterns win.
+const listFilePrefix = "zz-ssc-shared-"
 
-// IsTeamFile reports whether a path is that of the TeamFile.
-func IsTeamFile(path string) bool { return filepath.Base(path) == TeamFile }
+// singleListFile had all lists in the first previews. It has to go away, because
+// its hosts would otherwise be there twice.
+const singleListFile = "zz-ssc-team.conf"
+
+// ListFile names the file of a list. Its place in the settings comes first, since
+// the first list wins.
+func ListFile(place int, kind, name string) string {
+	return fmt.Sprintf("%s%02d-%s-%s.conf", listFilePrefix, place, kind, name)
+}
+
+// IsListFile reports whether ssc has created a file from a shared list.
+func IsListFile(path string) bool {
+	name := filepath.Base(path)
+	return name == singleListFile || strings.HasPrefix(name, listFilePrefix) && strings.HasSuffix(name, ".conf")
+}
 
 // OfTeamHost reports whether a block holds the values of a single host from a
-// team list. It is a Match block, but nothing that a user would call a pattern.
+// list. It is a Match block, but nothing that a user would call a pattern.
 func (b Block) OfTeamHost() bool {
-	return b.Match && IsTeamFile(b.File) && slices.Contains(b.Patterns, "originalhost")
+	return b.Match && IsListFile(b.File) && slices.Contains(b.Patterns, "originalhost")
 }
 
 // Bastion is a jump host that the config sends connections through.

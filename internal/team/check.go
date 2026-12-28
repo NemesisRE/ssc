@@ -153,7 +153,7 @@ func Check(data []byte, together ...List) (List, []Finding) {
 	}
 	var found []problem
 	if l.Version != version {
-		found = []problem{{field: "version", text: i18n.Tf("ssc does not know version %d of the team list", l.Version)}}
+		found = []problem{{field: "version", text: i18n.Tf("ssc does not know version %d of the list", l.Version)}}
 	} else {
 		found = append(l.validate(), l.lint(jumps)...)
 	}

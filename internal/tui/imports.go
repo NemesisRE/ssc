@@ -22,7 +22,7 @@ import (
 // imports is what the import tab knows. It is empty until the tab is opened.
 type imports struct {
 	rows     []importRow
-	target   string // the team list that rows were picked for, or ""
+	target   string // the list that rows were picked for, or ""
 	known    int    // hosts that are in the config already
 	skipped  int    // entries that cannot be read
 	errs     []string
@@ -37,8 +37,8 @@ type importRow struct {
 	picked   bool
 	decided  bool // by the user, so a check changes nothing
 	settings sshconfig.Settings
-	own      *team.Host // from the user's config, for a team list or a file
-	ofTeam   bool       // own comes from a team list, so its user is meant for all
+	own      *team.Host // from the user's config, for a list or a file
+	ofTeam   bool       // own comes from a list, so its user is meant for all
 }
 
 type (
@@ -147,7 +147,7 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	case fileTarget:
 		text = i18n.Tf("%d hosts can go to a file", len(m.imports.rows))
 	default:
-		text = i18n.Tf("%d hosts are missing in the team list %s", len(m.imports.rows), t)
+		text = i18n.Tf("%d hosts are missing in the list %s", len(m.imports.rows), t)
 	}
 	if m.imports.skipped > 0 {
 		text += ", " + i18n.Tf("%d hashed or unusable", m.imports.skipped)

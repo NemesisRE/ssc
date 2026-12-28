@@ -87,7 +87,7 @@ func (m *model) actions() []action {
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab == tabImport, 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'w', true, i18n.T("tunnel"))
-	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a team list"))
+	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all connections"))
@@ -100,7 +100,7 @@ func (m *model) actions() []action {
 	}
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
-	every('g', true, i18n.Tf("view: %s", i18n.T("Team lists")))
+	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('x', true, i18n.Tf("view: %s", i18n.T("Import/Export")))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))

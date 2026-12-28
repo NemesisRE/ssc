@@ -19,7 +19,7 @@ func TestTeamList(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	created := filepath.Join(dir, "config.d", "zz-ssc-team.conf")
+	created := filepath.Join(dir, "config.d", "zz-ssc-shared-01-file-hosts.conf")
 	const first = `version: 1
 jump_hosts:
   - {name: gate, address: gate.example.com}
@@ -29,7 +29,7 @@ hosts:
 	write(first)
 
 	typed(m, "g", "n", list, "enter")
-	if !strings.Contains(m.status, "New version of the team lists: hosts") {
+	if !strings.Contains(m.status, "New version of the lists: hosts") {
 		t.Fatalf("status %q", m.status)
 	}
 	if _, err := os.Stat(created); err == nil {
@@ -40,11 +40,11 @@ hosts:
 		t.Fatalf("no preview:\n%s", s)
 	}
 	typed(m, "down", "enter")
-	if !strings.Contains(m.status, "Team list hosts taken over") {
+	if !strings.Contains(m.status, "List hosts taken over") {
 		t.Fatalf("status %q", m.status)
 	}
 	m.selectHost("db01")
-	if s := screen(m); !strings.Contains(s, "team hosts") || current(m) != "db01" || !strings.Contains(s, "2222") {
+	if s := screen(m); !strings.Contains(s, "list hosts") || current(m) != "db01" || !strings.Contains(s, "2222") {
 		t.Errorf("host is not there:\n%s", s)
 	}
 	if len(m.survey.Patterns) != 1 {
@@ -86,6 +86,87 @@ hosts:
 	}
 	if _, err := os.Stat(created); err == nil {
 		t.Error("the file must go away")
+	}
+}
+
+// Each list has its own file. What does not fit the settings any more goes away.
+func TestFilePerList(t *testing.T) {
+	const old = "Host old01 old01.example.com\n  HostName old01.example.com\n"
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n")
+	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
+	put := func(path, text string) string {
+		t.Helper()
+		path = filepath.Join(dir, path)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	files := func() string {
+		t.Helper()
+		found, err := filepath.Glob(filepath.Join(dir, "config.d", "zz-*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range found {
+			found[i] = filepath.Base(found[i])
+		}
+		return strings.Join(found, " ")
+	}
+	put("config.d/zz-ssc-team.conf", old)
+	typed(m, "r")
+	m.status = ""
+	if s := screen(m); !strings.Contains(s, "SSH files of shared lists are outdated: g") {
+		t.Errorf("no hint:\n%s", s)
+	}
+	for _, name := range []string{"db", "infra"} {
+		typed(m, "g", "n", put(name+".yaml", "version: 1\nhosts: [{name: "+name+"01.example.com}]\n"), "enter")
+		m.status = ""
+		if s := screen(m); !strings.Contains(s, "New version of a shared list: g") {
+			t.Errorf("no hint:\n%s", s)
+		}
+		typed(m, "g")
+		m.menu.cursor = len(m.team.lists) - 1
+		typed(m, "enter", "down", "enter")
+	}
+	if got := files(); got != "zz-ssc-shared-01-file-db.conf zz-ssc-shared-02-file-infra.conf" {
+		t.Fatalf("files %q", got)
+	}
+	if m.status = ""; strings.Contains(screen(m), ": g ") || len(m.survey.Hosts) != 3 {
+		t.Errorf("%d hosts:\n%s", len(m.survey.Hosts), screen(m))
+	}
+
+	typed(m, "g", "d", "down", "enter")
+	if got := files(); got != "zz-ssc-shared-01-file-infra.conf" {
+		t.Errorf("after the removal of the first list: %q, %s", got, m.status)
+	}
+
+	put("config.d/zz-ssc-shared-07-git-gone.conf", old)
+	typed(m, "r")
+	for _, key := range []string{"e", "l", "d"} { // that row is no list
+		typed(m, "g")
+		m.menu.cursor = 1
+		typed(m, key)
+	}
+	typed(m, "g")
+	m.menu.cursor = 1
+	if typed(m, "enter"); !strings.Contains(screen(m), "zz-ssc-shared-07-git-gone.conf goes away.") {
+		t.Errorf("does not say what goes away:\n%s", screen(m))
+	}
+	typed(m, "down", "enter")
+	if got := files(); got != "zz-ssc-shared-01-file-infra.conf" {
+		t.Errorf("left %q", got)
+	}
+
+	// Removed by hand from the settings.
+	put("ssc.yaml", "")
+	m.reloadTeam()
+	typed(m, "g", "down", "enter", "down", "enter")
+	if got := files(); got != "" || len(m.survey.Hosts) != 1 || m.news() != "" {
+		t.Errorf("left %q, %d hosts, %q", got, len(m.survey.Hosts), m.status)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf")); err != nil || strings.Contains(string(data), "infra") {
+		t.Error("a host of a list in a file of the user")
 	}
 }
 
@@ -272,7 +353,7 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
 	typed(m, "x", "L", "down", "down", "enter", "a", "enter")
 	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
-		t.Errorf("only the user of the team list goes along unasked:\n%s", s)
+		t.Errorf("only the user of the list goes along unasked:\n%s", s)
 	}
 }
 

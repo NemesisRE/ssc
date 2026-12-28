@@ -13,7 +13,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// exportAnsible turns the output of `ansible-inventory --list` into a team list.
+// exportAnsible turns the output of `ansible-inventory --list` into a list.
 func exportAnsible(in io.Reader, stdout, stderr io.Writer) int {
 	list, skipped, err := team.FromAnsible(in)
 	for _, s := range skipped {
@@ -40,10 +40,10 @@ type finding struct {
 	Message  string `json:"message"`
 }
 
-// checkTeam checks the files of team lists.
+// checkTeam checks the files of lists.
 func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Writer) int {
 	if len(files) == 0 {
-		return fail(stderr, errors.New(i18n.T("which file? For example: ssc check-team hosts.yaml")))
+		return fail(stderr, errors.New(i18n.T("which file? For example: ssc check-list hosts.yaml")))
 	}
 	texts, lists := make([][]byte, len(files)), make([]team.Named, len(files))
 	for i, file := range files {

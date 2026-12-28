@@ -60,7 +60,7 @@ exec ssc internal-complete + -F missing ssh
 # The script works in a real Bash, also in the old one of macOS.
 [unix] [exec:bash] exec bash tab.sh
 [unix] [exec:bash] stdout '^web01 web01\.example\.com$'
-[unix] [exec:bash] stdout '^check check-team completion$'
+[unix] [exec:bash] stdout '^check check-list completion$'
 
 -- tab.sh --
 eval "$(ssc completion bash)"

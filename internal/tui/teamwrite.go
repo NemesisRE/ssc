@@ -20,11 +20,11 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// publishedMsg tells how saving a change in a team list went.
+// publishedMsg tells how saving a change in a list went.
 type publishedMsg struct {
 	name   string // of the list
 	branch string
-	draft  bool // the changes of the view for team lists
+	draft  bool // the changes of the view for lists
 	err    error
 }
 
@@ -53,13 +53,13 @@ func (p *publishing) Run() error {
 	return err
 }
 
-// shareHost offers to write the selected host to a team list.
+// shareHost offers to write the selected host to a list.
 func (m *model) shareHost() tea.Cmd {
 	i, ok := m.selected()
 	if !ok {
 		return nil
 	}
-	if sshconfig.IsTeamFile(m.survey.Hosts[i].File) {
+	if sshconfig.IsListFile(m.survey.Hosts[i].File) {
 		return m.changeTeamHost(i, false)
 	}
 	h, err := m.shared(i)
@@ -73,13 +73,13 @@ func (m *model) shareHost() tea.Cmd {
 			h.Aliases = append(h.Aliases, n)
 		}
 	}
-	d := &menu{title: i18n.Tf("Add %s to a team list", m.survey.Hosts[i].Name), help: menuHelp()}
+	d := &menu{title: i18n.Tf("Add %s to a list", m.survey.Hosts[i].Name), help: menuHelp()}
 	for at, l := range m.team.lists {
 		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return m.shareForm(at, nil, h) }})
 	}
 	switch {
 	case len(m.team.lists) == 0:
-		m.say(i18n.T("There is no team list yet, g adds one."), false)
+		m.say(i18n.T("There is no list yet, g adds one."), false)
 	case len(d.items) == 1:
 		return d.items[0].run()
 	default:
@@ -117,7 +117,7 @@ func (m *model) shared(host int) (team.Host, error) {
 func setRoute(h *team.Host, s sshconfig.Settings) error {
 	hops := sshconfig.JumpHosts(s.ProxyJump)
 	if len(hops) > 1 {
-		return errors.New(i18n.Tf("%s goes through several jump hosts, which a team list cannot describe.", h.Name))
+		return errors.New(i18n.Tf("%s goes through several jump hosts, which a list cannot describe.", h.Name))
 	}
 	if h.Jump = ""; len(hops) == 1 {
 		h.Jump = hops[0]
@@ -135,7 +135,7 @@ func (m *model) changeTeamHost(host int, remove bool) tea.Cmd {
 		return l.source.Name == m.team.combined.From[strings.ToLower(h.Name)]
 	})
 	if !ok || at < 0 {
-		m.say(i18n.T("This comes from a team list, please change it there."), true)
+		m.say(i18n.T("This comes from a list, please change it there."), true)
 		return nil
 	}
 	l := m.team.lists[at]
@@ -166,9 +166,9 @@ func otherUser(s sshconfig.Settings) string {
 // teamHostForm asks for the values of a host in a list, whose state is now. then
 // gets the change.
 func (m *model) teamHostForm(l teamList, now team.List, old *team.Host, v team.Host, then func(team.Change)) tea.Cmd {
-	f := &form{title: i18n.Tf("New host in the team list %s", l.source.Name), info: i18n.T("Everybody who uses the list gets this host. Your own entry stays.")}
+	f := &form{title: i18n.Tf("New host in the list %s", l.source.Name), info: i18n.T("Everybody who uses the list gets this host. Your own entry stays.")}
 	if old != nil {
-		f.title, f.info = i18n.Tf("Edit %s in the team list %s", old.Name, l.source.Name), i18n.T("Everybody who uses the list gets the change.")
+		f.title, f.info = i18n.Tf("Edit %s in the list %s", old.Name, l.source.Name), i18n.T("Everybody who uses the list gets the change.")
 	}
 	port := ""
 	if v.Port != 0 {
@@ -266,7 +266,7 @@ func (m *model) askPublish(at int, c team.Edit, notes ...string) {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
-	d := &menu{title: i18n.Tf("Change the team list %s?", l.source.Name), help: menuHelp(), items: []menuItem{
+	d := &menu{title: i18n.Tf("Change the list %s?", l.source.Name), help: menuHelp(), items: []menuItem{
 		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
 	}}
 	switch {

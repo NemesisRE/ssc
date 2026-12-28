@@ -112,7 +112,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return exitOK
 	case "export-ansible":
 		return exportAnsible(os.Stdin, stdout, stderr)
-	case "check-team":
+	case "check-list":
 		return checkTeam(rest, set, os.Stdin, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "ssc", version)

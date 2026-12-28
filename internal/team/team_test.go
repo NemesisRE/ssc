@@ -180,7 +180,8 @@ func TestRender(t *testing.T) {
 	l := parse(t, example+`  - {name: web02.example.com, user: deploy}
   - {name: mine.example.com, user: wrong}
 `)
-	text := l.Render(func(n string) bool { return n == "mine.example.com" })
+	mine := func(n string) bool { return n == "mine.example.com" }
+	text := Combine([]Named{{"infra", l}}, mine).Render("infra", mine)
 	if strings.Contains(text, "mine") {
 		t.Error("a host of the user must stay away from the lists")
 	}
@@ -209,6 +210,54 @@ func TestRender(t *testing.T) {
 			if has := strings.Contains("\n"+strings.ReplaceAll(string(out), "\r", ""), "\n"+line); has == not {
 				t.Errorf("%s: %q", host, w)
 			}
+		}
+	}
+}
+
+// Every list has a file of its own, and ssh still finds what the lists say together.
+func TestRenderSeveral(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("needs ssh")
+	}
+	first := parse(t, `version: 1
+jump_hosts: [{name: gate, address: gate.example.com, domains: [example.com]}]
+hosts:
+  - {name: web01.example.com}
+  - {name: shop.example.org}
+`)
+	second := parse(t, `version: 1
+jump_hosts: [{name: inner, address: inner.example.net}]
+hosts:
+  - {name: db01.example.com, jump: inner}
+  - {name: db02.example.com}
+  - {name: mine.example.com, jump: inner}
+  - {name: web01.example.com, port: 2222}
+  - {name: shop.example.net}
+`)
+	own := func(n string) bool { return n == "mine.example.com" }
+	all := Combine([]Named{{"first", first}, {"second", second}, {"empty", List{}}}, own)
+	one, two := all.Render("first", own), all.Render("second", own)
+	if strings.Contains(one, "Host db01") || strings.Contains(two, "Host web01") || !strings.HasPrefix(two, "# Created by ssc from the shared list second.") {
+		t.Errorf("hosts in the wrong file:\n%s\n%s", one, two)
+	}
+	if got := all.Render("empty", own); got != "" {
+		t.Errorf("a file for nothing: %q", got)
+	}
+	file := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(file, []byte(one+two), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]string{
+		"db01":             "proxyjump inner", // not the domain of the first list
+		"db02":             "proxyjump gate",
+		"web01":            "port 2222",
+		"mine.example.com": "proxyjump gate",
+		"shop_example.org": "hostname shop.example.org", // short names look at all lists
+		"shop_example.net": "hostname shop.example.net",
+	} {
+		out, err := exec.Command("ssh", "-G", "-F", file, "--", host).CombinedOutput()
+		if err != nil || !strings.Contains("\n"+string(out), "\n"+want) {
+			t.Errorf("%s: no %q, %v\n%s", host, want, err, one+two)
 		}
 	}
 }
@@ -768,7 +817,7 @@ hosts:
 	if len(got.Notes) != 3 {
 		t.Errorf("notes %q", got.Notes)
 	}
-	text := got.Render(func(n string) bool { return n == "store" })
+	text := got.Render("a", func(n string) bool { return n == "store" })
 	for _, want := range []string{
 		"Host web01 web01.example.com shop 192.0.2.7\n", "Match final originalhost web01,web01.example.com,shop,192.0.2.7\n  ProxyJump gate\n",
 	} {

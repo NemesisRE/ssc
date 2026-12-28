@@ -15,13 +15,13 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// The import tab can also fill a team list or a file. It then shows what the list
+// The import tab can also fill a list or a file. It then shows what the list
 // lacks, or everything for a file, including hosts of the user's own config.
 
 // fileTarget stands for a file. No list can have this name.
 const fileTarget = "\x00file"
 
-// target is the team list that the import tab fills, fileTarget, or "" for the
+// target is the list that the import tab fills, fileTarget, or "" for the
 // own config.
 func (m *model) target() string {
 	if m.importTarget != fileTarget && m.targetList() < 0 {
@@ -75,7 +75,7 @@ func (m *model) askTarget() {
 		if !l.known() {
 			continue // nobody knows what it lacks
 		}
-		add(l.source.Name, i18n.Tf("team list %s", l.source.Name))
+		add(l.source.Name, i18n.Tf("list %s", l.source.Name))
 	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
 	m.openMenu(d)
@@ -126,13 +126,13 @@ func (m *model) importKnown() (have map[string]bool, own []importRow) {
 		var err error
 		source := i18n.T("your SSH config")
 		t, ofTeam := m.teamHost(i)
-		switch ofTeam = ofTeam && sshconfig.IsTeamFile(h.File); {
+		switch ofTeam = ofTeam && sshconfig.IsListFile(h.File); {
 		case !ofTeam:
 			t, err = m.shared(i)
 		case !file:
-			continue // from one team list into another is not for ssc to decide
+			continue // from one list into another is not for ssc to decide
 		default:
-			source = i18n.Tf("team list %s", m.team.combined.From[strings.ToLower(t.Name)])
+			source = i18n.Tf("list %s", m.team.combined.From[strings.ToLower(t.Name)])
 		}
 		if err != nil || have[strings.ToLower(t.Name)] || t.Address != "" && have[strings.ToLower(t.Address)] {
 			continue

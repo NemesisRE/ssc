@@ -15,7 +15,7 @@ color_theme: one-dark-pro # see below
 nerd_font: false          # icons, arrows and round ends
 ansible_inventory: ""     # file or folder for the import
 check_reachability: true  # check by itself which hosts answer
-team_lists:               # the first one wins
+lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
     path: hosts.yaml      # file in the repository, this is the default
@@ -49,7 +49,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | :--- | :--- | :--- |
 | Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
-| Team lists in use | `$XDG_DATA_HOME/ssc/team` | as above |
+| Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |

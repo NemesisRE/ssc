@@ -4,37 +4,59 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
-// Team plans the file with the hosts from the team lists. Without text, the file
-// goes away.
-func (e Editor) Team(text string) (*Plan, error) {
-	path := e.Survey.Config.IncludedFile(sshconfig.TeamFile)
-	if path == "" {
+// Lists plans the files with the hosts from the shared lists, by name. All others
+// that ssc once wrote for lists go away.
+func (e Editor) Lists(files map[string]string) (*Plan, error) {
+	some := e.Survey.Config.IncludedFile(sshconfig.ListFile(1, "file", "x"))
+	if some == "" {
 		return nil, ErrNoInclude
 	}
-	p := &Plan{Wide: true}           // the lists can have patterns
-	before, err := os.ReadFile(path) //nolint:gosec // ssc's own file in the SSH folder
+	folder := filepath.Dir(some)
+	entries, err := os.ReadDir(folder)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	c := FileChange{Path: path, before: before, exists: err == nil, after: []byte(text), remove: text == ""}
-	if (c.exists || !c.remove) && (c.remove || !c.exists || !bytes.Equal(before, c.after)) {
-		p.Changes = []FileChange{c}
+	names := slices.Collect(maps.Keys(files))
+	for _, entry := range entries {
+		if _, wanted := files[entry.Name()]; !wanted && !entry.IsDir() && sshconfig.IsListFile(entry.Name()) {
+			names = append(names, entry.Name())
+		}
+	}
+	slices.Sort(names)
+	p := &Plan{Wide: true} // lists can have patterns
+	for _, name := range names {
+		text, wanted := files[name]
+		c := FileChange{Path: filepath.Join(folder, name), after: []byte(text), remove: !wanted}
+		c.before, err = os.ReadFile(c.Path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if c.remove {
+			p.Preview += i18n.Tf("%s goes away.", name) + "\n"
+		}
+		if c.exists = err == nil; c.remove || !c.exists || !bytes.Equal(c.before, c.after) {
+			p.Changes = append(p.Changes, c)
+		}
 	}
 	return p, nil
 }
 
 // Own returns a function that reports whether the user's config has a name, apart
-// from the team lists.
+// from the shared lists.
 func (e Editor) Own() func(name string) bool {
 	names := map[string]bool{}
 	for _, b := range e.Survey.Config.Blocks {
-		if b.Match || sshconfig.IsTeamFile(b.File) {
+		if b.Match || sshconfig.IsListFile(b.File) {
 			continue
 		}
 		for _, n := range namesOf(b) {

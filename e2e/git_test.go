@@ -69,19 +69,19 @@ Host git.example.com
 	add := func(host string) {
 		t.Helper()
 		term.send("n")
-		term.sees("New in the team list hosts")
+		term.sees("New in the list hosts")
 		term.send(enter)
-		term.sees("New host in the team list hosts")
+		term.sees("New host in the list hosts")
 		term.send(host, enter)
 		term.sees("1 changes, w saves them.")
 		term.send("w")
-		term.sees("Change the team list hosts?")
+		term.sees("Change the list hosts?")
 	}
 	add("web01.example.com")
 	term.pick("Save for everybody at once")
 	term.sees("Use the new version of hosts")
 	term.pick("Take over")
-	term.sees("Team list hosts taken over")
+	term.sees("List hosts taken over")
 	if got := git("show", "main:hosts.yaml"); !strings.Contains(got, "web01.example.com") {
 		t.Errorf("list:\n%s", got)
 	}
@@ -100,7 +100,7 @@ Host git.example.com
 	term.send(enter)
 	term.sees("Not saved yet", "+ db01.example.com")
 	term.send("w")
-	term.sees("Change the team list hosts?")
+	term.sees("Change the list hosts?")
 	term.pick("Save on a branch of its own")
 	term.sees("-> ssc/", "Press Enter")
 	term.send(enter)
@@ -119,14 +119,14 @@ Host git.example.com
 	// After the merge, the next start offers the new version.
 	git("update-ref", "refs/heads/main", branch)
 	term = openSSC(t, dir, config)
-	term.sees("New version of the team lists: hosts")
+	term.sees("New version of the lists: hosts")
 	term.send("g", enter)
 	term.sees("+ db01.example.com")
 	term.pick("Take over")
-	term.sees("Team list hosts taken over", "db01")
+	term.sees("List hosts taken over", "db01")
 	term.send("q")
 	term.exits()
-	if got := read(t, filepath.Join(dir, "config.d", "zz-ssc-team.conf")); !strings.Contains(got, "db01.example.com") {
+	if got := read(t, filepath.Join(dir, "config.d", "zz-ssc-shared-01-git-hosts.conf")); !strings.Contains(got, "db01.example.com") {
 		t.Errorf("for ssh:\n%s", got)
 	}
 }

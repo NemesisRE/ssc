@@ -16,7 +16,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/team"
 )
 
-// The view for team lists shows one whole list, also what the user does not use
+// The view for lists shows one whole list, also what the user does not use
 // yet. Changes are collected in a draft and saved together, as one commit or one
 // new file.
 
@@ -141,7 +141,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 	i, selected := m.selected()
 	switch name {
 	case "n":
-		m.openMenu(&menu{title: i18n.Tf("New in the team list %s", l.source.Name), help: menuHelp(), items: []menuItem{
+		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), help: menuHelp(), items: []menuItem{
 			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, team.Host{}) }},
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
 		}})
@@ -182,7 +182,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 
 // teamListMenu chooses the list of the view.
 func (m *model) teamListMenu() *menu {
-	d := &menu{title: i18n.T("Edit which team list?"), help: menuHelp()}
+	d := &menu{title: i18n.T("Edit which list?"), help: menuHelp()}
 	for i, l := range m.team.lists {
 		label := stateMark(l.source.Name == m.edited().source.Name) + l.source.Name
 		if n := len(l.edits); n > 0 {
@@ -271,12 +271,12 @@ func (m *model) draftHost(old *team.Host, v team.Host) tea.Cmd {
 // draftJump asks for a jump host.
 func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 	l := m.edited()
-	f := &form{title: i18n.Tf("New jump host in the team list %s", l.source.Name), info: i18n.T("Logins of everybody who uses the list go through it.")}
+	f := &form{title: i18n.Tf("New jump host in the list %s", l.source.Name), info: i18n.T("Logins of everybody who uses the list go through it.")}
 	var v team.JumpHost
 	port := ""
 	if old != nil {
 		v = *old
-		f.title = i18n.Tf("Edit %s in the team list %s", old.Name, l.source.Name)
+		f.title = i18n.Tf("Edit %s in the list %s", old.Name, l.source.Name)
 		if v.Port != 0 {
 			port = strconv.Itoa(v.Port)
 		}
@@ -343,7 +343,7 @@ func (m *model) emptyTeamText() string {
 	l := m.edited()
 	switch {
 	case l == nil:
-		return i18n.T("No team list yet, n adds one")
+		return i18n.T("No list yet, n adds one")
 	case l.missing:
 		return i18n.T("This list does not exist yet. n adds the first entry, w creates the file.")
 	case !l.known():

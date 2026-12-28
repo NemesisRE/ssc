@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -22,14 +23,15 @@ import (
 // maxTeamHosts limits the hosts in the preview. Jump hosts are always shown.
 const maxTeamHosts = 200
 
-// teamState is what the interface knows of the team lists.
+// teamState is what the interface knows of the lists.
 type teamState struct {
-	edit     string // name of the list in the view for team lists
+	edit     string // name of the list in the view for lists
 	dir      string // where ssc keeps them, empty if there is no place
 	lists    []teamList
 	fetching bool
 	combined team.Combined
 	hosts    map[string]team.Host // by name in lower case
+	outdated bool                 // the files for ssh do not fit the lists
 }
 
 // teamList is one source.
@@ -87,6 +89,50 @@ func (m *model) combineTeam() {
 	for _, h := range m.team.combined.Hosts {
 		m.team.hosts[strings.ToLower(h.Name)] = h
 	}
+	p, _, err := m.planLists(-1, nil)
+	m.team.outdated = err == nil && len(p.Changes) > 0
+}
+
+// planLists plans one file for ssh per list in use, with another list in the place
+// of at. A nil list leaves it out.
+func (m *model) planLists(at int, list *team.List) (*edit.Plan, team.Combined, error) {
+	own, all := m.editor().Own(), m.combineWith(at, list)
+	files, place := map[string]string{}, 0
+	for i, l := range m.team.lists {
+		if i == at && list == nil {
+			continue
+		}
+		place++
+		if text := all.Render(l.source.Name, own); text != "" {
+			files[sshconfig.ListFile(place, l.source.Kind(), l.source.Name)] = text
+		}
+	}
+	p, err := m.editor().Lists(files)
+	return p, all, err
+}
+
+// updateListFiles brings the files for ssh in line with the lists, for example
+// after a change of the settings by hand.
+func (m *model) updateListFiles() tea.Cmd {
+	p, _, err := m.planLists(-1, nil)
+	return m.confirm(i18n.T("Update the SSH files of the shared lists?"), i18n.T("Update"), p, err, func() string {
+		return i18n.T("The SSH files fit the lists again")
+	})
+}
+
+func (m *model) newLists() bool {
+	return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return l.next != nil })
+}
+
+// news says what waits for the user in the menu of the lists.
+func (m *model) news() string {
+	switch {
+	case m.newLists():
+		return i18n.T("New version of a shared list")
+	case m.team.outdated:
+		return i18n.T("SSH files of shared lists are outdated")
+	}
+	return ""
 }
 
 // combineWith merges the lists in use, with another one in the place of at. A
@@ -121,9 +167,9 @@ func (m *model) teamTags(host int) []string {
 // sourceName is the file of a host, or the list that it comes from.
 func (m *model) sourceName(host int) string {
 	file := m.survey.Hosts[host].File
-	if sshconfig.IsTeamFile(file) {
+	if sshconfig.IsListFile(file) {
 		if h, ok := m.teamHost(host); ok {
-			return i18n.Tf("team %s", m.team.combined.From[strings.ToLower(h.Name)])
+			return i18n.Tf("list %s", m.team.combined.From[strings.ToLower(h.Name)])
 		}
 	}
 	return baseName(file)
@@ -134,13 +180,13 @@ func (m *model) addTeamTags(d *menu, host int) {
 	if len(list) == 0 {
 		return
 	}
-	d.items = append(d.items, menuItem{label: i18n.T("From a team list"), heading: true})
+	d.items = append(d.items, menuItem{label: i18n.T("From a list"), heading: true})
 	for _, t := range list {
 		d.items = append(d.items, menuItem{label: "  " + t, heading: true})
 	}
 }
 
-// teamConflict returns the tag of a team list that excludes text.
+// teamConflict returns the tag of a list that excludes text.
 func (m *model) teamConflict(names []string, text string) string {
 	for _, n := range names {
 		var conflict *tags.ConflictError
@@ -273,7 +319,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 	}
 	switch {
 	case len(fresh) > 0:
-		m.say(i18n.Tf("New version of the team lists: %s. g shows what changes.", strings.Join(fresh, ", ")), false)
+		m.say(i18n.Tf("New version of the lists: %s. g shows what changes.", strings.Join(fresh, ", ")), false)
 	case len(failed) > 0:
 		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
 	case created >= 0:
@@ -282,7 +328,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 			_ = m.editTeamList(created)
 		}
 	case msg.loud:
-		m.say(i18n.T("The team lists are up to date."), false)
+		m.say(i18n.T("The lists are up to date."), false)
 	}
 	if m.menu != nil && m.menu.title == teamTitle() { // shows the old state
 		cursor := m.menu.cursor
@@ -291,7 +337,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 	}
 }
 
-func teamTitle() string { return i18n.T("Team lists") }
+func teamTitle() string { return i18n.T("Shared lists") }
 
 func (m *model) teamMenu() *menu {
 	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, e edit, r refresh, l log in, d stop using, Esc closes")}
@@ -304,11 +350,16 @@ func (m *model) teamMenu() *menu {
 		m.move(-m.rowCount())
 		return nil, true
 	}
+	defer func() {
+		if m.team.outdated && !m.newLists() { // taking over a list updates all files
+			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists, Enter updates them"), run: m.updateListFiles})
+		}
+	}()
 	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
 	if len(m.team.lists) == 0 {
 		d.help = i18n.T("n new, Esc closes")
 		d.keys = []menuKey{add}
-		d.items = []menuItem{{label: i18n.T("No team list yet, n adds one"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
+		d.items = []menuItem{{label: i18n.T("No list yet, n adds one"), run: func() tea.Cmd { m.askTeamList(); return nil }}}
 		return d
 	}
 	for i, l := range m.team.lists {
@@ -328,12 +379,20 @@ func (m *model) teamMenu() *menu {
 		}
 		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, run: func() tea.Cmd { return m.takeOver(i) }})
 	}
+	onList := func(do func(int) tea.Cmd) func(int) tea.Cmd {
+		return func(i int) tea.Cmd {
+			if i >= len(m.team.lists) { // the row about the files
+				return nil
+			}
+			return do(i)
+		}
+	}
 	d.keys = []menuKey{
 		add,
-		{key: 'e', text: i18n.T("edit"), start: m.editTeamList},
+		{key: 'e', text: i18n.T("edit"), start: onList(m.editTeamList)},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
-		{key: 'l', text: i18n.T("log in"), start: m.loginTeam},
-		{key: 'd', text: i18n.T("stop using"), start: m.removeTeamList},
+		{key: 'l', text: i18n.T("log in"), start: onList(m.loginTeam)},
+		{key: 'd', text: i18n.T("stop using"), start: onList(m.removeTeamList)},
 	}
 	for _, l := range m.team.lists {
 		if l.err != "" {
@@ -353,17 +412,16 @@ func (m *model) takeOver(i int) tea.Cmd {
 		if l.err != "" {
 			m.say(l.err, true)
 		} else {
-			m.say(i18n.Tf("The team list %s is up to date.", l.source.Name), false)
+			m.say(i18n.Tf("The list %s is up to date.", l.source.Name), false)
 		}
 		return nil
 	}
-	if m.survey.Config.IncludedFile(sshconfig.TeamFile) == "" {
-		return m.askSetup()
-	}
 	next := *l.next
-	all := m.combineWith(i, &next)
-	p, err := m.editor().Team(all.Render(m.editor().Own()))
-	if err == nil {
+	p, all, err := m.planLists(i, &next)
+	switch {
+	case errors.Is(err, edit.ErrNoInclude):
+		return m.askSetup()
+	case err == nil:
 		p.Preview = teamPreview(next, l.used, all.Notes)
 	}
 	return m.confirm(i18n.Tf("Use the new version of %s?", l.source.Name), i18n.T("Take over"), p, err, func() string {
@@ -373,7 +431,7 @@ func (m *model) takeOver(i int) tea.Cmd {
 		m.team.lists[i].next = nil
 		m.openTeam()
 		m.clamp()
-		return i18n.Tf("Team list %s taken over", l.source.Name)
+		return i18n.Tf("List %s taken over", l.source.Name)
 	})
 }
 
@@ -407,21 +465,17 @@ func (m *model) removeTeamList(i int) tea.Cmd {
 		if err != nil {
 			return oneLine(err.Error())
 		}
-		return i18n.Tf("Team list %s is no longer used", l.source.Name)
+		return i18n.Tf("List %s is no longer used", l.source.Name)
 	}
 	if l.since.IsZero() {
 		m.say(forget(), false)
 		return nil
 	}
-	all, text := m.combineWith(i, nil), ""
-	if len(all.JumpHosts)+len(all.Hosts) > 0 {
-		text = all.Render(m.editor().Own())
-	}
-	p, err := m.editor().Team(text)
+	p, _, err := m.planLists(i, nil)
 	if err == nil {
 		p.Preview = i18n.Tf("Its %d hosts go away. The list itself stays as it is.", len(l.used.Hosts))
 	}
-	return m.confirm(i18n.Tf("Stop using the team list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
+	return m.confirm(i18n.Tf("Stop using the list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
 }
 
 // reloadTeam reads the settings again after a change.

@@ -36,7 +36,7 @@ type Config struct {
 	// CheckReachability is nil if it is not set, which means yes.
 	CheckReachability *bool `yaml:"check_reachability"`
 
-	TeamLists []TeamList `yaml:"team_lists"` // the first one wins
+	TeamLists []TeamList `yaml:"lists"` // the first one wins
 }
 
 // ChecksReachability reports whether ssc checks hosts by itself.
@@ -137,7 +137,7 @@ func Load(path string) (Config, error) {
 	c.TeamLists = slices.DeleteFunc(c.TeamLists, func(t TeamList) bool {
 		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
 		if wrong == nil && names[key] {
-			wrong = errors.New(i18n.Tf("There are two team lists with the name %s", t.Name))
+			wrong = errors.New(i18n.Tf("There are two lists with the name %s", t.Name))
 		}
 		names[key] = true
 		if wrong != nil {
