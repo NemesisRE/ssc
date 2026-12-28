@@ -43,7 +43,8 @@ type JumpHost struct {
 // Host is a machine, by its full name.
 type Host struct {
 	Name    string   `yaml:"name"`
-	Address string   `yaml:"address,omitempty"` // if it differs from the name
+	Address string   `yaml:"address,omitempty"`      // if it differs from the name
+	Aliases []string `yaml:"aliases,omitempty,flow"` // further names or IP addresses
 	Port    int      `yaml:"port,omitempty"`
 	User    string   `yaml:"user,omitempty"` // only for one that everybody shares
 	Jump    string   `yaml:"jump,omitempty"`
@@ -92,6 +93,9 @@ func Parse(data []byte) (List, error) {
 	}
 	for _, h := range l.Hosts {
 		once(h.Name)
+		for _, a := range h.Aliases {
+			once(a)
+		}
 		wrong = append(wrong, h.Check()...)
 	}
 	if len(wrong) > 0 {
@@ -128,6 +132,9 @@ func (h Host) Check() []error {
 	c := checker{name: h.Name}
 	c.want(isAddress(h.Name), "name", h.Name)
 	c.want(h.Address == "" || isAddress(h.Address), "address", h.Address)
+	for _, a := range h.Aliases {
+		c.want(isAddress(a), "aliases", a)
+	}
 	c.want(validPort(h.Port), "port", fmt.Sprint(h.Port))
 	c.want(h.User == "" || validUser.MatchString(h.User), "user", h.User)
 	c.want(h.Jump == "" || validName.MatchString(h.Jump), "jump", h.Jump)
@@ -199,7 +206,7 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 			at, ok := hosts[key]
 			if !ok {
 				hosts[key], out.From[key] = len(out.Hosts), src.Name
-				h.Tags = slices.Clone(h.Tags)
+				h.Tags, h.Aliases = slices.Clone(h.Tags), slices.Clone(h.Aliases)
 				out.Hosts = append(out.Hosts, h)
 				continue
 			}
@@ -215,6 +222,7 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 				keep("Port", fmt.Sprint(o.Port), fmt.Sprint(h.Port))
 			}
 			o.Port = cmp.Or(o.Port, h.Port)
+			o.Aliases = append(o.Aliases, h.Aliases...)
 			var lost []string
 			o.Tags, lost = JoinTags(o.Tags, h.Tags)
 			for _, t := range lost {
@@ -231,8 +239,37 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 		}
 		return isJump
 	})
+	for _, text := range out.dropAliases() {
+		note(text)
+	}
 	slices.SortFunc(out.Hosts, func(a, b Host) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out
+}
+
+// dropAliases leaves every name with one host: the one that is called so, or else
+// the first one that has it as an alias. It returns what it had to take away.
+func (l List) dropAliases() []string {
+	owner := map[string]string{}
+	for _, j := range l.JumpHosts {
+		owner[strings.ToLower(j.Name)], owner[strings.ToLower(j.Address)] = j.Name, j.Name
+	}
+	for _, h := range l.Hosts {
+		owner[strings.ToLower(h.Name)] = h.Name
+	}
+	var notes []string
+	for i := range l.Hosts {
+		h := &l.Hosts[i]
+		h.Aliases = slices.DeleteFunc(h.Aliases, func(a string) bool {
+			other, taken := owner[strings.ToLower(a)]
+			if !taken {
+				owner[strings.ToLower(a)] = h.Name
+			} else if other != h.Name {
+				notes = append(notes, i18n.Tf("%s: the alias %s belongs to %s and is left out.", h.Name, a, other))
+			}
+			return taken
+		})
+	}
+	return notes
 }
 
 // JoinTags adds the tags of more to list. Of a scoped group, the value in list
@@ -277,6 +314,11 @@ func (l List) Render(own func(name string) bool) string {
 		names := []string{h.Name}
 		if s := short[h.Name]; s != "" {
 			names = []string{s, h.Name}
+		}
+		for _, a := range h.Aliases {
+			if !own(a) && !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, a) }) {
+				names = append(names, a)
+			}
 		}
 		fmt.Fprintf(&b, "\nHost %s\n  HostName %s\n", strings.Join(names, " "), cmp.Or(h.Address, h.Name))
 		// In the final reading, so that the user's patterns for the domain have
@@ -329,6 +371,11 @@ func (l List) shortNames(own func(string) bool) map[string]string {
 		parts := strings.Count(h.Name, ".") + 1
 		most = max(most, parts)
 		count[strings.ToLower(h.Name)]++
+		for _, a := range h.Aliases {
+			if !strings.EqualFold(a, name(h, 1)) {
+				count[strings.ToLower(a)]++
+			}
+		}
 		for n := 1; n <= parts; n++ {
 			if s := name(h, n); s != "" {
 				count[strings.ToLower(s)]++
@@ -372,6 +419,7 @@ func (l List) Diff(old List) (jumps, hosts []string) {
 			}
 		}
 		add("HostName", h.Address)
+		add(i18n.T("Aliases"), strings.Join(h.Aliases, " "))
 		if h.Port != 0 {
 			add("Port", fmt.Sprint(h.Port))
 		}

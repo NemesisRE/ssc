@@ -66,6 +66,12 @@ func (m *model) shareHost() tea.Cmd {
 		m.say(err.Error(), true)
 		return nil
 	}
+	first, _, _ := strings.Cut(h.Name, ".") // everybody gets this name anyway
+	for _, n := range m.survey.Hosts[i].Names() {
+		if !containsFold([]string{h.Name, h.Address, first}, n) {
+			h.Aliases = append(h.Aliases, n)
+		}
+	}
 	d := &menu{title: i18n.Tf("Add %s to a team list", m.survey.Hosts[i].Name), help: menuHelp()}
 	for at, l := range m.team.lists {
 		if l.source.SSH != "" {
@@ -87,12 +93,22 @@ func (m *model) shareHost() tea.Cmd {
 }
 
 // shared is what others can need to know of a host. Whether they need the user
-// is for the person to decide, see teamHostForm.
+// is for the person to decide, see teamHostForm. Aliases can be personal as well,
+// so only the form offers them.
 func (m *model) shared(host int) (team.Host, error) {
 	h, s := m.survey.Hosts[host], m.survey.Settings[host]
 	out := team.Host{Name: s.HostName, User: otherUser(s), Tags: slices.Clone(m.ownTags(host))}
 	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
-		out.Name = slices.MaxFunc(h.Names(), func(a, b string) int { return cmp.Compare(len(a), len(b)) })
+		full := func(n string) bool { _, err := netip.ParseAddr(n); return err != nil && strings.Contains(n, ".") }
+		out.Name = slices.MaxFunc(h.Names(), func(a, b string) int { // the longest full name, or the first of the others
+			switch fa, fb := full(a), full(b); {
+			case fa != fb:
+				return map[bool]int{true: 1, false: -1}[fa]
+			case fa:
+				return cmp.Compare(len(a), len(b))
+			}
+			return 0
+		})
 		if out.Name != s.HostName {
 			out.Address = s.HostName
 		}
@@ -163,6 +179,7 @@ func (m *model) teamHostForm(at int, old *team.Host, v team.Host) tea.Cmd {
 	var (
 		name    = newInput(i18n.T("Full name"), "web03.example.com", v.Name)
 		address = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
+		alias   = newInput(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
 		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("direct"), v.Jump)
 		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
 		portIn  = newInput(i18n.T("Port"), "22", port)
@@ -173,12 +190,13 @@ func (m *model) teamHostForm(at int, old *team.Host, v team.Host) tea.Cmd {
 		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
 		who = func() string { return []string{"", v.User}[user.chosen] }
 	}
-	f.fields = []*input{name, address, jumpTo, user, portIn, tagsIn}
+	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn}
 	var change team.Change
 	f.read = func() func() (*edit.Plan, error) {
 		c, err := m.teamChange(l, old, team.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
-			Jump: strings.TrimSpace(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
+			Aliases: edit.SplitNames(alias.value()),
+			Jump:    strings.TrimSpace(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c
 		return func() (*edit.Plan, error) {

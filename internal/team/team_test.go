@@ -522,3 +522,49 @@ func TestRemote(t *testing.T) {
 		t.Error("ssc must not write there")
 	}
 }
+
+func TestAliases(t *testing.T) {
+	a := parse(t, `version: 1
+jump_hosts: [{name: gate, address: gate.example.com}]
+hosts:
+  - {name: web01.example.com, aliases: [web01, shop, 192.0.2.7], jump: gate}
+  - {name: web02.example.com, aliases: [x]}
+`)
+	b := parse(t, `version: 1
+hosts:
+  - {name: web01.example.com, aliases: [shop, store]}
+  - {name: db.example.com, aliases: [x, gate.example.com, web02.example.com, db_only]}
+`)
+	got := Combine([]Named{{"a", a}, {"b", b}}, func(string) bool { return false })
+	var all []string
+	for _, h := range got.Hosts {
+		all = append(all, strings.Join(h.Aliases, ","))
+	}
+	if want := "db_only web01,shop,192.0.2.7,store x"; strings.Join(all, " ") != want {
+		t.Errorf("aliases %q", all)
+	}
+	if len(got.Notes) != 3 {
+		t.Errorf("notes %q", got.Notes)
+	}
+	text := got.Render(func(n string) bool { return n == "store" })
+	for _, want := range []string{
+		"Host web01 web01.example.com shop 192.0.2.7\n", "Match final originalhost web01,web01.example.com,shop,192.0.2.7\n  ProxyJump gate\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	for _, bad := range []string{"{name: a, aliases: [b]}, {name: B}", "{name: a, aliases: [a]}", "{name: a, aliases: ['*']}", `{name: a, aliases: ["b\n  ProxyCommand x"]}`} {
+		if _, err := Parse([]byte("version: 1\nhosts: [" + bad + "]\n")); err == nil {
+			t.Errorf("%s: want an error", bad)
+		}
+	}
+	old := Host{Name: "web02.example.com", Aliases: []string{"x"}}
+	list := "version: 1\nhosts:\n  - name: web02.example.com # two\n    aliases: [x]\n"
+	for want, now := range map[string][]string{"    aliases: [x, z]\n": {"x", "z"}, "": nil} {
+		data, err := Change{Old: &old, New: &Host{Name: old.Name, Aliases: now}}.Apply([]byte(list))
+		if err != nil || string(data) != strings.Replace(list, "    aliases: [x]\n", want, 1) {
+			t.Errorf("%v\n%s", err, data)
+		}
+	}
+}

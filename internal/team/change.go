@@ -112,6 +112,7 @@ func (h Host) set(item *yaml.Node, old Host) error {
 	}{
 		{"name", old.Name, h.Name, false},
 		{"address", old.Address, h.Address, h.Address == ""},
+		{"aliases", old.Aliases, h.Aliases, len(h.Aliases) == 0},
 		{"port", old.Port, h.Port, h.Port == 0},
 		{"user", old.User, h.User, h.User == ""},
 		{"jump", old.Jump, h.Jump, h.Jump == ""},
@@ -155,6 +156,9 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 	}
 	for _, h := range before.Hosts {
 		have[strings.ToLower(h.Name)] = true
+		for _, a := range h.Aliases {
+			have[strings.ToLower(a)] = true
+		}
 	}
 	var jumps, hosts []any
 	want := List{JumpHosts: slices.Clone(before.JumpHosts), Hosts: slices.Clone(before.Hosts)}

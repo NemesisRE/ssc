@@ -503,3 +503,79 @@ Host nas 192.0.2.7
 		t.Error("the other file must stay as it is")
 	}
 }
+
+func TestAliases(t *testing.T) {
+	e, file := setup(t)
+	// Without a second pass, an alias misses what the patterns say.
+	put(t, e.Path, strings.Replace(get(t, e.Path), "Match final all\n", "", 1))
+	e = editor(t, e.Path)
+	same := func(want sshconfig.Settings, names ...string) {
+		t.Helper()
+		for _, n := range names {
+			if s := e.Resolver.Resolve(ctx, n); s.HostName != want.HostName || s.ProxyJump != want.ProxyJump || s.User != want.User {
+				t.Errorf("%s: %+v", n, s)
+			}
+		}
+	}
+
+	p, err := e.NewHost(ctx, Entry{Address: "test.example.com", Aliases: "test_example, 192.0.2.7 test TEST_example"}, false)
+	e, _ = e.must(t, p, err)
+	if !strings.HasPrefix(p.Preview, "Host test test.example.com test_example 192.0.2.7\n") {
+		t.Errorf("preview:\n%s", p.Preview)
+	}
+	_, s := e.host(t, "test")
+	if s.ProxyJump != "gate" {
+		t.Errorf("settings %+v", s)
+	}
+	same(s, "test.example.com", "test_example", "192.0.2.7")
+
+	// The full name decides, even if the address is an IP.
+	p, err = e.NewHost(ctx, Entry{Name: "ip", Address: "192.0.2.8", Aliases: "ip.example.com"}, false)
+	e, _ = e.must(t, p, err)
+	if _, s = e.host(t, "ip"); s.ProxyJump != "gate" || s.HostName != "192.0.2.8" {
+		t.Errorf("settings %+v", s)
+	}
+	same(s, "ip.example.com", "192.0.2.8")
+
+	for alias, want := range map[string]string{
+		"db01": "name of db01", "192.0.2.8": "name of ip", "gate.example.com": "name of gate", "*.x": "must be", "-x": "must be",
+	} {
+		if _, err := e.NewHost(ctx, Entry{Address: "new.example.com", Aliases: alias}, false); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", alias, err)
+		}
+	}
+
+	// Editing keeps what is there.
+	edit := func(name string, change func(*Entry)) string {
+		t.Helper()
+		h, _ := e.host(t, name)
+		b := e.Blocks(h)[0]
+		v, err := e.Read(ctx, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(&v)
+		p, err := e.EditHost(ctx, h, b, v)
+		e, _ = e.must(t, p, err)
+		return p.Preview
+	}
+	if got := edit("test", func(v *Entry) { v.User = "x" }); !strings.HasPrefix(got, "Host test test.example.com test_example 192.0.2.7\n") {
+		t.Errorf("aliases are gone:\n%s", got)
+	}
+	edit("db01", func(v *Entry) { v.Aliases = "postgres" })
+	if got := get(t, file); !strings.Contains(got, "Host db01 db01.example.com postgres\n") || !strings.Contains(got, "# keep this comment") {
+		t.Errorf("got\n%s", got)
+	}
+	_, s = e.host(t, "db01")
+	same(s, "postgres") // like the name that ssc uses
+	// An option that is taken out in the same step must not come back.
+	if got := edit("test", func(v *Entry) { v.User, v.Aliases = "", v.Aliases+" new" }); strings.Contains(got, "User") || !strings.Contains(got, "192.0.2.7 new\n") {
+		t.Errorf("got\n%s", got)
+	}
+	if got := edit("test", func(v *Entry) { v.Name, v.Aliases = "new", "test" }); !strings.HasPrefix(got, "Host new test.example.com test\n") {
+		t.Errorf("got\n%s", got)
+	}
+	if got := edit("new", func(v *Entry) { v.Aliases = "" }); !strings.HasPrefix(got, "Host new test.example.com\n") {
+		t.Errorf("got\n%s", got)
+	}
+}

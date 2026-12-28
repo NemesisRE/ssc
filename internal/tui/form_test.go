@@ -165,7 +165,7 @@ func TestFormMouse(t *testing.T) {
 
 func TestOtherForms(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "3", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "*.example.net", "enter")
+	typed(m, "3", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "tab", "*.example.net", "enter")
 	if len(m.survey.Bastions) != 2 {
 		t.Fatalf("bastions %+v, status %q\n%s", m.survey.Bastions, m.status, screen(m))
 	}
@@ -527,5 +527,37 @@ func TestRowMenuAndCommands(t *testing.T) {
 	typed(m, "1", "up")
 	if s := screen(m); !strings.Contains(s, "Set by a pattern") || !strings.Contains(s, "ProxyJump Host *.example.com") {
 		t.Errorf("the origin of a value is missing:\n%s", s)
+	}
+}
+
+func TestAliases(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	typed(m, "n", "test.example.com", "tab", "tab", "test_example 192.0.2.7", "enter")
+	h, _ := m.selectedHost()
+	if m.form != nil || strings.Join(h.Names(), " ") != "test test_example test.example.com 192.0.2.7" {
+		t.Fatalf("host %+v, screen:\n%s", h, screen(m))
+	}
+	typed(m, "s", "192.0.2.7")
+	if m.rowCount() != 1 {
+		t.Errorf("%d rows for the alias", m.rowCount())
+	}
+	typed(m, "esc", "esc")
+
+	// The aliases can go along into a team list.
+	list := filepath.Join(dir, "hosts.yaml")
+	m.team.dir = filepath.Join(dir, "team")
+	m.settings = filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - name: old.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
+	m.selectHost("test")
+	typed(m, "l")
+	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {
+		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
+	}
+	i, _ := m.selected()
+	if h, err := m.shared(i); err != nil || h.Aliases != nil {
+		t.Errorf("many hosts at once must not take aliases along: %+v, %v", h, err)
 	}
 }

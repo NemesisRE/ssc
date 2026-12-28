@@ -121,6 +121,23 @@ still missing. This works in plain `ssh` too, and values of the short name itsel
 win. A general `Host *` also counts as set; write `Match final all` in its place if
 it must not win over your patterns.
 
+### Aliases
+
+A host can have any number of further names, also IP addresses. The form has a field for
+them, and ssc writes them to the `Host` line, so they work in plain `ssh` as well:
+
+```text
+Host test test.example.com test_example 192.0.2.7
+  HostName test.example.com
+```
+
+- The search and `ssc ssh` know them, and the details of a host list them.
+- An alias gets the same user, port and jump host as the host, even if no pattern matches
+  it: ssc writes out what would be missing.
+- ssc shows the first name without a dot in the list.
+- A name can only belong to one host. The check view reports a name that stands in two
+  entries with different addresses, because `ssh` always takes the first one.
+
 ### Jump hosts
 
 `ssh` can share one login between connections if your config has a `ControlPath`:
@@ -233,6 +250,7 @@ jump_hosts:
 hosts:
   - name: web01.example.com
     jump: bastion              # also possible: address, port, user
+    aliases: [shop, 192.0.2.7]
     tags: [ENV::prod, SVC:web]
 ```
 
@@ -251,7 +269,8 @@ hosts:
 - **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
   come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
-  has another user than your local one, you choose whether the list gets it. The
+  has another user than your local one, you choose whether the list gets it. Aliases
+  can be changed before you save; the import view does not add them. The
   [import](#import-and-export) view adds many hosts at once.
 - **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
   Raw SSH options such as `ProxyCommand` are not possible in a list.

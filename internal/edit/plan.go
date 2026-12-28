@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -20,6 +21,7 @@ import (
 type Entry struct {
 	Name    string // short name, or the patterns
 	Address string
+	Aliases string // further names or IP addresses, separated by spaces
 	Jump    string
 	User    string
 	Port    string
@@ -70,10 +72,13 @@ func (e Editor) Read(ctx context.Context, b sshconfig.Block) (Entry, error) {
 		Key: get("IdentityFile"), More: strings.Join(t.others(s, ownFields), "; "),
 	}
 	if names := namesOf(b); len(names) > 0 {
-		out.Name = shortest(names)
 		if out.Address == "" {
 			out.Address = longest(names)
 		}
+		sshconfig.SortNames(names)
+		out.Name = names[0]
+		out.Aliases = strings.Join(names, " ")
+		out.Aliases = strings.Join(out.aliases(), " ")
 	} else {
 		out.Name = strings.Join(b.Patterns, " ")
 	}
@@ -88,8 +93,38 @@ func namesOf(b sshconfig.Block) []string {
 	return slices.DeleteFunc(slices.Clone(b.Patterns), func(p string) bool { return !sshconfig.IsName(p) })
 }
 
-func shortest(names []string) string {
-	return slices.MinFunc(names, func(a, b string) int { return len(a) - len(b) })
+// aliases returns the further names, without those that the entry has anyway.
+func (v Entry) aliases() []string {
+	var out []string
+	for _, a := range SplitNames(v.Aliases) {
+		if !strings.EqualFold(a, v.Name) && !strings.EqualFold(a, v.Address) && !containsFold(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// SplitNames splits a list of names at spaces and commas.
+func SplitNames(text string) []string {
+	names := strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' })
+	if len(names) == 0 {
+		return nil
+	}
+	return names
+}
+
+// model is the name whose settings the others should get. That is the address,
+// but patterns such as *.example.com do not match an IP address.
+func (v Entry) model() string {
+	if _, err := netip.ParseAddr(v.Address); err != nil {
+		return v.Address
+	}
+	for _, n := range append([]string{v.Name}, v.aliases()...) {
+		if _, err := netip.ParseAddr(n); err != nil && strings.Contains(n, ".") {
+			return n
+		}
+	}
+	return v.Address
 }
 
 func longest(names []string) string {
@@ -119,14 +154,15 @@ func (e Editor) NewHost(ctx context.Context, v Entry, bastion bool) (*Plan, erro
 	if !strings.EqualFold(v.Name, v.Address) {
 		names = append(names, v.Address)
 	}
+	names = append(names, v.aliases()...)
 	t := &text{lines: []string{"Host " + strings.Join(names, " ")}}
 	s, err := t.fill(span{0, 1}, v, nil)
 	if err != nil {
 		return nil, err
 	}
 	p := &Plan{Names: names}
-	p.Inherited = e.Resolver.Resolve(ctx, v.Address)
-	if s, err = e.complete(ctx, t, s, v.Name, v.Address); err != nil {
+	p.Inherited = e.Resolver.Resolve(ctx, v.model())
+	if s, err = e.complete(ctx, t, s, names, v.model(), nil); err != nil {
 		return nil, err
 	}
 	if err := e.add(ctx, p, file, t.show(s)); err != nil {
@@ -203,39 +239,48 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 	return p, e.add(ctx, p, file, join())
 }
 
-// complete writes out what the short name would not get from the patterns for
-// the full name, so that both always lead to the same connection.
-func (e Editor) complete(ctx context.Context, t *text, s span, name, model string) (span, error) {
+// complete writes out what the names would not get from the patterns for the
+// model, so that all of them always lead to the same connection. It leaves the
+// options in skip alone.
+func (e Editor) complete(ctx context.Context, t *text, s span, names []string, model string, skip []string) (span, error) {
 	r, done, err := e.Resolver.With(t.show(s), e.Path)
 	defer done()
 	if err != nil {
 		return s, err
 	}
-	got, want := r.Resolve(ctx, name), r.Resolve(ctx, model)
-	for _, set := range []sshconfig.Settings{got, want} {
-		if set.Err != nil {
-			return s, set.Err
-		}
+	want := r.Resolve(ctx, model)
+	if want.Err != nil {
+		return s, want.Err
 	}
-	return t.copySettings(s, got, want), nil
+	hosts := make([]sshconfig.Host, len(names))
+	for i, n := range names {
+		hosts[i].Name = n
+	}
+	for _, got := range r.ResolveAll(ctx, hosts) {
+		if got.Err != nil {
+			return s, got.Err
+		}
+		s = t.copySettings(s, got, want, skip...)
+	}
+	return s, nil
 }
 
 // copySettings adds the options in which got differs from want.
-func (t *text) copySettings(s span, got, want sshconfig.Settings) span {
-	if got.ProxyJump != want.ProxyJump {
+func (t *text) copySettings(s span, got, want sshconfig.Settings, skip ...string) span {
+	if got.ProxyJump != want.ProxyJump && !slices.Contains(skip, "ProxyJump") {
 		jump := want.ProxyJump
 		if jump == "" {
 			jump = Direct
 		}
 		s = t.set(s, "ProxyJump", jump)
 	}
-	if got.User != want.User {
+	if got.User != want.User && !slices.Contains(skip, "User") {
 		s = t.set(s, "User", want.User)
 	}
-	if got.Port != want.Port {
+	if got.Port != want.Port && !slices.Contains(skip, "Port") {
 		s = t.set(s, "Port", want.Port)
 	}
-	if got.ForwardAgent != want.ForwardAgent {
+	if got.ForwardAgent != want.ForwardAgent && !slices.Contains(skip, "ForwardAgent") {
 		s = t.set(s, "ForwardAgent", map[bool]string{true: "yes", false: "no"}[want.ForwardAgent])
 	}
 	return s
@@ -289,13 +334,18 @@ func (e Editor) EditHost(ctx context.Context, h sshconfig.Host, b sshconfig.Bloc
 	}
 	v = v.trim()
 	if b.Machines() > 1 {
-		v.Name, v.Address = old.Name, old.Address
+		v.Name, v.Address, v.Aliases = old.Name, old.Address, old.Aliases
 	}
 	if v.Name == "" || v.Address == "" {
 		return nil, fail(i18n.T("Name and address must not be empty."))
 	}
 	if err := e.checkEntry(v, h.Names()); err != nil {
 		return nil, err
+	}
+	aliases := v.aliases()
+	added := slices.DeleteFunc(slices.Clone(aliases), func(a string) bool { return containsFold(h.Names(), a) })
+	if len(added) > 0 && strings.Contains(v.Address, "%h") {
+		return nil, fail(i18n.T("An alias needs a fixed address, without %h."))
 	}
 	var patterns []string
 	for _, p := range b.Patterns {
@@ -306,18 +356,32 @@ func (e Editor) EditHost(ctx context.Context, h sshconfig.Host, b sshconfig.Bloc
 			patterns = append(patterns, v.Name)
 		case strings.EqualFold(p, old.Address):
 			patterns = append(patterns, v.Address)
+		case containsFold(old.aliases(), p) && !containsFold(append([]string{v.Name, v.Address}, aliases...), p):
+			// taken out in the form
 		default:
 			patterns = append(patterns, p)
 		}
 	}
-	if _, fixed := b.Option("HostName"); !fixed && v.Address == old.Address && v.Name == old.Name {
+	patterns = unique(append(patterns, slices.DeleteFunc(slices.Clone(aliases), func(a string) bool { return containsFold(patterns, a) })...))
+	if _, fixed := b.Option("HostName"); !fixed && v.Address == old.Address && v.Name == old.Name && len(added) == 0 {
 		v.Address = "" // the block never set it
 	}
 	p, err := e.change(ctx, b, func(t *text, s span) (span, error) {
 		if !slices.Equal(patterns, b.Patterns) {
 			t.setPatterns(s.start, patterns)
 		}
-		return t.fill(s, v, t.others(s, ownFields))
+		s, err := t.fill(s, v, t.others(s, ownFields))
+		if err != nil || len(added) == 0 {
+			return s, err
+		}
+		// The saved entry still sets what the user has just taken out.
+		var removed []string
+		for _, key := range []string{"ProxyJump", "User", "Port", "ForwardAgent"} {
+			if _, before := b.Option(key); before && !t.has(s, key) {
+				removed = append(removed, key)
+			}
+		}
+		return e.complete(ctx, t, s, added, h.Name, removed)
 	})
 	if err != nil {
 		return nil, err
@@ -326,10 +390,25 @@ func (e Editor) EditHost(ctx context.Context, h sshconfig.Host, b sshconfig.Bloc
 	return p, nil
 }
 
+// unique drops words that are in the list already.
+func unique(words []string) []string {
+	var out []string
+	for _, w := range words {
+		if !containsFold(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (t *text) has(s span, key string) bool {
+	return slices.ContainsFunc(t.lines[s.start:s.end], func(l string) bool { k, _ := sshconfig.SplitLine(l); return strings.EqualFold(k, key) })
+}
+
 // fill sets the options of an entry. more are the further options so far.
 func (t *text) fill(s span, v Entry, more []string) (span, error) {
 	if v.Port == "22" {
-		if v.Port = ""; slices.ContainsFunc(t.lines[s.start:s.end], func(l string) bool { k, _ := sshconfig.SplitLine(l); return strings.EqualFold(k, "port") }) {
+		if v.Port = ""; t.has(s, "Port") {
 			v.Port = "22"
 		}
 	}
@@ -689,7 +768,7 @@ func (e Editor) taken(name string, except []string) bool {
 }
 
 func (v Entry) trim() Entry {
-	for _, f := range []*string{&v.Name, &v.Address, &v.Jump, &v.User, &v.Port, &v.Key, &v.Domains, &v.More} {
+	for _, f := range []*string{&v.Name, &v.Address, &v.Aliases, &v.Jump, &v.User, &v.Port, &v.Key, &v.Domains, &v.More} {
 		*f = strings.TrimSpace(*f)
 	}
 	if strings.EqualFold(v.Jump, "direct") || strings.EqualFold(v.Jump, i18n.T("direct")) {
@@ -709,6 +788,25 @@ func (e Editor) checkEntry(v Entry, own []string) error {
 		return errors.New(i18n.Tf("The name %s exists already.", v.Name))
 	case own == nil && e.taken(v.Address, own):
 		return errors.New(i18n.Tf("The name %s exists already.", v.Address))
+	}
+	for _, a := range v.aliases() {
+		if !valid(a) {
+			return errors.New(i18n.Tf("The alias %q must be a name or an IP address.", a))
+		}
+		if containsFold(own, a) {
+			continue
+		}
+		for i, h := range e.Survey.Hosts {
+			if containsFold(own, h.Name) {
+				continue
+			}
+			if containsFold(h.Names(), a) {
+				return errors.New(i18n.Tf("%s is already a name of %s.", a, h.Name))
+			}
+			if strings.EqualFold(e.Survey.Settings[i].HostName, a) {
+				return errors.New(i18n.Tf("%s is the address of %s.", a, h.Name))
+			}
+		}
 	}
 	return e.checkValues(v)
 }

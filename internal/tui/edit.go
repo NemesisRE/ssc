@@ -153,6 +153,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	var (
 		addr    = newInput(i18n.T("Full name or IP"), "web03.example.com", v.Address)
 		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
+		alias   = newInput(i18n.T("Aliases"), "test_example 192.0.2.7", v.Aliases)
 		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("from your patterns, or direct"), v.Jump)
 		user    = newInput(i18n.T("User"), i18n.T("from your patterns, or your local user"), v.User)
 		port    = newInput(i18n.T("Port"), "22", v.Port)
@@ -161,7 +162,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		more    = newInput(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	if !several {
-		f.fields = append(f.fields, addr, short)
+		f.fields = append(f.fields, addr, short, alias)
 	}
 	if !bastion {
 		f.fields = append(f.fields, jumpTo)
@@ -173,7 +174,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	f.fields = append(append(f.fields, extra.inputs...), more)
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{
-			Name: short.value(), Address: addr.value(), Jump: jumpTo.value(), User: user.value(),
+			Name: short.value(), Address: addr.value(), Aliases: alias.value(), Jump: jumpTo.value(), User: user.value(),
 			Port: port.value(), Key: key.value(), Domains: domains.value(),
 		}
 		var err error

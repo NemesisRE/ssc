@@ -50,11 +50,12 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Survey{Config: cfg, Hosts: cfg.Hosts(), Patterns: cfg.Patterns()}
+	hosts, twice := cfg.findHosts()
+	s := &Survey{Config: cfg, Hosts: hosts, Patterns: cfg.Patterns()}
 	s.Settings = r.ResolveAll(ctx, s.Hosts)
 	s.Bastions = s.findBastions(ctx, r)
-	s.Problems = append(slices.Clone(cfg.Problems), s.resolveProblems(ctx, r)...)
-	short, twice, done, err := s.checkShortNames(ctx, r)
+	s.Problems = append(slices.Concat(cfg.Problems, twice), s.resolveProblems(ctx, r)...)
+	short, second, done, err := s.checkShortNames(ctx, r)
 	defer done()
 	if err != nil {
 		return nil, err
@@ -72,7 +73,7 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 		s.Problems = append(s.Problems, p)
 	}
 	// Only what a second pass does not solve is worth a warning for each host.
-	s.Problems = append(s.Problems, s.aliasProblems(ctx, twice)...)
+	s.Problems = append(s.Problems, s.aliasProblems(ctx, second)...)
 	slices.SortStableFunc(s.Problems, func(a, b Problem) int { return cmp.Compare(b.Severity, a.Severity) })
 	return s, nil
 }
