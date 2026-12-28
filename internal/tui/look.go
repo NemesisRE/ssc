@@ -124,6 +124,9 @@ func (m *model) layout() layout {
 		l.head = max(l.search, l.filter) + 2
 	case style == theme.P10k:
 		l.search, l.filter, l.head = 1, 2, 3
+		if roomy {
+			l.search, l.filter, l.head = 2, 3, 4
+		}
 	default:
 		l.search, l.filter, l.head = 2, 3, 4
 	}
@@ -169,6 +172,9 @@ func (m *model) top() []strip {
 		tabs, search = padPieces(m.tabPieces(), m.width), m.searchLine(m.width)
 	}
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}}
+	if style == theme.P10k && l.search > l.tabs+1 { // the sides of the prompt go on
+		out = append(out, strip{y: l.tabs + 1, pieces: []piece{{text: "│" + strings.Repeat(" ", m.width-2) + "│", style: line}}})
+	}
 	if l.filter >= 0 {
 		out = append(out, strip{y: l.filter, pieces: filter})
 	}

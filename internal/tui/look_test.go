@@ -63,6 +63,20 @@ func TestSearchLineHasButtons(t *testing.T) {
 	}
 }
 
+func TestSpaceBetweenTabsAndSearch(t *testing.T) {
+	t.Cleanup(func() { useLook("", "", false) })
+	for _, s := range []string{theme.P10k, theme.Plain} {
+		for _, height := range []int{40, 26} {
+			m := start(t, 130, height)
+			useLook(s, "", true)
+			between := strings.Split(screen(m), "\n")[1]
+			if strings.Trim(between, " │") != "" || strings.HasPrefix(between, "│") != (s == theme.P10k) {
+				t.Errorf("%s: no space below the tabs with %d lines:\n%s", s, height, screen(m))
+			}
+		}
+	}
+}
+
 func TestSpaceAboveTheLastLine(t *testing.T) {
 	t.Cleanup(func() { useLook("", "", false) })
 	for _, s := range []string{theme.P10k, theme.Plain} {
