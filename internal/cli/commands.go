@@ -1,0 +1,144 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
+)
+
+// command describes a subcommand. The help and the completions are made from it,
+// so that they cannot miss one.
+type command struct {
+	name    string
+	args    string // what follows it
+	summary string
+	details string // more than the summary, for its own help
+	flags   []option
+	words   []string // what its argument can be
+}
+
+type option struct{ name, value, summary string }
+
+func configOption() option {
+	return option{"-F", i18n.T("file"), i18n.T("use this SSH config instead of ~/.ssh/config")}
+}
+
+func commands() []command {
+	config := configOption()
+	list := []command{
+		{
+			name: "check", summary: i18n.T("look for problems in your SSH config"),
+			details: i18n.T("The exit code is 1 if there are errors, so that scripts can use it."),
+			flags:   []option{config},
+		},
+		{
+			name: "list", summary: i18n.T("print all hosts"),
+			details: i18n.T("The values are those that ssh really uses. The JSON output also has the user, the\nport, further names and the tags. If ssh cannot use a host, it has an error, and the\nexit code is 1."),
+			flags:   []option{config, {"--json", "", i18n.T("print JSON for scripts")}},
+		},
+		{
+			name: "ssh", args: "...", summary: i18n.T("run ssh and remember when you connected to which host"),
+			details: i18n.T("All arguments go to ssh. To use it for every ssh at the prompt:\n\n  alias ssh='ssc ssh'"),
+		},
+		{
+			name: "export-ansible", args: "< " + i18n.T("file"),
+			summary: i18n.T("turn the output of \"ansible-inventory --list\" into a team list"),
+		},
+		{
+			name: "completion", args: "<" + i18n.T("shell") + ">", summary: i18n.T("print the completion for a shell"),
+			details: i18n.T("How to use it:") + `
+
+  bash        eval "$(ssc completion bash)"            # ~/.bashrc
+  zsh         eval "$(ssc completion zsh)"             # ~/.zshrc, ` + i18n.T("after compinit") + `
+  fish        ssc completion fish > ~/.config/fish/completions/ssc.fish
+  powershell  ssc completion powershell | Out-String | Invoke-Expression   # $PROFILE
+  nushell     ssc completion nushell | save -f ($nu.user-autoload-dirs.0 | path join ssc.nu)
+  carapace    ssc completion carapace > ~/.config/carapace/specs/ssc.yaml
+  lig         ssc completion lig > ~/.config/lig/specs/ssc.toml`,
+			words: shells(),
+		},
+		{name: "version", summary: i18n.T("print the version")},
+		{name: "help", args: "[" + i18n.T("command") + "]", summary: i18n.T("explain ssc or one of its commands")},
+	}
+	for _, c := range list {
+		list[len(list)-1].words = append(list[len(list)-1].words, c.name)
+	}
+	return list
+}
+
+func find(name string) (command, bool) {
+	list := commands()
+	i := slices.IndexFunc(list, func(c command) bool { return c.name == name })
+	if i < 0 {
+		return command{}, false
+	}
+	return list[i], true
+}
+
+// usage is the help for all of ssc.
+func usage(w io.Writer) {
+	rows := [][2]string{{"ssc", i18n.T("open the interface")}}
+	for _, c := range commands() {
+		rows = append(rows, [2]string{strings.TrimSpace("ssc " + c.name + " " + c.args), c.summary})
+	}
+	_, _ = fmt.Fprintf(w, "ssc - SSH Session Console\n\n%s\n", i18n.T("Usage:"))
+	table(w, rows)
+	_, _ = fmt.Fprintf(w, "\n%s\n", i18n.T("Options:"))
+	optionTable(w, []option{configOption()})
+	_, _ = fmt.Fprintf(w, "\n%s\n", i18n.T("The language follows your system. To change it, press , in the interface or set\nlanguage in ~/.config/ssc/config.yaml; SSC_LANG=de changes it for one call."))
+}
+
+func (c command) help(w io.Writer) {
+	line := "ssc " + c.name
+	if len(c.flags) > 0 {
+		line += " [" + i18n.T("options") + "]"
+	}
+	_, _ = fmt.Fprintf(w, "%s\n\n%s\n  %s\n", c.summary, i18n.T("Usage:"), strings.TrimSpace(line+" "+c.args))
+	if len(c.flags) > 0 {
+		_, _ = fmt.Fprintf(w, "\n%s\n", i18n.T("Options:"))
+		optionTable(w, c.flags)
+	}
+	if c.details != "" {
+		_, _ = fmt.Fprintf(w, "\n%s\n", c.details)
+	}
+}
+
+func optionTable(w io.Writer, list []option) {
+	var rows [][2]string
+	for _, o := range list {
+		rows = append(rows, [2]string{strings.TrimSpace(o.name + " " + o.value), o.summary})
+	}
+	table(w, rows)
+}
+
+func table(w io.Writer, rows [][2]string) {
+	width := 0
+	for _, r := range rows {
+		width = max(width, ansi.StringWidth(r[0]))
+	}
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(w, "  %s%s  %s\n", r[0], strings.Repeat(" ", width-ansi.StringWidth(r[0])), r[1])
+	}
+}
+
+// parse reads the options of a command. They can stand before or after it.
+func (c command) parse(args []string, config *string, asJSON *bool) ([]string, error) {
+	flags := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	for _, o := range c.flags {
+		switch o.name {
+		case "-F":
+			flags.StringVar(config, "F", *config, "")
+		case "--json":
+			flags.BoolVar(asJSON, "json", false, "")
+		}
+	}
+	err := flags.Parse(args)
+	return flags.Args(), err
+}

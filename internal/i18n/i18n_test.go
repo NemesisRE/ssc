@@ -32,7 +32,7 @@ func languages(t *testing.T) map[string]map[string]string {
 
 // TestEveryTextIsTranslated finds all literals passed to T and Tf in the code.
 func TestEveryTextIsTranslated(t *testing.T) {
-	used := map[string]bool{Usage: true, english: true}
+	used := map[string]bool{english: true}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err

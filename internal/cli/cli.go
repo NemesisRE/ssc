@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
@@ -36,21 +35,28 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	sshConfig := flags.String("F", "", "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			_, _ = fmt.Fprint(stdout, i18n.T(i18n.Usage))
+			settings()
+			usage(stdout)
 			return exitOK
 		}
 		return fail(stderr, err)
 	}
 
-	var own tui.Settings
-	if file, err := config.DefaultPath(); err == nil {
-		moved := config.Migrate(file)
-		own.Config, own.Err = config.Load(file)
-		if moved != nil {
-			own.Err = moved
+	own := settings()
+
+	name, rest := flags.Arg(0), flags.Args()
+	asJSON := false
+	if c, ok := find(name); ok && name != "ssh" { // whose options are for the real ssh
+		var err error
+		if rest, err = c.parse(rest[1:], sshConfig, &asJSON); errors.Is(err, flag.ErrHelp) {
+			c.help(stdout)
+			return exitOK
+		} else if err != nil {
+			return fail(stderr, err)
 		}
-		own.Path = file
-		i18n.Use(own.Language)
+		if most := map[bool]int{true: 1}[c.words != nil]; len(rest) > most {
+			return fail(stderr, errors.New(i18n.Tf("unexpected argument %q", rest[most])))
+		}
 	}
 
 	path := *sshConfig
@@ -63,7 +69,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	// Without -F, ssh also reads the system-wide file, so -F is only passed on.
 	resolver := sshconfig.Resolver{Config: *sshConfig}
 
-	switch command := flags.Arg(0); command {
+	switch name {
 	case "":
 		if err := tui.Run(ctx, path, resolver, own); err != nil {
 			return failConfig(stderr, path, err)
@@ -77,7 +83,10 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		if err != nil {
 			return failConfig(stderr, path, err)
 		}
-		if command == "list" {
+		switch {
+		case asJSON:
+			return listJSON(stdout, stderr, s, own.Config)
+		case name == "list":
 			return list(stdout, stderr, s)
 		}
 		return check(stdout, s)
@@ -107,11 +116,49 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		_, _ = fmt.Fprintln(stdout, "ssc", version)
 		return exitOK
 	case "help":
-		_, _ = fmt.Fprint(stdout, i18n.T(i18n.Usage))
+		if len(rest) == 0 {
+			usage(stdout)
+			return exitOK
+		}
+		c, ok := find(rest[0])
+		if !ok {
+			return fail(stderr, errors.New(i18n.Tf("unknown command %q", rest[0])))
+		}
+		c.help(stdout)
+		return exitOK
+	case "completion":
+		if len(rest) == 0 {
+			return fail(stderr, errors.New(i18n.Tf("which shell? One of %s", strings.Join(shells(), ", "))))
+		}
+		script, err := completion(rest[0])
+		if err == nil {
+			_, err = stdout.Write(script)
+		}
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	case completeCommand:
+		complete(stdout, flags.Args()[1:])
 		return exitOK
 	default:
-		return fail(stderr, errors.New(i18n.Tf("unknown command %q", command)))
+		return fail(stderr, errors.New(i18n.Tf("unknown command %q", name)))
 	}
+}
+
+// settings loads ssc's own settings and applies the language.
+func settings() tui.Settings {
+	var own tui.Settings
+	if file, err := config.DefaultPath(); err == nil {
+		moved := config.Migrate(file)
+		own.Config, own.Err = config.Load(file)
+		if moved != nil {
+			own.Err = moved
+		}
+		own.Path = file
+		i18n.Use(own.Language)
+	}
+	return own
 }
 
 func fail(w io.Writer, err error) int {
@@ -140,31 +187,6 @@ func check(w io.Writer, s *sshconfig.Survey) int {
 		for _, a := range p.Advice() {
 			_, _ = fmt.Fprintf(w, "    %s %s\n", i18n.T("try:"), clean(a))
 		}
-	}
-	return code
-}
-
-func list(stdout, stderr io.Writer, s *sshconfig.Survey) int {
-	code := exitOK
-	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, i18n.T("NAME\tADDRESS\tJUMP HOST\tSOURCE"))
-	for i, h := range s.Hosts {
-		set := s.Settings[i]
-		row := []string{h.Name, set.HostName, set.ProxyJump, h.File}
-		if set.Err != nil {
-			row[1], row[2] = "?", "?"
-			code = exitProblems
-			_, _ = fmt.Fprintf(stderr, "ssc: %s\n", clean(i18n.Tf("ssh cannot use %q: %s", h.Name, set.Err.Error())))
-		}
-		for j, v := range row {
-			if row[j] = clean(v); row[j] == "" {
-				row[j] = "-"
-			}
-		}
-		_, _ = fmt.Fprintln(tw, strings.Join(row, "\t"))
-	}
-	if err := tw.Flush(); err != nil {
-		return fail(stderr, err)
 	}
 	return code
 }

@@ -1,0 +1,114 @@
+# Each command explains itself and does not start.
+exec ssc help
+stdout 'ssc completion <shell>'
+stdout 'ssc help \[command\]'
+exec ssc check --help
+stdout 'ssc check \[options\]'
+! stdout 'problems found'
+exec ssc help list
+stdout '--json'
+env SSC_LANG=de
+exec ssc list -h
+stdout 'JSON für Skripte'
+env SSC_LANG=en
+
+# Nothing is ignored silently.
+! exec ssc check --nonsense
+stderr 'nonsense'
+! exec ssc version more
+stderr 'unexpected argument "more"'
+! exec ssc help nonsense
+stderr 'unknown command "nonsense"'
+
+# -F also works behind the command.
+env XDG_DATA_HOME=$WORK/data
+exec ssc list --json -F config
+cmp stdout want.json
+exec ssc -F config list --json
+cmp stdout want.json
+
+# The completion for every shell.
+exec ssc completion bash
+stdout 'complete .*-F _ssc ssc'
+exec ssc completion zsh
+stdout 'compdef _ssc ssc'
+exec ssc completion fish
+stdout 'complete -c ssc'
+exec ssc completion powershell
+stdout 'Register-ArgumentCompleter'
+exec ssc completion nushell
+stdout 'export extern ssc'
+exec ssc completion carapace
+stdout 'CarapaceBin\(\[ssh\]\)'
+exec ssc completion lig
+stdout 'loadSpec = "ssh"'
+! exec ssc completion
+stderr 'which shell'
+! exec ssc completion tcsh
+stderr 'no completion for "tcsh"'
+
+# What the scripts ask at a Tab.
+exec ssc internal-complete +we -F config ssh
+stdout '^web01\thost$'
+stdout '^web01\.example\.com\talias of web01$'
+exec ssc internal-complete +me@ -F config ssh
+stdout '^me@web01\t'
+exec ssc internal-complete + -F missing ssh
+! stdout .
+! stderr .
+
+# The script works in a real Bash, also in the old one of macOS.
+[unix] [exec:bash] exec bash tab.sh
+[unix] [exec:bash] stdout '^web01 web01\.example\.com$'
+[unix] [exec:bash] stdout '^check completion$'
+
+-- tab.sh --
+eval "$(ssc completion bash)"
+tab() {
+  COMP_LINE=$1 COMP_POINT=${#1}
+  _ssc ssc "$2" ""
+  echo "${COMPREPLY[*]}"
+}
+tab "ssc -F config ssh me@w" w
+tab "ssc c" c
+-- config --
+Host web01 web01.example.com
+  HostName 192.0.2.7
+  User me
+  Port 2222
+  ProxyJump gate
+Host gate
+  HostName 192.0.2.1
+  User me
+-- data/ssc/tags.json --
+{"version": 1, "hosts": {"web01": ["web", "ENV::prod"]}}
+-- want.json --
+[
+  {
+    "name": "gate",
+    "aliases": [],
+    "address": "192.0.2.1",
+    "user": "me",
+    "port": "22",
+    "jump": "",
+    "tags": [],
+    "file": "config",
+    "line": 6
+  },
+  {
+    "name": "web01",
+    "aliases": [
+      "web01.example.com"
+    ],
+    "address": "192.0.2.7",
+    "user": "me",
+    "port": "2222",
+    "jump": "gate",
+    "tags": [
+      "web",
+      "ENV::prod"
+    ],
+    "file": "config",
+    "line": 1
+  }
+]

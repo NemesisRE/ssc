@@ -1,0 +1,113 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/team"
+)
+
+// listed is a host in the JSON output. Scripts depend on it: names stay, new
+// ones can come. They are those of a team list where it has them too.
+type listed struct {
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases"`
+	Address string   `json:"address"`
+	User    string   `json:"user"`
+	Port    string   `json:"port"`
+	Jump    string   `json:"jump"` // as in ProxyJump, empty for a direct connection
+	Tags    []string `json:"tags"`
+	File    string   `json:"file"`
+	Line    int      `json:"line"`
+	Error   string   `json:"error,omitempty"`
+}
+
+func listJSON(stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) int {
+	code := exitOK
+	tagsOf := hostTags(stderr, own)
+	out := make([]listed, len(s.Hosts))
+	for i, h := range s.Hosts {
+		set := s.Settings[i]
+		out[i] = listed{
+			Name: h.Name, Aliases: append([]string{}, h.Aliases...), Address: set.HostName, User: set.User, Port: set.Port,
+			Jump: set.ProxyJump, Tags: append([]string{}, tagsOf(h)...), File: h.File, Line: h.Line,
+		}
+		if set.Err != nil {
+			out[i].Error, code = clean(set.Err.Error()), exitProblems
+		}
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(out); err != nil {
+		return fail(stderr, err)
+	}
+	return code
+}
+
+// hostTags returns a function for the tags of a host, those of the team lists and
+// the user's own.
+func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string {
+	var store *tags.Store
+	if file, err := tags.DefaultPath(); err == nil {
+		if store, err = tags.Open(file); err != nil { // the hosts are worth more
+			_, _ = fmt.Fprintln(stderr, "ssc:", clean(i18n.Tf("The tags cannot be read: %v", err)))
+		}
+	}
+	shared := map[string][]string{}
+	if dir, err := team.DefaultDir(); err == nil {
+		var lists []team.Named
+		for _, t := range own.TeamLists {
+			l, _ := t.Source(dir).Accepted()
+			lists = append(lists, team.Named{Name: t.Name, List: l})
+		}
+		for _, h := range team.Combine(lists, func(string) bool { return true }).Hosts {
+			shared[strings.ToLower(h.Name)] = h.Tags
+		}
+	}
+	return func(h sshconfig.Host) []string {
+		var list []string
+		for _, n := range h.Names() {
+			if t, ok := shared[strings.ToLower(n)]; ok {
+				list = t
+				break
+			}
+		}
+		if store != nil {
+			list, _ = team.JoinTags(list, store.Get(h.Names()))
+		}
+		return list
+	}
+}
+
+func list(stdout, stderr io.Writer, s *sshconfig.Survey) int {
+	code := exitOK
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, i18n.T("NAME\tADDRESS\tJUMP HOST\tSOURCE"))
+	for i, h := range s.Hosts {
+		set := s.Settings[i]
+		row := []string{h.Name, set.HostName, set.ProxyJump, h.File}
+		if set.Err != nil {
+			row[1], row[2] = "?", "?"
+			code = exitProblems
+			_, _ = fmt.Fprintf(stderr, "ssc: %s\n", clean(i18n.Tf("ssh cannot use %q: %s", h.Name, set.Err.Error())))
+		}
+		for j, v := range row {
+			if row[j] = clean(v); row[j] == "" {
+				row[j] = "-"
+			}
+		}
+		_, _ = fmt.Fprintln(tw, strings.Join(row, "\t"))
+	}
+	if err := tw.Flush(); err != nil {
+		return fail(stderr, err)
+	}
+	return code
+}
