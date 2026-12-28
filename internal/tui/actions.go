@@ -69,8 +69,10 @@ func (m *model) actions() []action {
 			}
 		}
 	}
+	letter(m.tab == tabKeys, 'D', true, i18n.T("delete"))
 	rare(m.hasPlaces(), 'E', i18n.T("open in your editor"))
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
+	rare(hosts || m.tab == tabBastions, 'H', i18n.T("compare the host key"))
 	rare(hosts || m.tab == tabBastions, 'y', i18n.T("copy a command or the address"))
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
@@ -113,6 +115,7 @@ func (m *model) actions() []action {
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
 	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
+	every('K', true, i18n.Tf("view: %s", i18n.T("Host keys")))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}

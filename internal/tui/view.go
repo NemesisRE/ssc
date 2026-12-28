@@ -122,11 +122,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Check")}
-	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconExport, iconFile, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Check")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconExport, iconFile, iconKey, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.survey.Problems)}
+		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -136,7 +136,7 @@ func (m *model) tabTitles() []tabTitle {
 			out[i].click = func() tea.Cmd { return m.show(tabTeam) }
 		}
 		if counts != nil {
-			if t.picks() && !m.imports.done {
+			if t.picks() && !m.imports.done || t == tabKeys && !m.keys.done {
 				continue // not known yet
 			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
@@ -235,6 +235,8 @@ func tabKey(t tab) rune {
 		return 'X'
 	case tabTeam:
 		return 'g'
+	case tabKeys:
+		return 'K'
 	}
 	return rune("123456789"[t])
 }
@@ -264,8 +266,33 @@ func (m *model) filterPieces() []piece {
 	}
 }
 
+// searchHint names what the search looks at, which are the columns of the view.
+func searchHint(t tab) string {
+	switch t {
+	case tabHosts:
+		return i18n.T("Search: name, address, jump host, tag")
+	case tabBastions:
+		return i18n.T("Search: name, status, address, user")
+	case tabTunnels:
+		return i18n.T("Search: name, status, port, service, jump host")
+	case tabShared:
+		return i18n.T("Search: name, status, kind, target")
+	case tabPatterns:
+		return i18n.T("Search: pattern, option, file")
+	case tabImport, tabExport:
+		return i18n.T("Search: address, jump host, user, source")
+	case tabTeam:
+		return i18n.T("Search: name, address, jump host, tag, alias")
+	case tabKeys:
+		return i18n.T("Search: name, host, fingerprint, file")
+	case tabCheck:
+		return i18n.T("Search: problem, file")
+	}
+	return ""
+}
+
 func (m *model) searchPieces() []piece {
-	text, look := i18n.T("Search: name, address, jump host, tag"), dim
+	text, look := searchHint(m.tab), dim
 	if m.searching || m.query != "" {
 		text, look = m.query, strong
 		if m.searching {
@@ -438,6 +465,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("TARGET"), i18n.T("SINCE"), i18n.T("PROCESS")}
 	case tabTeam:
 		return []string{i18n.T("NAME"), i18n.T("KIND"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("PORT"), i18n.T("ALIASES, DOMAINS")}
+	case tabKeys:
+		return []string{i18n.T("NAME"), i18n.T("USED BY"), i18n.T("KIND"), i18n.T("FINGERPRINT"), i18n.T("SOURCE")}
 	case tabCheck:
 		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
 	}
@@ -498,6 +527,10 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabTeam:
 		for _, r := range m.teamRows() {
+			out = append(out, r.cells())
+		}
+	case tabKeys:
+		for _, r := range m.keys.rows {
 			out = append(out, r.cells())
 		}
 	case tabCheck:
@@ -600,6 +633,10 @@ func (m *model) renderList() []string {
 			text = i18n.T("No problems found.")
 		case m.tab == tabTeam && m.query == "":
 			text = m.emptyTeamText()
+		case m.tab == tabKeys && !m.keys.done:
+			text = i18n.T("reading host keys …")
+		case m.tab == tabKeys && m.query == "":
+			text = i18n.T("No host key is saved yet.")
 		case m.tab == tabShared && m.query == "":
 			text = i18n.T("No shared connection is open.")
 		case m.tab == tabBastions && m.query == "":
@@ -631,6 +668,9 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	}
 	if m.tab == tabTeam {
 		return m.teamRow(row).style(column)
+	}
+	if m.tab == tabKeys && (column > 2 || column == 1 && len(m.keys.rows[row].hosts) == 0) {
+		return dim
 	}
 	if m.tab.picks() && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
@@ -699,6 +739,8 @@ func (m *model) detail() []string {
 				lines = append(lines, dim.Render(sshconfig.Clean(why)))
 			}
 		}
+		title(iconKey, i18n.T("Host key"))
+		lines = append(lines, m.keyLines(h.Name, s)...)
 		if list := m.tagsOf(i); len(list) > 0 {
 			title(iconTag, i18n.T("Tags"))
 			parts := make([]string, len(list))
@@ -738,6 +780,8 @@ func (m *model) detail() []string {
 		field(i18n.T("Address"), b.Settings.HostName, base)
 		field(i18n.T("User"), b.Settings.User, base)
 		field(i18n.T("Port"), b.Settings.Port, base)
+		title(iconKey, i18n.T("Host key"))
+		lines = append(lines, m.keyLines(b.Name, b.Settings)...)
 		title(iconHost, i18n.T("Hosts through it"))
 		for j, s := range m.survey.Settings {
 			if strings.EqualFold(sshconfig.FirstHop(s.ProxyJump), b.Dest) {
@@ -807,6 +851,8 @@ func (m *model) detail() []string {
 			field(names[at], c[at], r.style(at))
 		}
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
+	case m.tab == tabKeys:
+		m.keyRowDetail(m.keys.rows[i], title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
 		lines = append(lines, renderBlockTitle(b, m.detailInner())...)
@@ -889,6 +935,9 @@ func (m *model) buttons() strip {
 		return s
 	case tabTeam:
 		add(enter, i18n.T("Edit"))
+		add(char('D'), i18n.T("Delete"))
+		return s
+	case tabKeys:
 		add(char('D'), i18n.T("Delete"))
 		return s
 	case tabCheck:

@@ -59,6 +59,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   This also works on Windows.
 - **Tunnels:** create, start and stop port forwards.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping.
+- **Host keys:** compare fingerprints before you trust a server, see what has changed, and
+  clean up `known_hosts`.
 - **Your config:** create and edit hosts and patterns, in ssc or in your own editor, and
   find mistakes that `ssh` accepts silently.
 - **Safe changes:** see a preview first. ssc backs up every file before it changes it, and

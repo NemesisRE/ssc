@@ -21,8 +21,12 @@ downloads: whoever can replace a file can replace the checksums too.
 
 ## What ssc does and does not do
 
-- ssc starts the `ssh` that is installed on your system. Host keys, keys and
+- ssc starts the `ssh` that is installed on your system. Keys and
   passwords are handled by `ssh`, not by ssc.
+- On Windows, `ssh` cannot share a login. There, ssc logs in to jump hosts itself and
+  checks their host keys like `ssh`.
+- ssc shows host keys and saves or replaces them only after a question. Shared lists
+  contain none.
 - ssc stores no passwords, passphrases or one-time codes.
 - `ssc check` and the host list run `ssh -G`. That opens no connection, but like
   every `ssh` call it runs the commands in `Match exec` lines of your config.

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 
+	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -47,11 +48,7 @@ func Login(ctx context.Context, dest string, o sshconfig.Options, ask Asker) (*s
 	l := &login{options: o, home: home, ask: ask}
 	host := o.First("hostname")
 	address := net.JoinHostPort(host, o.First("port"))
-	known := address
-	if alias := o.First("hostkeyalias"); alias != "" && alias != "none" {
-		known = net.JoinHostPort(alias, "22")
-	}
-	check, algorithms, err := l.hostKeys(dest, known)
+	check, algorithms, known, err := l.hostKeys(dest)
 	if err != nil {
 		return nil, err
 	}
@@ -144,44 +141,44 @@ func (l *login) path(s string) string {
 		"%h", l.options.First("hostname"), "%r", l.options.First("user"), "%p", l.options.First("port")).Replace(s))
 }
 
-// files returns the files of a list that exist. `ssh -G` prints names with a
-// space without quotes, so the longest name that exists counts.
-func (l *login) files(list string) []string {
-	var out []string
-	for words := strings.Split(list, " "); len(words) > 0; {
-		used := 1
-		for n := len(words); n > 0; n-- {
-			file := l.path(strings.Join(words[:n], " "))
-			if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
-				out, used = append(out, file), n
-				break
-			}
-		}
-		words = words[used:]
-	}
-	return out
-}
-
 // hostKeys returns the check of the host key, and the kinds of keys that are
-// known, so that the server shows one of them.
-func (l *login) hostKeys(dest, address string) (ssh.HostKeyCallback, []string, error) {
-	var files []string
-	for _, key := range []string{"userknownhostsfile", "globalknownhostsfile"} {
-		files = append(files, l.files(l.options.First(key))...)
-	}
-	check, err := knownhosts.New(files...)
+// known, so that the server shows one of them. address is the name of the server
+// for the check.
+func (l *login) hostKeys(dest string) (check ssh.HostKeyCallback, algorithms []string, address string, err error) {
+	o := l.options
+	place, err := hostkeys.PlaceOf(sshconfig.Settings{HostName: o.First("hostname"), Port: o.First("port"), User: o.First("user"), Known: o.Known()})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
+	}
+	var files []string
+	for _, file := range slices.Concat(place.User, place.Global) {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+			files = append(files, file)
+		}
+	}
+	known, err := knownhosts.New(files...)
+	if err != nil {
+		return nil, nil, "", err
 	}
 	var keyError *knownhosts.KeyError
-	if err := check(address, &net.TCPAddr{}, noKey{}); !errors.As(err, &keyError) {
-		return nil, nil, errors.Join(errors.New(i18n.T("The known host keys cannot be read.")), err)
+	for _, name := range []string{place.Name, place.Fallback} {
+		if name == "" {
+			continue
+		}
+		at := name
+		if _, _, err := net.SplitHostPort(name); err != nil {
+			at = net.JoinHostPort(name, "22")
+		}
+		if err := known(at, &net.TCPAddr{}, noKey{}); !errors.As(err, &keyError) {
+			return nil, nil, "", errors.Join(errors.New(i18n.T("The known host keys cannot be read.")), err)
+		}
+		if address == "" || len(keyError.Want) > 0 {
+			address = at
+		}
+		if len(keyError.Want) > 0 {
+			break
+		}
 	}
-	if len(keyError.Want) == 0 {
-		// ssh asks this better, and writes the answer to the right file.
-		return nil, nil, errors.New(i18n.Tf("The host key of %s is not known yet. Connect once with: ssh %s", dest, dest))
-	}
-	var algorithms []string
 	for _, k := range keyError.Want {
 		if k.Key.Type() == ssh.KeyAlgoRSA {
 			algorithms = append(algorithms, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256)
@@ -190,12 +187,42 @@ func (l *login) hostKeys(dest, address string) (ssh.HostKeyCallback, []string, e
 		}
 	}
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
-		err := check(hostname, remote, key)
-		if errors.As(err, &keyError) && len(keyError.Want) > 0 {
-			return errors.New(i18n.Tf("The host key of %s has changed. Somebody may be listening. Nothing was sent.", dest))
+		err := known(hostname, remote, key)
+		var keyError *knownhosts.KeyError
+		switch {
+		case !errors.As(err, &keyError):
+			return err
+		case len(keyError.Want) > 0:
+			return errors.New(i18n.Tf("The host key of %s has changed. Somebody may be listening. Nothing was sent.", dest) + " " +
+				i18n.T("H in ssc compares the keys."))
 		}
-		return err
-	}, algorithms, nil
+		return l.askKey(dest, place, key)
+	}, algorithms, address, nil
+}
+
+// askKey asks as ssh does whether to trust an unknown key.
+func (l *login) askKey(dest string, place hostkeys.Place, key ssh.PublicKey) error {
+	if strict := l.options.First("stricthostkeychecking"); strict == "yes" || strict == "true" {
+		return errors.New(i18n.Tf("The host key of %s is not known, and StrictHostKeyChecking forbids to ask.", dest))
+	}
+	fmt.Println(i18n.Tf("The host key of %s is not known yet:", dest))
+	fmt.Println("  " + hostkeys.Kind(key) + "  " + hostkeys.Fingerprint(key))
+	fmt.Println(i18n.T("Compare it with what the administrator of the server tells you."))
+	yes := i18n.T("yes")
+	for range attempts {
+		text, err := l.answer(i18n.Tf("Do you trust this key? Type %q to save it, Enter cancels: ", yes), true)
+		if err != nil {
+			return err
+		}
+		if text = strings.TrimSpace(text); strings.EqualFold(text, yes) || strings.EqualFold(text, "yes") {
+			if err := place.Add(key); err != nil {
+				fmt.Println(i18n.Tf("The key was not saved: %v", err))
+			}
+			return nil
+		}
+	}
+	l.canceled = true
+	return errCanceled
 }
 
 // noKey is a host key that no file lists.

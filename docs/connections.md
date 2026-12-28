@@ -20,7 +20,8 @@ are different:
 
 - Only `ssc ssh` and what you start in ssc use this login. A plain `ssh` works as well,
   but logs in again.
-- The host key of the jump host has to be known. Connect once with `ssh` for that.
+- ssc also checks the host key there. If it is not known yet, ssc shows its fingerprint
+  and asks, as `ssh` does.
 - Keys work from a file or from the SSH agent. Certificates and keys on a security
   token work only through the agent, and Kerberos does not work.
 - The jump host has to be reached directly, not through another one.
@@ -46,6 +47,34 @@ the command that started the connection, if the process still tells. A file that
 has left behind can be removed.
 
 On Windows, `ssh` has no such sockets. There the view shows what ssc keeps open.
+
+## Host keys
+
+A host key tells whether you talk to the right server. `ssh` asks once whether you trust
+it and saves it in `known_hosts`. The details of a host show the saved keys, and `H` asks
+the server of the selected host or jump host for its present one, without a login:
+
+- **The saved one:** Everything is fine.
+- **Not known yet:** You see the fingerprint before you decide. Compare it with what the
+  administrator of the server tells you. Only then does ssc save it, as `ssh` would.
+- **Changed:** ssc shows both. The server may have been set up again, or somebody may be
+  listening. After a question, ssc replaces or removes the saved keys, with a
+  [backup](ssh-config.md#restore-a-backup).
+- **Revoked:** ssc warns and offers nothing else.
+
+If a connection fails, ssc looks for a changed key by itself, as long as that needs no
+login, and says so in the last line.
+
+`K` lists all keys from the `known_hosts` files of your hosts and which host of your config
+uses them. `D` removes the selected one, or all that a search has found. That helps to
+clean up servers that are gone. Your system may save only a hash of each name. ssc then
+shows the name if a host of your config has it, and "hidden name" otherwise: such a key
+may belong to a server that you use without your config. Files of the system, certificate authorities, revoked keys and
+patterns stay as they are.
+
+ssc never trusts a key by itself, and [shared lists](lists.md) contain no host keys:
+everybody decides alone which server to trust. `HostKeyAlias`, other ports and several
+`known_hosts` files work as in `ssh`. With a `KnownHostsCommand`, ssc cannot tell.
 
 ## Reachability
 

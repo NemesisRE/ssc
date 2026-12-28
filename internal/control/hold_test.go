@@ -104,14 +104,21 @@ func TestHold(t *testing.T) {
 		return "", false
 	}
 
-	if out, ok := login("secret\n123456\n"); ok || !strings.Contains(out, "not known yet") {
+	if out, ok := login("secret\n\n"); ok || !strings.Contains(out, ssh.FingerprintSHA256(bastionKey.PublicKey())) || !strings.Contains(out, "canceled") {
 		t.Fatalf("a jump host with an unknown key was accepted: %v %s", ok, out)
+	}
+	if out, ok := login("yes\nsecret\n\n"); ok || !strings.Contains(out, "canceled") {
+		t.Fatalf("no answer must cancel: %v %s", ok, out)
+	}
+	want := knownhosts.Line(at(target), targetKey.PublicKey()) + "\n" + knownhosts.Line(at(bastion), bastionKey.PublicKey()) + "\n"
+	if got, err := os.ReadFile(filepath.FromSlash(known)); err != nil || string(got) != want {
+		t.Fatalf("saved %q, %v, want %q", got, err, want)
 	}
 	write("known", knownhosts.Line(at(bastion), targetKey.PublicKey())+"\n")
 	if out, ok := login("secret\n123456\n"); ok {
 		t.Fatalf("a jump host with a wrong key was accepted: %s", out)
 	}
-	write("known", knownhosts.Line(at(bastion), bastionKey.PublicKey())+"\n"+knownhosts.Line(at(target), targetKey.PublicKey())+"\n")
+	write("known", want)
 	if out, ok := login("secret\n\n"); ok || !strings.Contains(out, "canceled") {
 		t.Fatalf("no answer must cancel: %v %s", ok, out)
 	}
