@@ -715,7 +715,10 @@ Host *
 	term.send("\x1b[B\r")
 	term.expect("gate disconnected")
 	select {
-	case <-done:
+	case err := <-done:
+		if err == nil {
+			t.Error("the session must be cut off, not end by itself")
+		}
 	case <-time.After(5 * time.Second):
 		t.Error("the session must end")
 	}
