@@ -602,3 +602,64 @@ Host *
 	term.send("q")
 	term.exits()
 }
+
+// TestSFTP copies a file from a target behind a jump host.
+func TestSFTP(t *testing.T) {
+	if _, err := exec.LookPath("sftp"); err != nil {
+		t.Skip("sftp is not installed")
+	}
+	dir := t.TempDir()
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	target := sshd(t, dir, "target", key+".pub", "Subsystem sftp internal-sftp")
+	bastion := sshd(t, dir, "bastion", key+".pub", fmt.Sprintf("PermitOpen localhost:%d", target))
+	config := filepath.Join(dir, "config")
+	writeFile(t, config, fmt.Sprintf(`
+Host gate
+  HostName 127.0.0.1
+  Port %d
+Host web01
+  HostName localhost
+  Port %d
+  ProxyJump gate
+Host broken
+  HostName 127.0.0.1
+  Port %d
+Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, bastion, target, freePort(t), me.Username, key, filepath.Join(dir, "known_hosts")))
+	from, to := filepath.Join(dir, "from.txt"), filepath.Join(dir, "to.txt")
+	writeFile(t, from, "content")
+
+	term := openSSC(t, dir, config)
+	term.sees("3 of 3")
+	term.send("sweb\r")
+	term.sees("1 of 3")
+	term.send("S")
+	term.expect("sftp> ")
+	term.send("\x03") // stops a command in sftp, but neither sftp nor ssc
+	term.send("get " + from + " " + to + "\r")
+	term.expect("100%")
+	term.send("bye\r")
+	term.sees("Connection to web01 closed.")
+	if got, err := os.ReadFile(to); err != nil || string(got) != "content" {
+		t.Errorf("%q, %v", got, err)
+	}
+	term.send("\x1b")
+	term.sees("3 of 3")
+	term.send("sbroken\r")
+	term.sees("1 of 3")
+	term.send("S")
+	term.expect("Press Enter to return to ssc.")
+	term.send("\r")
+	term.sees("sftp to broken ended with an error")
+	term.send("q")
+	term.exits()
+}
