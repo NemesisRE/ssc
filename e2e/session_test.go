@@ -602,3 +602,107 @@ Host *
 	term.send("q")
 	term.exits()
 }
+
+// TestHostKeys accepts an unknown key of a target behind a jump host, notices when
+// it changes, replaces it, and removes it in the view of all keys.
+func TestHostKeys(t *testing.T) {
+	dir := t.TempDir()
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	target := sshd(t, dir, "target", key+".pub")
+	bastion := sshd(t, dir, "bastion", key+".pub", fmt.Sprintf("PermitOpen 127.0.0.1:%d", target))
+	other := keygen(t, dir, "other", "")
+	known, config := filepath.Join(dir, "known_hosts"), filepath.Join(dir, "config")
+	public := func(file string) string {
+		t.Helper()
+		data, err := os.ReadFile(file + ".pub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := strings.Fields(string(data))
+		return fields[0] + " " + fields[1]
+	}
+	fingerprint := func(file string) string {
+		t.Helper()
+		out, err := exec.Command("ssh-keygen", "-lf", file+".pub").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Fields(string(out))[1]
+	}
+	gate := fmt.Sprintf("[127.0.0.1]:%d %s\n", bastion, public(filepath.Join(dir, "bastion_host")))
+	writeFile(t, known, gate)
+	writeFile(t, config, fmt.Sprintf(`
+Host gate
+  HostName 127.0.0.1
+  Port %d
+Host web01
+  HostName 127.0.0.1
+  Port %d
+  ProxyJump gate
+Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  GlobalKnownHostsFile none
+  HashKnownHosts yes
+`, bastion, target, me.Username, key, known))
+	const enter = "\r"
+	server, old := fingerprint(filepath.Join(dir, "target_host")), fingerprint(other)
+
+	term := openSSC(t, dir, config)
+	term.sees("2 of 2")
+	term.send("sweb01", enter)
+	term.sees("1 of 2")
+	term.send("H")
+	term.sees("Trust the host key of web01?", server, "Compare it with")
+	term.send(enter) // the first choice is to cancel
+	term.misses("Trust")
+	term.send("H")
+	term.sees("Trust the host key of web01?")
+	term.pick("Trust")
+	term.sees("New host key saved for web01")
+	name := fmt.Sprintf("[127.0.0.1]:%d", target)
+	if out, err := exec.Command("ssh-keygen", "-F", name, "-f", known).CombinedOutput(); err != nil {
+		t.Errorf("ssh does not find the key: %v\n%s", err, out)
+	}
+	term.send("H")
+	term.sees("The host key of web01 is the saved one", server)
+	term.esc()
+	term.misses("saved one")
+
+	writeFile(t, known, gate+name+" "+public(other)+"\n")
+	term.send(enter)
+	term.expect("Press Enter to return to ssc.")
+	term.send(enter)
+	term.sees("ended with an error")
+	term.send("H")
+	term.sees("The host key of web01 has changed", "Somebody may be listening", server, old)
+	term.pick("Replace")
+	term.sees("New host key saved for web01")
+	if list, _ := filepath.Glob(filepath.Join(dir, "config.backup", "known_hosts.*")); len(list) != 1 {
+		t.Errorf("backups %q", list)
+	}
+	if text, err := os.ReadFile(known); err != nil || strings.Contains(string(text), public(other)) || !strings.HasPrefix(string(text), gate) {
+		t.Errorf("%v\n%s", err, text)
+	}
+
+	term.esc()
+	term.send("K")
+	term.sees("Host keys (2)", name, "web01", "gate")
+	term.send("sweb01", enter)
+	term.sees("1 of 2")
+	term.send("D")
+	term.sees("Really remove the host key of " + name)
+	term.pick("Remove")
+	term.sees("Host keys removed: 1", "Host keys (1)")
+	if text, err := os.ReadFile(known); err != nil || string(text) != gate {
+		t.Errorf("%v\n%s", err, text)
+	}
+	term.send("q")
+	term.exits()
+}

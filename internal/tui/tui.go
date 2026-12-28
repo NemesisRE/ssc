@@ -43,6 +43,7 @@ const (
 	tabImport
 	tabExport
 	tabTeam
+	tabKeys
 	tabCheck
 	tabCount
 )
@@ -83,6 +84,7 @@ type model struct {
 	exportTarget string
 	kept         map[string]imports // the views of other targets, with what was selected
 	reach        reachState
+	keys         keyState
 	team         teamState
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
@@ -246,10 +248,21 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
 		}
-		return m, m.refresh(msg.done)
+		cmd := m.refresh(msg.done)
+		if msg.err != nil {
+			cmd = tea.Batch(cmd, m.afterFailure(msg.host))
+		}
+		return m, cmd
+	case keysMsg:
+		m.gotKeys(msg)
+	case hostKeyMsg:
+		m.gotHostKey(msg)
 	case actionMsg:
 		if msg.err != nil {
 			m.say(oneLine(msg.err.Error()), true)
+		}
+		if m.tab == tabKeys {
+			return m, tea.Batch(m.refresh(msg.done), m.readAllKeys())
 		}
 		return m, m.refresh(msg.done)
 	case reachMsg:
@@ -327,7 +340,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) loaded(msg surveyMsg) tea.Cmd {
+func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
+	defer func() {
+		if m.tab == tabKeys {
+			cmd = tea.Batch(cmd, m.readAllKeys())
+		}
+	}()
 	if msg.err != nil {
 		if m.survey == nil && missing(msg.err) {
 			return m.askSetup()
@@ -496,6 +514,10 @@ func (m *model) command(name string) tea.Cmd {
 		case m.tab == tabCheck:
 			return m.fixProblem()
 		}
+	case "H":
+		return m.askHostKey()
+	case "K":
+		return m.show(tabKeys)
 	case "B":
 		if m.survey != nil {
 			m.askBackup()
@@ -524,6 +546,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabTeam:
 			return m.teamCommand(name)
+		case m.tab == tabKeys && name == "D":
+			return m.askRemoveKeys()
 		default:
 			return m.editCommand(name)
 		}
@@ -666,7 +690,7 @@ func (m *model) rightClick(x, y int) {
 }
 
 // permanent reports whether a view is more than a short visit, which Esc ends.
-func (t tab) permanent() bool { return !t.picks() && t != tabTeam }
+func (t tab) permanent() bool { return !t.picks() && t != tabTeam && t != tabKeys }
 
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }
@@ -701,6 +725,9 @@ func (m *model) show(t tab) tea.Cmd {
 	m.clamp()
 	if t.picks() {
 		return m.pickFor(t == tabExport, m.exportTarget)
+	}
+	if t == tabKeys {
+		return m.readAllKeys()
 	}
 	return nil
 }

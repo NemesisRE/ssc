@@ -23,6 +23,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/control` | Shared connections to jump hosts and tunnels, and those that others have started |
 | `internal/reach` | Checks whether the SSH server of a host answers |
 | `internal/connect` | `ssc ssh`: starts the real `ssh` and learns of successful logins |
+| `internal/hostkeys` | Reads `known_hosts`, asks servers for their host keys, compares both |
 | `internal/hold` | Keeps the login to a jump host open on Windows |
 | `internal/team` | Shared lists of hosts: fetch, check, combine, change, save, write for `ssh` |
 | `internal/detach` | Runs programs that must not use the terminal |
@@ -59,6 +60,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - A change of the config that runs in the background goes through `writeLock`, so that
   ssc cannot end between writing and checking.
 - A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
+- Never save or replace a host key without the user's answer, and never let shared lists
+  bring host keys along. Everybody decides alone which host to trust.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.
 - Say in the pull request what was not tested, for example on real Windows.

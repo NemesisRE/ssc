@@ -11,6 +11,8 @@ import (
 	"net"
 	"os/exec"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/detach"
@@ -62,58 +64,73 @@ type Checker struct {
 // host, ssh connects to it as it would for a session. It asks for nothing, so a
 // jump host that needs a code has to be connected already.
 func (c Checker) Check(ctx context.Context, s sshconfig.Settings) Result {
-	switch {
-	case s.Err != nil:
-		return Result{Err: s.Err}
-	case len(sshconfig.JumpHosts(s.ProxyJump)) == 0 && s.ProxyCommand != "" && s.ProxyCommand != "none":
-		return Result{Err: ErrProxyCommand}
-	}
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
-	address := net.JoinHostPort(s.HostName, s.Port)
-	if len(sshconfig.JumpHosts(s.ProxyJump)) == 0 {
-		return direct(ctx, address)
-	}
-	if c.Dial != nil {
-		start := time.Now()
-		if conn, ok, err := c.Dial(ctx, s); ok {
-			if err == nil {
-				return greeting(ctx, conn, start)
-			}
-			if ctx.Err() != nil {
-				err = ErrNoAnswer
-			}
-			return Result{State: Down, Err: err}
-		}
-	}
-	return c.through(ctx, s.ProxyJump, address)
-}
-
-func direct(ctx context.Context, address string) Result {
 	start := time.Now()
-	conn, err := new(net.Dialer).DialContext(ctx, "tcp", address)
-	if err != nil {
-		if ctx.Err() != nil {
-			err = ErrNoAnswer
-		}
-		return Result{State: Down, Err: err}
+	conn, failed := c.Connect(ctx, s)
+	if conn == nil {
+		return failed
 	}
-	return greeting(ctx, conn, start)
-}
-
-func greeting(ctx context.Context, conn net.Conn, start time.Time) Result {
-	defer func() { _ = conn.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
 	server, err := banner(conn)
-	if err != nil {
-		return Result{State: Down, Err: err}
+	took, late := time.Since(start), ctx.Err() != nil
+	_ = conn.Close()
+	switch through, ok := conn.(*process); {
+	case err == nil:
+		return Result{State: Up, Server: server, Took: took}
+	case ok:
+		return through.failure(late)
 	}
-	return Result{State: Up, Server: server, Took: time.Since(start)}
+	return Result{State: Down, Err: err}
 }
 
-func (c Checker) through(ctx context.Context, proxyJump, address string) Result {
+// Connect opens a connection to the SSH server of a host. Without one, the result
+// tells why. Behind a jump host, a failure can also show up only while reading, see
+// Why.
+func (c Checker) Connect(ctx context.Context, s sshconfig.Settings) (net.Conn, Result) {
+	switch {
+	case s.Err != nil:
+		return nil, Result{Err: s.Err}
+	case len(sshconfig.JumpHosts(s.ProxyJump)) == 0 && s.ProxyCommand != "" && s.ProxyCommand != "none":
+		return nil, Result{Err: ErrProxyCommand}
+	}
+	address := net.JoinHostPort(s.HostName, s.Port)
+	var conn net.Conn
+	var err error
+	if len(sshconfig.JumpHosts(s.ProxyJump)) == 0 {
+		conn, err = new(net.Dialer).DialContext(ctx, "tcp", address)
+	} else {
+		held := false
+		if c.Dial != nil {
+			conn, held, err = c.Dial(ctx, s)
+		}
+		if !held {
+			return c.through(ctx, s.ProxyJump, address)
+		}
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ErrNoAnswer
+		}
+		return nil, Result{State: Down, Err: err}
+	}
+	return conn, Result{}
+}
+
+// Why returns the reason for which reading from a connection of Connect failed with
+// err. The connection has to be closed.
+func Why(ctx context.Context, conn net.Conn, err error) error {
+	if p, ok := conn.(*process); ok && p.ended.Load() {
+		if r := p.failure(ctx.Err() != nil); r.Err != nil {
+			return r.Err
+		}
+	}
+	return err
+}
+
+func (c Checker) through(ctx context.Context, proxyJump, address string) (net.Conn, Result) {
 	// ssh -W asks the last jump host for a connection, the ones before lead to it.
 	hops := strings.Split(proxyJump, ",")
 	last := sshconfig.FirstHop(hops[len(hops)-1])
@@ -131,37 +148,65 @@ func (c Checker) through(ctx context.Context, proxyJump, address string) Result 
 	}
 	options = append(options, "-W", address)
 
-	cmd := exec.CommandContext(ctx, c.SSH.Program(), c.SSH.Args(last, options...)...) //nolint:gosec // no shell, the host follows "--"
-	detach.FromTerminal(cmd)
-	cmd.WaitDelay = time.Second
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	stdin, err := cmd.StdinPipe() // stays open, or the server would see the end
+	p := &process{cmd: exec.CommandContext(ctx, c.SSH.Program(), c.SSH.Args(last, options...)...)} //nolint:gosec // no shell, the host follows "--"
+	detach.FromTerminal(p.cmd)
+	p.cmd.WaitDelay = time.Second
+	p.cmd.Stderr = &p.stderr
+	var err error
+	if p.in, err = p.cmd.StdinPipe(); err != nil {
+		return nil, Result{Err: err}
+	}
+	if p.out, err = p.cmd.StdoutPipe(); err != nil {
+		return nil, Result{Err: err}
+	}
+	if err := p.cmd.Start(); err != nil {
+		return nil, Result{Err: err}
+	}
+	return p, Result{}
+}
+
+// process is a connection through a running ssh -W. The context of its start ends
+// it, so it needs no deadlines.
+type process struct {
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    io.ReadCloser
+	stderr bytes.Buffer // complete after Close
+	once   sync.Once
+	ended  atomic.Bool // the other side has ended the connection
+}
+
+func (p *process) Read(b []byte) (int, error) {
+	n, err := p.out.Read(b)
 	if err != nil {
-		return Result{Err: err}
+		p.ended.Store(true)
 	}
-	defer func() { _ = stdin.Close() }()
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return Result{Err: err}
-	}
-	start := time.Now()
-	if err := cmd.Start(); err != nil {
-		return Result{Err: err}
-	}
-	server, err := banner(stdout)
-	took, late := time.Since(start), ctx.Err() != nil
-	if err == nil {
-		_ = cmd.Process.Kill()
-	}
-	_ = cmd.Wait() // also makes stderr complete
-	switch {
-	case err == nil:
-		return Result{State: Up, Server: server, Took: took}
-	case late:
+	return n, err
+}
+func (p *process) Write(b []byte) (int, error) { return p.in.Write(b) }
+
+func (p *process) Close() error {
+	p.once.Do(func() {
+		if !p.ended.Load() { // otherwise, ssh still has to say why
+			_ = p.cmd.Process.Kill()
+		}
+		_ = p.in.Close()
+		_ = p.cmd.Wait()
+	})
+	return nil
+}
+
+func (p *process) LocalAddr() net.Addr              { return &net.TCPAddr{} }
+func (p *process) RemoteAddr() net.Addr             { return &net.TCPAddr{} }
+func (p *process) SetDeadline(time.Time) error      { return nil }
+func (p *process) SetReadDeadline(time.Time) error  { return nil }
+func (p *process) SetWriteDeadline(time.Time) error { return nil }
+
+func (p *process) failure(late bool) Result {
+	if late {
 		return Result{State: Down, Err: ErrNoAnswer}
 	}
-	return failure(stderr.String())
+	return failure(p.stderr.String())
 }
 
 // failure tells apart whether the host or the jump host is the problem.

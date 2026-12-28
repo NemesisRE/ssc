@@ -29,6 +29,8 @@ var meanings = map[string][]string{
 	"f": {"filter"},
 	"F": {"clear filter"},
 	"g": {"view: Shared lists"},
+	"H": {"compare the host key"},
+	"K": {"view: Host keys"},
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},

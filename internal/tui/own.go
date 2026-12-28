@@ -182,6 +182,8 @@ func (m *model) place() (file string, line int) {
 		if _, blocks := m.editor().ReadTunnels(m.survey.Hosts[m.tunnels()[row]]); len(blocks) > 0 {
 			return blocks[0].File, blocks[0].Line
 		}
+	case tabKeys:
+		return m.keys.rows[row].File, m.keys.rows[row].Number
 	case tabCheck:
 		p := m.survey.Problems[row]
 		return p.File, p.Line
@@ -212,7 +214,7 @@ func (m *model) openEditor() tea.Cmd {
 }
 
 // hasPlaces reports whether the rows of the view are lines in the SSH config.
-func (m *model) hasPlaces() bool { return m.editable() || m.tab == tabCheck }
+func (m *model) hasPlaces() bool { return m.editable() || m.tab == tabCheck || m.tab == tabKeys }
 
 func (m *model) runEditor(manual *edit.Manual) tea.Cmd {
 	m.status = ""

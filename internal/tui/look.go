@@ -74,6 +74,7 @@ const (
 	iconImport  = "\U000f02fa"
 	iconExport  = "\U000f0207"
 	iconShared  = "\U000f0318"
+	iconKey     = "\U000f0306"
 	iconFile    = "\U000f0219"
 
 	arrowRight = "\ue0b0"

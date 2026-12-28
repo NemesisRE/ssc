@@ -27,7 +27,16 @@ type Settings struct {
 	// Options has the values of further options that forms offer, by the keyword in
 	// lower case.
 	Options map[string]string
+	Known   Known
 	Err     error
+}
+
+// Known tells where ssh looks for the host key.
+type Known struct {
+	Alias        string // HostKeyAlias
+	User, Global string // lists of files, separated by spaces
+	Hash         bool
+	Command      string // KnownHostsCommand
 }
 
 // Resolver asks the installed ssh for effective settings.
@@ -196,8 +205,16 @@ func parallel(n int, do func(int)) {
 	wg.Wait()
 }
 
+// Known returns where ssh looks for the host key.
+func (o Options) Known() Known {
+	return Known{
+		Alias: o.First("hostkeyalias"), User: o.First("userknownhostsfile"), Global: o.First("globalknownhostsfile"),
+		Hash: o.First("hashknownhosts") == "yes", Command: o.First("knownhostscommand"),
+	}
+}
+
 func parseSettings(s string) Settings {
-	var out Settings
+	out := Settings{Known: ParseOptions(s).Known()}
 	for line := range strings.Lines(s) {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		key = strings.ToLower(key)

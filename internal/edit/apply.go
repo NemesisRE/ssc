@@ -288,3 +288,29 @@ func undo(changes []FileChange) error {
 	}
 	return errors.Join(errs...)
 }
+
+// Unmanaged fails if chezmoi writes a file.
+func (e Editor) Unmanaged(ctx context.Context, path string) error {
+	if managed(ctx, path) {
+		return errors.New(i18n.Tf("chezmoi manages %s, please change it there", path))
+	}
+	return nil
+}
+
+// Rewrite changes a file that is not part of the config, such as known_hosts, and
+// keeps a backup. It may be in another folder than the config.
+func (e Editor) Rewrite(ctx context.Context, path string, before, after []byte) error {
+	if err := e.Unmanaged(ctx, path); err != nil {
+		return err
+	}
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, before) { //nolint:gosec // a file of the user's SSH folder
+		return errors.New(i18n.Tf("%s has changed in the meantime, press r to read it again", path))
+	}
+	if rel, err := filepath.Rel(filepath.Dir(e.Path), path); err != nil || !filepath.IsLocal(rel) {
+		e.Path = path // so that the backup is beside the file
+	}
+	if _, err := e.backup(FileChange{Path: path, before: before}, time.Now()); err != nil {
+		return errors.New(i18n.Tf("no backup possible, nothing was changed: %v", err))
+	}
+	return xdg.WriteFile(path, after)
+}
