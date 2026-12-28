@@ -484,10 +484,10 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		return m.toggleHostBastion()
 	case "p":
 		if i, ok := m.selected(); ok {
-			return m.checkReach([]int{i})
+			return m.checkReach(m.hostTargets(i))
 		}
 	case "P":
-		return m.checkReach(m.visible(tabHosts))
+		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
 	case "t":
 		m.tagMenu()
 	case "L":

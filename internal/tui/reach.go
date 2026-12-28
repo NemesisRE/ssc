@@ -22,8 +22,8 @@ type (
 	reachState struct {
 		results map[string]reachResult // by reachTarget.target
 		waiting map[string]bool
-		run     []string // hosts of the checks since nothing was waiting
-		skipped string   // why hosts were left out
+		run     []reachTarget // hosts of the checks since nothing was waiting
+		skipped string        // why hosts were left out
 		slots   chan struct{}
 
 		file  string               // keeps results between starts
@@ -78,8 +78,17 @@ func (m *model) refuseLoop(s sshconfig.Settings) bool {
 	return false
 }
 
-// checkReach checks hosts of the survey that the user has asked for.
-func (m *model) checkReach(hosts []int) tea.Cmd {
+// hostTargets returns hosts of the survey for checkReach.
+func (m *model) hostTargets(hosts ...int) []reachTarget {
+	out := make([]reachTarget, 0, len(hosts))
+	for _, i := range hosts {
+		out = append(out, reachTarget{m.survey.Hosts[i].Name, m.survey.Settings[i]})
+	}
+	return out
+}
+
+// checkReach checks hosts that the user has asked for.
+func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	r := &m.reach
 	r.prepare()
 	if len(r.waiting) == 0 {
@@ -88,8 +97,7 @@ func (m *model) checkReach(hosts []int) tea.Cmd {
 	loop := m.jumpLoop()
 	behind := map[string][]reachTarget{}
 	var now []tea.Cmd
-	for _, i := range hosts {
-		t := reachTarget{m.survey.Hosts[i].Name, m.survey.Settings[i]}
+	for _, t := range hosts {
 		if r.waiting[t.name] {
 			continue
 		}
@@ -106,7 +114,7 @@ func (m *model) checkReach(hosts []int) tea.Cmd {
 		}
 		delete(r.results, t.target())
 		r.waiting[t.name] = true
-		r.run = append(r.run, t.name)
+		r.run = append(r.run, t)
 		if dest == "" || shared {
 			now = append(now, m.reachCommand(t, nil, false))
 		} else {
@@ -153,6 +161,7 @@ func (m *model) reached(msg reachMsg) tea.Cmd {
 		delete(r.waiting, name)
 		r.results[target] = reachResult{msg.result, m.now()}
 	}
+	defer m.pickReachable()
 	set(msg.host, msg.target)
 	var next []tea.Cmd
 	for _, t := range msg.rest {
@@ -169,14 +178,13 @@ func (m *model) reached(msg reachMsg) tea.Cmd {
 	m.saveChecks()
 	if len(r.run) == 1 {
 		text, why, _ := m.reachText(r.run[0])
-		result, _ := m.reachResult(r.run[0])
-		m.say(i18n.Tf("%s reachable: %s", r.run[0], text+", "+why), result.State != reach.Up)
+		result := r.results[r.run[0].target()]
+		m.say(i18n.Tf("%s reachable: %s", r.run[0].name, text+", "+why), result.State != reach.Up)
 		return nil
 	}
 	count := map[reach.State]int{}
-	for _, name := range r.run {
-		result, _ := m.reachResult(name)
-		count[result.State]++
+	for _, t := range r.run {
+		count[r.results[t.target()].State]++
 	}
 	text := i18n.Tf("%d reachable, %d not", count[reach.Up], count[reach.Down])
 	if n := count[reach.Unknown]; n > 0 {
@@ -192,29 +200,19 @@ func (m *model) reached(msg reachMsg) tea.Cmd {
 func (m *model) sayWaiting() {
 	r := &m.reach
 	if len(r.run) == 1 {
-		m.say(i18n.Tf("Checking %s …", r.run[0]), false)
+		m.say(i18n.Tf("Checking %s …", r.run[0].name), false)
 		return
 	}
 	m.say(i18n.Tf("Checking hosts, %d of %d done …", len(r.run)-len(r.waiting), len(r.run)), false)
 }
 
-// reachResult returns the last result for a host with its current settings.
-func (m *model) reachResult(host string) (reachResult, bool) {
-	i := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == host })
-	if i < 0 {
-		return reachResult{}, false
-	}
-	r, ok := m.reach.results[reachTarget{host, m.survey.Settings[i]}.target()]
-	return r, ok
-}
-
 // reachText describes what is known about a host and why. Both are "" if it was
 // not checked.
-func (m *model) reachText(host string) (text, why string, look lipgloss.Style) {
-	if m.reach.waiting[host] {
+func (m *model) reachText(host reachTarget) (text, why string, look lipgloss.Style) {
+	if m.reach.waiting[host.name] {
 		return i18n.T("checking …"), "", dim
 	}
-	r, ok := m.reachResult(host)
+	r, ok := m.reach.results[host.target()]
 	if !ok {
 		return "", "", dim
 	}
@@ -242,11 +240,11 @@ func reachReason(err error) string {
 
 // reachMark is shown in front of every host: a dot if it answers, a circle if
 // not, so that the two also differ without colours.
-func (m *model) reachMark(host string) (string, lipgloss.Style) {
-	if m.reach.waiting[host] {
+func (m *model) reachMark(host reachTarget) (string, lipgloss.Style) {
+	if m.reach.waiting[host.name] {
 		return "… ", dim
 	}
-	switch r, _ := m.reachResult(host); r.State {
+	switch m.reach.results[host.target()].State {
 	case reach.Up:
 		return stateMark(true), good
 	case reach.Down:

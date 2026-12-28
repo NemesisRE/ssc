@@ -1,0 +1,143 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/reach"
+	"github.com/NemesisRE/ssc/internal/theme"
+)
+
+// answers delivers results for hosts of the import view.
+func answers(m *model, state reach.State, hosts ...string) {
+	m.reach.prepare()
+	for _, r := range m.imports.rows {
+		for _, h := range hosts {
+			if r.Address == h {
+				m.Update(reachMsg{host: h, target: r.target().target(), auto: true, result: reach.Result{State: state, Server: "OpenSSH", Err: reach.ErrNoAnswer}})
+			}
+		}
+	}
+}
+
+func chosenNames(m *model) string {
+	var out []string
+	for _, r := range m.imports.rows {
+		if r.picked {
+			out = append(out, r.Name+r.Address)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func startImport(t *testing.T) *model {
+	t.Helper()
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host gate\n  HostName 192.0.2.1\n  ControlPath /tmp/none-%C\nMatch host behind.example.com\n  ProxyJump gate\n")
+	m.knownHosts = filepath.Join(dir, "known_hosts")
+	text := "a.example.com ssh-ed25519 A\nb.example.com ssh-ed25519 A\nbehind.example.com ssh-ed25519 A\nc.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n"
+	if err := os.WriteFile(m.knownHosts, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "x")
+	if m.rowCount() != 5 {
+		t.Fatalf("%d rows, status %q", m.rowCount(), m.status)
+	}
+	return m
+}
+
+func TestImportSelectsHostsThatAnswer(t *testing.T) {
+	m := startImport(t)
+	if got := chosenNames(m); got != "" {
+		t.Fatalf("selected without a check: %s", got)
+	}
+	answers(m, reach.Up, "a.example.com", "192.0.2.9")
+	answers(m, reach.Down, "b.example.com")
+	if got := chosenNames(m); got != "a.example.com" { // no patterns apply to an address
+		t.Errorf("selected %q", got)
+	}
+
+	// What the user chooses stays, whatever a later check says.
+	typed(m, "home", " ")
+	answers(m, reach.Up, "a.example.com")
+	typed(m, "down", " ")
+	answers(m, reach.Down, "b.example.com")
+	if got := chosenNames(m); got != "b.example.com" {
+		t.Errorf("selected %q", got)
+	}
+	for _, want := range []int{2, 5, 0, 2} {
+		typed(m, "a")
+		if n := len(m.picked()); n != want {
+			t.Errorf("a selected %d hosts, want %d", n, want)
+		}
+	}
+}
+
+func TestImportCheckAsksForJumpHost(t *testing.T) {
+	m := startImport(t)
+	typed(m, "home", "down", "down")
+	if cmd := press(m, "p"); cmd != nil || m.status != "Connect gate first, with b." {
+		t.Errorf("a jump host that may need a code must not be asked: %q", m.status)
+	}
+	press(m, "P")
+	if n := len(m.reach.waiting); n != 4 || m.reach.waiting["behind.example.com"] {
+		t.Errorf("%d hosts are checked: %v", n, m.reach.waiting)
+	}
+}
+
+// The dot is the result, the colour of the row the selection. Both must also be
+// visible in the current row and without colours.
+func TestImportRow(t *testing.T) {
+	t.Cleanup(func() { useLook("", "", false) })
+	m := startImport(t)
+	answers(m, reach.Up, "a.example.com")
+	answers(m, reach.Down, "b.example.com")
+	for _, s := range theme.Styles() {
+		useLook(s, "", true)
+		for cursor := range 3 {
+			m.cursor[tabImport] = cursor
+			plain := screen(m)
+			for _, want := range []string{"● ✓ a.example.com", "○   b.example.com", "·   behind.example.com"} {
+				if !strings.Contains(plain, want) {
+					t.Errorf("%s: %q is missing:\n%s", s, want, plain)
+				}
+			}
+			r, g, b, _ := pickedBack.RGBA()
+			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
+			for _, l := range m.renderList() {
+				if got, want := strings.Contains(l, back), strings.Contains(l, "✓") && cursor != 0; got != want {
+					t.Errorf("%s: cursor %d: color of a selected row is %v: %q", s, cursor, got, l)
+				}
+			}
+		}
+	}
+}
+
+func TestAutoReachChecksOpenImport(t *testing.T) {
+	m := startImport(t)
+	m.reach.file = filepath.Join(t.TempDir(), "checks.json")
+	has := func(name string) bool {
+		for _, r := range m.dueForReach() {
+			if r.name == name {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("a.example.com") || has("behind.example.com") {
+		t.Error("only hosts without a login are due")
+	}
+	press(m, "1")
+	if has("a.example.com") {
+		t.Error("nobody looks at the import view")
+	}
+	press(m, "x")
+	off := false
+	m.own = config.Config{CheckReachability: &off}
+	if m.autoReach() != nil {
+		t.Error("the setting must turn it off")
+	}
+}

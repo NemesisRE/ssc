@@ -335,7 +335,7 @@ func TestImport(t *testing.T) {
 	}
 	m.knownHosts = write("known_hosts", "db01.example.com ssh-ed25519 A\nweb07.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n|1|a=|b= ssh-ed25519 A\n")
 	typed(m, "x")
-	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "● web07.example.com") || !strings.Contains(s, "○ 192.0.2.9") {
+	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "›·   web07.example.com") || !strings.Contains(s, " ·   192.0.2.9") {
 		t.Fatalf("status %q, screen:\n%s", m.status, s)
 	}
 	if !strings.Contains(m.status, "2 new, 1 in your config already, 1 hashed") {
@@ -355,9 +355,13 @@ func TestImport(t *testing.T) {
 		t.Errorf("the inventory must be remembered: %q", data)
 	}
 
+	answers(m, reach.Up, "web07.example.com", "mail01.example.com")
 	settle(m, press(m, "s", "mail", "esc", "enter")) // Esc clears the search
 	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") {
 		t.Fatalf("no question, status %q", m.status)
+	}
+	if strings.Contains(m.menu.title, "did not answer") {
+		t.Errorf("all of them answer: %q", m.menu.title)
 	}
 	typed(m, "down", "enter")
 	data, _ := os.ReadFile(filepath.Join(dir, "config.d", "00-ssc-hosts.conf"))
@@ -380,7 +384,7 @@ func TestImport(t *testing.T) {
 	}
 	settle(m, press(m, "a"))
 	typed(m, "enter")
-	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") {
+	if m.menu == nil || !strings.Contains(m.menu.title, "2 hosts") || !strings.Contains(m.menu.title, "2 of them did not answer") {
 		t.Errorf("status %q", m.status)
 	}
 }

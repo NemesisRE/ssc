@@ -204,6 +204,9 @@ func (m *model) publishImport(users bool) {
 		m.say(strings.TrimPrefix(notes[2], "× "), true)
 		return
 	}
+	if n := m.pickedUnchecked(); n > 0 {
+		notes = append(notes, "", i18n.Tf("%d of them did not answer or were not checked.", n))
+	}
 	if m.target() == fileTarget {
 		m.askExport(team.List(add), notes)
 	} else {

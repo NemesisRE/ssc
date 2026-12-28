@@ -52,8 +52,7 @@ func (m *model) dueForReach() []reachTarget {
 	r.prepare()
 	var out []reachTarget
 	seen := map[string]bool{}
-	add := func(i int) {
-		t := reachTarget{m.survey.Hosts[i].Name, m.survey.Settings[i]}
+	add := func(t reachTarget) {
 		key := t.target()
 		if seen[key] || !m.quietlyReachable(t.settings) {
 			return
@@ -67,11 +66,16 @@ func (m *model) dueForReach() []reachTarget {
 			out = append(out, t)
 		}
 	}
-	for _, i := range m.visible(tabHosts) {
-		add(i)
+	if m.tab == tabImport { // hosts that nobody looks at are not worth a connection
+		for _, i := range m.visible(tabImport) {
+			add(m.imports.rows[i].target())
+		}
+	}
+	for _, t := range m.hostTargets(m.visible(tabHosts)...) {
+		add(t)
 	}
 	for i := range m.survey.Hosts {
-		add(i)
+		add(m.hostTargets(i)[0])
 	}
 	return out
 }
@@ -96,6 +100,7 @@ func (m *model) autoReached(msg reachMsg) tea.Cmd {
 	delete(r.auto, msg.target)
 	if msg.result.State != reach.Unknown { // such as a connection that has just ended
 		r.results[msg.target] = reachResult{msg.result, m.now()}
+		m.pickReachable()
 	}
 	next := m.autoReach()
 	if len(r.auto) == 0 {

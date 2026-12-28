@@ -23,7 +23,7 @@ type table struct {
 func (m *model) table() table {
 	head, rows := m.header(m.tab), m.cells(m.tab)
 	t := table{room: m.listInner() - len(noMarker), from: -1}
-	if m.tab == tabHosts {
+	if m.hasDots() {
 		t.room = m.listInner() - len(hostMarker)
 	}
 	if style == theme.P10k && nerdFont {

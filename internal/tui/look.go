@@ -21,6 +21,7 @@ var (
 	nerdFont bool
 
 	background, panel, raised, foreground, frameColour color.Color
+	pickedBack                                         color.Color // of rows that the user has selected
 	palette                                            []color.Color
 
 	base, strong, dim, heading, accent, good, bad, jump, active, selected, line, chip lipgloss.Style
@@ -37,6 +38,7 @@ func useLook(newStyle, scheme string, icons bool) {
 	s := theme.Find(scheme)
 	background, panel, raised = lipgloss.Color(s.Background), lipgloss.Color(s.Panel), lipgloss.Color(s.Raised)
 	foreground, frameColour = lipgloss.Color(s.Foreground), lipgloss.Color(s.Line)
+	pickedBack = lipgloss.Color(s.PickedRow())
 	palette = nil
 	for _, c := range s.Palette {
 		palette = append(palette, lipgloss.Color(c))
@@ -216,6 +218,9 @@ func (m *model) searchBoxes() [][]piece {
 		}
 		if m.editable() {
 			button('n', iconNew, m.newTitle())
+		}
+		if m.tab == tabImport {
+			button('P', iconCheck, i18n.T("Check all"))
 		}
 		if l := m.edited(); m.tab == tabTeam && l != nil {
 			button('n', iconNew, i18n.T("New entry"))

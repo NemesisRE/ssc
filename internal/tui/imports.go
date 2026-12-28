@@ -35,6 +35,7 @@ type imports struct {
 type importRow struct {
 	inventory.Host
 	picked   bool
+	decided  bool // by the user, so a check changes nothing
 	settings sshconfig.Settings
 	own      *team.Host // from the user's config, for a team list or a file
 	ofTeam   bool       // own comes from a team list, so its user is meant for all
@@ -63,10 +64,10 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 	survey, resolver, ctx, target := m.survey, m.resolver, m.ctx, m.target()
 	have, own := m.importKnown()
 	known, hosts, ansible := m.knownHosts, m.hostsFile, m.own.AnsibleInventory
-	before := map[string]bool{}     // what the user has chosen so far
-	if m.imports.target == target { // a choice never moves on to another target
+	before := map[string]importRow{} // what the user has chosen so far
+	if m.imports.target == target {  // a choice never moves on to another target
 		for _, r := range m.imports.rows {
-			before[strings.ToLower(r.Address)] = r.picked
+			before[strings.ToLower(r.Address)] = r
 		}
 	}
 	return func() tea.Msg {
@@ -103,9 +104,7 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 				out.known++
 				continue
 			}
-			picked, seen := before[key]
-			// Others would see what goes to a team list, so the user picks it.
-			out.rows = append(out.rows, importRow{Host: h, picked: picked || !seen && h.Full() && target == ""})
+			out.rows = append(out.rows, importRow{Host: h, picked: before[key].picked, decided: before[key].decided})
 			names = append(names, sshconfig.Host{Name: h.Address})
 		}
 		for i, s := range resolver.ResolveAll(ctx, names) {
@@ -115,7 +114,8 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 			}
 		}
 		for _, r := range own {
-			r.picked = before[strings.ToLower(r.Address)]
+			was := before[strings.ToLower(r.Address)]
+			r.picked, r.decided = was.picked, was.decided
 			out.rows = append(out.rows, r)
 		}
 		slices.SortStableFunc(out.rows, func(a, b importRow) int { return cmp.Compare(rank(a), rank(b)) })
@@ -126,16 +126,20 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 
 func (m *model) imported(msg importMsg) tea.Cmd {
 	m.imports = msg.found
+	m.pickReachable() // some have been checked before
 	m.clamp()
 	if msg.survey != m.survey || msg.found.target != m.target() { // something has changed since
 		return m.scanImports(msg.quiet)
 	}
-	if msg.quiet || m.tab != tabImport {
+	if m.tab != tabImport {
 		return nil
+	}
+	if msg.quiet {
+		return m.autoReach()
 	}
 	if len(m.imports.errs) > 0 {
 		m.say(strings.Join(m.imports.errs, "; "), true)
-		return nil
+		return m.autoReach()
 	}
 	text := i18n.Tf("%d new, %d in your config already", len(m.imports.rows), m.imports.known)
 	switch t := m.target(); t {
@@ -148,8 +152,11 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	if m.imports.skipped > 0 {
 		text += ", " + i18n.Tf("%d hashed or unusable", m.imports.skipped)
 	}
+	if len(m.imports.rows) > 0 {
+		text += ". " + i18n.T("P checks which ones answer.")
+	}
 	m.say(text, false)
-	return nil
+	return m.autoReach()
 }
 
 // importCommand runs the keys of the import tab.
@@ -157,13 +164,23 @@ func (m *model) importCommand(name string) tea.Cmd {
 	switch name {
 	case "space":
 		if i, ok := m.selected(); ok {
-			m.imports.rows[i].picked = !m.imports.rows[i].picked
+			m.imports.rows[i].picked, m.imports.rows[i].decided = !m.imports.rows[i].picked, true
 		}
 	case "a":
-		rows := m.visible(tabImport)
-		all := !slices.ContainsFunc(rows, func(i int) bool { return !m.imports.rows[i].picked })
-		for _, i := range rows {
-			m.imports.rows[i].picked = !all
+		m.pickNext()
+	case "p":
+		if i, ok := m.selected(); ok {
+			return m.checkReach([]reachTarget{m.imports.rows[i].target()})
+		}
+	case "P":
+		var all []reachTarget
+		for _, i := range m.visible(tabImport) {
+			all = append(all, m.imports.rows[i].target())
+		}
+		return m.checkReach(all)
+	case "b":
+		if i, ok := m.selected(); ok {
+			return m.toggleBastionOf(m.imports.rows[i].target())
 		}
 	case "i":
 		m.askInventory()
@@ -207,7 +224,11 @@ func (m *model) planImport() tea.Cmd {
 
 func (m *model) confirmImport(msg importPlanMsg) tea.Cmd {
 	m.status = ""
-	return m.confirm(i18n.Tf("Create %d hosts?", msg.count), i18n.T("Create"), msg.plan, msg.err, func() string {
+	title := i18n.Tf("Create %d hosts?", msg.count)
+	if n := m.pickedUnchecked(); n > 0 {
+		title += " " + i18n.Tf("%d of them did not answer or were not checked.", n)
+	}
+	return m.confirm(title, i18n.T("Create"), msg.plan, msg.err, func() string {
 		return i18n.Tf("%d hosts created", msg.count)
 	})
 }

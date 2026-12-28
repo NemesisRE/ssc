@@ -102,9 +102,18 @@ list counts for the others.
 - from an Ansible inventory, which `i` asks for: INI, YAML, a folder with both, or the
   output of `ansible-inventory --list`
 
-The list shows the jump host and user that your patterns give each host. `Space` selects
-a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
-no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
+The list shows the jump host and user that your patterns give each host. `P` checks
+whether the hosts answer, `p` only the current one, and `b` connects its jump host if the
+check needs it. ssc also [checks by itself](connections.md#reachability) those that need
+no login. The dot in front of a host shows the result, as in the host list.
+
+Hosts that answer are selected, unless only their IP address is known. A selected row has
+a background color and a `✓`. `Space` selects or deselects any host, and later checks
+leave that as it is. `a` goes through all that answer, all, and none.
+
+`Enter` creates the selected hosts after a preview, which says how many of them did not
+answer or were not checked. ssc runs no inventory scripts and ignores `ansible_user`,
+the user of Ansible itself.
 
 `L` chooses where the hosts go: into your SSH config, into a [team list](#add-a-list) or
 into a file. For a team list, the view shows what the list lacks, including hosts of

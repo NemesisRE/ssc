@@ -426,7 +426,7 @@ func (m *model) headerZones() []zone {
 	var out []zone
 	l, t := m.layout(), m.table()
 	x := l.left + len(noMarker)
-	if m.tab == tabHosts {
+	if m.hasDots() {
 		x = l.left + len(hostMarker)
 	}
 	arrow := func(at, delta int) {
@@ -530,7 +530,7 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabImport:
 		for _, r := range m.imports.rows {
-			out = append(out, []string{stateMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
+			out = append(out, []string{pickMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
 		}
 	case tabShared:
 		for _, c := range m.open.shared {
@@ -563,7 +563,7 @@ func (m *model) renderList() []string {
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
 	blank := noMarker
-	if m.tab == tabHosts {
+	if m.hasDots() {
 		blank = hostMarker
 	}
 	t := m.table()
@@ -578,9 +578,11 @@ func (m *model) renderList() []string {
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
 		current, mark, look := marker, "", dim
-		if m.tab == tabHosts {
-			mark, look = m.reachMark(m.survey.Hosts[row].Name)
+		picked := false
+		if m.hasDots() {
+			mark, look = m.reachMark(m.rowTarget(row))
 			current = strings.TrimSpace(marker) + mark
+			picked = m.tab == tabImport && m.imports.rows[row].picked
 		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
@@ -591,19 +593,29 @@ func (m *model) renderList() []string {
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
 			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
 		default:
+			back := func(s lipgloss.Style) lipgloss.Style {
+				if picked {
+					return s.Background(pickedBack)
+				}
+				return s
+			}
 			var text strings.Builder
-			if m.tab == tabHosts {
-				text.WriteString(" " + look.Render(mark))
+			if m.hasDots() {
+				text.WriteString(back(base).Render(" ") + back(look).Render(mark))
 			} else {
 				text.WriteString(noMarker)
 			}
 			var columns strings.Builder
 			for i, c := range cells {
 				if t.widths[i] > 0 {
-					columns.WriteString(m.cellStyle(row, i).Render(m.fit(c, t.widths[i])) + strings.Repeat(" ", columnGap))
+					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]) + strings.Repeat(" ", columnGap)))
 				}
 			}
-			lines = append(lines, pad(text.String()+t.line(columns.String()), width))
+			line := text.String() + t.line(columns.String())
+			if picked {
+				line += back(base).Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(line))))
+			}
+			lines = append(lines, pad(line, width))
 		}
 	}
 	if len(rows) == 0 {
@@ -710,9 +722,9 @@ func (m *model) detail() []string {
 			field(i18n.T("Agent"), i18n.T("forwarded"), bad)
 		}
 		field(i18n.T("Last"), m.lastConnected(i), base)
-		if text, why, look := m.reachText(h.Name); text != "" {
+		if text, why, look := m.reachText(m.hostTargets(i)[0]); text != "" {
 			if !m.reach.waiting[h.Name] {
-				mark, _ := m.reachMark(h.Name)
+				mark, _ := m.reachMark(m.hostTargets(i)[0])
 				text = mark + text
 			}
 			field(i18n.T("Reachable"), text, look)
@@ -789,11 +801,21 @@ func (m *model) detail() []string {
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab == tabImport:
 		r := m.imports.rows[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), m.renderState(r.picked, map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked]))
+		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
 		title(iconPath, i18n.T("Connection"))
 		field(i18n.T("Path"), jumpLabel(r.settings), jump)
 		field(i18n.T("User"), r.settings.User, base)
 		field(i18n.T("Port"), r.settings.Port, base)
+		if text, why, look := m.reachText(r.target()); text != "" {
+			if !m.reach.waiting[r.Address] {
+				mark, _ := m.reachMark(r.target())
+				text = mark + text
+			}
+			field(i18n.T("Reachable"), text, look)
+			if why != "" {
+				lines = append(lines, dim.Render(sshconfig.Clean(why)))
+			}
+		}
 		switch {
 		case r.IsIP():
 			lines = append(lines, "", dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))
