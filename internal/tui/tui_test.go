@@ -441,7 +441,7 @@ func TestLooks(t *testing.T) {
 				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
 					t.Errorf("%s: an icon without a Nerd Font", name)
 				}
-				for _, keys := range []string{"", "1", "2", "3", "4", "5", "0", "1f", "n", ","} {
+				for _, keys := range []string{"", "1", "2", "3", "4", "5", "6", "0", "1f", "n", ","} {
 					m.menu, m.form = nil, nil
 					press(m, keys)
 					lines := strings.Split(m.render(), "\n")
@@ -560,7 +560,7 @@ func TestTabTitles(t *testing.T) {
 		// All views stay visible in a small window, the numbers may go.
 		i18n.SetLanguage("de")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüfung") {
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüf") {
 			t.Errorf("%s: a view is missing:\n%s", name, s)
 		}
 		i18n.SetLanguage("en")

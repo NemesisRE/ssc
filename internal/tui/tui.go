@@ -33,6 +33,7 @@ const (
 	tabBastions
 	tabTunnels
 	tabImport
+	tabShared
 	tabCheck
 	tabCount
 )
@@ -46,6 +47,7 @@ type model struct {
 	survey  *sshconfig.Survey
 	loadErr error
 	open    openMsg
+	guesses guesses
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
 	// settings is ssc's own config file, empty if there is no place for it.
@@ -211,7 +213,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case appliedMsg:
 		return m, m.applied(msg)
 	case openMsg:
-		m.open = msg
+		m.opened(msg)
 		return m, tea.Batch(m.fetchRemote(), m.autoReach())
 	case tickMsg:
 		return m, tea.Batch(m.refresh(), tick())
@@ -345,7 +347,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
@@ -392,6 +394,9 @@ func (m *model) command(name string) tea.Cmd {
 			return m.askSetup()
 		}
 	case "n", "e", "d":
+		if c, ok := m.selectedConnection(); ok && name == "d" {
+			return m.askDisconnectOrRemove(c)
+		}
 		if m.survey != nil {
 			return m.editCommand(name)
 		}
@@ -455,6 +460,8 @@ func (m *model) enter() tea.Cmd {
 		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
 	case tabImport:
 		return m.planImport()
+	case tabShared:
+		return m.endConnection()
 	case tabCheck:
 		return m.fixProblem()
 	}

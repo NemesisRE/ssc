@@ -41,6 +41,9 @@ type Manager struct {
 
 	mu       sync.Mutex
 	children map[string]*child
+	commands map[started]string
+	// noDetails is set if this ssh is older than 10.3.
+	noDetails bool
 }
 
 type child struct {

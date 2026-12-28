@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -559,5 +560,48 @@ func TestAliases(t *testing.T) {
 	i, _ := m.selected()
 	if h, err := m.shared(i); err != nil || h.Aliases != nil {
 		t.Errorf("many hosts at once must not take aliases along: %+v, %v", h, err)
+	}
+}
+
+func TestSharedConnections(t *testing.T) {
+	m, _ := realConfig(t, "Host web01\n  HostName 192.0.2.1\n  ProxyJump gate\nHost gate\n  HostName 192.0.2.9\n  User me\n  Port 2222\n", "")
+	now := time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	known := control.Known{Name: "gate", Settings: m.survey.Settings[0]}
+	gate := control.Connection{Socket: "/run/b", Names: []string{"gate"}, Known: known, PID: 42, Since: now.Add(-26 * time.Hour)}
+	dead := control.Connection{Socket: "/run/c", State: control.Dead, Since: now}
+	m.Update(openMsg{shared: []control.Connection{gate, dead}})
+	typed(m, "6")
+	if s := screen(m); !strings.Contains(s, "me@192.0.2.9:2222") || !strings.Contains(s, "1 d 2 h") || !strings.Contains(s, "42") || !strings.Contains(s, "left over") {
+		t.Errorf("screen:\n%s", s)
+	}
+	// The list changes by itself. The selection must stay with its connection.
+	m.Update(openMsg{shared: []control.Connection{{Socket: "/run/a", Names: []string{"a"}}, gate, dead}})
+	if c, _ := m.selectedConnection(); c.Socket != gate.Socket {
+		t.Fatalf("selected %+v", c)
+	}
+	typed(m, "enter")
+	if len(m.menu.items) != 3 || m.menu.cursor != 0 {
+		t.Fatalf("menu %+v", m.menu)
+	}
+	typed(m, "down", "down", "enter")
+	if s := screen(m); m.menu == nil || m.menu.cursor != 0 || !strings.Contains(s, "Really disconnect gate") || !strings.Contains(s, "web01") {
+		t.Errorf("no question:\n%s", s)
+	}
+	typed(m, "esc", "down", "d")
+	if s := screen(m); !strings.Contains(s, "Remove the file") || strings.Contains(s, "Disconnect ") {
+		t.Errorf("a dead one can only be removed:\n%s", s)
+	}
+	typed(m, "esc")
+
+	// Where ssh has no sockets, there are only the connections of ssc.
+	list := held(m.survey, openMsg{bastions: map[string]bool{"gate": true}})
+	if len(list) != 1 || list[0].Names[0] != "gate" {
+		t.Fatalf("held %+v", list)
+	}
+	m.Update(openMsg{shared: list})
+	typed(m, "enter")
+	if len(m.menu.items) != 2 {
+		t.Errorf("ssc cannot let its own connection run out: %+v", m.menu.items)
 	}
 }
