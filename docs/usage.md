@@ -30,6 +30,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern, or the selected problem in the check view |
+| `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
@@ -62,6 +63,12 @@ pressing `Enter` once too often changes nothing.
 The number `(1/3)` beside the jump hosts says that one of three is connected. Messages
 appear behind the keys in the last line. They disappear after some seconds, errors after
 twenty.
+
+## Clipboard
+
+`y` asks your terminal to copy, and also uses `pbcopy`, `clip`, `wl-copy`, `xclip` or
+`xsel` if ssc runs on your own computer. Over `ssh`, only the terminal can reach your
+clipboard. Not every terminal does that, and `tmux` needs `set -g set-clipboard on`.
 
 ## Completion
 

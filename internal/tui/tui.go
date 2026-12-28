@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -127,9 +128,10 @@ type (
 		reload bool
 	}
 	sessionMsg struct {
-		host string
-		done string // what to say if it worked
-		err  error
+		program string // ssh if empty
+		host    string
+		done    string // what to say if it worked
+		err     error
 	}
 )
 
@@ -247,7 +249,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionMsg:
 		m.readConnections()
 		if msg.err != nil {
-			m.say(i18n.Tf("ssh to %s ended with an error: %v", msg.host, msg.err), true)
+			m.say(i18n.Tf("%s to %s ended with an error: %v", cmp.Or(msg.program, "ssh"), msg.host, msg.err), true)
 		}
 		cmd := m.refresh(msg.done)
 		if msg.err != nil {
@@ -258,6 +260,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotKeys(msg)
 	case hostKeyMsg:
 		m.gotHostKey(msg)
+	case copiedMsg:
+		m.copied(msg)
 	case actionMsg:
 		if msg.err != nil {
 			m.say(oneLine(msg.err.Error()), true)
@@ -539,6 +543,8 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.askMove()
 		}
+	case "y":
+		m.askCopy()
 	case "n", "e", "D":
 		if c, ok := m.selectedConnection(); ok && name == "D" {
 			return m.askDisconnectOrRemove(c)
@@ -857,7 +863,8 @@ func (m *model) foreground(s *session, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
 		if err != nil {
-			return sessionMsg{host: host, err: err}
+			program := strings.TrimSuffix(filepath.Base(s.cmd.Path), ".exe")
+			return sessionMsg{program: program, host: host, err: err}
 		}
 		return sessionMsg{done: done}
 	})
