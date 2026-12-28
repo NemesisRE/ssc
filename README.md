@@ -78,6 +78,8 @@ cd ssc
 go build -o ssc ./cmd/ssc
 ```
 
+[Check that a download is genuine](SECURITY.md#check-a-download) before you run it.
+
 ssc is a single file and needs only OpenSSH. Windows 10 and 11 include it as an optional
 feature.
 
