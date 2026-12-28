@@ -30,8 +30,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern, or the selected problem in the check view |
-| `S` | Copy files with `sftp`, in the same way as `Enter` connects |
-| `y` | Copy the SSH command, the name or the address to the [clipboard](#clipboard) |
+| `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |

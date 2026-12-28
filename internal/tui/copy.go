@@ -37,35 +37,43 @@ func (m *model) destination() (dest string, s sshconfig.Settings, ok bool) {
 	return "", sshconfig.Settings{}, false
 }
 
-// sftp hands the terminal to sftp, which starts ssh with the same config.
-func (m *model) sftp(dest string, s sshconfig.Settings) tea.Cmd {
-	if m.refuseLoop(s) {
-		return nil
+// transfers returns the start of commands that copy files, for the clipboard. The
+// path on the host belongs right behind the colon. Without any path, scp only
+// explains itself and rsync only lists files, so nothing is copied by accident.
+func transfers(dest, config string, rsync bool) (scp, sync []string) {
+	host, port := dest, ""
+	if u, err := url.Parse(dest); err == nil && u.Scheme == "ssh" {
+		if host, port = u.Hostname(), u.Port(); strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+		if u.User != nil {
+			host = u.User.Username() + "@" + host
+		}
+	} else if at := strings.LastIndex(dest, "@") + 1; strings.Contains(dest[at:], ":") && !strings.HasPrefix(dest[at:], "[") {
+		host = dest[:at] + "[" + dest[at:] + "]" // an IPv6 address
 	}
-	program, err := exec.LookPath("sftp")
-	if err != nil {
-		m.say(i18n.T("sftp cannot be found. It usually comes with ssh."), true)
-		return nil
+	scp, sync = []string{"scp", "-r"}, []string{"rsync", "-av"}
+	var ssh []string
+	if config != "" {
+		file := config
+		if !plainWord.MatchString(file) { // quoted as rsync reads it
+			file = "'" + strings.ReplaceAll(file, "'", "''") + "'"
+		}
+		scp, ssh = append(scp, "-F", config), append(ssh, "-F", file)
 	}
-	args := m.control.Via(m.ctx, s)
-	if m.resolver.Config != "" {
-		args = append(args, "-F", m.resolver.Config)
+	if port != "" {
+		scp, ssh = append(scp, "-P", port), append(ssh, "-p", port)
 	}
-	cmd := exec.CommandContext(m.ctx, program, append(args, "--", sftpDestination(dest))...) //nolint:gosec // no shell, host follows "--"
-	return m.foreground(&session{cmd: cmd}, i18n.Tf("Connection to %s closed.", dest), dest)
-}
-
-// sftpDestination writes a destination of ssh the way sftp reads it. There, a path
-// can follow after a colon.
-func sftpDestination(dest string) string {
-	if rest, ok := strings.CutPrefix(dest, "ssh://"); ok {
-		return "sftp://" + rest
+	if ssh != nil {
+		sync = append(sync, "-e", "ssh "+strings.Join(ssh, " "))
 	}
-	at := strings.LastIndex(dest, "@") + 1
-	if strings.Contains(dest[at:], ":") && !strings.HasPrefix(dest[at:], "[") {
-		return dest[:at] + "[" + dest[at:] + "]"
+	if strings.HasPrefix(host, "-") {
+		scp, sync = append(scp, "--"), append(sync, "--")
 	}
-	return dest
+	if !rsync {
+		return append(scp, host+":"), nil
+	}
+	return append(scp, host+":"), append(sync, host+":")
 }
 
 // askCopy lists what can be copied for the selected row.
@@ -89,6 +97,12 @@ func (m *model) askCopy() {
 	choices := [][2]string{{i18n.T("SSH command"), shellLine(append(command, dest))}, {i18n.T("Name"), name}}
 	if s.HostName != name {
 		choices = append(choices, [2]string{i18n.T("Address"), s.HostName})
+	}
+	_, err := exec.LookPath("rsync")
+	scp, sync := transfers(dest, m.resolver.Config, err == nil)
+	choices = append(choices, [2]string{"scp", shellLine(scp)})
+	if sync != nil {
+		choices = append(choices, [2]string{"rsync", shellLine(sync)})
 	}
 	width := 0
 	for _, c := range choices {

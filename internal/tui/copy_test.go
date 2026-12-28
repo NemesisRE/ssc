@@ -9,14 +9,26 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
-func TestSFTPDestination(t *testing.T) {
-	for dest, want := range map[string]string{
-		"web01": "web01", "me@web01": "me@web01", "ssh://me@gate:2222": "sftp://me@gate:2222",
-		"2001:db8::1": "[2001:db8::1]", "me@2001:db8::1": "me@[2001:db8::1]", "[2001:db8::1]": "[2001:db8::1]",
+func TestTransfers(t *testing.T) {
+	for _, c := range []struct{ dest, config, scp, rsync string }{
+		{"web01", "", "scp -r web01:", "rsync -av web01:"},
+		{"web01", "/c", "scp -r -F /c web01:", "rsync -av -e ssh -F /c web01:"},
+		{"web01", "/my c", "scp -r -F /my c web01:", "rsync -av -e ssh -F '/my c' web01:"},
+		{"ssh://me@gate:2222", "", "scp -r -P 2222 me@gate:", "rsync -av -e ssh -p 2222 me@gate:"},
+		{"me@2001:db8::1", "", "scp -r me@[2001:db8::1]:", "rsync -av me@[2001:db8::1]:"},
+		{"ssh://[2001:db8::1]", "", "scp -r [2001:db8::1]:", "rsync -av [2001:db8::1]:"},
+		{"-x", "", "scp -r -- -x:", "rsync -av -- -x:"},
 	} {
-		if got := sftpDestination(dest); got != want {
-			t.Errorf("%q: got %q, want %q", dest, got, want)
+		scp, rsync := transfers(c.dest, c.config, true)
+		if got := strings.Join(scp, " "); got != c.scp {
+			t.Errorf("%q: %q", c.dest, got)
 		}
+		if got := strings.Join(rsync, " "); got != c.rsync {
+			t.Errorf("%q: %q", c.dest, got)
+		}
+	}
+	if _, rsync := transfers("web01", "", false); rsync != nil {
+		t.Error("rsync is not installed")
 	}
 }
 

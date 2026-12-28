@@ -603,11 +603,8 @@ Host *
 	term.exits()
 }
 
-// TestSFTP copies a file from a target behind a jump host.
-func TestSFTP(t *testing.T) {
-	if _, err := exec.LookPath("sftp"); err != nil {
-		t.Skip("sftp is not installed")
-	}
+// TestCopyCommands runs the commands from the clipboard for a target behind a jump host.
+func TestCopyCommands(t *testing.T) {
 	dir := t.TempDir()
 	me, err := user.Current()
 	if err != nil {
@@ -625,41 +622,68 @@ Host web01
   HostName localhost
   Port %d
   ProxyJump gate
-Host broken
-  HostName 127.0.0.1
-  Port %d
 Host *
   User %s
   IdentityFile %s
   IdentitiesOnly yes
   UserKnownHostsFile %s
   StrictHostKeyChecking accept-new
-`, bastion, target, freePort(t), me.Username, key, filepath.Join(dir, "known_hosts")))
-	from, to := filepath.Join(dir, "from.txt"), filepath.Join(dir, "to.txt")
+`, bastion, target, me.Username, key, filepath.Join(dir, "known_hosts")))
+	from := filepath.Join(dir, "from.txt")
 	writeFile(t, from, "content")
 
-	term := openSSC(t, dir, config)
-	term.sees("3 of 3")
-	term.send("sweb\r")
-	term.sees("1 of 3")
-	term.send("S")
-	term.expect("sftp> ")
-	term.send("\x03") // stops a command in sftp, but neither sftp nor ssc
-	term.send("get " + from + " " + to + "\r")
-	term.expect("100%")
-	term.send("bye\r")
-	term.sees("Connection to web01 closed.")
-	if got, err := os.ReadFile(to); err != nil || string(got) != "content" {
-		t.Errorf("%q, %v", got, err)
+	// Stand-ins for the clipboard of Linux and macOS.
+	bin, clipboard := filepath.Join(dir, "bin"), filepath.Join(dir, "clipboard")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	term.send("\x1b")
-	term.sees("3 of 3")
-	term.send("sbroken\r")
-	term.sees("1 of 3")
-	term.send("S")
-	term.expect("Press Enter to return to ssc.")
-	term.send("\r")
-	term.sees("sftp to broken ended with an error")
+	for _, name := range []string{"xclip", "pbcopy"} {
+		writeFile(t, filepath.Join(bin, name), "#!/bin/sh\ncat > "+clipboard+"\n")
+		if err := os.Chmod(filepath.Join(bin, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "", "SSH_CONNECTION": "", "SSH_TTY": ""} {
+		t.Setenv(name, value)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	term := openSSC(t, dir, config)
+	term.sees("2 of 2")
+	term.send("sweb\r")
+	term.sees("1 of 2")
+	for _, program := range []string{"scp", "rsync"} {
+		if _, err := exec.LookPath(program); err != nil {
+			continue // ssc does not offer it either
+		}
+		term.send("y")
+		term.sees("Copy from web01")
+		term.pick(program)
+		term.sees("Copied: " + program)
+		line := read(t, clipboard)
+		run := func(more string) error {
+			cmd := exec.Command("sh", "-c", line+more)
+			cmd.Dir = t.TempDir()
+			out, err := cmd.CombinedOutput()
+			if files, _ := os.ReadDir(cmd.Dir); len(files) > 0 {
+				t.Errorf("%s%s copies to the wrong place", line, more)
+			}
+			if err != nil {
+				return fmt.Errorf("%s%s: %w\n%s", line, more, err, out)
+			}
+			return nil
+		}
+		if program == "scp" && run("") == nil { // rsync would list the whole home folder
+			t.Error("scp does something without a path")
+		}
+		to := filepath.Join(dir, program+".txt")
+		if err := run(from + " " + to); err != nil {
+			t.Error(err)
+		}
+		if got, err := os.ReadFile(to); err != nil || string(got) != "content" {
+			t.Errorf("%s: %q, %v", program, got, err)
+		}
+	}
 	term.send("q")
 	term.exits()
 }

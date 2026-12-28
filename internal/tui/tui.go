@@ -516,10 +516,6 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.askMove()
 		}
-	case "S":
-		if dest, s, ok := m.destination(); ok {
-			return m.sftp(dest, s)
-		}
 	case "y":
 		m.askCopy()
 	case "n", "e", "D":
