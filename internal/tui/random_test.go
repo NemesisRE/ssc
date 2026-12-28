@@ -31,7 +31,7 @@ Host web[1-3].example.com *.example.net
 `)
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 5 a b c C d e f F g G h i j k l L m n o p P q r s t u w x , : ? . ä - * @", " ")
+		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 5 a A b c C d D e E f F g G h i j k l L m n o p P q r s t T u v w W x , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
@@ -65,6 +65,7 @@ Host web[1-3].example.com *.example.net
 			{Address: "192.0.2.9", Port: "2222", Sources: []string{"hosts"}},
 		}}
 		var log []string
+		lists := map[[2]int]menuBox{}
 		func() {
 			defer func() {
 				if p := recover(); p != nil {
@@ -93,7 +94,20 @@ Host web[1-3].example.com *.example.net
 				if m.prompt != nil && m.prompt.label == i18n.T("Write to this file:") {
 					m.prompt = nil // would create one
 				}
-				m.Update(msg)
+				before, isEsc := depth(m), fmt.Sprint(msg) == "esc"
+				if m.form != nil && m.form.saving || m.width < minWidth || m.height < minHeight { // no key works now
+					before = 0
+				}
+				_, cmd := m.Update(msg)
+				if after := depth(m); isEsc && before > 0 && after != before-1 {
+					t.Fatalf("seed %d: Esc went from step %d to step %d after %s", seed, before, after, strings.Join(log[max(0, len(log)-15):], " "))
+				}
+				if isEsc && cmd != nil && before == 0 {
+					if _, quits := cmd().(tea.QuitMsg); quits {
+						t.Fatalf("seed %d: Esc ends ssc", seed)
+					}
+				}
+				checkPlaces(t, m, lists)
 				lines := strings.Split(m.render(), "\n")
 				if m.width >= minWidth && m.height >= minHeight && len(lines) != m.height {
 					t.Fatalf("seed %d: %d lines in a window of %d after %s", seed, len(lines), m.height, strings.Join(log[max(0, len(log)-15):], " "))

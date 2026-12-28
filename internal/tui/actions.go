@@ -54,7 +54,7 @@ func (m *model) actions() []action {
 		enter = i18n.Tf("write selected to %s", t)
 	}
 	if selected && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
-		enter = i18n.T("fix")
+		enter = i18n.T("correct")
 	}
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: "Enter", text: enter, row: selected})
@@ -63,7 +63,7 @@ func (m *model) actions() []action {
 	letter(hosts, 'o', false, i18n.T("sort"))
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
-	letter(m.editable(), 'd', true, i18n.T("delete"))
+	letter(m.editable(), 'D', true, i18n.T("delete"))
 	rare := func(on bool, key rune, text string) { // for a row, but not in the last line
 		if n := len(out); on {
 			if letter(on, key, true, text); len(out) > n {
@@ -75,27 +75,28 @@ func (m *model) actions() []action {
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
-		letter(true, 'd', true, i18n.T("delete"))
-		letter(true, 'L', false, i18n.T("other list"))
+		letter(true, 'D', true, i18n.T("delete"))
 		if l := m.edited(); l != nil && len(l.edits) > 0 {
 			letter(true, 'w', false, i18n.Tf("save (%d)", len(l.edits)))
 			letter(true, 'u', false, i18n.T("undo"))
 		}
 	}
-	letter(m.tab == tabShared, 'd', true, i18n.T("disconnect"))
+	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
-	letter(m.tab == tabImport, 'L', false, i18n.T("choose the target"))
+	letter(selected, 'd', false, i18n.T("details"))
+	letter(m.tab == tabImport, 'W', false, i18n.T("choose the target"))
 	letter(m.tab == tabImport, 'P', false, i18n.T("check all"))
 	letter(m.tab == tabImport, 'a', false, i18n.T("reachable, all or none"))
 	letter(m.tab == tabImport, 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
 	letter(hosts || m.tab == tabImport, 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
+	rare(selected && m.tab == tabCheck && fixable(m.survey.Problems[i]), 'c', i18n.T("correct"))
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab == tabImport, 'b', true, i18n.T("jump host on or off"))
-	letter(hosts, 'w', true, i18n.T("tunnel"))
+	letter(hosts, 'T', true, i18n.T("tunnel"))
 	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
@@ -184,7 +185,7 @@ func (m *model) keysMenu() *menu {
 		return out
 	}
 	left := section(i18n.Tf("In this view: %s", m.tabTitles()[m.tab].name), here)
-	right := append(section(i18n.T("Everywhere"), every), section(i18n.T("Move"), moves)...)
+	right := append(section(i18n.T("Everywhere"), every), section(i18n.T("Move around"), moves)...)
 	if m.width < twoColumns {
 		left, right = append(left, right...), nil
 	}
@@ -192,7 +193,7 @@ func (m *model) keysMenu() *menu {
 	for _, l := range left {
 		width = max(width, piecesWidth(l))
 	}
-	d := &menu{title: i18n.T("Keys, they work here too"), info: true}
+	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
 	for i := range max(len(left), len(right)) {
 		var l []piece
 		if i < len(left) {

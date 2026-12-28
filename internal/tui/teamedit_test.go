@@ -37,11 +37,11 @@ func TestEditTeamList(t *testing.T) {
 	if typed(m, "q"); m.menu == nil || !strings.Contains(m.menu.title, "not saved in: hosts") {
 		t.Fatal("quitting must ask")
 	}
-	typed(m, "enter", "home", "d")
+	typed(m, "enter", "home", "D")
 	if !strings.Contains(m.status, "db01.example.com still goes through gate") {
 		t.Errorf("status %q", m.status)
 	}
-	typed(m, "end", "d", "u", "down", "enter") // deletes db02 and brings it back
+	typed(m, "end", "D", "u", "down", "enter") // deletes db02 and brings it back
 	if m.rowCount() != 3 {
 		t.Errorf("%d rows after undo", m.rowCount())
 	}

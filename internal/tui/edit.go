@@ -34,12 +34,12 @@ func (m *model) editCommand(name string) tea.Cmd {
 		case tabTunnels:
 			m.askTunnelKind("")
 		}
-	case "e", "d":
+	case "e", "D":
 		i, ok := m.selected()
 		if !ok {
 			return nil
 		}
-		return m.changeRow(i, name == "d")
+		return m.changeRow(i, name == "D")
 	}
 	return nil
 }
@@ -87,18 +87,16 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 		m.say(oneLine(err.Error()), true)
 		return nil
 	}
-	d := &menu{title: title, items: []menuItem{
-		{label: i18n.T("Cancel"), run: func() tea.Cmd { return nil }},
+	d := &menu{title: title, dialog: true, items: []menuItem{
+		cancelItem(),
 		{label: yes, enter: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
 		{heading: true},
 	}}
 	for _, c := range p.Changes {
 		d.items = append(d.items, menuItem{label: c.Path, heading: true})
 	}
-	if p.Preview != "" {
-		for l := range strings.SplitSeq(p.Preview, "\n") {
-			d.items = append(d.items, menuItem{label: "  " + l, heading: true})
-		}
+	for _, l := range previewPieces(p, dim) {
+		d.items = append(d.items, menuItem{pieces: append([]piece{{text: configIndent}}, l...), heading: true})
 	}
 	m.openMenu(d)
 	return nil
@@ -492,12 +490,19 @@ func (m *model) askSetup() tea.Cmd {
 		return m.confirm(i18n.T("Put at the top of your SSH config"), i18n.T("Save"), p, err, func() string { return i18n.T("Include set up") })
 	}
 	cmd := m.confirm(i18n.T("No SSH config found. Create this one?"), i18n.T("Create"), p, err, func() string { return i18n.Tf("%s created", m.path) })
-	quit := func() tea.Cmd {
-		m.loadErr = fs.ErrNotExist
-		return tea.Quit
-	}
-	if m.menu != nil {
-		m.menu.items[0].run, m.menu.cancel = quit, quit
+	if d := m.menu; d != nil { // there is nothing to go back to, and Esc never ends ssc
+		quit := func() tea.Cmd {
+			m.loadErr = fs.ErrNotExist
+			return tea.Quit
+		}
+		d.items[0] = menuItem{label: i18n.T("Quit"), enter: i18n.T("quit"), run: quit}
+		d.cancel = func() tea.Cmd { m.menu = d; return nil }
+		d.other = func(name string) (tea.Cmd, bool) {
+			if name != "q" {
+				return nil, false
+			}
+			return quit(), true
+		}
 	}
 	return cmd
 }

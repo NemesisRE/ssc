@@ -38,7 +38,7 @@ and which process keeps them. With OpenSSH 10.3 or newer it also shows what uses
   use it. The connection leaves the list at once, because `ssh` can no longer be asked
   about it. If nothing uses it, it ends right away.
 - **At once** (`ssh -O exit`): Everything that runs through it ends, also in other
-  windows. ssc asks first and lists the hosts behind it. `d` leads there directly.
+  windows. ssc asks first and lists the hosts behind it. `D` leads there directly.
 
 The name of a socket is often only a hash (`%C`). ssc compares it with the hosts of your
 config, with earlier connections through ssc and with `known_hosts`. For others it shows

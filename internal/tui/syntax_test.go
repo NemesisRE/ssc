@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -56,5 +57,36 @@ func TestSyntaxColours(t *testing.T) {
 		if !strings.Contains(c.got, c.want) {
 			t.Errorf("%q is missing in %q", c.want, c.got)
 		}
+	}
+}
+
+func TestConfigPieces(t *testing.T) {
+	useLook("", "", false)
+	for _, line := range []string{
+		"Host web01 *.example.com", "  HostName web01.example.com", "  Port=22", "  Port = 22", "", "   ", "# a comment",
+		`  ProxyCommand ssh  -W "%h:%p" gate`, "Match final host web", "  Ciphers +aes256-gcm@openssh.com,aes128-gcm@openssh.com", "\tUser me",
+	} {
+		pieces := configPieces(line)
+		if got, want := ansi.Strip(renderPieces(pieces, 200)), strings.ReplaceAll(line, "\t", "  "); got != want {
+			t.Errorf("%q became %q", want, got)
+		}
+	}
+	if got := renderPieces(configPieces("  ForwardAgent yes"), 80); !strings.Contains(got, accent.Render("ForwardAgent")) || !strings.Contains(got, base.Foreground(palette[3]).Render("yes")) {
+		t.Errorf("no colours: %q", got)
+	}
+}
+
+// Whatever writes SSH config shows it with the same colours as the details.
+func TestPreviewsHaveColours(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	keyword := base.Foreground(palette[3]).Render("yes")
+	typed(m, "n", "web01.example.com", "tab", "tab", "tab", "tab", "tab", "tab", "tab", "right")
+	if lines, _ := m.formLines(); !strings.Contains(strings.Join(lines, "\n"), keyword) || !m.form.preview.Syntax {
+		t.Errorf("the form has no colours:\n%s", strings.Join(lines, "\n"))
+	}
+	typed(m, "esc")
+	m.confirm("Really?", "Save", &edit.Plan{Preview: "Host a\n  Compression yes", Syntax: true}, nil, nil)
+	if n := len(m.menu.items); m.menu.items[n-1].pieces == nil || m.menu.items[n-1].pieces[2].style.GetForeground() != accent.GetForeground() {
+		t.Errorf("the question has no colours: %+v", m.menu.items[n-1])
 	}
 }

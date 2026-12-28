@@ -79,9 +79,7 @@ func (m *model) render() string {
 	}
 	var body []string
 	switch {
-	case m.form != nil:
-		body = m.renderForm()
-	case m.width >= detailFrom:
+	case m.showsDetails():
 		body = m.renderList()
 		for i, d := range m.renderDetail() {
 			body[i] += d
@@ -92,6 +90,9 @@ func (m *model) render() string {
 	copy(lines[l.head-l.left:], body)
 	draw(m.bottom())
 	screen := strings.Join(lines, "\n")
+	if m.form != nil {
+		return m.renderForm(screen)
+	}
 	if m.menu != nil {
 		return m.renderMenu(m.menu, screen)
 	}
@@ -318,7 +319,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 		}
 		for _, a := range m.actions() {
 			switch {
-			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "L" || a.name == "P")):
+			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "W" || a.name == "P")):
 			default:
 				add(true, a.key, a.name, a.text)
 			}
@@ -408,7 +409,7 @@ func (m *model) rowsHeight() int {
 func (m *model) listInner() int { return m.listWidth() - 2*m.layout().left }
 
 func (m *model) listWidth() int {
-	if m.width >= detailFrom {
+	if m.showsDetails() {
 		return m.width - m.detailWidth()
 	}
 	return m.width
@@ -845,7 +846,7 @@ func (m *model) renderState(open bool, text string) string {
 // buttons are the main actions, on the last line of the details if it is free.
 func (m *model) buttons() strip {
 	i, ok := m.selected()
-	if height := m.rowsHeight() + 1; !ok || m.width < detailFrom || len(m.detail()) > height-2 {
+	if height := m.rowsHeight() + 1; !ok || !m.showsDetails() || len(m.detail()) > height-2 {
 		return strip{y: -1}
 	}
 	s := strip{x: m.listWidth() + 3, y: m.layout().head + m.rowsHeight()}
@@ -879,12 +880,12 @@ func (m *model) buttons() strip {
 			add(enter, i18n.T("Remove"))
 		} else {
 			add(enter, i18n.T("End"))
-			add(char('d'), i18n.T("Disconnect"))
+			add(char('D'), i18n.T("Disconnect"))
 		}
 		return s
 	case tabTeam:
 		add(enter, i18n.T("Edit"))
-		add(char('d'), i18n.T("Delete"))
+		add(char('D'), i18n.T("Delete"))
 		return s
 	case tabCheck:
 		if fixable(m.survey.Problems[i]) {

@@ -63,7 +63,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
-| Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
+| Filter, sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
 | Known versions of ssc | `$XDG_STATE_HOME/ssc/releases.json` | as above |

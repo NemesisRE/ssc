@@ -30,20 +30,20 @@ hosts:
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
 - **On a jump host:** Enter `bastion:/srv/ssc/hosts.yaml` after `n`. ssc reads the file with
-  your `ssh`, as soon as the jump host is connected. `l` in the list connects it if a
-  code is needed. On Windows, a jump host that ssc can keep open needs `l`, and its own
+  your `ssh`, as soon as the jump host is connected. `A` in the list connects it if a
+  code is needed. On Windows, a jump host that ssc can keep open needs `A`, and its own
   login, each time.
-- **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
+- **Login:** ssc runs your `git` with its own login, and stores no token. `A` fetches a
   list in the terminal, where Git can ask for one.
 - **Write a single host:** `L` in the host list puts one of your own hosts into a list,
-  `e` and `d` change hosts that come from one. ssc shows the change and commits it with your `git`, either for everybody
+  `e` and `D` change hosts that come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
   has another user than your local one, you choose whether the list gets it. Aliases
   can be changed before you save; the import view does not add them. The
   [import](#import-and-export) view adds many hosts at once.
 - **Without ssc:** Each list has a file of its own next to your others, such as
   `config.d/zz-ssc-shared-01-git-infra.conf`. Plain `ssh` uses it as well. Hosts of a list
-  never get into your own files, and `d` removes the file together with the list. The name
+  never get into your own files, and `D` removes the file together with the list. The name
   starts with `zz` because `ssh` takes the first value it finds: this way, your own
   entries win, and then the list that comes first in the settings. Raw SSH options such as `ProxyCommand` are not possible in a list.
 
@@ -57,7 +57,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 ## Create and edit
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
-`L` changes to another list. `n`, `e` and `d` create, edit and delete hosts and jump
+`g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts and jump
 hosts. If a jump host gets a new name, its hosts follow, and one that is still in use
 cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
@@ -119,7 +119,7 @@ leave that as it is. `a` goes through all that answer, all, and none.
 answer or were not checked. ssc runs no inventory scripts and ignores `ansible_user`,
 the user of Ansible itself.
 
-`L` chooses where the hosts go: into your SSH config, into a [list](#add-a-list) or
+`W` chooses where the hosts go: into your SSH config, into a [list](#add-a-list) or
 into a file. For a list, the view shows what the list lacks, including hosts of
 your own config, and selects nothing by itself. `Enter` writes all selected hosts in one
 commit, together with the jump hosts that they need. The preview also offers to write

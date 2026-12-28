@@ -1,0 +1,191 @@
+package tui
+
+import (
+	"slices"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/team"
+)
+
+// The tests in this file hold the rules for the interface in CONTRIBUTING.md.
+// TestRandomInput checks depth and checkPlaces after every key and click.
+
+// meanings are the texts that a key may have. A key means the same everywhere, only
+// the words fit the view. Do not add a second meaning: take another key.
+var meanings = map[string][]string{
+	"a": {"reachable, all or none"},
+	"A": {"log in"},
+	"b": {"jump host on or off"},
+	"c": {"correct"},
+	"C": {"check the setup of the SSH config"},
+	"d": {"details"},
+	"D": {"delete", "disconnect", "stop using"}, // what is lost comes back only by hand
+	"e": {"edit"},
+	"E": {"open in your editor"},
+	"f": {"filter"},
+	"F": {"clear filter"},
+	"g": {"view: Shared lists"},
+	"i": {"Ansible inventory"},
+	"L": {"write to a list"},
+	"m": {"menu of the selected row"},
+	"n": {"new", "new tag", "new list"},
+	"o": {"sort"},
+	"p": {"check connection"},
+	"P": {"check all", "check all connections"},
+	"q": {"quit"},
+	"r": {"reload", "refresh"},
+	"s": {"search"},
+	"t": {"tags"},
+	"T": {"tunnel"},
+	"u": {"undo"},
+	"U": {"look for a new version of ssc"},
+	"v": {"move to the files of ssc"},
+	"w": {"save (1)"},
+	"W": {"choose the target"},
+	"x": {"view: Import/Export"},
+	",": {"settings"},
+	":": {"commands"},
+	"?": {"keys"},
+}
+
+func TestOneKeyOneMeaning(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.team.dir = t.TempDir()
+	m.own.TeamLists = []config.TeamList{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}
+	m.openTeam()
+	m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{Hosts: []team.Host{{Name: "web01.example.com"}, {Name: "web02.example.com"}}}}}})
+	m.imports = imports{done: true, rows: []importRow{{Address: "new01.example.com"}}}
+	m.filter = map[string][]string{"jump": {"none"}}
+
+	seen := map[string]bool{}
+	check := func(where, key, text string) {
+		seen[key] = true
+		if len(key) == 1 && (key < "0" || key > "9") && !slices.Contains(meanings[key], text) {
+			t.Errorf("%s: %s is %q, elsewhere it is %q", where, key, text, meanings[key])
+		}
+	}
+	keys := func(d *menu) {
+		for _, k := range d.keys {
+			check(d.title, string(k.key), k.text)
+		}
+	}
+	for v := range tabCount {
+		m.show(v)
+		for row := range max(1, m.rowCount()) {
+			m.cursor[v] = row
+			for _, a := range m.actions() {
+				check(m.tabTitles()[v].name, a.name, a.text)
+			}
+		}
+	}
+	m.show(tabHosts)
+	typed(m, "t", "n", "important", "enter")
+	keys(m.menu)
+	typed(m, "esc", "g")
+	keys(m.menu)
+	typed(m, "e", "D", "down", "enter")
+	for _, a := range m.actions() {
+		check("changed list", a.name, a.text)
+	}
+	for key := range meanings {
+		if !seen[key] {
+			t.Errorf("%s was in no view, so this test has not checked it", key)
+		}
+	}
+}
+
+// depth is how many times Esc has to be pressed until no window is open.
+func depth(m *model) int {
+	d, n := m.menu, 0
+	switch {
+	case m.form != nil:
+		d, n = m.form.back, 1
+	case m.menu == nil && m.prompt != nil:
+		d, n = m.prompt.back, 1
+	}
+	for ; d != nil; d = d.back {
+		n++
+	}
+	return n
+}
+
+// checkPlaces expects lists at the bottom left in one size, and everything else in
+// the middle. Questions start with the harmless answer.
+func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
+	t.Helper()
+	size := [2]int{m.width, m.height}
+	if m.width < minWidth || m.height < minHeight {
+		return
+	}
+	if m.form != nil {
+		x, y, width, height := m.formArea()
+		if left, right := x, m.width-x-width; max(left-right, right-left) > 1 || max(y-(m.height-1-height-y), m.height-1-height-y-y) > 1 {
+			t.Errorf("%v: the form %q is not in the middle", size, m.form.title)
+		}
+	}
+	d := m.menu
+	if d == nil {
+		return
+	}
+	if i := slices.IndexFunc(d.items, func(i menuItem) bool { return i.cancel }); i >= 0 && !d.dialog || d.dialog && i > 0 {
+		t.Errorf("the question %q has to be a dialog that begins with its harmless answer", d.title)
+	}
+	b := m.menuBox(d)
+	if d.dialog || d.info {
+		if left, right := b.x, m.width-b.x-b.width-4; max(left-right, right-left) > 1 {
+			t.Errorf("%v: %q is not in the middle", size, d.title)
+		}
+		return
+	}
+	if d.at != nil || m.height < 16 { // the keys may need all of the smallest windows
+		return
+	}
+	first, known := lists[size]
+	if !known {
+		lists[size] = b
+		return
+	}
+	if b.x != first.x || b.y != first.y || b.width != first.width || b.rows+b.note+len(b.foot) != first.rows+first.note+len(first.foot) {
+		t.Errorf("%v: the list %q has another place or size than the others", size, d.title)
+	}
+}
+
+func TestEscGoesOneStepBack(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	for _, path := range [][]string{
+		{"m", "t", "n"},
+		{"m", "e"},
+		{"m", "D"},
+		{"m", "T"},
+		{"t", "n"},
+		{",", "enter"},
+		{"g"},
+		{"f"},
+		{"o"},
+		{"n"},
+		{"?"},
+		{":"},
+	} {
+		m.show(tabHosts)
+		typed(m, path...)
+		if depth(m) == 0 {
+			t.Errorf("%v opens nothing, status %q", path, m.status)
+		}
+		for n := depth(m); n > 0; n-- {
+			if typed(m, "esc"); depth(m) != n-1 {
+				t.Fatalf("%v: Esc went from step %d to step %d", path, n, depth(m))
+			}
+		}
+	}
+	// Without anything open, Esc does nothing that could end ssc.
+	for range 3 {
+		if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}); cmd != nil {
+			if _, quits := cmd().(tea.QuitMsg); quits {
+				t.Fatal("only q ends ssc")
+			}
+		}
+	}
+}

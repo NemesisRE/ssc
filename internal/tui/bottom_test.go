@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,9 +78,20 @@ func TestBottomLine(t *testing.T) {
 func TestMenusOpenAtTheBottom(t *testing.T) {
 	for _, height := range []int{minHeight, 24, 50} {
 		m := start(t, 100, height)
-		for _, keys := range [][]string{{":"}, {"esc", ":", "sort"}, {"esc", "?"}, {"esc", ","}} {
+		var size [2]int
+		for _, keys := range [][]string{{":"}, {"esc", ":", "sort"}, {"esc", "f"}, {"esc", "m"}, {"esc", ","}} {
 			press(m, keys...)
 			lines := strings.Split(screen(m), "\n")
+			// Always the same size, whatever is in it.
+			top := slices.IndexFunc(lines, func(l string) bool {
+				return strings.HasPrefix(l, "╭") && strings.Index(l, "╮") == strings.Index(lines[height-2], "╯")
+			})
+			corner := strings.Index(lines[height-2], "╯")
+			if at := [2]int{top, corner}; size == [2]int{} {
+				size = at
+			} else if size != at {
+				t.Errorf("height %d, %q: the menu is at %v, others at %v", height, keys, at, size)
+			}
 			if l := lines[height-2]; !strings.HasPrefix(l, "╰") {
 				t.Errorf("height %d, %q: no menu above the last line: %q", height, keys, l)
 			}

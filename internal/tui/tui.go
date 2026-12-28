@@ -110,6 +110,7 @@ type model struct {
 	lastClickRow int
 	now          func() time.Time
 	updates      updates
+	noDetails    bool                                 // the user has closed them
 	after        func(time.Duration, tea.Msg) tea.Cmd // nil keeps all messages
 }
 
@@ -477,14 +478,16 @@ func (m *model) command(name string) tea.Cmd {
 	case "a":
 		switch {
 		case m.survey == nil:
-		case m.tab == tabCheck:
-			return m.fixProblem()
 		case m.tab == tabImport:
 			return m.importCommand(name)
 		}
 	case "c":
-		if m.tab == tabPatterns && m.survey != nil {
+		switch {
+		case m.survey == nil:
+		case m.tab == tabPatterns:
 			m.fixSelectedPattern()
+		case m.tab == tabCheck:
+			return m.fixProblem()
 		}
 	case "C":
 		if m.survey != nil {
@@ -494,14 +497,16 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.openEditor()
 		}
+	case "d":
+		m.toggleDetails()
 	case "U":
 		return m.showUpdates()
 	case "v":
 		if m.survey != nil {
 			return m.askMove()
 		}
-	case "n", "e", "d":
-		if c, ok := m.selectedConnection(); ok && name == "d" {
+	case "n", "e", "D":
+		if c, ok := m.selectedConnection(); ok && name == "D" {
 			return m.askDisconnectOrRemove(c)
 		}
 		switch {
@@ -539,7 +544,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		m.tagMenu()
 	case "L":
 		return m.shareHost()
-	case "w":
+	case "T":
 		if h, ok := m.selectedHost(); ok {
 			if m.survey.Config.IncludedFile(edit.TunnelFile) == "" {
 				return m.askSetup()

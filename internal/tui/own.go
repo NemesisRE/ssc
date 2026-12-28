@@ -19,6 +19,7 @@ import (
 type (
 	movePlanMsg struct {
 		survey *sshconfig.Survey // the one that the plan is for
+		back   *menu
 		move   *edit.Move
 		err    error
 	}
@@ -74,7 +75,7 @@ func (m *model) askMove() tea.Cmd {
 	}
 	d := &menu{title: i18n.T("Move to the files of ssc"), enter: i18n.T("show what changes")}
 	add := func(label string, blocks []sshconfig.Block) {
-		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.planMove(blocks) }})
+		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.planMove(blocks, d) }})
 	}
 	one := m.blocksOf(row)
 	if list := movable(one); len(list) > 0 {
@@ -114,12 +115,12 @@ func (m *model) askMove() tea.Cmd {
 	return nil
 }
 
-func (m *model) planMove(blocks []sshconfig.Block) tea.Cmd {
+func (m *model) planMove(blocks []sshconfig.Block, back *menu) tea.Cmd {
 	m.say(i18n.T("Asking ssh what would change …"), false)
 	survey, editor := m.survey, m.editor()
 	return func() tea.Msg {
 		move, err := editor.Move(m.ctx, blocks)
-		return movePlanMsg{survey: survey, move: move, err: err}
+		return movePlanMsg{survey: survey, back: back, move: move, err: err}
 	}
 }
 
@@ -142,9 +143,10 @@ func (m *model) confirmMove(msg movePlanMsg) tea.Cmd {
 	cmd := m.confirm(i18n.Tf("Move to the files of ssc? Entries: %d", move.Count), yes, move.Plan, nil, func() string {
 		return i18n.Tf("Entries moved: %d", move.Count)
 	})
+	m.menu.back = msg.back
 	var more []menuItem
 	if n := len(move.Same); len(move.Differences) > 0 && n > 0 && n < move.Count {
-		more = append(more, menuItem{label: i18n.Tf("Only those that stay the same (%d)", n), run: func() tea.Cmd { return m.planMove(move.Same) }})
+		more = append(more, menuItem{label: i18n.Tf("Only those that stay the same (%d)", n), run: func() tea.Cmd { return m.planMove(move.Same, m.menu) }})
 	}
 	note := func(text string) {
 		more = append(more, menuItem{label: sshconfig.Clean(oneLine(text)), heading: true})
@@ -258,7 +260,7 @@ func (m *model) checked(msg checkedMsg) tea.Cmd {
 	}
 	problem := oneLine(msg.err.Error())
 	leave := func() tea.Cmd { m.say(problem, true); return nil }
-	d := &menu{title: i18n.Tf("ssh cannot use %s like this", name), cancel: leave, items: []menuItem{
+	d := &menu{title: i18n.Tf("ssh cannot use %s like this", name), dialog: true, cancel: leave, items: []menuItem{
 		{label: i18n.T("Open the editor again"), run: func() tea.Cmd { return m.runEditor(manual) }},
 	}}
 	if !manual.Managed {

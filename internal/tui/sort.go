@@ -59,12 +59,12 @@ func (m *model) sortMenu() *menu {
 	return d
 }
 
-// saveView remembers filter and sorting for the next start.
+// saveView remembers filter, sorting and whether the details are open for the next start.
 func (m *model) saveView() {
 	if m.stateFile == "" {
 		return
 	}
-	v := state.View{Filter: m.filter, Sort: m.sort, Descending: m.descending}
+	v := state.View{Filter: m.filter, Sort: m.sort, Descending: m.descending, NoDetails: m.noDetails}
 	if err := state.Save(m.stateFile, m.path, v); err != nil {
 		m.say(i18n.Tf("Filter and sorting could not be saved: %v", err), true)
 	}
@@ -77,7 +77,7 @@ func (m *model) loadView(file string) {
 	if v.Filter != nil {
 		m.filter = v.Filter
 	}
-	m.sort, m.descending = v.Sort, v.Descending
+	m.sort, m.descending, m.noDetails = v.Sort, v.Descending, v.NoDetails
 }
 
 // pruneFilter drops saved values that no host has any more. They would hide

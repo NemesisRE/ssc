@@ -263,11 +263,11 @@ func TestTags(t *testing.T) {
 	if m.menu == nil || !strings.Contains(m.menu.title, "Env::Prod") {
 		t.Fatal("no question about the conflict")
 	}
-	press(m, "down", "enter")
+	press(m, "enter")
 	if m.tagsOf(0)[0] != "Env::Prod" {
 		t.Error("the tag changed although it should be kept")
 	}
-	press(m, "t", "n", "env::Test", "enter", "enter")
+	press(m, "t", "n", "env::Test", "enter", "down", "enter")
 	if m.tagsOf(0)[0] != "env::Test" || m.menu == nil {
 		t.Errorf("not replaced: %q", m.tagsOf(0))
 	}
@@ -286,7 +286,7 @@ func TestTags(t *testing.T) {
 	if m.prompt == nil || m.prompt.err == "" {
 		t.Error("an invalid tag needs an explanation")
 	}
-	press(m, "esc", "t", "d")
+	press(m, "esc", "t", "D")
 	if got := m.tagsOf(0); len(got) != 1 || got[0] != "Service:Web" {
 		t.Errorf("after removal: %q", got)
 	}
@@ -499,7 +499,7 @@ func TestFixShortNames(t *testing.T) {
 		Changes: []sshconfig.Change{{Name: "web01", Options: []string{"User admin"}}},
 	}
 	m.survey.Problems = []sshconfig.Problem{{Kind: sshconfig.ShortNamesDiffer}}
-	press(m, "0", "a")
+	press(m, "0", "c")
 	if m.menu == nil || !strings.Contains(m.View().Content, "web01: User admin") {
 		t.Fatal("the changes must be shown first")
 	}
@@ -507,14 +507,14 @@ func TestFixShortNames(t *testing.T) {
 	if _, err := os.Stat(file); err == nil {
 		t.Fatal("Esc must not create the file")
 	}
-	if cmd := press(m, "a", "enter"); cmd == nil {
+	if cmd := press(m, "c", "down", "enter"); cmd == nil {
 		t.Error("the config must be read again")
 	}
 	if data, _ := os.ReadFile(file); string(data) != sshconfig.ShortNameText {
 		t.Errorf("file: %q", data)
 	}
 	m.survey.ShortNames.Loops = []string{"gate"}
-	press(m, "a")
+	press(m, "c")
 	if m.menu != nil || !m.statusBad {
 		t.Error("a loop must be solved first")
 	}
@@ -599,7 +599,7 @@ func TestTagSuggestions(t *testing.T) {
 	if m.menu == nil || !strings.Contains(m.menu.title, "ENV::staging") {
 		t.Error("no question about the conflict")
 	}
-	press(m, "esc")
+	press(m, "esc", "esc")
 
 	// Tags in use come after the standard ones and keep their spelling.
 	m.own.SuggestedTags = []string{"important", "svc:DB"}

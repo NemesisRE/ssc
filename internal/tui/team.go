@@ -376,6 +376,9 @@ func (m *model) teamMenu() *menu {
 		if !l.since.IsZero() {
 			state += ", " + i18n.Tf("in use since %s", l.since.Format("2006-01-02 15:04"))
 		}
+		if n := len(l.edits); n > 0 {
+			state += " " + i18n.Tf("(%d not saved)", n)
+		}
 		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.takeOver(i) }})
 	}
 	onList := func(i int) bool { return i < len(m.team.lists) } // not on the row about the files
@@ -383,8 +386,8 @@ func (m *model) teamMenu() *menu {
 		add,
 		{key: 'e', text: i18n.T("edit"), start: m.editTeamList, can: onList},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
-		{key: 'l', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
-		{key: 'd', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},
+		{key: 'A', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
+		{key: 'D', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},
 	}
 	for _, l := range m.team.lists {
 		if l.err != "" {

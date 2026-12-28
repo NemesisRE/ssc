@@ -52,6 +52,7 @@ type Editor struct {
 // Plan is a change that has not been made yet.
 type Plan struct {
 	Preview   string // the block after the change, empty if it goes away
+	Syntax    bool   // the preview is SSH config and not a text
 	Note      string // something to know before saving
 	Inherited sshconfig.Settings
 	Changes   []FileChange
