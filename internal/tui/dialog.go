@@ -17,6 +17,7 @@ type menu struct {
 	help   string
 	items  []menuItem
 	cursor int
+	side   int  // cells to the right, for lines wider than the window
 	scroll int  // lines below the last choice, such as a long preview
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
@@ -159,6 +160,10 @@ func (m *model) menuKey(name string) tea.Cmd {
 		m.menu.step(-1)
 	case "down", "j", "ctrl+n":
 		m.menu.step(1)
+	case "left", "h":
+		m.sideways(-1)
+	case "right", "l":
+		m.sideways(1)
 	case "pgup", "ctrl+u", "ctrl+b":
 		m.menu.steps(-menuPage)
 	case "pgdown", "ctrl+d", "ctrl+f":
@@ -245,7 +250,9 @@ func (m *model) menuBox(d *menu) (x, y, width, rows, first int) {
 	for _, it := range d.items {
 		width = max(width, ansi.StringWidth(it.label)+2, piecesWidth(it.pieces))
 	}
-	width = min(width, m.width-6)
+	full := width
+	width = max(1, min(width, m.width-6))
+	d.side = max(0, min(d.side, full-width))
 	top := m.layout().head
 	rows = min(len(d.items), m.height-top-6)
 	rows = max(1, rows)
@@ -269,21 +276,21 @@ func (m *model) renderMenu(d *menu, screen string) string {
 	lines := []string{heading.Background(panel).Render(m.fit(d.title, width))}
 	for i := first; i < min(first+rows, len(d.items)); i++ {
 		it := d.items[i]
-		text := m.fit("  "+sshconfig.Clean(it.label), width)
+		text := m.window("  "+sshconfig.Clean(it.label), d.side, width)
 		switch {
 		case it.pieces != nil:
 			var b strings.Builder
-			left := width
 			for _, p := range it.pieces {
-				t := ansi.Truncate(p.text, left, "…")
-				left -= ansi.StringWidth(t)
-				b.WriteString(p.style.Background(panel).Render(t))
+				b.WriteString(p.style.Background(panel).Render(p.text))
 			}
-			text = b.String() + base.Background(panel).Render(strings.Repeat(" ", left))
+			b.WriteString(base.Background(panel).Render(strings.Repeat(" ", max(0, d.side+width-piecesWidth(it.pieces)))))
+			if text = ansi.Cut(b.String(), d.side, d.side+width); d.side == 0 {
+				text = ansi.Truncate(b.String(), width, "…")
+			}
 		case it.heading:
-			text = dim.Background(panel).Render(m.fit(sshconfig.Clean(it.label), width))
+			text = dim.Background(panel).Render(m.window(sshconfig.Clean(it.label), d.side, width))
 		case i == d.cursor:
-			text = selected.Render(m.fit(marker+sshconfig.Clean(it.label), width))
+			text = selected.Render(m.window(marker+sshconfig.Clean(it.label), d.side, width))
 		default:
 			text = base.Background(panel).Render(text)
 		}
@@ -293,7 +300,7 @@ func (m *model) renderMenu(d *menu, screen string) string {
 	if first+rows < len(d.items) {
 		help = "↓ " + i18n.Tf("%d more", len(d.items)-first-rows) + " · " + help
 	}
-	lines = append(lines, dim.Background(panel).Render(m.fit(help, width)))
+	lines = append(lines, dim.Background(panel).Render(m.window(help, d.side, width)))
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
 		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
 	canvas := lipgloss.NewCanvas(m.width, m.height)

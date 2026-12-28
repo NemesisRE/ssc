@@ -117,12 +117,12 @@ func (m *model) editTeamList(at int) tea.Cmd {
 func (m *model) teamCommand(name string) tea.Cmd {
 	l := m.edited()
 	if l == nil {
-		if name == "n" || name == "l" {
+		if name == "n" || name == "L" {
 			m.askTeamList()
 		}
 		return nil
 	}
-	if name == "l" {
+	if name == "L" {
 		m.openMenu(m.teamListMenu())
 		return nil
 	}

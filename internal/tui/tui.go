@@ -81,6 +81,7 @@ type model struct {
 	back          tab           // where Esc leads from a view without a permanent title
 	cursor        [tabCount]int // position within the filtered rows
 	offset        [tabCount]int // first visible row
+	side          [tabCount]int // steps to the right, see table
 	query         string
 	searching     bool
 	status        string
@@ -244,7 +245,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseWheelMsg:
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[msg.Button]
+		if msg.Mod == tea.ModShift && delta != 0 {
+			msg.Button = map[int]tea.MouseButton{-1: tea.MouseWheelLeft, 1: tea.MouseWheelRight}[delta]
+			delta = 0
+		}
 		switch {
+		case msg.Button == tea.MouseWheelLeft && m.prompt == nil && m.form == nil:
+			m.sideways(-1)
+		case msg.Button == tea.MouseWheelRight && m.prompt == nil && m.form == nil:
+			m.sideways(1)
 		case delta == 0:
 		case m.menu != nil:
 			m.menu.step(delta)
@@ -325,6 +334,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.move(-1)
 	case "down", "ctrl+n":
 		m.move(1)
+	case "left":
+		m.sideways(-1)
+	case "right":
+		m.sideways(1)
 	case "pgup":
 		m.move(-m.rowsHeight())
 	case "pgdown":
@@ -364,6 +377,10 @@ func (m *model) command(name string) tea.Cmd {
 		m.move(-1)
 	case "j":
 		m.move(1)
+	case "h":
+		m.sideways(-1)
+	case "l":
+		m.sideways(1)
 	case "ctrl+u":
 		m.move(-max(1, m.rowsHeight()/2))
 	case "ctrl+d":
@@ -449,7 +466,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		return m.checkReach(m.visible(tabHosts))
 	case "t":
 		m.tagMenu()
-	case "l":
+	case "L":
 		return m.shareHost()
 	case "w":
 		if h, ok := m.selectedHost(); ok {

@@ -61,6 +61,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | Key | Action |
 | :--- | :--- |
 | `↑` `↓`, or as in Vim `k` `j` | Select |
+| `←` `→`, or `h` `l` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
 | `Home` `End`, or `gg` `G` | First or last row |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
@@ -74,13 +75,13 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f`, `F` | Filter, clear the filter |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
-| `l` | Write the selected host to a team list |
+| `L` | Write the selected host to a team list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
 | `Enter`, `a` | In the check view: correct the selected problem |
-| `Space`, `a`, `l`, `i` | In the import view: select, all or none, target, Ansible inventory |
+| `Space`, `a`, `L`, `i` | In the import view: select, all or none, target, Ansible inventory |
 | `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
-| `l`, `w`, `u` | In the view for team lists: choose the list, save, undo |
+| `L`, `w`, `u` | In the view for team lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
@@ -289,7 +290,7 @@ The list shows the jump host and user that your patterns give each host. `Space`
 a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
 no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
 
-`l` chooses where the hosts go: into your SSH config, into a [team list](#team-lists) or
+`L` chooses where the hosts go: into your SSH config, into a [team list](#team-lists) or
 into a file. For a team list, the view shows what the list lacks, including hosts of
 your own config, and selects nothing by itself. `Enter` writes all selected hosts in one
 commit, together with the jump hosts that they need. The preview also offers to write
@@ -334,7 +335,7 @@ hosts:
   needs `l`, and its own login, each time.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
   list in the terminal, where Git can ask for one.
-- **Write a single host:** `l` in the host list puts one of your own hosts into a list, `e` and `d` change hosts that
+- **Write a single host:** `L` in the host list puts one of your own hosts into a list, `e` and `d` change hosts that
   come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
   has another user than your local one, you choose whether the list gets it. Aliases
@@ -353,7 +354,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 ### Create and edit team lists
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
-`l` changes to another list. `n`, `e` and `d` create, edit and delete hosts and jump
+`L` changes to another list. `n`, `e` and `d` create, edit and delete hosts and jump
 hosts. If a jump host gets a new name, its hosts follow, and one that is still in use
 cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.

@@ -67,7 +67,7 @@ func (m *model) actions() []action {
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
 		letter(true, 'd', true, i18n.T("delete"))
-		letter(true, 'l', false, i18n.T("other list"))
+		letter(true, 'L', false, i18n.T("other list"))
 		if l := m.edited(); l != nil && len(l.edits) > 0 {
 			letter(true, 'w', false, i18n.Tf("save (%d)", len(l.edits)))
 			letter(true, 'u', false, i18n.T("undo"))
@@ -77,7 +77,7 @@ func (m *model) actions() []action {
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
-	letter(m.tab == tabImport, 'l', false, i18n.T("choose the target"))
+	letter(m.tab == tabImport, 'L', false, i18n.T("choose the target"))
 	letter(m.tab == tabImport, 'a', false, i18n.T("all or none"))
 	letter(m.tab == tabImport, 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
@@ -86,7 +86,7 @@ func (m *model) actions() []action {
 	every(':', false, i18n.T("commands"))
 	letter(hosts, 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'w', true, i18n.T("tunnel"))
-	letter(hosts && len(m.team.lists) > 0, 'l', true, i18n.T("write to a team list"))
+	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a team list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all connections"))
@@ -150,10 +150,10 @@ func (m *model) keysMenu() *menu {
 		}
 	}
 	moves := []action{
-		{name: "↑ ↓", text: i18n.T("select a row")},
+		{name: "↑ ↓ k j", text: i18n.T("select a row")},
+		{name: "← → h l", text: i18n.T("sideways, if something does not fit")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
-		{name: "k j", text: i18n.T("select a row")},
 		{name: "gg G", text: i18n.T("first or last row")},
 		{name: "Ctrl+U/D", text: i18n.T("half a page up or down")},
 		{name: "Ctrl+B/F", text: i18n.T("one page up or down")},

@@ -598,7 +598,7 @@ func TestAliases(t *testing.T) {
 	}
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
 	m.selectHost("test")
-	typed(m, "l")
+	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {
 		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
 	}

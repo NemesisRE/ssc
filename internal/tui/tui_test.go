@@ -56,7 +56,7 @@ func press(m *model, keys ...string) (cmd tea.Cmd) {
 	special := map[string]rune{
 		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
 		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd, "home": tea.KeyHome,
-		"right": tea.KeyRight,
+		"left": tea.KeyLeft, "right": tea.KeyRight,
 	}
 	for _, k := range keys {
 		if letter, ok := strings.CutPrefix(k, "ctrl+"); ok {

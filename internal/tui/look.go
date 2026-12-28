@@ -219,7 +219,7 @@ func (m *model) searchBoxes() [][]piece {
 		}
 		if l := m.edited(); m.tab == tabTeam && l != nil {
 			button('n', iconNew, i18n.T("New entry"))
-			button('l', iconFile, sshconfig.Clean(l.source.Name))
+			button('L', iconFile, sshconfig.Clean(l.source.Name))
 			if n := len(l.edits); n > 0 {
 				button('w', iconCheck, i18n.Tf("Save (%d)", n))
 			}

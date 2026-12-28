@@ -167,7 +167,7 @@ func (m *model) importCommand(name string) tea.Cmd {
 		}
 	case "i":
 		m.askInventory()
-	case "l":
+	case "L":
 		m.askTarget()
 	}
 	return nil

@@ -413,20 +413,34 @@ func (m *model) zonesOf(strips ...strip) []zone {
 	return out
 }
 
-// headerZones makes the column titles of the host list sort it.
+// headerZones makes the arrows beside the column titles go sideways, and the titles
+// of the host list sort it.
 func (m *model) headerZones() []zone {
-	if m.tab != tabHosts || m.survey == nil {
+	if m.survey == nil {
 		return nil
 	}
 	var out []zone
-	l := m.layout()
-	x := l.left + len(hostMarker)
-	for i, w := range columnWidths(m.header(tabHosts), m.cells(tabHosts), m.listInner()-len(hostMarker)) {
-		if w == 0 {
-			continue
+	l, t := m.layout(), m.table()
+	x := l.left + len(noMarker)
+	if m.tab == tabHosts {
+		x = l.left + len(hostMarker)
+	}
+	arrow := func(at, delta int) {
+		out = append(out, zone{y: l.head, from: x + at, to: x + at + 1, click: func() tea.Cmd { m.sideways(delta); return nil }})
+	}
+	if t.from >= 0 {
+		arrow(t.fixed-1, -1)
+	}
+	if m.side[m.tab] < t.steps {
+		arrow(t.room-1, 1)
+	}
+	if m.tab != tabHosts {
+		return out
+	}
+	for i := range t.widths {
+		if from, to, ok := t.column(i); ok {
+			out = append(out, zone{y: l.head, from: x + from, to: x + to, click: func() tea.Cmd { m.sortBy(i); return nil }})
 		}
-		out = append(out, zone{y: l.head, from: x, to: x + w, click: func() tea.Cmd { m.sortBy(i); return nil }})
-		x += w + columnGap
 	}
 	return out
 }
@@ -534,13 +548,18 @@ func (m *model) renderList() []string {
 	width, height := m.listInner(), m.rowsHeight()
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
-	head := m.header(m.tab)
 	blank := noMarker
 	if m.tab == tabHosts {
 		blank = hostMarker
 	}
-	widths := columnWidths(head, all, width-len(blank))
-	lines = append(lines, heading.Render(m.fit(blank+joinCells(head, widths), width)))
+	t := m.table()
+	join := func(cells []string) string { return t.line(joinAll(cells, t.widths)) }
+	title := t.arrows(m.side[m.tab], join(m.header(m.tab)))
+	before := blank
+	if t.from >= 0 && t.fixed == 0 {
+		before = blank[1:] + "‹"
+	}
+	lines = append(lines, heading.Render(m.fit(before+title, width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		row, cells := rows[pos], all[rows[pos]]
@@ -551,12 +570,12 @@ func (m *model) renderList() []string {
 		}
 		switch {
 		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width-1))+accent.Render(arrowRight))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width-1))+accent.Render(arrowRight))
 		case pos == m.cursor[m.tab]:
-			lines = append(lines, selected.Render(m.fit(current+joinCells(cells, widths), width)))
+			lines = append(lines, selected.Render(m.fit(current+join(cells), width)))
 		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
 			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
-			lines = append(lines, bad.Render(m.fit(blank+joinCells(cells, widths), width)))
+			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
 		default:
 			var text strings.Builder
 			if m.tab == tabHosts {
@@ -564,12 +583,13 @@ func (m *model) renderList() []string {
 			} else {
 				text.WriteString(noMarker)
 			}
+			var columns strings.Builder
 			for i, c := range cells {
-				if widths[i] > 0 {
-					text.WriteString(m.cellStyle(row, i).Render(m.fit(c, widths[i])) + strings.Repeat(" ", columnGap))
+				if t.widths[i] > 0 {
+					columns.WriteString(m.cellStyle(row, i).Render(m.fit(c, t.widths[i])) + strings.Repeat(" ", columnGap))
 				}
 			}
-			lines = append(lines, pad(text.String(), width))
+			lines = append(lines, pad(text.String()+t.line(columns.String()), width))
 		}
 	}
 	if len(rows) == 0 {
