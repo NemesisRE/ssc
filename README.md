@@ -326,6 +326,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Team lists in use | `$XDG_DATA_HOME/ssc/team` | as above |
 | Filter and sorting | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
+| Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
 
 ## Contribute
