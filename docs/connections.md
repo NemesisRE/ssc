@@ -68,7 +68,8 @@ login in the background that may need a code.
 
 ssc also checks by itself, if that needs no login: hosts without a jump host, and those
 behind a jump host that is connected. It checks a server at most every 15 minutes, three
-at a time, also over several starts, and hosts with the same address only once.
+at a time, also over several starts, and hosts with the same address only once. The hosts
+of the [import](team-lists.md#import-and-export) view are checked while it is open.
 
 **Mind the servers:** Such a check is a connection without a login. Tools such as fail2ban
 and newer versions of OpenSSH block an address for a while if it makes too many of them.

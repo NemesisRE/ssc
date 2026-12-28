@@ -31,9 +31,9 @@ ssc help list   # explain a command, the same as ssc list --help
 | `t` | Tags of the selected host |
 | `L` | Write the selected host to a team list |
 | `b` | Connect or disconnect the jump host of the selected host |
-| `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import view |
 | `Enter`, `a` | In the check view: correct the selected problem |
-| `Space`, `a`, `L`, `i` | In the import view: select, all or none, target, Ansible inventory |
+| `Space`, `a`, `L`, `i` | In the import view: select, reachable or all or none, target, Ansible inventory |
 | `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
 | `L`, `w`, `u` | In the view for team lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |

@@ -117,13 +117,17 @@ func (m *model) toggleHostBastion() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	dest := sshconfig.FirstHop(m.survey.Settings[i].ProxyJump)
+	return m.toggleBastionOf(m.hostTargets(i)[0])
+}
+
+func (m *model) toggleBastionOf(t reachTarget) tea.Cmd {
+	dest := sshconfig.FirstHop(t.settings.ProxyJump)
 	for _, b := range m.survey.Bastions {
 		if strings.EqualFold(b.Dest, dest) {
 			return m.toggleBastion(b)
 		}
 	}
-	m.say(i18n.Tf("%s uses no jump host", m.survey.Hosts[i].Name), false)
+	m.say(i18n.Tf("%s uses no jump host", t.name), false)
 	return nil
 }
 

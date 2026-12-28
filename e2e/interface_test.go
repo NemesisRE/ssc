@@ -216,9 +216,11 @@ func TestImportAndExport(t *testing.T) {
 	term.send("xi")
 	term.sees("Ansible inventory, a file or a folder:")
 	term.send(ctrlU, inventory, enter)
+	term.sees("○ web01.example.org", "○ web02.example.org") // not checked
+	term.send("a")
 	term.sees("● web01.example.org", "● web02.example.org")
 	term.send(enter)
-	term.sees("Create ", "Host web02 web02.example.org")
+	term.sees("Create ", "did not answer", "Host web02 web02.example.org")
 	term.pick("Create")
 	term.sees("hosts created")
 	if got := ask(t, config, "web02.example.org"); !strings.Contains(got, "\nport 2222\n") || !strings.Contains(got, "\nproxyjump gate\n") {

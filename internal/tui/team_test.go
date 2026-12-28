@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/NemesisRE/ssc/internal/reach"
 )
 
 func TestTeamList(t *testing.T) {
@@ -200,6 +202,7 @@ func TestImportIntoTeamList(t *testing.T) {
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
 
 	typed(m, "x")
+	answers(m, reach.Up, "mail01.example.com", "private.example.org")
 	if len(m.picked()) != 2 {
 		t.Fatalf("%d hosts selected for the own config, want 2", len(m.picked()))
 	}
