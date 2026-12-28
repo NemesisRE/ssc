@@ -21,6 +21,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 )
@@ -340,7 +341,9 @@ Host *
 	term.expect("Enter passphrase")
 	term.send("secret\r")
 	term.expect("gate connected")
-	term.send("1p")
+	term.send("1")
+	term.expect("Reachable     yes") // checked without being asked
+	term.send("p")
 	term.expect("web01 reachable: yes")
 	term.send("3")
 
@@ -502,5 +505,51 @@ Host *
 				t.Errorf("error %v, file:\n%s", err, data)
 			}
 		})
+	}
+}
+
+// TestCheckWithoutLogin makes sure that a check that nobody has asked for never
+// logs in, even if ssh could do it without a question.
+func TestCheckWithoutLogin(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the socket
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	target, bastion := sshd(t, dir, "target", key+".pub"), sshd(t, dir, "bastion", key+".pub")
+	config := filepath.Join(dir, "config")
+	writeFile(t, config, fmt.Sprintf(`
+Host gate
+  HostName 127.0.0.1
+  Port %d
+  ControlPath %s/cm-%%C
+Host web01
+  HostName localhost
+  Port %d
+  ProxyJump gate
+Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, bastion, dir, target, me.Username, key, filepath.Join(dir, "known_hosts")))
+	r := sshconfig.Resolver{Config: config}
+	checker := reach.Checker{SSH: r, Timeout: reach.Timeout, NoLogin: true}
+	web01 := r.Resolve(t.Context(), "web01")
+	if got := checker.Check(t.Context(), web01); got.State != reach.Unknown {
+		t.Errorf("without a connection: %+v", got)
+	}
+	if out, err := exec.CommandContext(t.Context(), "ssh", "-F", config, "-f", "-N", "-M", "gate").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("ssh", "-F", config, "-O", "exit", "gate").Run() })
+	if got := checker.Check(t.Context(), web01); got.State != reach.Up {
+		t.Errorf("with a connection: %+v", got)
 	}
 }

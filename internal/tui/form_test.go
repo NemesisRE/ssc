@@ -3,11 +3,14 @@ package tui
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -400,17 +403,82 @@ func TestReach(t *testing.T) {
 	if press(m, "P") != nil {
 		t.Error("a host must not be checked twice at once")
 	}
-	m.Update(reachMsg{host: "a", result: reach.Result{State: reach.Up, Server: "OpenSSH_9.6"}})
-	m.Update(reachMsg{host: "gate", result: reach.Result{State: reach.Down, Err: reach.ErrNoAnswer}})
+	target := func(host string) string {
+		i := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == host })
+		return reachTarget{host, m.survey.Settings[i]}.target()
+	}
+	c := m.survey.Settings[slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == "c" })]
+	m.Update(reachMsg{host: "a", target: target("a"), result: reach.Result{State: reach.Up, Server: "OpenSSH_9.6"}})
+	m.Update(reachMsg{host: "gate", target: target("gate"), result: reach.Result{State: reach.Down, Err: reach.ErrNoAnswer}})
 	_, cmd := m.Update(reachMsg{
-		host: "b", result: reach.Result{Err: errors.New("Permission denied")},
-		rest: []reachTarget{{name: "c"}},
+		host: "b", target: target("b"), result: reach.Result{Err: errors.New("Permission denied")},
+		rest: []reachTarget{{name: "c", settings: c}},
 	})
 	if cmd != nil || m.status != "1 reachable, 1 not, 2 unknown" {
 		t.Errorf("status %q", m.status)
 	}
 	if s := screen(m); !strings.Contains(s, "✓ a") || !strings.Contains(s, "× gate") || !strings.Contains(s, "Permission denied") {
 		t.Errorf("screen:\n%s", s)
+	}
+}
+
+func TestAutoReach(t *testing.T) {
+	m, dir := realConfig(t, "Host a\n  HostName 192.0.2.1\nHost a2\n  HostName 192.0.2.1\nHost b\n  HostName 192.0.2.2\n  ProxyJump gate\nHost c\n  HostName 192.0.2.3\n  ProxyJump open\nHost d\n  ProxyCommand nc %h %p\nHost gate\n  HostName 192.0.2.9\n  ControlPath /tmp/none-%C\nHost open\n  HostName 192.0.2.10\n", "")
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	due := func() string {
+		var names []string
+		for _, t := range m.dueForReach() {
+			names = append(names, t.name)
+		}
+		return strings.Join(names, " ")
+	}
+	if m.autoReach() != nil {
+		t.Error("nothing may run without a place for the results")
+	}
+	m.reach.file = filepath.Join(dir, "checks.json")
+	// a2 is the same server as a. b and c need a login, and d is unknown.
+	if got := due(); got != "a gate open" {
+		t.Fatalf("due: %q", got)
+	}
+	off := false
+	if m.own.CheckReachability = &off; m.autoReach() != nil {
+		t.Error("it must be possible to turn it off")
+	}
+	m.own.CheckReachability = nil
+	m.open.bastions = map[string]bool{"gate": true, "open": true}
+	if got := due(); got != "a b gate open" {
+		t.Fatalf("with a connected jump host: %q", got)
+	}
+	if m.autoReach() == nil || len(m.reach.auto) != autoReachAtOnce || due() != "open" {
+		t.Fatalf("running %v, due %q", m.reach.auto, due())
+	}
+	if m.autoReach() != nil {
+		t.Error("too many at once")
+	}
+	m.status = "before"
+	m.own.CheckReachability = &off // starts nothing new, but takes the results
+	for target := range maps.Clone(m.reach.auto) {
+		result := reach.Result{State: reach.Up, Server: "OpenSSH_9.6"}
+		if strings.HasPrefix(target, "192.0.2.2 ") {
+			result = reach.Result{Err: errors.New("no connection")}
+		}
+		m.Update(reachMsg{target: target, result: result, auto: true})
+	}
+	if s := screen(m); m.status != "before" || !strings.Contains(s, "✓ gate") || !strings.Contains(s, "✓ a2") || strings.Contains(s, "✓ b") || strings.Contains(s, "× b") {
+		t.Errorf("status %q, screen:\n%s", m.status, s)
+	}
+
+	// The next start knows the results. After a while they are checked again.
+	file := m.reach.file
+	m.reach = reachState{file: file}
+	m.readChecks()
+	if got := due(); got != "b open" {
+		t.Errorf("after a restart: %q", got)
+	}
+	now = now.Add(autoReachEvery)
+	if got := due(); got != "a b gate open" {
+		t.Errorf("later: %q", got)
 	}
 }
 

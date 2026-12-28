@@ -35,6 +35,9 @@ func (m *model) settingsMenu() *menu {
 	group(i18n.T("Icons and arrows, need a Nerd Font"))
 	add(!nerdFont, i18n.T("off"), "nerd_font", false)
 	add(nerdFont, i18n.T("on"), "nerd_font", true)
+	group(i18n.T("Check by itself which hosts can be reached"))
+	add(!m.own.ChecksReachability(), i18n.T("off"), "check_reachability", false)
+	add(m.own.ChecksReachability(), i18n.T("on"), "check_reachability", true)
 	group(i18n.T("Colors"))
 	for _, s := range theme.Schemes() {
 		add(s.ID == theme.Find(m.own.ColorTheme).ID, s.Name, "color_theme", s.ID)

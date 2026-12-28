@@ -155,9 +155,20 @@ is one (`ssh -W`), and waits for the server to name its version. It does not log
 the host, but the server may log a connection without a login.
 
 A jump host with a shared login has to be connected first, with `b`: ssc never sends a
-login in the background that may need a code. ssc also never checks by itself. Newer
-versions of OpenSSH block an address for a while if too many connections end without a
-login, and behind a jump host all of them come from the same address.
+login in the background that may need a code.
+
+ssc also checks by itself, if that needs no login: hosts without a jump host, and those
+behind a jump host that is connected. It checks a server at most every 15 minutes, three
+at a time, also over several starts, and hosts with the same address only once.
+
+**Mind the servers:** Such a check is a connection without a login. Tools such as fail2ban
+and newer versions of OpenSSH block an address for a while if it makes too many of them.
+Behind a jump host, the checks of all colleagues come from the same address. If your
+servers are strict, turn it off with `,` or in the [settings](#settings):
+
+```yaml
+check_reachability: false
+```
 
 ### Last connected
 
@@ -277,6 +288,7 @@ theme: frames             # frames, p10k or plain
 color_theme: one-dark-pro # see below
 nerd_font: false          # icons, arrows and round ends
 ansible_inventory: ""     # file or folder for the import
+check_reachability: true  # check by itself which hosts answer
 team_lists:               # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git

@@ -66,6 +66,7 @@
   "Change the team list %s?": "Teamliste %s ändern?",
   "Changed hosts: %d": "Geänderte Hosts: %d",
   "Check": "Prüfung",
+  "Check by itself which hosts can be reached": "Selbst prüfen, welche Hosts erreichbar sind",
   "Checking %s …": "%s wird geprüft …",
   "Checking hosts, %d of %d done …": "Hosts werden geprüft, %d von %d fertig …",
   "Choose the file": "Datei wählen",

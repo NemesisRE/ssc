@@ -33,7 +33,15 @@ type Config struct {
 
 	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
 
+	// CheckReachability is nil if it is not set, which means yes.
+	CheckReachability *bool `yaml:"check_reachability"`
+
 	TeamLists []TeamList `yaml:"team_lists"` // the first one wins
+}
+
+// ChecksReachability reports whether ssc checks hosts by itself.
+func (c Config) ChecksReachability() bool {
+	return c.CheckReachability == nil || *c.CheckReachability
 }
 
 // TeamList is where a list of hosts comes from, one of Git, SSH and File.
@@ -142,11 +150,12 @@ func Load(path string) (Config, error) {
 
 // The settings that ssc can change, with the comment for a new line.
 var comments = map[string]string{
-	"language":          "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n",
-	"theme":             "# How the interface is drawn: \"" + strings.Join(theme.Styles(), "\", \"") + "\".\n",
-	"color_theme":       "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
-	"ansible_inventory": "# Ansible inventory for the import, a file or a folder.\n",
-	"nerd_font":         "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
+	"language":           "# Language of the interface, such as \"en\" or \"de\". Empty follows the system.\n",
+	"theme":              "# How the interface is drawn: \"" + strings.Join(theme.Styles(), "\", \"") + "\".\n",
+	"color_theme":        "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
+	"ansible_inventory":  "# Ansible inventory for the import, a file or a folder.\n",
+	"check_reachability": "# Check by itself whether hosts answer, if that needs no login.\n",
+	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 
 // Set changes a setting in the file, to a string or a bool. It leaves everything

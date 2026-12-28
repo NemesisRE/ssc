@@ -126,6 +126,9 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	if file, err := state.ConnectionsPath(); err == nil {
 		m.connections = file
 	}
+	if file, err := state.ChecksPath(); err == nil {
+		m.reach.file = file
+	}
 	if dir, err := team.DefaultDir(); err == nil {
 		m.team.dir = dir
 		m.openTeam()
@@ -209,7 +212,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.applied(msg)
 	case openMsg:
 		m.open = msg
-		return m, m.fetchRemote()
+		return m, tea.Batch(m.fetchRemote(), m.autoReach())
 	case tickMsg:
 		return m, tea.Batch(m.refresh(), tick())
 	case tea.PasteMsg:
