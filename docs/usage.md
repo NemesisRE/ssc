@@ -1,0 +1,112 @@
+# Usage
+
+## Commands and keys
+
+```bash
+ssc             # open the interface
+ssc check       # look for problems, exit code 1 if there are errors
+ssc list        # print all hosts, with --json for scripts
+ssc check-team hosts.yaml   # check a team list, for example in a pipeline
+ssc ssh web01   # ssh, but ssc remembers the connection
+ssc -F file     # use another config
+ssc help list   # explain a command, the same as ssc list --help
+```
+
+| Key | Action |
+| :--- | :--- |
+| `↑` `↓`, or as in Vim `k` `j` | Select |
+| `←` `→`, or `h` `l` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
+| `Home` `End`, or `gg` `G` | First or last row |
+| `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
+| `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
+| `Enter` | Connect |
+| `s` | Search, `Esc` clears it |
+| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check |
+| `x` | [Import and export](team-lists.md#import-and-export), `Esc` leads back |
+| `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
+| `w` | Create a tunnel through the selected host |
+| `c` | Correct the selected pattern |
+| `f`, `F` | Filter, clear the filter |
+| `o` | Sort, or click a column title |
+| `t` | Tags of the selected host |
+| `L` | Write the selected host to a team list |
+| `b` | Connect or disconnect the jump host of the selected host |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached |
+| `Enter`, `a` | In the check view: correct the selected problem |
+| `Space`, `a`, `L`, `i` | In the import view: select, all or none, target, Ansible inventory |
+| `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
+| `L`, `w`, `u` | In the view for team lists: choose the list, save, undo |
+| `C` | Check whether your SSH config is set up for ssc |
+| `r` | Read the config again |
+| `m` or a right click | Everything you can do with the selected row |
+| `?` | All keys that work in the current view |
+| `:` | All commands by name, type to find one |
+| `g` | Team lists, `e` there [edits](team-lists.md#create-and-edit) one |
+| `,` | Settings: theme, icons, colors, language |
+| `q` | Quit |
+
+In the jump host and tunnel views, `Enter` connects and disconnects. Everything
+also works with the mouse.
+
+## Completion
+
+`ssc completion` prints what your shell needs to complete commands, options and, after
+`ssc ssh`, all hosts of your SSH config with their aliases.
+
+| Shell | How to use it |
+| :--- | :--- |
+| Bash | `eval "$(ssc completion bash)"` in `~/.bashrc` |
+| Zsh | `eval "$(ssc completion zsh)"` in `~/.zshrc`, after `compinit` |
+| Fish | `ssc completion fish > ~/.config/fish/completions/ssc.fish` |
+| PowerShell | `ssc completion powershell \| Out-String \| Invoke-Expression` in `$PROFILE` |
+| Nushell | `ssc completion nushell \| save -f ($nu.user-autoload-dirs.0 \| path join ssc.nu)` |
+| [carapace](https://carapace.sh) | `ssc completion carapace`, into `ssc.yaml` in its folder `specs` |
+| [lig](https://github.com/KevenGoncalves/lig) | `ssc completion lig`, into `ssc.toml` in its folder `specs` |
+
+Use either your shell's own completion or one of the last two. Those have their own
+completion for `ssh`, which `ssc ssh` then uses. Files that you save need to be written
+again when a new version of ssc has new commands.
+
+## Hosts for scripts
+
+`ssc list --json` prints an array with `name`, `aliases`, `address`, `user`, `port`,
+`jump`, `tags`, `file` and `line` of each host. A host that `ssh` cannot use also has an
+`error`. For example, to pick a host with `fzf`:
+
+```bash
+ssc ssh "$(ssc list --json | jq -r '.[].name' | fzf)"
+```
+
+## Tags
+
+A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A host can
+have several tags of a group, but only one value of a scoped group.
+
+ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+never sets a tag by itself. To suggest others, list them in the
+[settings](settings.md#settings-file):
+
+```yaml
+suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
+```
+
+## Last connected
+
+ssc shows when you last connected to each host, and `o` sorts by it. To count
+connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:
+
+```bash
+alias ssh='ssc ssh'                    # bash, zsh, fish; in Nushell: alias ssh = ssc ssh
+```
+
+```powershell
+function ssh { ssc ssh @args }         # PowerShell: in $PROFILE
+```
+
+`ssc ssh` gives all arguments to the real `ssh` and adds a `LocalCommand`, which `ssh`
+runs after a successful login. Failed attempts therefore do not count. Your own
+`LocalCommand` has priority, ssc does not remember connections to such hosts. An alias
+only works in your shell: `scp`, `git`, Ansible and scripts still start `ssh` directly. On
+Windows, `ssc ssh` also uses the login to the jump host that ssc keeps open.
+
+The names and times are in [a file of their own](settings.md#files). Delete it whenever you like.
