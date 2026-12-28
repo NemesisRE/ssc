@@ -107,6 +107,7 @@ type layout struct {
 
 func (m *model) layout() layout {
 	l := layout{below: 1}
+	roomy := m.height >= 26 // a low window needs its lines for the list
 	filtered := len(m.filter) > 0 && m.survey != nil
 	switch {
 	case style == theme.Frames && m.height >= 14:
@@ -125,8 +126,18 @@ func (m *model) layout() layout {
 		}
 	case style == theme.P10k:
 		l.search, l.filter, l.head = 1, 2, 3
+		if roomy {
+			l.search, l.filter, l.head = 2, 3, 4
+		}
 	default:
 		l.search, l.filter, l.head = 2, 3, 4
+	}
+	if roomy && !l.framed {
+		// A blank line does what the frame does otherwise.
+		l.below++
+		if filtered {
+			l.head++
+		}
 	}
 	l.rows = l.head + 1
 	return l
@@ -149,26 +160,28 @@ type strip struct {
 // top returns the lines above the list.
 func (m *model) top() []strip {
 	l := m.layout()
-	tabs, search, filter := m.tabPieces(), m.searchPieces(), m.filterPieces()
+	filter := m.filterPieces()
+	var tabs, search []piece
 	switch {
 	case style == theme.P10k:
 		tabs = m.p10kTabs()
-		search = append([]piece{{text: "╰─", style: line}, {text: "❯ ", style: good.Bold(true)}}, search...)
-		if room := m.width - 3 - piecesWidth(search); room >= 0 {
-			search = append(search, piece{text: strings.Repeat(" ", room+1)}, piece{text: "─╯", style: line})
-		}
+		search = append([]piece{{text: "╰─", style: line}, {text: "❯ ", style: good.Bold(true)}}, m.searchLine(m.width-6)...)
+		search = append(search, piece{text: "─╯", style: line})
 		filter = append([]piece{{text: "   "}}, filter...)
 	case l.boxed:
-		out := m.box(0, [][]piece{padPieces(tabs, m.width-4)})
+		out := m.box(0, [][]piece{padPieces(m.tabPieces(), m.width-4)})
 		out = append(out, m.box(3, m.searchBoxes())...)
 		if l.filter >= 0 {
 			out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
 		}
 		return out
 	default:
-		tabs = padPieces(tabs, m.width)
+		tabs, search = padPieces(m.tabPieces(), m.width), m.searchLine(m.width)
 	}
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}}
+	if style == theme.P10k && l.search > l.tabs+1 { // the sides of the prompt go on
+		out = append(out, strip{y: l.tabs + 1, pieces: []piece{{text: "│" + strings.Repeat(" ", m.width-2) + "│", style: line}}})
+	}
 	if l.filter >= 0 {
 		out = append(out, strip{y: l.filter, pieces: filter})
 	}
@@ -199,50 +212,88 @@ func (m *model) box(y int, groups [][]piece) []strip {
 	return []strip{{y: y, pieces: edge("╭", "╮")}, {y: y + 1, pieces: middle}, {y: y + 2, pieces: edge("╰", "╯")}}
 }
 
-func (m *model) hasSearchButtons() bool {
-	return m.layout().boxed && m.width >= 80 && m.form == nil
-}
+func (m *model) hasSearchButtons() bool { return m.width >= 80 && m.form == nil }
 
-// searchBoxes are the search and, if there is room, buttons beside it.
-func (m *model) searchBoxes() [][]piece {
+// searchButtons are the buttons beside the search, if there is room.
+func (m *model) searchButtons() [][]piece {
+	if !m.hasSearchButtons() {
+		return nil
+	}
 	var buttons [][]piece
-	if m.hasSearchButtons() {
-		button := func(key rune, symbol, text string) {
-			buttons = append(buttons, []piece{
-				{text: string(key), style: accent, key: char(key)}, {text: " " + icon(symbol) + text, style: base, key: char(key)},
-			})
-		}
-		if m.tab == tabHosts {
-			button('f', iconFilter, i18n.T("Filter"))
-		}
-		if m.editable() {
-			button('n', iconNew, m.newTitle())
-		}
-		if m.tab == tabImport {
-			button('L', iconFile, i18n.Tf("Target: %s", m.targetName()))
-			button('P', iconCheck, i18n.T("Check all"))
-		}
-		if l := m.edited(); m.tab == tabTeam && l != nil {
-			button('n', iconNew, i18n.T("New entry"))
-			button('L', iconFile, sshconfig.Clean(l.source.Name))
-			if n := len(l.edits); n > 0 {
-				button('w', iconCheck, i18n.Tf("Save (%d)", n))
-			}
+	button := func(key rune, symbol, text string) {
+		buttons = append(buttons, []piece{
+			{text: string(key), style: accent, key: char(key)}, {text: " " + icon(symbol) + text, style: base, key: char(key)},
+		})
+	}
+	if m.tab == tabHosts {
+		button('f', iconFilter, i18n.T("Filter"))
+	}
+	if m.editable() {
+		button('n', iconNew, m.newTitle())
+	}
+	if m.tab == tabImport {
+		button('L', iconFile, i18n.Tf("Target: %s", m.targetName()))
+		button('P', iconCheck, i18n.T("Check all"))
+	}
+	if l := m.edited(); m.tab == tabTeam && l != nil {
+		button('n', iconNew, i18n.T("New entry"))
+		button('L', iconFile, sshconfig.Clean(l.source.Name))
+		if n := len(l.edits); n > 0 {
+			button('w', iconCheck, i18n.Tf("Save (%d)", n))
 		}
 	}
-	room := m.width - 4
+	return buttons
+}
+
+// searchBoxes are the search and the buttons, each for a frame of its own.
+func (m *model) searchBoxes() [][]piece {
+	buttons, room := m.searchButtons(), m.width-4
 	for _, b := range buttons {
 		room -= piecesWidth(b) + 5
 	}
-	search := m.searchPieces()
-	// The number of rows goes to the right edge.
-	if last := len(search) - 1; last >= 2 {
-		if gap := room - piecesWidth(search); gap >= 0 {
-			search = append(search[:last:last], piece{text: strings.Repeat(" ", gap)}, search[last])
+	return append([][]piece{m.searchText(room)}, buttons...)
+}
+
+// searchLine is the search with the buttons in one line without frames.
+func (m *model) searchLine(width int) []piece {
+	var right []piece
+	if buttons := m.searchButtons(); style == theme.P10k {
+		var segments []segment
+		for _, b := range buttons {
+			for i := range b {
+				b[i].style = b[i].style.Background(raised)
+			}
+			segments = append(segments, segment{style: chip, pieces: b})
+		}
+		if right = powerline(segments, false); len(right) > 0 {
+			right = append([]piece{{text: " "}}, right...)
+		}
+	} else {
+		for _, b := range buttons {
+			right = append(append(right, piece{text: "   "}), b...)
 		}
 	}
-	search = cutPieces(search, room)
-	return append([][]piece{search}, buttons...)
+	return append(m.searchText(width-piecesWidth(right)), right...)
+}
+
+// searchText is the search, exactly as wide as wanted, with the number of rows at
+// the right edge.
+func (m *model) searchText(width int) []piece {
+	out := m.searchPieces()
+	if last := len(out) - 1; last >= 2 {
+		gap := width - piecesWidth(out)
+		if text := &out[1].text; gap < 0 {
+			keep := max(0, ansi.StringWidth(*text)+gap)
+			if m.searching { // the end is where the user types
+				*text = ansi.TruncateLeft(*text, ansi.StringWidth(*text)-keep, "")
+			} else {
+				*text = ansi.Truncate(*text, keep, "…")
+			}
+			gap = width - piecesWidth(out)
+		}
+		out = append(out[:last:last], piece{text: strings.Repeat(" ", max(0, gap))}, out[last])
+	}
+	return cutPieces(out, width)
 }
 
 // newTitle names what n creates in the current view.
