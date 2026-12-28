@@ -21,6 +21,7 @@ type session struct {
 	cmd    *exec.Cmd
 	detach bool // the command moves to the background after the login
 	strict bool // every exit code but 0 is a failure
+	quiet  int  // this one needs no look at the terminal
 	output bool // the output is not for the terminal
 	out    io.Writer
 	// ready reports that a command which never ends by itself has done its work.
@@ -47,6 +48,9 @@ func (s *session) Run() error {
 	var exit *exec.ExitError
 	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
 		return nil
+	}
+	if exit != nil && s.quiet != 0 && exit.ExitCode() == s.quiet {
+		return err
 	}
 	_, _ = fmt.Fprintf(s.out, "\n%s", i18n.T("Press Enter to return to ssc."))
 	_, _ = bufio.NewReader(s.cmd.Stdin).ReadString('\n')

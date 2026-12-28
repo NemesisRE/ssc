@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -42,6 +43,11 @@ type Source struct {
 
 	Resolver sshconfig.Resolver // runs ssh for SSH
 }
+
+// MissingError says that a list does not exist yet. Saving creates it.
+type MissingError struct{ Path string }
+
+func (e *MissingError) Error() string { return i18n.Tf("There is no file %s yet.", e.Path) }
 
 // DefaultDir returns the folder for the team lists of the current user.
 func DefaultDir() (string, error) {
@@ -155,17 +161,40 @@ func (s Source) Fetch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	detach.FromTerminal(cmd)
-	// An empty GIT_ASKPASS also turns off the windows of SSH_ASKPASS.
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
-	cmd.WaitDelay = time.Second
+	withoutLogin(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		if ctx.Err() != nil {
 			return errors.New(i18n.T("The Git server does not answer."))
 		}
+		if s.Empty(ctx, nil, nil) {
+			return nil // Read reports the missing file
+		}
 		return errors.New(message(out, err))
 	}
 	return nil
+}
+
+// Empty reports whether the repository answers, but has no commit yet. Without
+// in, it asks for no login.
+func (s Source) Empty(ctx context.Context, in io.Reader, errOut io.Writer) bool {
+	cmd := s.git(ctx, "ls-remote", "--", s.Git)
+	if cmd.Stdin, cmd.Stderr = in, errOut; in == nil {
+		withoutLogin(cmd)
+	}
+	refs, err := cmd.Output()
+	if err != nil || len(refs) > 0 {
+		return false
+	}
+	_ = s.git(ctx, "update-ref", "-d", fetchedRef).Run() // what was there before
+	return true
+}
+
+// withoutLogin keeps git from asking anything.
+func withoutLogin(cmd *exec.Cmd) {
+	detach.FromTerminal(cmd)
+	// An empty GIT_ASKPASS also turns off the windows of SSH_ASKPASS.
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
+	cmd.WaitDelay = time.Second
 }
 
 func message(out []byte, err error) string {
@@ -191,7 +220,9 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 			file = s.remoteFile()
 		}
 		f, err := os.Open(file) //nolint:gosec // from the settings
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, &MissingError{Path: cmp.Or(s.File, s.SSH+":"+s.Path)}
+		} else if err != nil {
 			return nil, err
 		}
 		defer func() { _ = f.Close() }()
@@ -201,7 +232,7 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 	object := fetchedRef + ":" + file
 	out, err := s.git(ctx, "cat-file", "-s", object).Output()
 	if err != nil {
-		return nil, errors.New(i18n.Tf("The repository has no file %s.", file))
+		return nil, &MissingError{Path: file}
 	}
 	if size, err := strconv.Atoi(strings.TrimSpace(string(out))); err != nil || size > maxFile {
 		return nil, errors.New(i18n.T("The file is too large."))

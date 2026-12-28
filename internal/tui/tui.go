@@ -34,6 +34,7 @@ const (
 	tabTunnels
 	tabImport
 	tabShared
+	tabTeam
 	tabCheck
 	tabCount
 )
@@ -347,7 +348,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
@@ -378,7 +379,7 @@ func (m *model) command(name string) tea.Cmd {
 	case ",":
 		m.openMenu(m.settingsMenu())
 	case "q":
-		return tea.Quit
+		return m.quit()
 	case "a":
 		switch {
 		case m.survey == nil:
@@ -399,7 +400,11 @@ func (m *model) command(name string) tea.Cmd {
 		if c, ok := m.selectedConnection(); ok && name == "d" {
 			return m.askDisconnectOrRemove(c)
 		}
-		if m.survey != nil {
+		switch {
+		case m.survey == nil:
+		case m.tab == tabTeam:
+			return m.teamCommand(name)
+		default:
 			return m.editCommand(name)
 		}
 	default:
@@ -409,6 +414,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.hostCommand(name)
 		case m.tab == tabImport:
 			return m.importCommand(name)
+		case m.tab == tabTeam:
+			return m.teamCommand(name)
 		}
 	}
 	return nil
@@ -464,6 +471,8 @@ func (m *model) enter() tea.Cmd {
 		return m.planImport()
 	case tabShared:
 		return m.endConnection()
+	case tabTeam:
+		return m.teamCommand("enter")
 	case tabCheck:
 		return m.fixProblem()
 	}

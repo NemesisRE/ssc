@@ -46,6 +46,7 @@ func (m *model) actions() []action {
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"), tabShared: i18n.T("end the connection"),
+		tabTeam: i18n.T("edit"),
 	}[m.tab]
 	if t := m.target(); m.tab == tabImport && t == fileTarget {
 		enter = i18n.T("write selected to a file")
@@ -63,6 +64,15 @@ func (m *model) actions() []action {
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
 	letter(m.editable(), 'd', true, i18n.T("delete"))
+	if m.tab == tabTeam {
+		letter(true, 'n', false, i18n.T("new"))
+		letter(true, 'd', true, i18n.T("delete"))
+		letter(true, 'l', false, i18n.T("other list"))
+		if l := m.edited(); l != nil && len(l.edits) > 0 {
+			letter(true, 'w', false, i18n.Tf("save (%d)", len(l.edits)))
+			letter(true, 'u', false, i18n.T("undo"))
+		}
+	}
 	letter(m.tab == tabShared, 'd', true, i18n.T("disconnect"))
 	if m.tab == tabImport && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})

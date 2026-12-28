@@ -488,7 +488,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-6, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-7, 0"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}

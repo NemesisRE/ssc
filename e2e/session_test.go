@@ -369,7 +369,7 @@ Host *
 	term.send("q")
 	term.exits()
 	term = openSSC(t, dir, config)
-	term.expect("● gate")
+	term.expect("(2)  7 Lists") // both are among the sockets
 	term.send("4")
 	term.expect("running")
 	term.send("\r")
@@ -500,6 +500,27 @@ Host *
 			term.expect("db01.example.com")
 			term.send("\x1b[B\r")
 			term.expect("Team list infra taken over")
+
+			// A change goes back the same way.
+			term.send("7")
+			term.expect("gate.example.com")
+			term.send("n\r")
+			term.expect("New host in the team list infra")
+			term.send("db02.example.com\r")
+			term.expect("w saves them")
+			term.send("w")
+			term.expect("Save on gate")
+			term.send("\x1b[B\r")
+			if name == "asks each time" {
+				term.expect("Enter passphrase")
+				term.send(c.passphrase + "\r")
+			}
+			term.expect("Use the new version of infra")
+			term.send("\x1b[B\r")
+			term.expect("Team list infra taken over")
+			if data, err := os.ReadFile(list); err != nil || !strings.HasSuffix(string(data), "\n  - name: db02.example.com\n") && !strings.Contains(string(data), "  - name: db02.example.com\njump_hosts:") {
+				t.Errorf("error %v, list:\n%s", err, data)
+			}
 			term.send("q")
 			term.exits()
 			if data, err := os.ReadFile(filepath.Join(dir, "config.d", "zz-ssc-team.conf")); err != nil || !strings.Contains(string(data), "db01.example.com") {

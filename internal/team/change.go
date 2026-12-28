@@ -66,7 +66,7 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 	}
 	want := List{Version: before.Version, JumpHosts: before.JumpHosts, Hosts: slices.Clone(before.Hosts)}
 	if c.Jump != nil && !slices.ContainsFunc(before.JumpHosts, func(j JumpHost) bool { return strings.EqualFold(j.Name, c.Jump.Name) }) {
-		if data, err = yamlfile.AddItem(data, "jump_hosts", "", *c.Jump); err != nil {
+		if data, err = yamlfile.AddItem(data, keyJumps, "", *c.Jump); err != nil {
 			return nil, err
 		}
 		want.JumpHosts = append(slices.Clone(before.JumpHosts), *c.Jump)
@@ -78,19 +78,15 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 			return nil, errors.New(i18n.Tf("Somebody else has changed %s in the meantime.", c.Old.Name))
 		}
 	}
-	match := func(item *yaml.Node) bool {
-		_, name := yamlfile.Field(item, "name")
-		return name != nil && name.Value == c.Old.Name
-	}
 	switch {
 	case c.Old == nil:
-		data, err = yamlfile.AddItem(data, "hosts", "", *c.New)
+		data, err = yamlfile.AddItem(data, keyHosts, "", *c.New)
 		want.Hosts = append(want.Hosts, *c.New)
 	case c.New == nil:
-		data, err = yamlfile.ChangeItem(data, "hosts", match, nil)
+		data, err = yamlfile.ChangeItem(data, keyHosts, named(c.Old.Name), nil)
 		want.Hosts = slices.Delete(want.Hosts, at, at+1)
 	default:
-		data, err = yamlfile.ChangeItem(data, "hosts", match, func(item *yaml.Node) error { return c.New.set(item, *c.Old) })
+		data, err = yamlfile.ChangeItem(data, keyHosts, named(c.Old.Name), func(item *yaml.Node) error { return c.New.set(item, *c.Old) })
 		want.Hosts[at] = *c.New
 	}
 	if err != nil {
@@ -102,22 +98,161 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 	return data, nil
 }
 
-// set writes the fields that differ from old.
-func (h Host) set(item *yaml.Node, old Host) error {
+// JumpChange is a new, changed or deleted jump host in a list. If the name
+// changes, its hosts follow.
+type JumpChange struct {
+	Old *JumpHost // nil for a new one
+	New *JumpHost // nil to delete it
+}
+
+// Title describes the change.
+func (c JumpChange) Title() string {
+	switch {
+	case c.Old == nil:
+		return "Add jump host " + c.New.Name
+	case c.New == nil:
+		return "Remove jump host " + c.Old.Name
+	}
+	return "Change jump host " + c.Old.Name
+}
+
+// Diff describes the change like List.Diff.
+func (c JumpChange) Diff() (jumps, hosts []string) {
+	var before, after List
+	if c.Old != nil {
+		before.JumpHosts = []JumpHost{*c.Old}
+	}
+	if c.New != nil {
+		after.JumpHosts = []JumpHost{*c.New}
+	}
+	return after.Diff(before)
+}
+
+// Apply works like that of Change.
+func (c JumpChange) Apply(data []byte) ([]byte, error) {
+	before, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	want := List{JumpHosts: slices.Clone(before.JumpHosts), Hosts: slices.Clone(before.Hosts)}
+	if c.Old == nil {
+		if data, err = yamlfile.AddItem(data, keyJumps, "", *c.New); err != nil {
+			return nil, err
+		}
+		want.JumpHosts = append(want.JumpHosts, *c.New)
+		return data, says(data, want, c.New.Name)
+	}
+	at := slices.IndexFunc(before.JumpHosts, func(j JumpHost) bool { return j.Name == c.Old.Name })
+	if at < 0 || !reflect.DeepEqual(before.JumpHosts[at], *c.Old) {
+		return nil, errors.New(i18n.Tf("Somebody else has changed %s in the meantime.", c.Old.Name))
+	}
+	var change func(*yaml.Node) error
+	if c.New != nil {
+		change, want.JumpHosts[at] = func(item *yaml.Node) error { return c.New.set(item, *c.Old) }, *c.New
+	} else {
+		want.JumpHosts = slices.Delete(want.JumpHosts, at, at+1)
+	}
+	for i, h := range before.Hosts {
+		if !strings.EqualFold(h.Jump, c.Old.Name) {
+			continue
+		}
+		if c.New == nil {
+			return nil, errors.New(i18n.Tf("%s still goes through %s.", h.Name, c.Old.Name))
+		}
+		if h.Jump = c.New.Name; h.Jump == before.Hosts[i].Jump {
+			continue
+		}
+		if data, err = yamlfile.ChangeItem(data, keyHosts, named(h.Name), func(item *yaml.Node) error { return h.set(item, before.Hosts[i]) }); err != nil {
+			return nil, err
+		}
+		want.Hosts[i] = h
+	}
+	if data, err = yamlfile.ChangeItem(data, keyJumps, named(c.Old.Name), change); err != nil {
+		return nil, err
+	}
+	return data, says(data, want, c.Old.Name)
+}
+
+func named(name string) func(*yaml.Node) bool {
+	return func(item *yaml.Node) bool {
+		_, value := yamlfile.Field(item, "name")
+		return value != nil && value.Value == name
+	}
+}
+
+// Draft is a list with several changes that are saved together.
+type Draft struct {
+	Base  List
+	Edits []Edit
+}
+
+// Add makes a further change, if it works.
+func (d *Draft) Add(e Edit) error {
+	next := Draft{Base: d.Base, Edits: append(slices.Clone(d.Edits), e)}
+	if _, err := next.List(); err != nil {
+		return err
+	}
+	*d = next
+	return nil
+}
+
+// List is the list with all changes.
+func (d Draft) List() (List, error) {
+	data, err := d.Base.Encode()
+	if err == nil {
+		data, err = d.Apply(data)
+	}
+	if err != nil {
+		return List{}, err
+	}
+	return Parse(data)
+}
+
+// Title is the title of the only change, or a summary with a line for each.
+func (d Draft) Title() string {
+	var titles []string
+	for _, e := range d.Edits {
+		if t := e.Title(); !slices.Contains(titles, t) {
+			titles = append(titles, t)
+		}
+	}
+	if len(titles) == 1 {
+		return titles[0]
+	}
+	return "Change " + strconv.Itoa(len(titles)) + " entries\n\n- " + strings.Join(titles, "\n- ")
+}
+
+// Diff describes the sum of the changes like List.Diff.
+func (d Draft) Diff() (jumps, hosts []string) {
+	now, err := d.List()
+	if err != nil {
+		return nil, nil
+	}
+	return now.Diff(d.Base)
+}
+
+// Apply makes all changes, or none.
+func (d Draft) Apply(data []byte) ([]byte, error) {
+	var err error
+	for _, e := range d.Edits {
+		if data, err = e.Apply(data); err != nil {
+			return nil, err
+		}
+	}
+	return data, nil
+}
+
+// field is a value of an entry, before and after a change.
+type field struct {
+	key      string
+	old, now any
+	empty    bool // now, so that the list does not need it
+}
+
+// setFields writes the fields that have changed.
+func setFields(item *yaml.Node, fields []field) error {
 	var errs []error
-	for _, f := range []struct {
-		key      string
-		old, now any
-		empty    bool
-	}{
-		{"name", old.Name, h.Name, false},
-		{"address", old.Address, h.Address, h.Address == ""},
-		{"aliases", old.Aliases, h.Aliases, len(h.Aliases) == 0},
-		{"port", old.Port, h.Port, h.Port == 0},
-		{"user", old.User, h.User, h.User == ""},
-		{"jump", old.Jump, h.Jump, h.Jump == ""},
-		{"tags", old.Tags, h.Tags, len(h.Tags) == 0},
-	} {
+	for _, f := range fields {
 		switch {
 		case reflect.DeepEqual(f.old, f.now):
 		case f.empty:
@@ -127,6 +262,27 @@ func (h Host) set(item *yaml.Node, old Host) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (h Host) set(item *yaml.Node, old Host) error {
+	return setFields(item, []field{
+		{"name", old.Name, h.Name, false},
+		{"address", old.Address, h.Address, h.Address == ""},
+		{"aliases", old.Aliases, h.Aliases, len(h.Aliases) == 0},
+		{"port", old.Port, h.Port, h.Port == 0},
+		{"user", old.User, h.User, h.User == ""},
+		{"jump", old.Jump, h.Jump, h.Jump == ""},
+		{"tags", old.Tags, h.Tags, len(h.Tags) == 0},
+	})
+}
+
+func (j JumpHost) set(item *yaml.Node, old JumpHost) error {
+	return setFields(item, []field{
+		{"name", old.Name, j.Name, false},
+		{"address", old.Address, j.Address, false},
+		{"port", old.Port, j.Port, j.Port == 0},
+		{"domains", old.Domains, j.Domains, len(j.Domains) == 0},
+	})
 }
 
 // Additions are several new hosts, with the jump hosts that they need.
@@ -176,11 +332,11 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 		return nil, errors.New(i18n.T("The list has these hosts already."))
 	}
 	if len(jumps) > 0 {
-		if data, err = yamlfile.AddItem(data, "jump_hosts", "", jumps...); err != nil {
+		if data, err = yamlfile.AddItem(data, keyJumps, "", jumps...); err != nil {
 			return nil, err
 		}
 	}
-	if data, err = yamlfile.AddItem(data, "hosts", "", hosts...); err != nil {
+	if data, err = yamlfile.AddItem(data, keyHosts, "", hosts...); err != nil {
 		return nil, err
 	}
 	if err := says(data, want, "hosts"); err != nil {
@@ -196,7 +352,7 @@ func says(data []byte, want List, what string) error {
 	if err != nil {
 		return err
 	}
-	if a, b := after.Diff(want); len(a)+len(b) > 0 || len(after.Hosts) != len(want.Hosts) {
+	if a, b := after.Diff(want); len(a)+len(b) > 0 || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) {
 		return errors.New(i18n.Tf("Please change %s in the file by hand.", what))
 	}
 	return nil
@@ -204,5 +360,6 @@ func says(data []byte, want List, what string) error {
 
 // Slug turns the title of a change into a part of a branch name.
 func Slug(title string) string {
+	title, _, _ = strings.Cut(title, "\n")
 	return strings.Trim(slug.ReplaceAllString(strings.ToLower(title), "-"), "-")
 }

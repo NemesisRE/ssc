@@ -55,7 +55,7 @@ func start(t *testing.T, width, height int) *model {
 func press(m *model, keys ...string) (cmd tea.Cmd) {
 	special := map[string]rune{
 		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
-		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd,
+		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd, "home": tea.KeyHome,
 		"right": tea.KeyRight,
 	}
 	for _, k := range keys {
@@ -560,7 +560,7 @@ func TestTabTitles(t *testing.T) {
 		// All views stay visible in a small window, the numbers may go.
 		i18n.SetLanguage("de")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüf") {
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Pr") {
 			t.Errorf("%s: a view is missing:\n%s", name, s)
 		}
 		i18n.SetLanguage("en")

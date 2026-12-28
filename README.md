@@ -63,7 +63,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `6`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, sockets, check |
+| `Tab` or `1` to `7`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, sockets, team lists, check |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
@@ -76,6 +76,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Enter`, `a` | In the check view: correct the selected problem |
 | `Space`, `a`, `l`, `i` | In the import view: select, all or none, target, Ansible inventory |
 | `Enter`, `d` | In the socket view: end the connection, disconnect it at once |
+| `l`, `w`, `u` | In the view for team lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
@@ -324,12 +325,12 @@ hosts:
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
 - **On a jump host:** Enter `bastion:/srv/ssc/hosts.yaml` after `n`. ssc reads the file with
-  your `ssh`, as soon as the jump host is connected, and never writes there. `l` in the
-  list connects it if a code is needed. On Windows, a jump host that ssc can keep open
+  your `ssh`, as soon as the jump host is connected. `l` in the list connects it if a
+  code is needed. On Windows, a jump host that ssc can keep open
   needs `l`, and its own login, each time.
 - **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
   list in the terminal, where Git can ask for one.
-- **Write:** `l` puts one of your own hosts into a list, `e` and `d` change hosts that
+- **Write a single host:** `l` in the host list puts one of your own hosts into a list, `e` and `d` change hosts that
   come from one. ssc shows the change and commits it with your `git`, either for everybody
   at once or on a branch of its own for a review. Comments in the file stay. If a host
   has another user than your local one, you choose whether the list gets it. Aliases
@@ -344,6 +345,31 @@ names, addresses, ports and groups, no other variables:
 ```bash
 ansible-inventory --list | ssc export-ansible > ansible.yaml
 ```
+
+### Create and edit team lists
+
+`7` shows a whole list, `l` chooses which one or adds another. `n`, `e` and `d` create,
+edit and delete hosts and jump hosts. If a jump host gets a new name, its hosts follow,
+and one that is still in use cannot be deleted. ssc collects the changes, `u` takes them
+back, and `w` shows them all and saves them together. ssc keeps them only until you quit,
+and asks before that.
+
+To create a list, add its address with `n` even though there is no file yet. The first
+`w` creates it, also in an empty repository.
+
+| Place | How ssc saves | If somebody else was faster |
+| :--- | :--- | :--- |
+| Git | One commit, at once or on a branch for a review | Your changes go on top of theirs, and the server refuses a late push |
+| On a computer with `ssh` | Replaces the file, and keeps the last one as `.bak` | Your changes go on top of theirs, and a lock lets only one person save at a time |
+| Local file | Replaces the file | Your changes go on top of theirs |
+
+If both have changed the same entry, ssc saves nothing and says so. Your changes stay in
+the view.
+
+On another computer, ssc uses `ssh` and not `scp`, which could overwrite the changes of
+others unnoticed. You need a POSIX shell there and write access to the file and its
+folder. Only Git shows who has changed what, so prefer it for a list that many people
+change.
 
 ### Check team lists in a pipeline
 

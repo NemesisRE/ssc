@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -16,7 +18,10 @@ import (
 )
 
 // A list can also be a file on another computer, usually a jump host. ssh reads
-// it with the settings and the login of the user. ssc never writes there.
+// it with the settings and the login of the user.
+
+// ExitMissing is the exit code of RemoteCommand if the file does not exist.
+const ExitMissing = 44
 
 // SplitRemote takes an address like that of scp apart, such as
 // bastion:/srv/ssc/hosts.yaml. ok is false for repositories and local files.
@@ -58,24 +63,53 @@ func (r *Remote) Write(p []byte) (int, error) {
 // Save keeps the file for Read.
 func (r *Remote) Save() error { return xdg.WriteFile(r.source.remoteFile(), r.data.Bytes()) }
 
+// sshOptions leave nothing of the user's settings that would disturb a command.
+var sshOptions = []string{
+	"-T",
+	"-o", "ControlMaster=no", // use a shared connection, but do not become one
+	"-o", "ClearAllForwardings=yes",
+	"-o", "PermitLocalCommand=no",
+	"-o", "RemoteCommand=none",
+}
+
 // RemoteCommand returns the command that reads the file, and the place for its
 // output. It may ask for a login on the terminal.
 func (s Source) RemoteCommand(ctx context.Context, options ...string) (*exec.Cmd, *Remote, error) {
 	if err := s.Check(); err != nil {
 		return nil, nil, err
 	}
-	options = append(options, "-T",
-		"-o", "ControlMaster=no", // use a shared connection, but do not become one
-		"-o", "ClearAllForwardings=yes",
-		"-o", "PermitLocalCommand=no",
-		"-o", "RemoteCommand=none")
-	// The shell over there sees the command. Without ~/ a path starts at home too.
-	path := strings.TrimPrefix(s.Path, "~/")
-	args := append(s.Resolver.Args(s.SSH, options...), "cat -- '"+strings.ReplaceAll(path, "'", `'\''`)+"'")
+	options = append(options, sshOptions...)
+	path := quote(s.remotePath())
+	args := append(s.Resolver.Args(s.SSH, options...), fmt.Sprintf("test -e %s || exit %d; cat -- %s", path, ExitMissing, path))
 	cmd := exec.CommandContext(ctx, s.Resolver.Program(), args...) //nolint:gosec // no shell here, the host follows "--"
 	out := &Remote{source: s}
 	cmd.Stdout = out
 	return cmd, out, nil
+}
+
+// remotePath is the path as the shell over there needs it. Without ~/ it starts
+// at home too.
+func (s Source) remotePath() string {
+	path := strings.TrimPrefix(s.Path, "~/")
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
+	return path
+}
+
+// quote protects a text from the shell on the other computer.
+func quote(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'" }
+
+// Failed explains an error of the command from RemoteCommand.
+func (s Source) Failed(err error) error {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		if exit.ExitCode() == ExitMissing {
+			_ = os.Remove(s.remoteFile())
+			return &MissingError{Path: s.SSH + ":" + s.Path}
+		}
+		return errors.New(i18n.Tf("ssh could not read the list on %s.", s.SSH))
+	}
+	return err
 }
 
 func (s Source) fetchRemote(ctx context.Context) error {
@@ -93,6 +127,9 @@ func (s Source) fetchRemote(ctx context.Context) error {
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return errors.New(i18n.Tf("%s does not answer.", s.SSH))
+		}
+		if gone, ok := errors.AsType[*MissingError](s.Failed(err)); ok {
+			return gone
 		}
 		return errors.New(message(stderr.Bytes(), err))
 	}

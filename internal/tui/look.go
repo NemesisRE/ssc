@@ -217,6 +217,13 @@ func (m *model) searchBoxes() [][]piece {
 		if m.editable() {
 			button('n', iconNew, m.newTitle())
 		}
+		if l := m.edited(); m.tab == tabTeam && l != nil {
+			button('n', iconNew, i18n.T("New entry"))
+			button('l', iconFile, sshconfig.Clean(l.source.Name))
+			if n := len(l.edits); n > 0 {
+				button('w', iconCheck, i18n.Tf("Save (%d)", n))
+			}
+		}
 	}
 	room := m.width - 4
 	for _, b := range buttons {

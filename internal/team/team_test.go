@@ -2,15 +2,24 @@ package team
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
 func TestMain(m *testing.M) {
@@ -461,6 +470,219 @@ func TestPublish(t *testing.T) {
 	}
 }
 
+func TestPublishNewList(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git")
+	}
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@example.com")
+	}
+	dir := t.TempDir()
+	repo := filepath.Join(dir, "team.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	sources := []Source{ // an empty repository, then one without the second file
+		{Name: "a", Git: repo, Dir: filepath.Join(dir, "a")},
+		{Name: "b", Git: repo, Path: "other/hosts.yaml", Dir: filepath.Join(dir, "b")},
+		{Name: "c", File: filepath.Join(dir, "new.yaml"), Dir: filepath.Join(dir, "c")},
+	}
+	for _, s := range sources {
+		if err := s.Fetch(t.Context()); err != nil {
+			t.Fatalf("%s: %v", s.Name, err)
+		}
+		if _, err := s.Read(t.Context()); !isMissing(err) {
+			t.Fatalf("%s: got %v, want a missing file", s.Name, err)
+		}
+		var out strings.Builder
+		if err := s.Publish(t.Context(), Change{New: &Host{Name: "web01.example.com"}}, "", nil, &out, &out); err != nil {
+			t.Fatalf("%s: %v\n%s", s.Name, err, out.String())
+		}
+		if l, err := s.Read(t.Context()); err != nil || len(l.Hosts) != 1 {
+			t.Errorf("%s: %+v, %v", s.Name, l, err)
+		}
+	}
+}
+
+func isMissing(err error) bool {
+	var gone *MissingError
+	return errors.As(err, &gone)
+}
+
+func TestDraft(t *testing.T) {
+	text := "# Ours\nversion: 1\njump_hosts:\n  - name: gate # old name\n    address: gate.example.com\nhosts:\n  # first\n  - name: web01.example.com\n    jump: gate\n  - name: web02.example.com\n"
+	base := parse(t, text)
+	d := Draft{Base: base}
+	gate, renamed := base.JumpHosts[0], JumpHost{Name: "bastion", Address: "gate.example.com", Domains: []string{"example.com"}}
+	if err := d.Add(JumpChange{Old: &gate}); err == nil {
+		t.Error("a jump host in use must stay")
+	}
+	for _, e := range []Edit{
+		JumpChange{Old: &gate, New: &renamed},
+		JumpChange{New: &JumpHost{Name: "second", Address: "192.0.2.9"}},
+		Change{Old: &base.Hosts[1]},
+		Change{New: &Host{Name: "web03.example.com", Jump: "second"}},
+	} {
+		if err := d.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Add(Change{New: &Host{Name: "WEB01.example.com"}}); err == nil || len(d.Edits) != 4 {
+		t.Error("a change that does not work must not stay in the draft")
+	}
+	got, err := d.Apply([]byte(text))
+	want := "# Ours\nversion: 1\njump_hosts:\n  - name: bastion # old name\n    address: gate.example.com\n    domains: [example.com]\n  - name: second\n    address: 192.0.2.9\nhosts:\n  # first\n  - name: web01.example.com\n    jump: bastion\n  - name: web03.example.com\n    jump: second\n"
+	if err != nil || string(got) != want {
+		t.Errorf("error %v, list:\n%s", err, got)
+	}
+	if title := d.Title(); !strings.HasPrefix(title, "Change 4 entries\n\n- Change jump host gate\n") || Slug(title) != "change-4-entries" {
+		t.Errorf("title %q", title)
+	}
+	if _, err := d.Apply([]byte(strings.Replace(text, "web02.example.com", "web02.example.com\n    port: 7", 1))); err == nil {
+		t.Error("a change of somebody else must be reported")
+	}
+	// The last jump host takes the key with it.
+	none, err := JumpChange{Old: &JumpHost{Name: "gate", Address: "192.0.2.1"}}.Apply([]byte("version: 1\njump_hosts:\n  - name: gate\n    address: 192.0.2.1\nhosts:\n  - name: a\n"))
+	if err != nil || string(none) != "version: 1\nhosts:\n  - name: a\n" {
+		t.Errorf("error %v, list:\n%s", err, none)
+	}
+}
+
+// remoteSource is a list "on another computer": a stand-in for ssh runs the
+// command here, like the shell over there.
+func remoteSource(t *testing.T, shell string) (s Source, file string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell")
+	}
+	path, err := exec.LookPath(shell)
+	if err != nil {
+		t.Skip("needs " + shell)
+	}
+	dir := t.TempDir()
+	program := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nfor a; do :; done\necho Welcome\nexec "+path+" -c \"$a\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(dir, "it's $(x) hosts.yaml")
+	return Source{Name: "a", SSH: "gate", Path: file, Dir: filepath.Join(dir, "state"), Resolver: sshconfig.Resolver{SSH: program}}, file
+}
+
+func TestPublishRemote(t *testing.T) {
+	for _, shell := range []string{"sh", "bash", "zsh", "fish", "tcsh", "csh"} {
+		t.Run(shell, func(t *testing.T) {
+			s, file := remoteSource(t, shell)
+			publish := func(e Edit) error { return s.Publish(t.Context(), e, "", nil, nil, io.Discard) }
+			read := func(name string) string { data, _ := os.ReadFile(name); return string(data) }
+			add := func(name string) Edit { return Change{New: &Host{Name: name}} }
+			if err := publish(add("a.example.com")); err != nil { // creates it
+				t.Fatal(err)
+			}
+			first := "version: 1\nhosts:\n  - name: a.example.com\n"
+			if got := read(file); got != first {
+				t.Fatalf("file:\n%s", got)
+			}
+			if err := os.Chmod(file, 0o664); err != nil {
+				t.Fatal(err)
+			}
+			if err := publish(add("b.example.com")); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o664 {
+				t.Errorf("the mode must stay: %v, %v", info.Mode(), err)
+			}
+			if got := read(file + ".bak"); got != first {
+				t.Errorf("backup:\n%s", got)
+			}
+			if l, err := s.Read(t.Context()); err != nil || len(l.Hosts) != 2 {
+				t.Errorf("own state: %+v, %v", l, err)
+			}
+			before := read(file)
+			if err := publish(add("a.example.com")); err == nil || !strings.Contains(err.Error(), "listed twice") {
+				t.Errorf("a wrong change: %v", err)
+			}
+			if err := os.Mkdir(file+".lock", 0o700); err != nil {
+				t.Fatal("the lock must be gone")
+			}
+			if err := publish(add("c.example.com")); err == nil || !strings.Contains(err.Error(), "right now") {
+				t.Errorf("a locked list: %v", err)
+			}
+			_ = os.Remove(file + ".lock")
+			if err := publish(during{add("c.example.com"), func() { _ = os.WriteFile(file, []byte("version: 1\n"), 0o600) }}); err == nil || !strings.Contains(err.Error(), "Somebody else") {
+				t.Errorf("a change by somebody without ssc: %v", err)
+			}
+			if got := read(file); got != "version: 1\n" || before == got {
+				t.Errorf("their change must stay:\n%s", got)
+			}
+		})
+	}
+}
+
+// during does something between reading and saving.
+type during struct {
+	Edit
+	do func()
+}
+
+func (d during) Apply(data []byte) ([]byte, error) { d.do(); return d.Edit.Apply(data) }
+
+func TestPublishRemoteTogether(t *testing.T) {
+	s, file := remoteSource(t, "sh")
+	const people = 8
+	var wg sync.WaitGroup
+	var saved atomic.Int32
+	for i := range people {
+		wg.Go(func() {
+			mine := s
+			mine.Dir = filepath.Join(s.Dir, strconv.Itoa(i))
+			for range 200 {
+				err := mine.Publish(t.Context(), Change{New: &Host{Name: fmt.Sprintf("web%d.example.com", i)}}, "", nil, nil, io.Discard)
+				if err == nil {
+					saved.Add(1)
+					return
+				}
+				if !strings.Contains(err.Error(), "right now") {
+					t.Error(err)
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+	wg.Wait()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := parse(t, string(data)); saved.Load() != people || len(l.Hosts) != people {
+		t.Errorf("%d saved, %d in the list", saved.Load(), len(l.Hosts))
+	}
+}
+
+func TestPublishRemoteBroken(t *testing.T) {
+	s, file := remoteSource(t, "sh")
+	if err := os.WriteFile(file, []byte("version: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The connection ends in the middle of the new text.
+	cmd := exec.Command("sh", "-c", saveScript, "ssc", file)
+	cmd.Stdin = strings.NewReader("version: 1\nhosts:\n")
+	err := cmd.Run()
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != exitIncomplete {
+		t.Errorf("got %v", err)
+	}
+	if data, _ := os.ReadFile(file); string(data) != "version: 1\n" {
+		t.Errorf("file:\n%s", data)
+	}
+	s.Path = filepath.Join(filepath.Dir(file), "nothing", "hosts.yaml")
+	if err := s.Publish(t.Context(), Change{New: &Host{Name: "a"}}, "", nil, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "may not write") {
+		t.Errorf("no folder: %v", err)
+	}
+	if err := s.Fetch(t.Context()); !isMissing(err) {
+		t.Errorf("got %v, want a missing file", err)
+	}
+}
+
 func TestAdditions(t *testing.T) {
 	a := Additions{
 		JumpHosts: []JumpHost{{Name: "gate", Address: "gate.example.com"}, {Name: "new", Address: "new.example.com"}},
@@ -512,14 +734,11 @@ func TestRemote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(cmd.Args[len(cmd.Args)-3:], "|"), `--|gate|cat -- 'it'\''s $(x).yaml'`; got != want {
+	if got, want := strings.Join(cmd.Args[len(cmd.Args)-3:], "|"), `--|gate|test -e 'it'\''s $(x).yaml' || exit 44; cat -- 'it'\''s $(x).yaml'`; got != want {
 		t.Errorf("command %s, want %s", got, want)
 	}
 	if _, err := out.Write(make([]byte, maxFile+1)); err == nil {
 		t.Error("a list without end must stop")
-	}
-	if err := s.Publish(t.Context(), Additions{}, "", nil, nil, nil); err == nil {
-		t.Error("ssc must not write there")
 	}
 }
 
