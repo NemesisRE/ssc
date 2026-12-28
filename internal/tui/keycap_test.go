@@ -23,7 +23,11 @@ func TestMenuKeysAreShownOnce(t *testing.T) {
 			m.openMenu(d)
 		}
 		open()
+		m.say("a long message that must not take the room of the keys", true)
 		s := screen(m)
+		if last := strings.Split(s, "\n")[size[1]-1]; strings.Contains(last, "Esc  close") != (size[0] >= 80) {
+			t.Errorf("%v: the last line has the keys if there is room:\n%s", size, s)
+		}
 		for _, want := range []string{"Enter  select", "n  newer", "e  change it", "x  stop using", "Esc  close"} {
 			if strings.Count(s, want) != 1 {
 				t.Errorf("%v: %q is there %d times:\n%s", size, want, strings.Count(s, want), s)

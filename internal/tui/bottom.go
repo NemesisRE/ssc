@@ -85,9 +85,14 @@ func (m *model) lastLine() (out strip, rest []hint) {
 		look, symbol = bad, iconProblem
 	}
 	text := icon(symbol) + m.status
-	// A long message is worth more than the keys, which come back after it.
-	out.pieces = keys(m.width - ansi.StringWidth(text) - gap)
-	room := m.width - piecesWidth(out.pieces)
+	// A long message is worth more than the keys, which come back after it. In a
+	// menu it is the other way round.
+	room := m.width - ansi.StringWidth(text) - gap
+	if m.menu != nil {
+		room = m.width
+	}
+	out.pieces = keys(room)
+	room = max(0, m.width-piecesWidth(out.pieces))
 	out.pieces = append(out.pieces, piece{text: ansi.Truncate(text, room, "…"), style: look})
 	return out, rest
 }
