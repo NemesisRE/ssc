@@ -214,7 +214,7 @@ func (m *model) chosen(users bool) (add team.Additions, notes []string, others b
 			leave(wrong[0])
 			continue
 		}
-		if h.Jump != "" && !hasJump(list, h.Jump) && !hasJump(team.List(add), h.Jump) {
+		if h.Jump != "" && !list.HasJump(h.Jump) && !team.List(add).HasJump(h.Jump) {
 			j, err := m.jumpFor(h.Jump)
 			if err != nil {
 				leave(err)

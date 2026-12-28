@@ -135,3 +135,59 @@ func (s Source) fetchRemote(ctx context.Context) error {
 	}
 	return out.Save()
 }
+
+// Exit codes of the script below, besides ExitMissing.
+const (
+	exitReadOnly = 47
+	exitNoFolder = 48
+)
+
+// probeScript shows the file like RemoteCommand and tells by its exit code whether
+// the user can write there. It must be one line, see saveScript.
+const probeScript = `f=$1; d=$(dirname -- "$f"); w=0; [ -w "$d" ] || w=1; ` +
+	`if [ -e "$f" ]; then cat -- "$f" || exit 1; [ -w "$f" ] || w=1; [ $w = 0 ] || exit 47; ` +
+	`else [ $w = 0 ] && exit 44; exit 48; fi`
+
+func (s Source) probeRemote(ctx context.Context, t *Terminal) (f Found) {
+	options := sshOptions
+	if t == nil {
+		options = append([]string{"-o", "BatchMode=yes", "-o", "LogLevel=ERROR"}, options...)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, fetchTimeout)
+		defer cancel()
+	}
+	args := append(s.Resolver.Args(s.SSH, options...), "exec sh -c "+quote(probeScript)+" ssc "+quote(s.remotePath()))
+	cmd := exec.CommandContext(ctx, s.Resolver.Program(), args...) //nolint:gosec // no shell here, the host follows "--"
+	out := &Remote{source: s}
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = out, &stderr
+	if t != nil {
+		cmd.Stdin, cmd.Stderr = t.In, t.ErrOut
+	} else {
+		detach.FromTerminal(cmd)
+		cmd.WaitDelay = time.Second
+	}
+	err := cmd.Run()
+	code := 0
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		code = exit.ExitCode()
+	}
+	denied := errors.New(i18n.Tf("You may not write %s on %s. ssc needs access to the file and its folder.", s.Path, s.SSH))
+	switch {
+	case t == nil && ctx.Err() != nil:
+		f.Read = errors.New(i18n.Tf("%s does not answer.", s.SSH))
+	case code == exitNoFolder:
+		f.Write = denied
+		fallthrough
+	case code == ExitMissing:
+		f.Read = &MissingError{Path: s.SSH + ":" + s.Path}
+	case err != nil && code != exitReadOnly:
+		f.Read = errors.New(message(stderr.Bytes(), s.Failed(err)))
+	default:
+		if code == exitReadOnly {
+			f.Write = denied
+		}
+		f.List, f.Read = Parse(out.data.Bytes())
+	}
+	return f
+}

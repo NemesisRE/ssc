@@ -20,6 +20,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
+	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
 const (
@@ -132,13 +133,6 @@ func NameFor(address string, taken func(string) bool) string {
 	return name
 }
 
-func (s Source) repository() string { return filepath.Join(s.Dir, "repository.git") }
-
-func (s Source) git(ctx context.Context, args ...string) *exec.Cmd {
-	// Bare: the files are never checked out, so no hook or filter can run.
-	return exec.CommandContext(ctx, "git", append([]string{"--git-dir=" + s.repository()}, args...)...) //nolint:gosec // no shell
-}
-
 // FetchCommand returns the command that gets the current state from Git. It may
 // ask for a login on the terminal.
 func (s Source) FetchCommand(ctx context.Context) (*exec.Cmd, error) {
@@ -148,7 +142,7 @@ func (s Source) FetchCommand(ctx context.Context) (*exec.Cmd, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, errors.New(i18n.T("This list needs git, which is not installed."))
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := os.MkdirAll(s.repository(), 0o700); err != nil {
 		return nil, err
 	}
 	if out, err := s.git(ctx, "init", "--quiet", "--bare").CombinedOutput(); err != nil {
@@ -221,7 +215,11 @@ func (s Source) Read(ctx context.Context) (List, error) {
 	if len(data) > maxFile {
 		return List{}, errors.New(i18n.T("The file is too large."))
 	}
-	return Parse(data)
+	l, err := Parse(data)
+	if err == nil && s.Git != "" {
+		err = s.borrow(ctx, &l)
+	}
+	return l, err
 }
 
 func (s Source) content(ctx context.Context) ([]byte, error) {
@@ -239,7 +237,7 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 		defer func() { _ = f.Close() }()
 		return io.ReadAll(io.LimitReader(f, maxFile+1))
 	}
-	file := cmp.Or(s.Path, DefaultPath)
+	file := s.repoPath()
 	object := fetchedRef + ":" + file
 	out, err := s.git(ctx, "cat-file", "-s", object).Output()
 	if err != nil {
@@ -253,6 +251,13 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 
 func (s Source) acceptedFile() string { return filepath.Join(s.Dir, "accepted.yaml") }
 
+// accepted is the file of the list in use. It also has the jump hosts from other
+// files, because these can change or go away before the user agrees to that.
+type accepted struct {
+	List     `yaml:",inline"`
+	Borrowed []Borrowed `yaml:"borrowed,omitempty"`
+}
+
 // Accepted returns the list that the user has taken over last, and when. The time
 // is zero if there is none.
 func (s Source) Accepted() (List, time.Time) {
@@ -260,22 +265,44 @@ func (s Source) Accepted() (List, time.Time) {
 	if err != nil {
 		return List{}, time.Time{}
 	}
-	l, err := Parse(data)
+	var a accepted
+	_, err = yamlfile.Decode(data, &a)
 	info, statErr := os.Stat(s.acceptedFile())
 	if err != nil || statErr != nil {
 		return List{}, time.Time{}
 	}
-	return l, info.ModTime()
+	if err := a.List.valid(); err != nil {
+		return List{}, time.Time{}
+	}
+	a.List.Borrowed = a.Borrowed
+	return a.List, info.ModTime()
 }
 
 // Accept remembers the list that is in use now.
 func (s Source) Accept(l List) error {
-	data, err := l.Encode()
+	l.Version = version
+	data, err := encode(accepted{List: l, Borrowed: l.Borrowed})
 	if err != nil {
 		return err
 	}
 	return xdg.WriteFile(s.acceptedFile(), data)
 }
 
-// Forget removes everything that ssc keeps of the list.
-func (s Source) Forget() error { return os.RemoveAll(s.Dir) }
+// Forget removes everything that ssc keeps of the list. The copy of its repository
+// stays if another list still needs it.
+func (s Source) Forget(shared bool) error {
+	err := os.RemoveAll(s.Dir)
+	if s.Git != "" && !shared {
+		err = errors.Join(err, os.RemoveAll(s.repository()))
+	}
+	return err
+}
+
+// Named returns a state of the list for Combine.
+func (s Source) Named(l List) Named {
+	n := Named{Name: s.Name, List: l}
+	if s.Git != "" {
+		n.Git, n.Path = s.Git, s.repoPath()
+	}
+	return n
+}

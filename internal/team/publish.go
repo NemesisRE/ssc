@@ -65,7 +65,7 @@ func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader
 			return errors.New(i18n.T("The repository does not tell its default branch."))
 		}
 	}
-	commit, err := s.commit(ctx, data, e.Title())
+	commit, err := s.commit(ctx, data, e)
 	if err != nil {
 		return err
 	}
@@ -105,8 +105,8 @@ func defaultBranch(refs string) string {
 }
 
 // commit creates a commit on top of the fetched one, if any, without a working copy.
-func (s Source) commit(ctx context.Context, data []byte, title string) (string, error) {
-	dir, err := os.MkdirTemp(s.Dir, "index-")
+func (s Source) commit(ctx context.Context, data []byte, e Edit) (string, error) {
+	dir, err := os.MkdirTemp(s.repository(), "index-")
 	if err != nil {
 		return "", err
 	}
@@ -116,28 +116,42 @@ func (s Source) commit(ctx context.Context, data []byte, title string) (string, 
 		cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+filepath.Join(dir, "index"))
 		return cmd
 	}
-	file := cmp.Or(s.Path, DefaultPath)
-	hash := s.git(ctx, "hash-object", "-w", "--stdin")
-	hash.Stdin = strings.NewReader(string(data))
-	blob, err := s.output(hash)
-	if err != nil {
-		return "", err
-	}
-	mode, message := "", []string{"commit-tree", "-m", title}
+	message, parent := []string{"commit-tree", "-m", e.Title()}, false
 	if s.git(ctx, "rev-parse", "--quiet", "--verify", fetchedRef).Run() == nil {
-		entry, err := s.output(s.git(ctx, "ls-tree", fetchedRef, "--", file))
-		if err != nil {
-			return "", err
-		}
-		mode, _, _ = strings.Cut(entry, " ")
+		parent = true
 		if _, err = s.output(index("read-tree", fetchedRef)); err != nil {
 			return "", err
 		}
 		message = append(message, "-p", fetchedRef)
 	}
-	mode = cmp.Or(mode, "100644")
-	if _, err = s.output(index("update-index", "--add", "--cacheinfo", mode+","+blob+","+file)); err != nil {
+	add := func(file string, data []byte, replace bool) error {
+		mode := ""
+		if parent {
+			entry, err := s.output(s.git(ctx, "ls-tree", fetchedRef, "--", file))
+			if err != nil {
+				return err
+			}
+			mode, _, _ = strings.Cut(entry, " ")
+		}
+		if mode != "" && !replace {
+			return nil
+		}
+		hash := s.git(ctx, "hash-object", "-w", "--stdin")
+		hash.Stdin = strings.NewReader(string(data))
+		blob, err := s.output(hash)
+		if err != nil {
+			return err
+		}
+		_, err = s.output(index("update-index", "--add", "--cacheinfo", cmp.Or(mode, "100644")+","+blob+","+file))
+		return err
+	}
+	if err := add(s.repoPath(), data, true); err != nil {
 		return "", err
+	}
+	if c, ok := e.(Create); ok && c.Pipeline != nil {
+		if err := add(c.Pipeline.Path, []byte(c.Pipeline.Text), false); err != nil {
+			return "", err
+		}
 	}
 	tree, err := s.output(index("write-tree"))
 	if err != nil {

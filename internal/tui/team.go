@@ -142,9 +142,9 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 	for i, l := range m.team.lists {
 		switch {
 		case i != at:
-			all = append(all, team.Named{Name: l.source.Name, List: l.used})
+			all = append(all, l.source.Named(l.used))
 		case list != nil:
-			all = append(all, team.Named{Name: l.source.Name, List: *list})
+			all = append(all, l.source.Named(*list))
 		}
 	}
 	return team.Combine(all, m.editor().Own())
@@ -269,20 +269,49 @@ func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		for _, s := range sources {
+		for _, group := range byRepository(sources) {
 			wg.Go(func() {
-				var f fetched
-				if f.err = s.Fetch(m.ctx); f.err == nil {
-					f.list, f.err = s.Read(m.ctx)
+				err := group[0].Fetch(m.ctx)
+				for _, s := range group {
+					f := fetched{err: err}
+					if err == nil {
+						f.list, f.err = s.Read(m.ctx)
+					}
+					mu.Lock()
+					msg.found[s.Name] = f
+					mu.Unlock()
 				}
-				mu.Lock()
-				defer mu.Unlock()
-				msg.found[s.Name] = f
 			})
 		}
 		wg.Wait()
 		return msg
 	}
+}
+
+// byRepository puts lists of the same repository together, which one fetch updates.
+func byRepository(sources []team.Source) [][]team.Source {
+	var out [][]team.Source
+	at := map[string]int{}
+	for _, s := range sources {
+		if i, ok := at[s.Git]; ok && s.Git != "" {
+			out[i] = append(out[i], s)
+			continue
+		}
+		at[s.Git] = len(out)
+		out = append(out, []team.Source{s})
+	}
+	return out
+}
+
+// sameRepository returns the lists that a fetch of s updates, with s first.
+func (m *model) sameRepository(s team.Source) []team.Source {
+	out := []team.Source{s}
+	for _, l := range m.team.lists {
+		if s.Git != "" && l.source.Git == s.Git && l.source.Name != s.Name {
+			out = append(out, l.source)
+		}
+	}
+	return out
 }
 
 // fetchedTeam remembers what is new. Nothing is taken over yet.
@@ -454,7 +483,7 @@ func (m *model) removeTeamList(i int) tea.Cmd {
 	forget := func() string {
 		err := config.RemoveTeamList(m.settings, l.source.Name)
 		if err == nil {
-			err = l.source.Forget()
+			err = l.source.Forget(slices.ContainsFunc(m.team.lists, func(o teamList) bool { return o.source.Name != l.source.Name && o.source.Git == l.source.Git }))
 		}
 		m.reloadTeam()
 		if err != nil {
@@ -554,17 +583,22 @@ func (m *model) loginTeam(i int) tea.Cmd {
 		return nil
 	}
 	m.status = ""
+	all := m.sameRepository(s)
 	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg {
-		f := fetched{err: err}
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			if f.err = nil; !s.Empty(m.ctx, nil, nil) {
-				f.err = errors.New(i18n.T("Git could not fetch the list."))
+			if err = nil; !s.Empty(m.ctx, nil, nil) {
+				err = errors.New(i18n.T("Git could not fetch the list."))
 			}
 		}
-		if f.err == nil {
-			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+		msg := teamMsg{found: map[string]fetched{}, loud: true}
+		for _, s := range all {
+			f := fetched{err: err}
+			if err == nil {
+				f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
+			}
+			msg.found[s.Name] = f
 		}
-		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
+		return msg
 	})
 }
 

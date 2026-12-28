@@ -224,7 +224,7 @@ func (m *model) teamChange(l team.List, old *team.Host, now team.Host, port stri
 	if now.Port, err = readPort(port); err != nil {
 		return c, err
 	}
-	if now.Jump != "" && !hasJump(l, now.Jump) {
+	if now.Jump != "" && !l.HasJump(now.Jump) {
 		if c.Jump, err = m.jumpFor(now.Jump); err != nil {
 			return c, err
 		}
@@ -232,10 +232,6 @@ func (m *model) teamChange(l team.List, old *team.Host, now team.Host, port stri
 	// The same check as when saving, on the last known state.
 	d := team.Draft{Base: l}
 	return c, d.Add(c)
-}
-
-func hasJump(l team.List, name string) bool {
-	return slices.ContainsFunc(l.JumpHosts, func(j team.JumpHost) bool { return strings.EqualFold(j.Name, name) })
 }
 
 // jumpFor describes a jump host of the user's config for a list.
@@ -325,8 +321,12 @@ func (m *model) published(msg publishedMsg) tea.Cmd {
 	if at < 0 {
 		return nil
 	}
-	var f fetched
-	f.list, f.err = m.team.lists[at].source.Read(m.ctx)
-	m.fetchedTeam(teamMsg{found: map[string]fetched{msg.name: f}, loud: true})
+	found := map[string]fetched{}
+	for _, s := range m.sameRepository(m.team.lists[at].source) { // others can need a jump host of this one
+		var f fetched
+		f.list, f.err = s.Read(m.ctx)
+		found[s.Name] = f
+	}
+	m.fetchedTeam(teamMsg{found: found, loud: true})
 	return tea.Batch(m.takeOver(at), m.rescanImports())
 }

@@ -53,7 +53,7 @@ func (l *teamList) redo() {
 		l.conflict = oneLine(err.Error())
 		return
 	}
-	l.work = work
+	l.work = work.Follow(l.work)
 }
 
 // edited returns the list in the view, or nil if there is none.
