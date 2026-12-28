@@ -44,6 +44,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
 | `g` | Lists, `e` there [edits](lists.md#create-and-edit) one |
+| `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 

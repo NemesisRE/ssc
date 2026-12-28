@@ -193,7 +193,7 @@ func fitTabs(width int, build func(tabDetail) []piece) []piece {
 }
 
 func (m *model) tabPieces() []piece {
-	room := m.width
+	room := m.width - m.updateRoom()
 	if m.layout().boxed {
 		room -= 4
 	}

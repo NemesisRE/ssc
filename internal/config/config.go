@@ -36,6 +36,9 @@ type Config struct {
 	// CheckReachability is nil if it is not set, which means yes.
 	CheckReachability *bool `yaml:"check_reachability"`
 
+	// CheckUpdates is nil if it is not set, which means yes.
+	CheckUpdates *bool `yaml:"check_updates"`
+
 	TeamLists []TeamList `yaml:"lists"` // the first one wins
 }
 
@@ -43,6 +46,9 @@ type Config struct {
 func (c Config) ChecksReachability() bool {
 	return c.CheckReachability == nil || *c.CheckReachability
 }
+
+// ChecksUpdates reports whether ssc looks for new versions by itself.
+func (c Config) ChecksUpdates() bool { return c.CheckUpdates == nil || *c.CheckUpdates }
 
 // TeamList is where a list of hosts comes from, one of Git, SSH and File.
 type TeamList struct {
@@ -155,6 +161,7 @@ var comments = map[string]string{
 	"color_theme":        "# Colours of the interface, such as \"" + theme.SchemeIDs()[0] + "\".\n",
 	"ansible_inventory":  "# Ansible inventory for the import, a file or a folder.\n",
 	"check_reachability": "# Check by itself whether hosts answer, if that needs no login.\n",
+	"check_updates":      "# Ask GitHub once a day whether there is a new version of ssc.\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 

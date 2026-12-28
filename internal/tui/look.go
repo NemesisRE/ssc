@@ -169,14 +169,14 @@ func (m *model) top() []strip {
 		search = append(search, piece{text: "─╯", style: line})
 		filter = append([]piece{{text: "   "}}, filter...)
 	case l.boxed:
-		out := m.box(0, [][]piece{padPieces(m.tabPieces(), m.width-4)})
+		out := m.box(0, [][]piece{m.withUpdate(m.tabPieces(), m.width-4)})
 		out = append(out, m.box(3, m.searchBoxes())...)
 		if l.filter >= 0 {
 			out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
 		}
 		return out
 	default:
-		tabs, search = padPieces(m.tabPieces(), m.width), m.searchLine(m.width)
+		tabs, search = m.withUpdate(m.tabPieces(), m.width), m.searchLine(m.width)
 	}
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}}
 	if style == theme.P10k && l.search > l.tabs+1 { // the sides of the prompt go on
@@ -370,7 +370,12 @@ func powerline(segments []segment, toRight bool) []piece {
 }
 
 func (m *model) p10kTabs() []piece {
-	out := fitTabs(m.width, func(d tabDetail) []piece {
+	end := []piece{{text: "─╮", style: line}}
+	width := m.width
+	if notice := m.updateRoom(); notice > 0 {
+		width -= notice + piecesWidth(end)
+	}
+	out := fitTabs(width, func(d tabDetail) []piece {
 		left := []segment{newSegment(when(d >= tabIcons, icon(iconApp))+"ssc", good.Background(raised).Bold(true))}
 		for _, t := range m.tabTitles() {
 			if t.hidden {
@@ -392,11 +397,13 @@ func (m *model) p10kTabs() []piece {
 		}
 		return append([]piece{{text: "╭─", style: line}}, powerline(left, true)...)
 	})
-	end := []piece{{text: "─╮", style: line}}
 	room := m.width - piecesWidth(out) - piecesWidth(end)
-	if room < 0 {
+	if room < m.updateRoom() {
 		return out
 	}
+	update := m.updatePieces(room)
+	end = append(update, end...)
+	room -= piecesWidth(update)
 	return append(append(out, piece{text: strings.Repeat("─", room), style: line}), end...)
 }
 

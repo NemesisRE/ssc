@@ -21,6 +21,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
+	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -108,6 +109,7 @@ type model struct {
 	lastClick    time.Time
 	lastClickRow int
 	now          func() time.Time
+	updates      updates
 	after        func(time.Duration, tea.Msg) tea.Cmd // nil keeps all messages
 }
 
@@ -132,7 +134,7 @@ type Settings struct {
 }
 
 // Run opens the interface and returns when the user leaves it.
-func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) error {
+func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Settings) error {
 	m := newModel(ctx, path, r)
 	m.settings, m.own, m.after = own.Path, own.Config, later
 	useLook(own.Theme, own.ColorTheme, own.NerdFont)
@@ -151,6 +153,10 @@ func Run(ctx context.Context, path string, r sshconfig.Resolver, own Settings) e
 	}
 	if file, err := state.ChecksPath(); err == nil {
 		m.reach.file = file
+	}
+	m.updates.build = release.Current(version)
+	if file, err := release.DefaultPath(); err == nil {
+		m.updates.source.File = file
 	}
 	if dir, err := team.DefaultDir(); err == nil {
 		m.team.dir = dir
@@ -191,7 +197,9 @@ func (m *model) openTags(file string) {
 	m.tags, m.tagsErr = store, ""
 }
 
-func (m *model) Init() tea.Cmd { return tea.Batch(m.load(false), tick(), m.fetchTeam(false)) }
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(m.load(false), tick(), m.fetchTeam(false), m.checkUpdates())
+}
 
 func (m *model) load(reload bool) tea.Cmd {
 	return func() tea.Msg {
@@ -250,6 +258,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.imported(msg)
 	case importPlanMsg:
 		return m, m.confirmImport(msg)
+	case releasesMsg:
+		m.gotReleases(msg)
 	case movePlanMsg:
 		return m, m.confirmMove(msg)
 	case editedMsg:
@@ -484,6 +494,8 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.openEditor()
 		}
+	case "U":
+		return m.showUpdates()
 	case "v":
 		if m.survey != nil {
 			return m.askMove()
