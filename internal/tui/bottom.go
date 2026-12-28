@@ -1,0 +1,97 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The last line of the screen has the keys and, behind them, the last message. A
+// prompt such as the one for commands takes it over, and its menu opens above it.
+
+// How long messages stay. Errors take longer to read and matter more, and work
+// that goes on replaces its message at the end.
+const (
+	showDone  = 6 * time.Second
+	showError = 20 * time.Second
+	showBusy  = 2 * time.Minute
+)
+
+// forgetMsg removes a message, unless there is a newer one.
+type forgetMsg struct{ said int }
+
+func (m *model) say(text string, bad bool) {
+	m.status, m.statusBad = text, bad
+	m.said++
+}
+
+// forget removes the current message later.
+func (m *model) forget() tea.Cmd {
+	if m.after == nil {
+		return nil
+	}
+	return m.after(m.messageTime(), forgetMsg{m.said})
+}
+
+func (m *model) messageTime() time.Duration {
+	switch {
+	case m.statusBad:
+		return showError
+	case strings.HasSuffix(m.status, "…"):
+		return showBusy
+	}
+	return showDone
+}
+
+// later delivers a message after some time.
+func later(d time.Duration, msg tea.Msg) tea.Cmd {
+	return tea.Tick(d, func(time.Time) tea.Msg { return msg })
+}
+
+func (m *model) bottom() strip {
+	out := strip{y: m.height - 1}
+	const gap = 2
+	if m.prompt != nil {
+		text := m.promptLine() + strings.Repeat(" ", gap)
+		out.pieces = append([]piece{{text: text}}, m.hintPieces(m.width-ansi.StringWidth(text))...)
+		return out
+	}
+	if m.status == "" {
+		out.pieces = m.hintPieces(m.width)
+		return out
+	}
+	look, symbol := good, iconCheck
+	if m.statusBad {
+		look, symbol = bad, iconProblem
+	}
+	text := icon(symbol) + m.status
+	// A long message is worth more than the keys, which come back after it.
+	out.pieces = m.hintPieces(m.width - ansi.StringWidth(text) - gap)
+	room := m.width - piecesWidth(out.pieces)
+	out.pieces = append(out.pieces, piece{text: ansi.Truncate(text, room, "…"), style: look})
+	return out
+}
+
+func (m *model) promptLine() string {
+	p := m.prompt
+	// The end of a long text stays visible, also in a narrow window.
+	label := ansi.Truncate(p.label, max(0, m.width-30), "…") + " "
+	text := heading.Render(label) + p.render(true, m.width-ansi.StringWidth(label))
+	if left := m.width - ansi.StringWidth(text); p.err != "" && left > 0 {
+		text += bad.Render(ansi.Truncate("  "+p.err, left, "…"))
+	}
+	return text
+}
+
+// connectedBastions counts the jump hosts with an open connection.
+func (m *model) connectedBastions() int {
+	n := 0
+	for _, b := range m.survey.Bastions {
+		if m.open.bastions[b.Dest] {
+			n++
+		}
+	}
+	return n
+}

@@ -88,8 +88,7 @@ func (m *model) render() string {
 		body = m.renderList()
 	}
 	copy(lines[l.head-l.left:], body)
-	lines[m.height-2] = m.renderStatus()
-	draw(m.hints())
+	draw(m.bottom())
 	screen := strings.Join(lines, "\n")
 	if m.menu != nil {
 		return m.renderMenu(m.menu, screen)
@@ -111,31 +110,10 @@ func frame(lines []string, width int) []string {
 	return append(out, line.Render("╰"+strings.Repeat("─", width)+"╯"))
 }
 
-func (m *model) renderStatus() string {
-	if p := m.prompt; p != nil {
-		// The end of a long text stays visible, also in a narrow window.
-		label := ansi.Truncate(p.label, max(0, m.width-30), "…") + " "
-		left := m.width - ansi.StringWidth(label)
-		line := heading.Render(label) + p.render(true, left)
-		if left -= max(ansi.StringWidth(p.value()), p.pos+1); p.err != "" && left > 0 {
-			line += bad.Render(ansi.Truncate("  "+p.err, left, "…"))
-		}
-		return line
-	}
-	look, symbol := good, iconCheck
-	if m.statusBad {
-		look, symbol = bad, iconProblem
-	}
-	if m.status == "" {
-		return ""
-	}
-	return look.Render(m.fit(icon(symbol)+m.status, m.width))
-}
-
 type tabTitle struct {
 	icon, name, count string
 	key               tea.KeyPressMsg
-	active, bad       bool
+	active, bad, good bool // good and bad colour the number
 	hidden            bool
 	click             func() tea.Cmd // instead of key
 }
@@ -159,6 +137,10 @@ func (m *model) tabTitles() []tabTitle {
 				continue // not known yet
 			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
+			if t == tabBastions && counts[i] > 0 {
+				open := m.connectedBastions()
+				out[i].count, out[i].good = " ("+strconv.Itoa(open)+"/"+strconv.Itoa(counts[i])+")", open > 0
+			}
 			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {
 				out[i].icon = iconProblem
 			}
@@ -226,6 +208,9 @@ func (m *model) tabPieces() []piece {
 			case t.bad:
 				name, count = bad, bad
 			}
+			if t.good {
+				count = good
+			}
 			out = append(append(out, piece{text: "  "}), t.pieces(d, accent, name, count)...)
 		}
 		return out
@@ -249,29 +234,9 @@ func tabKey(t tab) rune {
 	return rune("123456789"[t])
 }
 
-// bastionPieces fills the room with the state of all jump hosts at the right edge,
-// or with nothing if it is too small.
-func (m *model) bastionPieces(room int) []piece {
-	empty := []piece{{text: strings.Repeat(" ", max(0, room))}}
-	if m.survey == nil {
-		return empty
-	}
-	var out []piece
-	for _, b := range m.survey.Bastions {
-		open, look := m.open.bastions[b.Dest], dim
-		if open {
-			look = good
-		}
-		out = append(out, piece{text: "  "}, piece{
-			text: stateMark(open) + sshconfig.Clean(b.Name), style: look,
-			click: func() tea.Cmd { return m.toggleBastion(b) },
-		})
-	}
-	left := room - piecesWidth(out)
-	if left < 0 {
-		return empty
-	}
-	return append([]piece{{text: strings.Repeat(" ", left)}}, out...)
+// padPieces fills the line up to the width.
+func padPieces(pieces []piece, width int) []piece {
+	return append(pieces, piece{text: strings.Repeat(" ", max(0, width-piecesWidth(pieces)))})
 }
 
 func piecesWidth(pieces []piece) int {
@@ -310,7 +275,8 @@ func (m *model) searchPieces() []piece {
 	return out
 }
 
-func (m *model) hintPieces() []piece {
+// hintPieces shows the most important keys, as many as there is room for.
+func (m *model) hintPieces(room int) []piece {
 	type hint struct {
 		key  tea.KeyPressMsg
 		name string
@@ -352,7 +318,7 @@ func (m *model) hintPieces() []piece {
 		buttons := m.hasSearchButtons()
 		for _, a := range m.actions() {
 			switch {
-			case a.quiet, buttons && (a.name == "f" || a.name == "n"), m.searching && a.key.Text != "":
+			case a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "L" || a.name == "P")), m.searching && a.key.Text != "":
 			default:
 				add(true, a.key, a.name, a.text)
 			}
@@ -367,9 +333,11 @@ func (m *model) hintPieces() []piece {
 	}
 	var out []piece
 	width := func(h hint) int { return ansi.StringWidth(h.name+h.text) + 5 }
-	left := m.width + 2 // the gap behind the last one needs no room
+	left := room + 2 // the gap behind the last one needs no room
 	if last != nil {
-		left -= width(*last)
+		if left -= width(*last); left < 0 {
+			return nil
+		}
 	}
 	fits := 0
 	for fits < len(hints) && width(hints[fits]) <= left {
@@ -387,15 +355,12 @@ func (m *model) hintPieces() []piece {
 	return out
 }
 
-// hints is the last line of the screen.
-func (m *model) hints() strip { return strip{y: m.height - 1, pieces: m.hintPieces()} }
-
 func (m *model) zones() []zone {
 	if m.form != nil {
-		return append(m.formZones(), m.zonesOf(m.hints())...)
+		return append(m.formZones(), m.zonesOf(m.bottom())...)
 	}
 	out := append(m.headerZones(), m.zonesOf(m.top()...)...)
-	return append(out, m.zonesOf(m.hints(), m.buttons())...)
+	return append(out, m.zonesOf(m.bottom(), m.buttons())...)
 }
 
 func (m *model) zonesOf(strips ...strip) []zone {

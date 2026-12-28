@@ -254,11 +254,11 @@ func TestBackspace(t *testing.T) {
 func TestPromptInNarrowWindow(t *testing.T) {
 	m := start(t, 50, 20)
 	press(m, "t", "n", "a-rather-long-tag-name-that-does-not-fit-here")
-	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
+	if line := ansi.Strip(renderPieces(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
 		t.Errorf("the end must be visible: %q", line)
 	}
 	press(m, "backspace")
-	if line := ansi.Strip(m.renderStatus()); !strings.Contains(line, "fit-her ") {
+	if line := ansi.Strip(renderPieces(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-her ") {
 		t.Errorf("the change must be visible: %q", line)
 	}
 }
@@ -493,7 +493,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-5, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Team lists", "Move", "next view", "1-5, 0"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}

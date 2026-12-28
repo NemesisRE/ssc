@@ -350,7 +350,7 @@ func TestBrokenTagFileIsNotOverwritten(t *testing.T) {
 func TestJumpHostsAndTunnels(t *testing.T) {
 	m := start(t, 130, 30)
 	m.Update(openMsg{bastions: map[string]bool{"gate": true}, tunnels: map[string]bool{}})
-	if top := strings.Split(ansi.Strip(m.render()), "\n")[1]; !strings.HasSuffix(top, "● gate │") {
+	if top := strings.Split(ansi.Strip(m.render()), "\n")[1]; !strings.Contains(top, "2 Jump hosts (1/1)") {
 		t.Errorf("header = %q", top)
 	}
 	press(m, "2")
@@ -467,7 +467,7 @@ func TestLooks(t *testing.T) {
 				if !strings.Contains(lines[l.head], "NAME") || !strings.Contains(lines[l.rows], "db01") || !strings.Contains(lines[l.filter], "gate") {
 					t.Errorf("%s %v: the layout does not fit the drawing:\n%s", name, size, strings.Join(lines, "\n"))
 				}
-				for _, s := range append(m.top(), m.hints(), m.buttons()) {
+				for _, s := range append(m.top(), m.bottom(), m.buttons()) {
 					x := s.x
 					for _, p := range s.pieces {
 						w := ansi.StringWidth(p.text)

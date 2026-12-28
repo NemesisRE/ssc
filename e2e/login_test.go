@@ -137,7 +137,7 @@ Host *
 	term.send("q")
 	term.exits()
 	term = openSSC(t, dir, config)
-	term.sees("● gate")
+	term.sees("Jump hosts (1/")
 	term.send("2")
 	term.sees("● connected")
 	term.send(enter)
