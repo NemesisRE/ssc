@@ -27,9 +27,12 @@ const complete = "# ssc: complete"
 
 // saveScript replaces a file in a single connection, which needs a single login.
 // It shows the file, waits for the new one and puts it in place. Two safeguards
-// take the part of Git: a folder as a lock against others who use ssc, and a
-// comparison with the state at the start against everybody else. The old file
-// stays beside the new one as .bak.
+// take the part of Git: a lock against others who use ssc, and a comparison with
+// the state at the start against everybody else. The old file stays beside the new
+// one as .bak.
+//
+// The shell itself creates the lock (set -C). mkdir is no lock everywhere: the one
+// of Ubuntu 26.04 (uutils 0.8) reports success if somebody else is as fast.
 //
 // It must be one line without an exclamation mark, or csh as a login shell would
 // not pass it on.
@@ -37,19 +40,21 @@ var saveScript = strings.Join([]string{
 	`f=$1`,
 	`if [ -L "$f" ]; then f=$(readlink -f -- "$f") || exit 42; fi`,
 	`w=$f.lock`,
-	`mkdir -- "$w" 2>/dev/null || { [ -w "$(dirname -- "$f")" ] && exit 41; exit 42; }`,
-	`trap 'rm -rf -- "$w"' EXIT`,
+	`(set -C; : > "$w") 2>/dev/null || { [ -w "$(dirname -- "$f")" ] && exit 41; exit 42; }`,
+	`d=$w.d`,
+	`trap 'rm -rf -- "$d"; rm -f -- "$w"' EXIT`,
 	`trap 'exit 45' HUP INT TERM`,
+	`rm -rf -- "$d"; mkdir -- "$d" || exit 42`, // a lost connection may have left one
 	`n=-1`,
-	`if [ -e "$f" ]; then [ -w "$f" ] && cp -p -- "$f" "$w/old" && n=$(wc -c < "$w/old") || exit 42; fi`,
+	`if [ -e "$f" ]; then [ -w "$f" ] && cp -p -- "$f" "$d/old" && n=$(wc -c < "$d/old") || exit 42; fi`,
 	`echo "ssc-list $((n))"`,
-	`if [ -e "$w/old" ]; then cat -- "$w/old"; fi`,
-	`cat > "$w/in" || exit 42`,
-	`[ "$(tail -n 1 "$w/in")" = "` + complete + `" ] || exit 45`,
-	`if [ -e "$w/old" ]; then cmp -s -- "$f" "$w/old" || exit 46; cp -p -- "$f" "$w/new" || exit 42; elif [ -e "$f" ]; then exit 46; fi`,
-	`sed '$d' "$w/in" > "$w/new" || exit 42`,
-	`if [ -e "$w/old" ]; then cp -p -- "$w/old" "$f.bak" || exit 42; fi`,
-	`mv -f -- "$w/new" "$f" || exit 42`,
+	`if [ -e "$d/old" ]; then cat -- "$d/old"; fi`,
+	`cat > "$d/in" || exit 42`,
+	`[ "$(tail -n 1 "$d/in")" = "` + complete + `" ] || exit 45`,
+	`if [ -e "$d/old" ]; then cmp -s -- "$f" "$d/old" || exit 46; cp -p -- "$f" "$d/new" || exit 42; elif [ -e "$f" ]; then exit 46; fi`,
+	`sed '$d' "$d/in" > "$d/new" || exit 42`,
+	`if [ -e "$d/old" ]; then cp -p -- "$d/old" "$f.bak" || exit 42; fi`,
+	`mv -f -- "$d/new" "$f" || exit 42`,
 }, "; ")
 
 // publishRemote saves a change on the other computer. ssh may ask for a login on
@@ -129,7 +134,7 @@ func (s Source) notSaved(err error) error {
 	}
 	switch code {
 	case exitLocked:
-		return errors.New(i18n.Tf("Somebody else is saving the list on %s right now, please try again. If this stays, delete the folder %s there.", s.SSH, s.Path+".lock"))
+		return errors.New(i18n.Tf("Somebody else is saving the list on %s right now, please try again. If this stays, delete %s there.", s.SSH, s.Path+".lock"))
 	case exitNoAccess:
 		return errors.New(i18n.Tf("You may not write %s on %s. ssc needs access to the file and its folder.", s.Path, s.SSH))
 	case exitChanged:

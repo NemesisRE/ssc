@@ -297,7 +297,7 @@
   "Sockets": "Sockets",
   "Somebody else has changed %s in the meantime.": "Jemand anderes hat %s inzwischen geändert.",
   "Somebody else has changed the list in the meantime, please save again.": "Jemand anderes hat die Liste inzwischen geändert, bitte noch einmal speichern.",
-  "Somebody else is saving the list on %s right now, please try again. If this stays, delete the folder %s there.": "Jemand anderes speichert die Liste auf %s gerade, bitte noch einmal versuchen. Wenn das so bleibt, lösche dort den Ordner %s.",
+  "Somebody else is saving the list on %s right now, please try again. If this stays, delete %s there.": "Jemand anderes speichert die Liste auf %s gerade, bitte noch einmal versuchen. Wenn das so bleibt, lösche dort %s.",
   "Sort by": "Sortieren nach",
   "Source": "Quelle",
   "Space": "Leertaste",
