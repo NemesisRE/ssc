@@ -132,26 +132,29 @@ type tabTitle struct {
 	icon, name, count string
 	key               tea.KeyPressMsg
 	active, bad       bool
+	hidden            bool
+	click             func() tea.Cmd // instead of key
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Patterns"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Import/Export"), i18n.T("Sockets"), i18n.T("Lists"), i18n.T("Check")}
-	icons := []string{iconHost, iconPattern, iconBastion, iconTunnel, iconImport, iconShared, iconTag, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import/Export"), i18n.T("Team lists"), i18n.T("Check")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconFile, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Patterns), len(m.survey.Bastions), len(m.tunnels()), len(m.imports.rows), len(m.open.shared), len(m.teamRows()), len(m.survey.Problems)}
+		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.teamRows()), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
 		t := tab(i)
-		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab}
+		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab, hidden: !m.shown(t)}
+		if t == tabTeam { // its key opens the menu of all lists
+			out[i].click = func() tea.Cmd { return m.show(tabTeam) }
+		}
 		if counts != nil {
 			if t == tabImport && !m.imports.done {
 				continue // not known yet
 			}
-			if counts[i] > 0 { // leaves room for the others
-				out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
-			}
+			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
 			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {
 				out[i].icon = iconProblem
 			}
@@ -173,7 +176,7 @@ const (
 
 // pieces keeps the key and the number of entries apart, by colour and brackets.
 func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
-	if short := map[tabDetail]int{tabTiny: 3, tabShort: 5}[d]; short > 0 && !t.active {
+	if short := map[tabDetail]int{tabTiny: 4, tabShort: 5}[d]; short > 0 && !t.active {
 		t.name = ansi.Truncate(t.name, short, "…")
 	}
 	out := []piece{
@@ -184,6 +187,9 @@ func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
 	}
 	if d >= tabCounts {
 		out = append(out, piece{text: t.count, style: count, key: t.key})
+	}
+	for i := range out {
+		out[i].click = t.click
 	}
 	return out
 }
@@ -206,6 +212,9 @@ func (m *model) tabPieces() []piece {
 	out := fitTabs(room, func(d tabDetail) []piece {
 		out := []piece{{text: " " + when(d >= tabIcons, icon(iconApp)) + "ssc ", style: selected.Bold(true)}}
 		for _, t := range m.tabTitles() {
+			if t.hidden {
+				continue
+			}
 			name, count := base, dim
 			switch {
 			case t.active:
@@ -225,8 +234,13 @@ func (m *model) tabPieces() []piece {
 
 // tabKey is the key of a view. The check stays on 0 when views are added.
 func tabKey(t tab) rune {
-	if t == tabCheck {
+	switch t {
+	case tabCheck:
 		return '0'
+	case tabImport:
+		return 'x'
+	case tabTeam:
+		return 'g'
 	}
 	return rune("123456789"[t])
 }

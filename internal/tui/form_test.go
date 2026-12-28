@@ -144,7 +144,7 @@ func TestFormErrorsAndCancel(t *testing.T) {
 
 func TestFormMouse(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	typed(m, "3", "n")
+	typed(m, "2", "n")
 	lines := strings.Split(screen(m), "\n")
 	if len(lines) != 34 {
 		t.Fatalf("%d lines", len(lines))
@@ -166,11 +166,11 @@ func TestFormMouse(t *testing.T) {
 
 func TestOtherForms(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "3", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "tab", "*.example.net", "enter")
+	typed(m, "2", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "tab", "*.example.net", "enter")
 	if len(m.survey.Bastions) != 2 {
 		t.Fatalf("bastions %+v, status %q\n%s", m.survey.Bastions, m.status, screen(m))
 	}
-	typed(m, "2", "n", "*.example.org", "tab", "gate2", "enter")
+	typed(m, "5", "n", "*.example.org", "tab", "gate2", "enter")
 	if len(m.survey.Patterns) != 5 { // three of them old, one from the jump host
 		t.Errorf("%d patterns, status %q", len(m.survey.Patterns), m.status)
 	}
@@ -333,7 +333,7 @@ func TestImport(t *testing.T) {
 		return path
 	}
 	m.knownHosts = write("known_hosts", "db01.example.com ssh-ed25519 A\nweb07.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n|1|a=|b= ssh-ed25519 A\n")
-	typed(m, "5")
+	typed(m, "x")
 	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "● web07.example.com") || !strings.Contains(s, "○ 192.0.2.9") {
 		t.Fatalf("status %q, screen:\n%s", m.status, s)
 	}
@@ -488,7 +488,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-7, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "team lists", "Move", "next view", "1-5, 0"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -504,7 +504,7 @@ func TestKeysMenu(t *testing.T) {
 	if m.menu == nil || m.menu.title == "Keys" {
 		t.Error("t must open the tags")
 	}
-	typed(m, "esc", "2", "?")
+	typed(m, "esc", "5", "?")
 	if s := screen(m); !strings.Contains(s, "In this view: Patterns") || strings.Contains(s, "jump host on or off") {
 		t.Errorf("the keys of another view:\n%s", s)
 	}
@@ -566,7 +566,7 @@ func TestRowMenuAndCommands(t *testing.T) {
 		t.Error("the first command must run")
 	}
 
-	typed(m, "2", "down")
+	typed(m, "5", "down")
 	if s := screen(m); !strings.Contains(s, "Applies to (1)") {
 		t.Errorf("the hosts of a pattern are missing:\n%s", s)
 	}
@@ -616,7 +616,7 @@ func TestSharedConnections(t *testing.T) {
 	gate := control.Connection{Socket: "/run/b", Names: []string{"gate"}, Known: known, PID: 42, Since: now.Add(-26 * time.Hour)}
 	dead := control.Connection{Socket: "/run/c", State: control.Dead, Since: now}
 	m.Update(openMsg{shared: []control.Connection{gate, dead}})
-	typed(m, "6")
+	typed(m, "4")
 	if s := screen(m); !strings.Contains(s, "me@192.0.2.9:2222") || !strings.Contains(s, "1 d 2 h") || !strings.Contains(s, "42") || !strings.Contains(s, "left over") {
 		t.Errorf("screen:\n%s", s)
 	}

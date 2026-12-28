@@ -63,7 +63,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `↑` `↓` | Select |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
-| `Tab` or `1` to `7`, `0` | Hosts, patterns, jump hosts, tunnels, import and export, sockets, team lists, check |
+| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check |
+| `x` | [Import and export](#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
@@ -82,7 +83,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
-| `g` | Team lists |
+| `g` | Team lists, `e` there [edits](#create-and-edit-team-lists) one |
 | `,` | Settings: theme, icons, colors, language |
 | `q` | Quit |
 
@@ -200,7 +201,7 @@ are different:
 
 ### Shared connections
 
-The socket view, `6`, shows the connections that `ssh` shares through a `ControlPath`,
+The socket view, `4`, shows the connections that `ssh` shares through a `ControlPath`,
 also those that you have opened without ssc: where they lead to, how long they are open
 and which process keeps them. With OpenSSH 10.3 or newer it also shows what uses them.
 
@@ -274,7 +275,7 @@ The names and times are in [a file of their own](#files). Delete it whenever you
 
 ### Import and export
 
-The view `5` lists hosts that you already use but that are missing in your SSH config:
+`x` lists hosts that you already use but that are missing in your SSH config:
 
 - from `~/.ssh/known_hosts`, except for hashed names, which nobody can read
 - from the hosts file of your system
@@ -348,13 +349,13 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 
 ### Create and edit team lists
 
-`7` shows a whole list, `l` chooses which one or adds another. `n`, `e` and `d` create,
-edit and delete hosts and jump hosts. If a jump host gets a new name, its hosts follow,
-and one that is still in use cannot be deleted. ssc collects the changes, `u` takes them
-back, and `w` shows them all and saves them together. ssc keeps them only until you quit,
-and asks before that.
+`g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
+`l` changes to another list. `n`, `e` and `d` create, edit and delete hosts and jump
+hosts. If a jump host gets a new name, its hosts follow, and one that is still in use
+cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
+and saves them together. ssc keeps them only until you quit, and asks before that.
 
-To create a list, add its address with `n` even though there is no file yet. The first
+To create a list, add its address with `g` and `n`, even though there is no file yet. The first
 `w` creates it, also in an empty repository.
 
 | Place | How ssc saves | If somebody else was faster |

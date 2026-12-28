@@ -317,6 +317,9 @@ func (m *model) p10kTabs() []piece {
 	out := fitTabs(m.width, func(d tabDetail) []piece {
 		left := []segment{newSegment(when(d >= tabIcons, icon(iconApp))+"ssc", good.Background(raised).Bold(true))}
 		for _, t := range m.tabTitles() {
+			if t.hidden {
+				continue
+			}
 			s, key, count := segment{style: chip}, accent.Background(raised), dim.Background(raised)
 			switch {
 			case t.active:

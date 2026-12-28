@@ -94,11 +94,15 @@ func (m *model) actions() []action {
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
+	if !m.tab.permanent() {
+		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: "Esc", text: i18n.T("back")})
+	}
 	every('g', true, i18n.T("team lists"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
+	every('x', true, i18n.T("import and export"))
 	for t, title := range m.tabTitles() {
-		quiet(tab(t) != m.tab, tabKey(tab(t)), i18n.Tf("view: %s", title.name))
+		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}
 	return out
 }
@@ -150,7 +154,7 @@ func (m *model) keysMenu() *menu {
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
 		{name: "Tab", text: i18n.T("next view, with Shift the one before")},
-		{name: "1-" + string(tabKey(tabCheck-1)) + ", 0", text: i18n.T("open a view")},
+		{name: "1-" + string(tabKey(tabPatterns)) + ", 0", text: i18n.T("open a view")},
 		{name: "Esc", text: i18n.T("clear the search")},
 	}
 	nameWidth := 0

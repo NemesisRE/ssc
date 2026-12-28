@@ -14,11 +14,8 @@ func TestEditTeamList(t *testing.T) {
 	read := func() string { data, _ := os.ReadFile(list); return string(data) }
 
 	// A list that does not exist yet.
-	if typed(m, "7"); !strings.Contains(screen(m), "No team list yet, n adds one") {
-		t.Fatalf("empty view:\n%s", screen(m))
-	}
-	typed(m, "n", list, "enter")
-	if !strings.Contains(m.status, "There is no file "+list+" yet. 7 fills the list") {
+	typed(m, "g", "n", list, "enter")
+	if !strings.Contains(m.status, "There is no file "+list+" yet. n adds the first entry") || m.tab != tabTeam {
 		t.Fatalf("status %q", m.status)
 	}
 	if s := screen(m); !strings.Contains(s, "This list does not exist yet") {
@@ -87,5 +84,31 @@ func TestEditTeamList(t *testing.T) {
 	typed(m, "u", "down", "down", "enter")
 	if len(m.unsaved()) != 0 {
 		t.Error("the draft must be gone")
+	}
+}
+
+func TestRareViews(t *testing.T) {
+	m := start(t, 130, 30)
+	title := func(name string) bool {
+		return strings.Contains(strings.Join(strings.Split(screen(m), "\n")[:3], ""), name)
+	}
+	if title("Import") || title("Team lists") {
+		t.Errorf("rare views need no permanent title:\n%s", screen(m))
+	}
+	press(m, "2", "x")
+	if m.tab != tabImport || !title("x Import/Export") {
+		t.Errorf("view %d:\n%s", m.tab, screen(m))
+	}
+	if press(m, "esc"); m.tab != tabBastions || title("Import") {
+		t.Errorf("Esc must lead back, view %d", m.tab)
+	}
+	for _, want := range []tab{tabTunnels, tabShared, tabPatterns, tabCheck, tabHosts} {
+		if press(m, "tab"); m.tab != want {
+			t.Errorf("Tab leads to %d, want %d", m.tab, want)
+		}
+	}
+	// From a rare view, Tab goes on to a permanent one.
+	if press(m, "x", "tab"); m.tab != tabCheck {
+		t.Errorf("Tab leads to %d, want %d", m.tab, tabCheck)
 	}
 }

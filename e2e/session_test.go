@@ -336,7 +336,7 @@ Host *
 	term.expect("2 of 2")
 	term.send("\x1b[Bp")
 	term.expect("Connect gate first, with b.")
-	term.send("3")
+	term.send("2")
 	term.expect("disconnected")
 	term.send("\r")
 	term.expect("Enter passphrase")
@@ -346,9 +346,9 @@ Host *
 	term.expect("Reachable     ● yes") // checked without being asked
 	term.send("p")
 	term.expect("web01 reachable: yes")
-	term.send("3")
+	term.send("2")
 
-	term.send("4")
+	term.send("3")
 	term.expect("stopped")
 	if reachable(local) {
 		t.Fatal("the port is open before the tunnel is")
@@ -369,8 +369,8 @@ Host *
 	term.send("q")
 	term.exits()
 	term = openSSC(t, dir, config)
-	term.expect("(2)  7 Lists") // both are among the sockets
-	term.send("4")
+	term.expect("● gate")
+	term.send("3")
 	term.expect("running")
 	term.send("\r")
 	term.expect("Tunnel web01 stopped")
@@ -379,7 +379,7 @@ Host *
 			t.Fatal("the port is still open after the tunnel was stopped")
 		}
 	}
-	term.send("3")
+	term.send("2")
 	term.expect("connected")
 	term.send("\r")
 	term.expect("gate disconnected")
@@ -502,7 +502,7 @@ Host *
 			term.expect("Team list infra taken over")
 
 			// A change goes back the same way.
-			term.send("7")
+			term.send("ge")
 			term.expect("gate.example.com")
 			term.send("n\r")
 			term.expect("New host in the team list infra")
@@ -727,7 +727,7 @@ Host *
 	in, done = use()
 	term := openSSC(t, dir, config)
 	term.expect("3 of 3")
-	term.send("6")
+	term.send("4")
 	term.expect("2 of 2")
 	term.expect("shared")
 	term.send("\x1b[Bd")

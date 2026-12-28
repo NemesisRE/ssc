@@ -28,12 +28,14 @@ const doubleClick = 500 * time.Millisecond
 type tab int
 
 const (
+	// What people connect with comes first, then what is behind it.
 	tabHosts tab = iota
-	tabPatterns
 	tabBastions
 	tabTunnels
-	tabImport
 	tabShared
+	tabPatterns
+	// These two are needed rarely, see shown.
+	tabImport
 	tabTeam
 	tabCheck
 	tabCount
@@ -76,6 +78,7 @@ type model struct {
 
 	width, height int
 	tab           tab
+	back          tab           // where Esc leads from a view without a permanent title
 	cursor        [tabCount]int // position within the filtered rows
 	offset        [tabCount]int // first visible row
 	query         string
@@ -327,12 +330,15 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		m.move(m.rowsHeight())
 	case "tab":
-		return m.show((m.tab + 1) % tabCount)
+		return m.show(m.nextTab(1))
 	case "shift+tab":
-		return m.show((m.tab + tabCount - 1) % tabCount)
+		return m.show(m.nextTab(tabCount - 1))
 	case "enter":
 		return m.enter()
 	case "esc":
+		if !m.searching && m.query == "" && !m.tab.permanent() {
+			return m.show(m.back)
+		}
 		m.searching = false
 		m.setQuery("")
 	default:
@@ -348,10 +354,12 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5", "6", "7":
+	case "1", "2", "3", "4", "5":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
+	case "x":
+		return m.show(tabImport)
 	case "k":
 		m.move(-1)
 	case "j":
@@ -543,7 +551,26 @@ func (m *model) rightClick(x, y int) {
 	}
 }
 
+// permanent reports whether a view is always among the titles.
+func (t tab) permanent() bool { return t != tabImport && t != tabTeam }
+
+// shown reports whether a view is among the titles now.
+func (m *model) shown(t tab) bool {
+	return t.permanent() || t == m.tab || t == tabTeam && len(m.unsaved()) > 0
+}
+
+func (m *model) nextTab(step tab) tab {
+	next := (m.tab + step) % tabCount
+	for !m.shown(next) {
+		next = (next + step) % tabCount
+	}
+	return next
+}
+
 func (m *model) show(t tab) tea.Cmd {
+	if m.tab.permanent() {
+		m.back = m.tab
+	}
 	m.tab = t
 	m.lastClickRow = -1
 	m.clamp()
@@ -554,7 +581,7 @@ func (m *model) show(t tab) tea.Cmd {
 }
 
 // editable reports whether n, e and d work in the current view.
-func (m *model) editable() bool { return m.tab < tabImport }
+func (m *model) editable() bool { return m.tab < tabImport && m.tab != tabShared }
 
 func (m *model) setQuery(q string) {
 	if q != m.query {

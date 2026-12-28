@@ -199,7 +199,7 @@ func TestImportIntoTeamList(t *testing.T) {
 	}
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
 
-	typed(m, "5")
+	typed(m, "x")
 	if len(m.picked()) != 2 {
 		t.Fatalf("%d hosts selected for the own config, want 2", len(m.picked()))
 	}
@@ -267,7 +267,7 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 	typed(m, "g", "n", list, "enter", "g", "enter", "down", "enter")
-	typed(m, "5", "l", "down", "down", "enter", "a", "enter")
+	typed(m, "x", "l", "down", "down", "enter", "a", "enter")
 	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
 		t.Errorf("only the user of the team list goes along unasked:\n%s", s)
 	}
@@ -276,7 +276,7 @@ func TestExportKeepsUserOfTeam(t *testing.T) {
 func TestExportToFile(t *testing.T) {
 	m, _ := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  ProxyJump gate\n  User me\nHost gate\n  HostName gate.example.com\n")
 	path := filepath.Join(t.TempDir(), "hosts.yaml")
-	typed(m, "5", "l", "down", "enter")
+	typed(m, "x", "l", "down", "enter")
 	if m.target() != fileTarget || m.rowCount() != 1 || len(m.picked()) != 0 {
 		t.Fatalf("target %q, %d rows, %d selected", m.target(), m.rowCount(), len(m.picked()))
 	}

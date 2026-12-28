@@ -277,7 +277,10 @@ func (m *model) fetchedTeam(msg teamMsg) {
 	case len(failed) > 0:
 		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
 	case created >= 0:
-		m.say(i18n.Tf("%s %s fills the list, w creates it.", m.team.lists[created].err, string(tabKey(tabTeam))), false)
+		m.say(i18n.Tf("%s n adds the first entry, w creates it.", m.team.lists[created].err), false)
+		if msg.loud && len(msg.found) == 1 { // the user has just added it
+			_ = m.editTeamList(created)
+		}
 	case msg.loud:
 		m.say(i18n.T("The team lists are up to date."), false)
 	}
