@@ -631,6 +631,7 @@
   "this file is encrypted with Ansible Vault": "diese Datei ist mit Ansible Vault verschlüsselt",
   "this is a script, and ssc runs none. Save the output of \"ansible-inventory --list\" to a file and use that.": "das ist ein Skript, und ssc führt keine aus. Speichere die Ausgabe von „ansible-inventory --list“ in einer Datei und nimm diese.",
   "this is not an inventory file": "das ist keine Inventardatei",
+  "to the list": "zur Liste",
   "treat warnings as errors": "Warnungen wie Fehler behandeln",
   "try:": "Vorschlag:",
   "tunnel": "Tunnel",

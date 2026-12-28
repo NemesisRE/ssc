@@ -404,10 +404,11 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+tab":
 		return m.show(m.nextTab(tabCount - 1))
 	case "enter":
+		if m.searching { // back to the keys for the rows, with what was found
+			m.searching = false
+			return nil
+		}
 		return m.enter()
-	case "f2": // the search takes all letters
-		m.searching = false
-		return m.command("m")
 	case "esc":
 		if !m.searching && m.query == "" && !m.tab.permanent() {
 			return m.show(m.back)
@@ -599,6 +600,9 @@ func (m *model) click(x, y int) tea.Cmd {
 	}
 	for _, z := range m.zones() {
 		if y == z.y && x >= z.from && x < z.to {
+			if y != m.bottom().y { // the letter of a button is no text for the search
+				m.searching = false
+			}
 			return z.click()
 		}
 	}
