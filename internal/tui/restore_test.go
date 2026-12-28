@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestRestoreBackup(t *testing.T) {
 		t.Fatal("Enter has to go back to the list")
 	}
 	typed(m, "enter", "down", "enter")
-	if len(m.survey.Hosts) != n || !strings.HasPrefix(m.status, "Restored: config.d/10-work.conf") {
+	if len(m.survey.Hosts) != n || !strings.HasPrefix(m.status, "Restored: "+filepath.FromSlash("config.d/10-work.conf")) {
 		t.Errorf("%d hosts, %q", len(m.survey.Hosts), m.status)
 	}
 }
