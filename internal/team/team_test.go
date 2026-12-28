@@ -601,8 +601,11 @@ func TestPublishRemote(t *testing.T) {
 			if err := publish(add("a.example.com")); err == nil || !strings.Contains(err.Error(), "listed twice") {
 				t.Errorf("a wrong change: %v", err)
 			}
-			if err := os.Mkdir(file+".lock", 0o700); err != nil {
-				t.Fatal("the lock must be gone")
+			if left, _ := filepath.Glob(file + ".lock*"); len(left) > 0 {
+				t.Fatalf("the lock must be gone: %v", left)
+			}
+			if err := os.WriteFile(file+".lock", nil, 0o600); err != nil {
+				t.Fatal(err)
 			}
 			if err := publish(add("c.example.com")); err == nil || !strings.Contains(err.Error(), "right now") {
 				t.Errorf("a locked list: %v", err)
