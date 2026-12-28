@@ -361,7 +361,8 @@ func (m *model) menuBox(d *menu) menuBox {
 	}
 	room := m.height - top - 4 // the frame, the title and the last line
 	if list {
-		room = min(room, max(menuRows, room/2)+1) // one for the note
+		// The line for the filter comes and goes, and must not change the size.
+		room = min(m.height-7, max(menuRows, m.height/2-5)+1) // one for the note
 	}
 	room -= len(b.foot)
 	b.rows = len(d.items)

@@ -39,8 +39,9 @@ const (
 	tabTunnels
 	tabShared
 	tabPatterns
-	// These two are needed rarely, see shown.
+	// These are needed rarely, see shown.
 	tabImport
+	tabExport
 	tabTeam
 	tabCheck
 	tabCount
@@ -77,8 +78,10 @@ type model struct {
 	descending bool
 	applies    [][]int // hosts of each pattern
 	imports    imports
-	// importTarget is what the import fills, see target.
-	importTarget string
+	// exporting and exportTarget say what the selected hosts are for, see target.
+	exporting    bool
+	exportTarget string
+	kept         map[string]imports // the views of other targets, with what was selected
 	reach        reachState
 	team         teamState
 	// knownHosts and hostsFile are what the import reads.
@@ -361,8 +364,8 @@ func (m *model) loaded(msg surveyMsg) tea.Cmd {
 	case msg.reload:
 		m.say(i18n.T("Config reloaded."), false)
 	}
-	if m.imports.done { // some may be in the config now
-		return tea.Batch(m.refresh(""), m.scanImports(true))
+	if m.imports.done || m.tab.picks() { // some may be in the config now
+		return tea.Batch(m.refresh(""), m.scanImports(m.imports.done))
 	}
 	return m.refresh("")
 }
@@ -433,8 +436,12 @@ func (m *model) command(name string) tea.Cmd {
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
-	case "x":
+	case "I":
 		return m.show(tabImport)
+	case "X":
+		cmd := m.show(tabExport)
+		m.askTarget()
+		return cmd
 	case "k":
 		m.move(-1)
 	case "j":
@@ -478,7 +485,7 @@ func (m *model) command(name string) tea.Cmd {
 	case "a":
 		switch {
 		case m.survey == nil:
-		case m.tab == tabImport:
+		case m.tab.picks():
 			return m.importCommand(name)
 		}
 	case "c":
@@ -521,7 +528,7 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
-		case m.tab == tabImport:
+		case m.tab.picks():
 			return m.importCommand(name)
 		case m.tab == tabTeam:
 			return m.teamCommand(name)
@@ -575,7 +582,7 @@ func (m *model) enter() tea.Cmd {
 		return m.toggleBastion(m.survey.Bastions[i])
 	case tabTunnels:
 		return m.toggleTunnel(m.survey.Hosts[m.tunnels()[i]].Name)
-	case tabImport:
+	case tabImport, tabExport:
 		return m.planImport()
 	case tabShared:
 		return m.endConnection()
@@ -621,7 +628,7 @@ func (m *model) click(x, y int) tea.Cmd {
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
 	m.cursor[m.tab] = row
 	m.lastClickRow, m.lastClick = row, m.now()
-	if m.tab == tabImport { // a click selects, but never creates
+	if m.tab.picks() { // a click selects, but never creates
 		return m.importCommand("space")
 	}
 	if again {
@@ -655,7 +662,10 @@ func (m *model) rightClick(x, y int) {
 }
 
 // permanent reports whether a view is more than a short visit, which Esc ends.
-func (t tab) permanent() bool { return t != tabImport && t != tabTeam }
+func (t tab) permanent() bool { return !t.picks() && t != tabTeam }
+
+// picks reports whether a view collects hosts for the config, a list or a file.
+func (t tab) picks() bool { return t == tabImport || t == tabExport }
 
 // shown reports whether a view is among the titles now.
 func (m *model) shown(t tab) bool {
@@ -685,8 +695,8 @@ func (m *model) show(t tab) tea.Cmd {
 	m.tab = t
 	m.lastClickRow = -1
 	m.clamp()
-	if t == tabImport && !m.imports.done {
-		return m.scanImports(false)
+	if t.picks() {
+		return m.pickFor(t == tabExport, m.exportTarget)
 	}
 	return nil
 }

@@ -22,7 +22,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Enter` | Connect |
 | `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
-| `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
+| `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
+| `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
@@ -34,8 +35,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `t` | Tags of the selected host |
 | `L` | Write the selected host to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
-| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import view |
-| `Space`, `a`, `W`, `i` | In the import view: select, reachable or all or none, where to write the hosts, Ansible inventory |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import and the export |
+| `Space`, `a`, `i` | In the import and the export: select, reachable or all or none, Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |

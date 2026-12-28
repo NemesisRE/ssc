@@ -72,6 +72,7 @@ const (
 	iconTag     = "\U000f04f9"
 	iconName    = "\U000f0004"
 	iconImport  = "\U000f02fa"
+	iconExport  = "\U000f0207"
 	iconShared  = "\U000f0318"
 	iconFile    = "\U000f0219"
 
@@ -223,8 +224,10 @@ func (m *model) searchButtons() [][]piece {
 	if m.editable() {
 		button('n', iconNew, m.newTitle())
 	}
-	if m.tab == tabImport {
-		button('W', iconFile, i18n.Tf("Target: %s", m.targetName()))
+	if m.tab == tabExport {
+		button('X', iconFile, i18n.Tf("Target: %s", m.targetName()))
+	}
+	if m.tab.picks() {
 		button('P', iconCheck, i18n.T("Check all"))
 	}
 	if l := m.edited(); m.tab == tabTeam && l != nil {

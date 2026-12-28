@@ -63,7 +63,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   find mistakes that `ssh` accepts silently.
 - **Safe changes:** see a preview first. ssc backs up every file before it changes it, and
   takes the change back if `ssh` reports an error or other hosts change unexpectedly.
-- **Import:** from `known_hosts`, the hosts file and Ansible inventories.
+- **Import and export:** from `known_hosts`, the hosts file and Ansible inventories, to a
+  file or a shared list.
 - **Keyboard or mouse:** search, tags, filters, Vim keys and themes, in English and German.
 
 ## Install

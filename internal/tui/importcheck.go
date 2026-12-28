@@ -28,7 +28,7 @@ func (m *model) pickReachable() {
 
 // pickNext selects the visible hosts that answer, then all, then none.
 func (m *model) pickNext() {
-	rows := m.visible(tabImport)
+	rows := m.visible(m.tab)
 	up, picked, same := 0, 0, true
 	for _, i := range rows {
 		r := m.imports.rows[i]
@@ -67,10 +67,10 @@ func (m *model) pickedUnchecked() int {
 }
 
 // hasDots reports whether a dot in front of every row shows if the host answers.
-func (m *model) hasDots() bool { return m.tab == tabHosts || m.tab == tabImport }
+func (m *model) hasDots() bool { return m.tab == tabHosts || m.tab.picks() }
 
 func (m *model) rowTarget(row int) reachTarget {
-	if m.tab == tabImport {
+	if m.tab.picks() {
 		return m.imports.rows[row].target()
 	}
 	return m.hostTargets(row)[0]

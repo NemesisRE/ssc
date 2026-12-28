@@ -45,12 +45,10 @@ func (m *model) actions() []action {
 	}
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
-		tabImport: i18n.T("create selected"), tabShared: i18n.T("end the connection"),
+		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
 		tabTeam: i18n.T("edit"),
 	}[m.tab]
-	if t := m.target(); m.tab == tabImport && t == fileTarget {
-		enter = i18n.T("write selected to a file")
-	} else if m.tab == tabImport && t != "" {
+	if t := m.target(); m.tab == tabExport && t != fileTarget {
 		enter = i18n.Tf("write selected to %s", t)
 	}
 	if selected && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
@@ -82,20 +80,19 @@ func (m *model) actions() []action {
 		}
 	}
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
-	if m.tab == tabImport && selected {
+	if m.tab.picks() && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
 	letter(selected, 'd', false, i18n.T("details"))
-	letter(m.tab == tabImport, 'W', false, i18n.T("choose the target"))
-	letter(m.tab == tabImport, 'P', false, i18n.T("check all"))
-	letter(m.tab == tabImport, 'a', false, i18n.T("reachable, all or none"))
-	letter(m.tab == tabImport, 'i', false, i18n.T("Ansible inventory"))
+	letter(m.tab.picks(), 'P', false, i18n.T("check all"))
+	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
+	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
-	letter(hosts || m.tab == tabImport, 'p', true, i18n.T("check connection"))
+	letter(hosts || m.tab.picks(), 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
 	rare(selected && m.tab == tabCheck && fixable(m.survey.Problems[i]), 'c', i18n.T("correct"))
 	every(':', false, i18n.T("commands"))
-	letter(hosts || m.tab == tabImport, 'b', true, i18n.T("jump host on or off"))
+	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
 	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
@@ -112,7 +109,8 @@ func (m *model) actions() []action {
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
-	every('x', true, i18n.Tf("view: %s", i18n.T("Import/Export")))
+	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
+	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}

@@ -336,7 +336,7 @@ func TestImport(t *testing.T) {
 		return path
 	}
 	m.knownHosts = write("known_hosts", "db01.example.com ssh-ed25519 A\nweb07.example.com ssh-ed25519 A\n192.0.2.9 ssh-ed25519 A\n|1|a=|b= ssh-ed25519 A\n")
-	typed(m, "x")
+	typed(m, "I")
 	if s := screen(m); m.rowCount() != 2 || !strings.Contains(s, "›·   web07.example.com") || !strings.Contains(s, " ·   192.0.2.9") {
 		t.Fatalf("status %q, screen:\n%s", m.status, s)
 	}
