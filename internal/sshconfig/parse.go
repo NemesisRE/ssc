@@ -59,7 +59,8 @@ type Config struct {
 	Blocks   []Block
 	Problems []Problem
 
-	includes []string // absolute patterns of the Includes that always apply
+	includes  []string // absolute patterns of the Includes that always apply
+	finalPass bool     // "Match final all" makes ssh read the config twice for every host
 }
 
 // HomeDir returns the home directory that ssh uses. ssh asks the user database
@@ -110,8 +111,10 @@ func (l *loader) file(path string, depth int, outer *Block) error {
 	defer func() { _ = f.Close() }()
 	l.cfg.Files = append(l.cfg.Files, path)
 
-	// Options before the first Host line belong to the including block.
+	// Options before the first Host line belong to the including block. If that
+	// does not apply, nothing in this file does, whatever its own blocks say.
 	current := -1
+	always := outer == nil || appliesToAll(*outer)
 	enclosing := outer
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -133,7 +136,12 @@ func (l *loader) file(path string, depth int, outer *Block) error {
 			})
 			current = len(l.cfg.Blocks) - 1
 			b := l.cfg.Blocks[current]
-			enclosing = &b
+			if always {
+				enclosing = &b
+			}
+			if always && b.Match && len(args) == 2 && strings.EqualFold(args[0], "final") && strings.EqualFold(args[1], "all") {
+				l.cfg.finalPass = true
+			}
 		case "include":
 			if enclosing != nil && !appliesToAll(*enclosing) {
 				l.cfg.Problems = append(l.cfg.Problems, Problem{

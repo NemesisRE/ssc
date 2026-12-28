@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -171,6 +172,9 @@ func BusyPort(forwards []sshconfig.Forward) string {
 			address = "127.0.0.1:" + address
 		}
 		l, err := net.Listen("tcp", strings.TrimPrefix(address, "*"))
+		if errors.Is(err, fs.ErrPermission) {
+			continue // such as a port below 1024, which ssh explains better
+		}
 		if err != nil {
 			return f.Listen
 		}

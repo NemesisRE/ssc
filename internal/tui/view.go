@@ -58,13 +58,17 @@ func (m *model) View() tea.View {
 	return v
 }
 
+func (m *model) tooSmall() bool { return m.width > 0 && (m.width < minWidth || m.height < minHeight) }
+
 func (m *model) render() string {
 	if m.width == 0 {
 		return ""
 	}
-	if m.width < minWidth || m.height < minHeight {
+	if m.tooSmall() {
 		return ansi.Truncate(i18n.T("The window is too small."), m.width, "")
 	}
+	m.drawing = &drawing{cells: map[tab][][]string{}, visible: map[tab][]int{}}
+	defer func() { m.drawing = nil }()
 	l := m.layout()
 	lines := make([]string, m.height)
 	draw := func(s strip) { lines[s.y] = renderPieces(s.pieces, m.width) }
@@ -484,6 +488,16 @@ func (m *model) header(t tab) []string {
 
 // cells returns the text of all rows of a tab, before the search.
 func (m *model) cells(t tab) [][]string {
+	if m.drawing == nil {
+		return m.readCells(t)
+	}
+	if _, known := m.drawing.cells[t]; !known {
+		m.drawing.cells[t] = m.readCells(t)
+	}
+	return m.drawing.cells[t]
+}
+
+func (m *model) readCells(t tab) [][]string {
 	var out [][]string
 	if m.survey == nil {
 		return nil
@@ -637,7 +651,7 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		return dim
 	}
 	if m.tab == tabTeam {
-		return m.teamRows()[row].style(column)
+		return m.teamRow(row).style(column)
 	}
 	if m.tab == tabImport && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
@@ -793,7 +807,7 @@ func (m *model) detail() []string {
 		lines = append(lines, strong.Render(sshconfig.Clean(connectionName(c))), m.renderState(c.State == control.Open, connectionState(c)))
 		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
 	case m.tab == tabTeam:
-		r := m.teamRows()[i]
+		r := m.teamRow(i)
 		c := r.cells()
 		names := []string{"", "", i18n.T("Address"), i18n.T("Jump host"), i18n.T("Tags"), i18n.T("User"), i18n.T("Port"), i18n.T("Aliases")}
 		if r.jump != nil {

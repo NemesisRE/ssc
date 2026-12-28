@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -649,4 +650,89 @@ func TestSharedConnections(t *testing.T) {
 	if len(m.menu.items) != 2 {
 		t.Errorf("ssc cannot let its own connection run out: %+v", m.menu.items)
 	}
+}
+
+func TestNoWayInCircles(t *testing.T) {
+	m := start(t, 120, 30)
+	m.survey.Bastions[0].Settings.ProxyJump = "relay"
+	m.survey.Bastions = append(m.survey.Bastions, sshconfig.Bastion{Name: "relay", Dest: "relay", Settings: sshconfig.Settings{ProxyJump: "GATE"}})
+	for what, cmd := range map[string]func() tea.Cmd{
+		"connect":   func() tea.Cmd { return m.connect("db01") },
+		"jump host": func() tea.Cmd { return m.toggleBastion(m.survey.Bastions[0]) },
+		"tunnel":    func() tea.Cmd { return m.toggleTunnel("web01_example") },
+	} {
+		m.status = ""
+		if cmd() != nil || !strings.Contains(m.status, "leads back to itself") {
+			t.Errorf("%s: ssh would start itself without end, status %q", what, m.status)
+		}
+	}
+	if m.connect("gate") == nil {
+		t.Error("a host without a jump host must work")
+	}
+}
+
+// A change goes on in the background. Whoever leaves ssc meanwhile must not get
+// a config that nobody has checked.
+func TestLeavingWaitsForAChange(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	typed(m, "n", "web01.example.com")
+	save := m.saveForm()
+	m.writing.mu.Lock() // as if another change was running
+	done := make(chan tea.Msg)
+	go func() { done <- save() }()
+	select {
+	case <-done:
+		t.Fatal("two changes at once")
+	case <-time.After(50 * time.Millisecond):
+	}
+	m.writing.mu.Unlock()
+	if msg, ok := (<-done).(appliedMsg); !ok || msg.err != nil {
+		t.Fatalf("not saved: %+v", msg)
+	}
+
+	var out strings.Builder
+	m.writing.mu.Lock()
+	m.writing.err = errors.New("ssh cannot use it")
+	time.AfterFunc(50*time.Millisecond, m.writing.mu.Unlock)
+	if err := m.writing.finish(&out); err == nil || out.Len() == 0 {
+		t.Errorf("error %v, output %q", err, out.String())
+	}
+	late := make(chan tea.Msg, 1)
+	go func() { late <- m.apply(&edit.Plan{}, func() string { return "" })() }()
+	select {
+	case <-late:
+		t.Error("a change started after the end")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if _, err := os.Stat(filepath.Join(dir, "config.d", "00-ssc-hosts.conf")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestFormsInNarrowWindow(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.Update(tea.WindowSizeMsg{Width: minWidth, Height: minHeight})
+	for _, lang := range []string{"en", "de"} {
+		i18n.SetLanguage(lang)
+		for _, open := range []func() tea.Cmd{
+			func() tea.Cmd { return m.hostForm(nil, false, "") },
+			func() tea.Cmd { return m.hostForm(nil, true, "") },
+			func() tea.Cmd { return m.patternForm(nil) },
+			func() tea.Cmd {
+				return m.tunnelForm(nil, nil, edit.Tunnel{Kind: sshconfig.LocalForward})
+			},
+		} {
+			open()
+			for range m.form.fields {
+				typed(m, "a-long-name-that-does-not-fit.example.com")
+				for l := range strings.SplitSeq(m.render(), "\n") {
+					if w := ansi.StringWidth(l); w > minWidth {
+						t.Errorf("%s: %d cells wide: %q", lang, w, ansi.Strip(l))
+					}
+				}
+				typed(m, "tab")
+			}
+		}
+	}
+	i18n.SetLanguage("en")
 }

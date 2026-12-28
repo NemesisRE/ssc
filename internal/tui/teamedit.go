@@ -80,6 +80,14 @@ func (m *model) teamRows() []teamRow {
 	return out
 }
 
+func (m *model) teamRow(i int) teamRow {
+	l := m.edited()
+	if n := len(l.work.JumpHosts); i >= n {
+		return teamRow{host: &l.work.Hosts[i-n]}
+	}
+	return teamRow{jump: &l.work.JumpHosts[i]}
+}
+
 func (r teamRow) cells() []string {
 	port := func(p int) string {
 		if p == 0 {
@@ -141,16 +149,16 @@ func (m *model) teamCommand(name string) tea.Cmd {
 		if !selected {
 			return nil
 		}
-		if j := m.teamRows()[i].jump; j != nil {
+		if j := m.teamRow(i).jump; j != nil {
 			return m.draftJump(j)
 		}
-		h := m.teamRows()[i].host
+		h := m.teamRow(i).host
 		return m.draftHost(h, *h)
 	case "d":
 		if !selected {
 			return nil
 		}
-		r := m.teamRows()[i]
+		r := m.teamRow(i)
 		var e team.Edit = team.JumpChange{Old: r.jump}
 		if r.host != nil {
 			e = team.Change{Old: r.host}
@@ -191,7 +199,7 @@ func (m *model) askDropDraft(l *teamList) {
 		return
 	}
 	last := func() tea.Cmd {
-		l.edits = l.edits[:len(l.edits)-1]
+		l.edits = l.edits[:max(0, len(l.edits)-1)] // may be saved by now
 		l.redo()
 		m.clamp()
 		return nil

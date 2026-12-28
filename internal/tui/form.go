@@ -218,7 +218,7 @@ func (m *model) saveForm() tea.Cmd {
 		if err != nil {
 			return appliedMsg{form: f, err: err}
 		}
-		result, err := editor.Apply(m.ctx, p)
+		result, err := m.writing.apply(m.ctx, editor, p)
 		return appliedMsg{form: f, plan: p, result: result, err: err, saved: saved}
 	}
 }
@@ -227,7 +227,7 @@ func (m *model) saveForm() tea.Cmd {
 func (m *model) apply(p *edit.Plan, saved func() string) tea.Cmd {
 	editor := m.editor()
 	return func() tea.Msg {
-		result, err := editor.Apply(m.ctx, p)
+		result, err := m.writing.apply(m.ctx, editor, p)
 		return appliedMsg{result: result, err: err, saved: saved}
 	}
 }
@@ -264,17 +264,19 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	return cmd
 }
 
-func (f *form) labelWidth() int {
+// labelWidth leaves at least half of a narrow window to the values.
+func (m *model) labelWidth() int {
 	width := 0
-	for _, in := range f.fields {
+	for _, in := range m.form.fields {
 		width = max(width, ansi.StringWidth(in.label))
 	}
-	return width
+	_, _, full, _ := m.area()
+	return min(width, full/2-4)
 }
 
 // formLines returns the visible lines and the line of each field in them.
 func (m *model) formLines() (lines []string, at []int) {
-	f, width := m.form, m.form.labelWidth()
+	f, width := m.form, m.labelWidth()
 	_, _, full, height := m.area()
 	lines = append(lines, heading.Render(m.fit(f.title, full)), "")
 	at = make([]int, len(f.fields))
@@ -380,7 +382,7 @@ func (m *model) formZones() []zone {
 			continue
 		}
 		if m.form.fields[i].choices != nil {
-			out = append(out, m.zonesOf(strip{x: left + m.form.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
+			out = append(out, m.zonesOf(strip{x: left + m.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
 		}
 		out = append(out, zone{y: top + y, from: 0, to: m.width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
 	}

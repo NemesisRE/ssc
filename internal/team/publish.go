@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,14 +28,7 @@ func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader
 		if err != nil {
 			return err
 		}
-		mode := fs.FileMode(0o600)
-		if info, err := os.Stat(s.File); err == nil {
-			mode = info.Mode().Perm() // others may read it too
-		}
-		if err := xdg.WriteFile(s.File, data); err != nil {
-			return err
-		}
-		return os.Chmod(s.File, mode)
+		return xdg.WriteFile(s.File, data)
 	}
 	run := func(cmd *exec.Cmd) error {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut

@@ -1,6 +1,7 @@
 package xdg
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -40,5 +41,40 @@ func TestDefaults(t *testing.T) {
 	}
 	if got, err := Runtime(); err != nil || got != filepath.Join(home, ".local", "state", "ssc") {
 		t.Errorf("Runtime() = %q, %v", got, err)
+	}
+}
+
+func TestWriteFileKeepsPermissions(t *testing.T) {
+	dir := t.TempDir()
+	shared, link, fresh := filepath.Join(dir, "shared"), filepath.Join(dir, "link"), filepath.Join(dir, "new", "file")
+	if err := os.WriteFile(shared, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	path := shared
+	if err := os.Symlink(shared, link); err == nil { // Windows may not allow it
+		path = link
+	}
+	for _, p := range []string{path, fresh} {
+		if err := WriteFile(p, []byte("text")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, want := range map[string]os.FileMode{shared: 0o664, fresh: 0o600} {
+		info, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode() != want {
+			t.Errorf("%s has the mode %v, want %v", p, info.Mode(), want)
+		}
+		if data, _ := os.ReadFile(p); string(data) != "text" {
+			t.Errorf("%s contains %q", p, data)
+		}
+	}
+	if list, _ := filepath.Glob(filepath.Join(dir, ".ssc-*")); len(list) != 0 {
+		t.Errorf("left behind: %q", list)
 	}
 }

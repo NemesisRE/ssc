@@ -18,6 +18,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // Files that ssc creates. ssh takes the first value it finds and reads the files
@@ -262,43 +263,26 @@ func (c FileChange) apply() error {
 	if c.remove {
 		return os.Remove(c.Path)
 	}
-	return write(c.Path, c.after)
+	return xdg.WriteFile(c.Path, c.after)
 }
 
+// undo brings the old content back. The check before takes a while with many
+// hosts, so a file that somebody else has saved since then stays as it is.
 func undo(changes []FileChange) error {
 	var errs []error
 	for _, c := range changes {
-		if c.exists {
-			errs = append(errs, write(c.Path, c.before))
-		} else {
+		now, err := os.ReadFile(c.Path)
+		gone := errors.Is(err, fs.ErrNotExist)
+		switch {
+		case err != nil && !gone:
+			errs = append(errs, err)
+		case gone != c.remove || !gone && !bytes.Equal(now, c.after):
+			errs = append(errs, errors.New(i18n.Tf("%s was changed by somebody else during the check, so ssc has not restored it. Please look at it.", c.Path)))
+		case c.exists:
+			errs = append(errs, xdg.WriteFile(c.Path, c.before))
+		default:
 			errs = append(errs, os.Remove(c.Path))
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// write replaces a file in one step and keeps its permissions.
-func write(path string, data []byte) error {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	}
-	mode := fs.FileMode(0o600)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	folder := filepath.Dir(path)
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return err
-	}
-	// The name starts with a dot, so that no Include reads the unfinished file.
-	tmp, err := os.CreateTemp(folder, ".ssc-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	_, err = tmp.Write(data)
-	if err := errors.Join(err, tmp.Close(), os.Chmod(tmp.Name(), mode)); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }

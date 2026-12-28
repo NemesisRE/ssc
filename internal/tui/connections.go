@@ -79,6 +79,9 @@ func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 	if m.open.bastions[b.Dest] {
 		return quietly(i18n.Tf("%s disconnected", b.Name), func() error { return m.control.CloseBastion(m.ctx, b) })
 	}
+	if m.refuseLoop(b.Settings) {
+		return nil
+	}
 	if !m.control.CanShare(b.Settings) {
 		m.say(m.whyNotShared(), true)
 		return nil
@@ -123,7 +126,10 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 			continue
 		}
 		settings = m.survey.Settings[i]
-		if port := control.BusyPort(m.survey.Settings[i].Forwards); port != "" {
+		if m.refuseLoop(settings) {
+			return nil
+		}
+		if port := control.BusyPort(settings.Forwards); port != "" {
 			m.say(i18n.Tf("Port %s is already in use on this computer", port), true)
 			return nil
 		}

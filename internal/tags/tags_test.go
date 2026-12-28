@@ -109,3 +109,25 @@ func TestChange(t *testing.T) {
 		t.Error("the list itself must not change")
 	}
 }
+
+func TestTwoWindows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tags.json")
+	one, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(one.Set([]string{"web01"}, []string{"a"}), two.Set([]string{"db01"}, []string{"b"})); err != nil {
+		t.Fatal(err)
+	}
+	last, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(last.Get([]string{"web01"})) != 1 || len(last.Get([]string{"db01"})) != 1 {
+		t.Errorf("the second window has overwritten the tags of the first: %v", last.hosts)
+	}
+}

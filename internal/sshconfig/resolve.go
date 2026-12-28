@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,22 @@ type Settings struct {
 type Resolver struct {
 	SSH    string // the ssh program, "ssh" if empty
 	Config string // passed as -F if set; otherwise ssh reads its usual files
+
+	answers *answers // nil to ask ssh every time
+}
+
+// answers are the settings that ssh has already given, by the name as typed. Each
+// question starts a program, which is most of what reading a config costs.
+type answers struct {
+	mu     sync.Mutex
+	byName map[string]Settings
+}
+
+// remembering returns a resolver that asks only once for each name. It is for a
+// single reading of the config, which can change afterwards.
+func (r Resolver) remembering() Resolver {
+	r.answers = &answers{byName: map[string]Settings{}}
+	return r
 }
 
 // Args returns the arguments for ssh to reach host, after any extra options.
@@ -51,6 +68,20 @@ func (r Resolver) Program() string {
 
 // Resolve runs `ssh -G`. It opens no connection.
 func (r Resolver) Resolve(ctx context.Context, host string) Settings {
+	if a := r.answers; a != nil {
+		a.mu.Lock()
+		set, ok := a.byName[host]
+		a.mu.Unlock()
+		if ok {
+			return set
+		}
+		r.answers = nil
+		set = r.Resolve(ctx, host)
+		a.mu.Lock()
+		a.byName[host] = set
+		a.mu.Unlock()
+		return set
+	}
 	out, err := r.effective(ctx, host)
 	if err != nil {
 		return Settings{Err: err}
@@ -106,7 +137,7 @@ func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 
 // ResolveAll resolves many hosts, a few at a time, and keeps their order.
 func (r Resolver) ResolveAll(ctx context.Context, hosts []Host) []Settings {
-	const workers = 8
+	workers := max(8, runtime.NumCPU())
 	out := make([]Settings, len(hosts))
 	slots := make(chan struct{}, workers)
 	var wg sync.WaitGroup
