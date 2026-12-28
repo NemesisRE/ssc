@@ -1,0 +1,120 @@
+# Team lists
+
+A team can share its hosts and jump hosts in one YAML file. Everybody sees what changes
+before it is used, and the hosts also work with plain `ssh`.
+
+## Add a list
+
+The YAML file can be in a Git repository such as one on GitLab or GitHub, on a jump
+host, or in a local file. `g` shows your lists, `n` adds one:
+
+```yaml
+# hosts.yaml
+version: 1
+jump_hosts:
+  - name: bastion
+    address: bastion.example.com
+    domains: [example.com]     # everything below goes through it, also unlisted hosts
+hosts:
+  - name: web01.example.com
+    jump: bastion              # also possible: address, port, user
+    aliases: [shop, 192.0.2.7]
+    tags: [ENV::prod, SVC:web]
+```
+
+- **Several lists:** Your own config always wins. After that, the order in the
+  [settings](settings.md#settings-file) counts. ssc shows where the lists disagree.
+- **Changes:** ssc looks for a new version when it starts, but uses it only after you
+  have seen what changes. Jump hosts come first, because your logins go through them.
+- **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
+  last one stays in use. The same happens without a network.
+- **On a jump host:** Enter `bastion:/srv/ssc/hosts.yaml` after `n`. ssc reads the file with
+  your `ssh`, as soon as the jump host is connected. `l` in the list connects it if a
+  code is needed. On Windows, a jump host that ssc can keep open needs `l`, and its own
+  login, each time.
+- **Login:** ssc runs your `git` with its own login, and stores no token. `l` fetches a
+  list in the terminal, where Git can ask for one.
+- **Write a single host:** `L` in the host list puts one of your own hosts into a list,
+  `e` and `d` change hosts that come from one. ssc shows the change and commits it with your `git`, either for everybody
+  at once or on a branch of its own for a review. Comments in the file stay. If a host
+  has another user than your local one, you choose whether the list gets it. Aliases
+  can be changed before you save; the import view does not add them. The
+  [import](#import-and-export) view adds many hosts at once.
+- **Without ssc:** The hosts are in `config.d/zz-ssc-team.conf`, for plain `ssh` as well.
+  Raw SSH options such as `ProxyCommand` are not possible in a list.
+
+A list from Ansible has the groups as tags such as `Ansible:web`. ssc only takes over
+names, addresses, ports and groups, no other variables:
+
+```bash
+ansible-inventory --list | ssc export-ansible > ansible.yaml
+```
+
+## Create and edit
+
+`g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
+`L` changes to another list. `n`, `e` and `d` create, edit and delete hosts and jump
+hosts. If a jump host gets a new name, its hosts follow, and one that is still in use
+cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
+and saves them together. ssc keeps them only until you quit, and asks before that.
+
+To create a list, add its address with `g` and `n`, even though there is no file yet. The first
+`w` creates it, also in an empty repository.
+
+| Place | How ssc saves | If somebody else was faster |
+| :--- | :--- | :--- |
+| Git | One commit, at once or on a branch for a review | Your changes go on top of theirs, and the server refuses a late push |
+| On a computer with `ssh` | Replaces the file, and keeps the last one as `.bak` | Your changes go on top of theirs, and a lock lets only one person save at a time |
+| Local file | Replaces the file | Your changes go on top of theirs |
+
+If both have changed the same entry, ssc saves nothing and says so. Your changes stay in
+the view.
+
+On another computer, ssc uses `ssh` and not `scp`, which could overwrite the changes of
+others unnoticed. You need a POSIX shell there and write access to the file and its
+folder. Only Git shows who has changed what, so prefer it for a list that many people
+change.
+
+## Check in a pipeline
+
+`ssc check-team hosts.yaml` finds typos, invalid values and names that are listed twice.
+It warns if a jump host is missing, if two hosts have the same address, or if tags
+exclude each other. Each line names the file and the line in it. The exit code is 1 for
+errors, with `--strict` also for warnings, and 2 if a file cannot be read. `--json`
+prints the same for scripts. Neither an SSH config nor a login is needed.
+
+```yaml
+# .gitlab-ci.yml, with ssc in the image or fetched before
+check-hosts:
+  script:
+    - ssc check-team --strict hosts.yaml
+```
+
+Name all files in one call if people use the lists together, so that a jump host of one
+list counts for the others.
+
+## Import and export
+
+`x` lists hosts that you already use but that are missing in your SSH config:
+
+- from `~/.ssh/known_hosts`, except for hashed names, which nobody can read
+- from the hosts file of your system
+- from an Ansible inventory, which `i` asks for: INI, YAML, a folder with both, or the
+  output of `ansible-inventory --list`
+
+The list shows the jump host and user that your patterns give each host. `Space` selects
+a host, `a` all of them, and `Enter` creates the selected ones after a preview. ssc runs
+no inventory scripts and ignores `ansible_user`, the user of Ansible itself.
+
+`L` chooses where the hosts go: into your SSH config, into a [team list](#add-a-list) or
+into a file. For a team list, the view shows what the list lacks, including hosts of
+your own config, and selects nothing by itself. `Enter` writes all selected hosts in one
+commit, together with the jump hosts that they need. The preview also offers to write
+the users that differ from your local one. Hosts behind several jump hosts are not
+offered, because a list cannot describe them.
+
+For a file, the view shows all hosts, also those from team lists. The file is a team
+list in YAML that you can put on a jump host, for example with `scp`. Only you can read
+it at first, so give others access there with `chmod`. They add it as
+`bastion:/srv/ssc/hosts.yaml`, see [team lists](#add-a-list). A later export replaces
+the file, but ssc never replaces one that it did not export.

@@ -1,3 +1,5 @@
 default: true
 MD013: false # line length
+MD033: # the title and the pictures are centered
+  allowed_elements: [div, img]
 MD041: false # templates start without a heading

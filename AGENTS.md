@@ -35,6 +35,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/i18n` | Texts, English is the key, translations in `locales` |
 | `e2e` | Tests with real OpenSSH |
+| `docs` | Everything that is too long for the README, with its pictures |
 
 ## Rules with a reason
 
