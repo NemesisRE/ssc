@@ -20,7 +20,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `Enter` | Connect |
-| `s` | Search, `Esc` clears it |
+| `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
 | `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
@@ -40,7 +40,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `L`, `w`, `u` | In the view for lists: choose the list, save, undo |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
-| `m` or a right click | Everything you can do with the selected row. While you type in the search, press `F2`: it keeps the search and leads back to the keys above |
+| `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view |
 | `:` | All commands by name, type to find one |
 | `g` | Lists, `e` there [edits](lists.md#create-and-edit) one |

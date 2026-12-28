@@ -312,18 +312,19 @@ func (m *model) hints(room int) (line, rest []hint) {
 	default:
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
+		if m.searching {
+			add(true, enterKey, "Enter", i18n.T("to the list"))
+			add(true, escKey, "Esc", i18n.T("clear"))
+		}
 		for _, a := range m.actions() {
 			switch {
-			case a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "L" || a.name == "P")), m.searching && a.key.Text != "":
+			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab == tabImport && (a.name == "L" || a.name == "P")):
 			default:
 				add(true, a.key, a.name, a.text)
 			}
 			if a.name == "Enter" {
-				add(m.searching || m.query != "", escKey, "Esc", i18n.T("clear"))
+				add(!m.searching && m.query != "", escKey, "Esc", i18n.T("clear"))
 			}
-		}
-		if _, selected := m.selected(); selected {
-			add(m.searching, tea.KeyPressMsg{Code: tea.KeyF2}, "F2", i18n.T("menu of the selected row"))
 		}
 		add(m.searching, tabKey, "Tab", i18n.T("view"))
 		if !m.searching {

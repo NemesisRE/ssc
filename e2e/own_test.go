@@ -90,8 +90,7 @@ func TestMoveEntries(t *testing.T) {
 	dir, config, work := ownConfig(t)
 	term := openSSC(t, dir, config, offline)
 	term.sees("web02")
-	term.send("s", "web0", "\x1bOQ") // F2
-	term.sees("move to the files of ssc")
+	term.send("s", "web0", enter)
 	term.send("v")
 	term.sees("Move to the files of ssc", "Only web01.example.com")
 	term.pick("All that this view shows now (2)")
