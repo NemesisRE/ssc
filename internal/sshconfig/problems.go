@@ -36,6 +36,8 @@ const (
 	ResolveFailed Kind = "resolve-failed"
 	// AliasDiffers is a host whose names lead to different settings.
 	AliasDiffers Kind = "alias-differs"
+	// NameTwice is a name in two entries with different addresses.
+	NameTwice Kind = "name-twice"
 	// ShortNamesDiffer means that short names miss settings of their full names.
 	ShortNamesDiffer Kind = "short-names-differ"
 	// JumpLoop is a jump host that ssh would reach through itself.

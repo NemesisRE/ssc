@@ -206,7 +206,7 @@ func TestClean(t *testing.T) {
 }
 
 func TestEveryKindHasText(t *testing.T) {
-	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, ShortNamesDiffer, JumpLoop, IncludeLate} {
+	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, NameTwice, ShortNamesDiffer, JumpLoop, IncludeLate} {
 		if (Problem{Kind: k}).Message() == string(k) {
 			t.Errorf("no text for %s", k)
 		}
@@ -257,5 +257,34 @@ func TestIsLocalUser(t *testing.T) {
 	}
 	if !IsLocalUser(s.User) || IsLocalUser(s.User+"x") || IsLocalUser("") {
 		t.Errorf("wrong answer for %q", s.User)
+	}
+}
+
+func TestAliases(t *testing.T) {
+	cfg := load(t, write(t, t.TempDir(), "config", `
+Host 192.0.2.7 test.example.com test t test_example
+  HostName test.example.com
+Host web shared
+  HostName 192.0.2.1
+Host db shared
+  HostName 192.0.2.2
+Host shared
+  HostName 192.0.2.3
+Host web
+  User options-only
+Host WEB
+  HostName 192.0.2.1
+`))
+	hosts, twice := cfg.findHosts()
+	var got []string
+	for _, h := range hosts {
+		got = append(got, strings.Join(h.Names(), ","))
+	}
+	want := []string{"db", "test,t,test_example,test.example.com,192.0.2.7", "web,shared"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("hosts = %q, want %q", got, want)
+	}
+	if len(twice) != 2 || twice[0].Subject != "shared" || twice[0].Line != 6 || !strings.HasSuffix(twice[0].Detail, "config:4") || twice[1].Line != 8 {
+		t.Errorf("problems %+v", twice)
 	}
 }

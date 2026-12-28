@@ -26,6 +26,8 @@ func (p Problem) Message() string {
 		return i18n.Tf("ssh cannot use %q: %s", p.Subject, p.Detail)
 	case AliasDiffers:
 		return i18n.Tf("%s and %s are the same host, but ssh uses different values: %s", p.Subject, p.Detail, strings.Join(p.Suggestions, ", "))
+	case NameTwice:
+		return i18n.Tf("two hosts have the name %s, ssh always takes the first entry: %s", p.Subject, p.Detail)
 	case ShortNamesDiffer:
 		return i18n.Tf("these names miss settings that ssh uses for their full names: %s", p.Subject)
 	case JumpLoop:
@@ -52,6 +54,8 @@ func (p Problem) Advice() []string {
 			i18n.T("set HostName to the full name in the Host block"),
 			i18n.T("if a general Host * sets the value, write Match final all in its place"),
 		}
+	case NameTwice:
+		return []string{i18n.Tf("remove %s from one of the two Host lines", p.Subject)}
 	case JumpLoop:
 		return []string{i18n.Tf("set ProxyJump none for %s, before the pattern that sets the jump host", p.Subject)}
 	case ShortNamesDiffer:

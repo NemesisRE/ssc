@@ -96,6 +96,7 @@ func (m *model) importKnown() (have map[string]bool, own []importRow) {
 	list, file := m.targetHosts(), m.target() == fileTarget
 	for _, h := range list.Hosts {
 		add(h.Name, h.Address)
+		add(h.Aliases...)
 	}
 	for _, j := range list.JumpHosts {
 		add(j.Name, j.Address)

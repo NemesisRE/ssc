@@ -2,7 +2,10 @@ package sshconfig
 
 import (
 	"cmp"
+	"math"
+	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,24 +23,49 @@ func (h Host) Names() []string { return append([]string{h.Name}, h.Aliases...) }
 // Hosts returns every concrete host. A host that appears in several blocks is
 // listed once, at the place where it appears first.
 func (c *Config) Hosts() []Host {
+	hosts, _ := c.findHosts()
+	return hosts
+}
+
+// findHosts also reports names that lead to another machine than their entry
+// says, because an earlier entry has them as well.
+func (c *Config) findHosts() ([]Host, []Problem) {
 	var out []Host
+	var twice []Problem
+	var address []string      // the fixed HostName of each host in out
 	index := map[string]int{} // lower-case name -> position in out
 	for _, b := range c.Blocks {
 		if b.Match {
 			continue
 		}
+		fixed, _ := b.Option("HostName")
+		if strings.Contains(fixed, "%h") {
+			fixed = ""
+		}
 		for _, names := range groupNames(b) {
 			at := -1
-			for _, n := range names {
-				if i, ok := index[strings.ToLower(n)]; ok {
-					at = i
-					break
+			names = slices.DeleteFunc(names, func(n string) bool {
+				i, ok := index[strings.ToLower(n)]
+				if ok && fixed != "" && address[i] != "" && !strings.EqualFold(fixed, address[i]) {
+					twice = append(twice, Problem{
+						Kind: NameTwice, Severity: Warning, File: b.File, Line: b.Line,
+						Subject: n, Detail: out[i].File + ":" + strconv.Itoa(out[i].Line),
+					})
+					return true
 				}
+				if ok && at < 0 {
+					at = i
+				}
+				return false
+			})
+			if len(names) == 0 {
+				continue
 			}
 			if at < 0 {
-				out = append(out, Host{File: b.File, Line: b.Line})
+				out, address = append(out, Host{File: b.File, Line: b.Line}), append(address, "")
 				at = len(out) - 1
 			}
+			address[at] = cmp.Or(address[at], fixed)
 			for _, n := range names {
 				key := strings.ToLower(n)
 				if _, ok := index[key]; !ok {
@@ -49,13 +77,13 @@ func (c *Config) Hosts() []Host {
 	}
 	for i := range out {
 		names := out[i].Aliases
-		slices.SortStableFunc(names, compareNames)
+		SortNames(names)
 		out[i].Name, out[i].Aliases = names[0], names[1:]
 	}
 	slices.SortStableFunc(out, func(a, b Host) int {
 		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	return out
+	return out, twice
 }
 
 // Patterns returns the blocks that name no concrete host at all.
@@ -121,10 +149,20 @@ func IsName(p string) bool {
 // Machines tells how many different hosts a block names.
 func (b Block) Machines() int { return len(groupNames(b)) }
 
-// compareNames puts short names before FQDNs and shorter before longer ones.
-func compareNames(a, b string) int {
-	return cmp.Or(
-		cmp.Compare(strings.Count(a, "."), strings.Count(b, ".")),
-		cmp.Compare(len(a), len(b)),
-	)
+// SortNames puts the name to show first. That is the first one without a dot, in
+// the order of the config, then full names, the short ones first, and at last IP
+// addresses.
+func SortNames(names []string) {
+	rank := func(n string) int {
+		if _, err := netip.ParseAddr(n); err == nil {
+			return math.MaxInt
+		}
+		return strings.Count(n, ".")
+	}
+	slices.SortStableFunc(names, func(a, b string) int {
+		if c := cmp.Compare(rank(a), rank(b)); c != 0 || rank(a) == 0 {
+			return c
+		}
+		return cmp.Compare(len(a), len(b))
+	})
 }

@@ -140,7 +140,7 @@ func TestWriteTeamList(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "● everybody their own") || !strings.Contains(s, "○ me") || strings.Contains(m.form.preview.Preview, "User me") {
 		t.Errorf("no choice of the user:\n%s", s)
 	}
-	typed(m, "tab", "tab", "tab", "right")
+	typed(m, "tab", "tab", "tab", "tab", "right")
 	if m.form.preview == nil || !strings.Contains(m.form.preview.Preview, "User me") {
 		t.Error("the chosen user must go along")
 	}
@@ -168,7 +168,7 @@ func TestWriteTeamList(t *testing.T) {
 	if m.form == nil {
 		t.Fatalf("no form, status %q", m.status)
 	}
-	typed(m, "tab", "tab", "nobody")
+	typed(m, "tab", "tab", "tab", "nobody")
 	if !strings.Contains(m.form.err, "nobody") {
 		t.Errorf("an unknown jump host must be reported: %q", m.form.err)
 	}
