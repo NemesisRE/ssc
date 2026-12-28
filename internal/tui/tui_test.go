@@ -59,6 +59,10 @@ func press(m *model, keys ...string) (cmd tea.Cmd) {
 		"right": tea.KeyRight,
 	}
 	for _, k := range keys {
+		if letter, ok := strings.CutPrefix(k, "ctrl+"); ok {
+			_, cmd = m.Update(tea.KeyPressMsg{Code: rune(letter[0]), Mod: tea.ModCtrl})
+			continue
+		}
 		if code, ok := special[k]; ok {
 			_, cmd = m.Update(tea.KeyPressMsg{Code: code})
 			continue

@@ -295,6 +295,15 @@ func teamTitle() string { return i18n.T("Team lists") }
 
 func (m *model) teamMenu() *menu {
 	d := &menu{title: teamTitle(), help: i18n.T("Enter shows changes, n new, e edit, r refresh, l log in, d stop using, Esc closes")}
+	// g opens this menu, so gg leads to the first row, as in Vim.
+	d.other = func(name string) (tea.Cmd, bool) {
+		if name != "g" {
+			return nil, false
+		}
+		m.menu = nil
+		m.move(-m.rowCount())
+		return nil, true
+	}
 	add := menuKey{key: 'n', text: i18n.T("new"), run: func(int) { m.askTeamList() }}
 	if len(m.team.lists) == 0 {
 		d.help = i18n.T("n new, Esc closes")

@@ -321,9 +321,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.promptKey(msg, name)
 	}
 	switch name {
-	case "up":
+	case "up", "ctrl+p":
 		m.move(-1)
-	case "down":
+	case "down", "ctrl+n":
 		m.move(1)
 	case "pgup":
 		m.move(-m.rowsHeight())
@@ -364,9 +364,17 @@ func (m *model) command(name string) tea.Cmd {
 		m.move(-1)
 	case "j":
 		m.move(1)
-	case "home":
+	case "ctrl+u":
+		m.move(-max(1, m.rowsHeight()/2))
+	case "ctrl+d":
+		m.move(max(1, m.rowsHeight()/2))
+	case "ctrl+b":
+		m.move(-m.rowsHeight())
+	case "ctrl+f":
+		m.move(m.rowsHeight())
+	case "home": // also gg, see teamMenu
 		m.move(-m.rowCount())
-	case "end":
+	case "end", "G":
 		m.move(m.rowCount())
 	case "s", "/":
 		m.searching = true

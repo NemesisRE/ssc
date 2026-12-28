@@ -122,6 +122,15 @@ func (d *menu) step(delta int) {
 	}
 }
 
+// menuPage is how many entries PgUp and PgDn skip in a menu.
+const menuPage = 10
+
+func (d *menu) steps(n int) {
+	for range max(n, -n) {
+		d.step(n / max(n, -n))
+	}
+}
+
 func (m *model) menuKey(name string) tea.Cmd {
 	if m.menu.other != nil {
 		if cmd, known := m.menu.other(name); known {
@@ -146,10 +155,18 @@ func (m *model) menuKey(name string) tea.Cmd {
 		}
 	}
 	switch name {
-	case "up", "k":
+	case "up", "k", "ctrl+p":
 		m.menu.step(-1)
-	case "down", "j":
+	case "down", "j", "ctrl+n":
 		m.menu.step(1)
+	case "pgup", "ctrl+u", "ctrl+b":
+		m.menu.steps(-menuPage)
+	case "pgdown", "ctrl+d", "ctrl+f":
+		m.menu.steps(menuPage)
+	case "home":
+		m.menu.steps(-len(m.menu.items))
+	case "end", "G":
+		m.menu.steps(len(m.menu.items))
 	case "esc", "q":
 		return m.closeMenu()
 	case "enter", "space":
@@ -190,9 +207,9 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	switch name {
 	case "esc":
 		m.prompt = nil
-	case "up":
+	case "up", "ctrl+p":
 		p.step(-1)
-	case "down":
+	case "down", "ctrl+n":
 		p.step(1)
 	case "enter":
 		if p.picked >= 0 {

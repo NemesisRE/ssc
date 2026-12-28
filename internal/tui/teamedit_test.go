@@ -112,3 +112,39 @@ func TestRareViews(t *testing.T) {
 		t.Errorf("Tab leads to %d, want %d", m.tab, tabCheck)
 	}
 }
+
+func TestVimMoves(t *testing.T) {
+	m := start(t, 130, 13) // fewer rows than hosts
+	last := m.rowCount() - 1
+	half := max(1, m.rowsHeight()/2)
+	for _, step := range []struct {
+		keys string
+		want int
+	}{
+		{"j", 1},
+		{"k", 0},
+		{"G", last},
+		{"g g", 0},
+		{"ctrl+d", min(last, half)},
+		{"ctrl+u", 0},
+		{"ctrl+f", min(last, m.rowsHeight())},
+		{"ctrl+b", 0},
+		{"ctrl+n", 1},
+		{"ctrl+p", 0},
+	} {
+		if press(m, strings.Fields(step.keys)...); m.cursor[tabHosts] != step.want || m.menu != nil {
+			t.Errorf("%s leads to row %d, want %d", step.keys, m.cursor[tabHosts], step.want)
+		}
+	}
+	press(m, "s", "j", "ctrl+n")
+	if m.query != "j" {
+		t.Errorf("letters are text in the search, got %q", m.query)
+	}
+	press(m, "esc", ",")
+	if press(m, "G"); m.menu.cursor == 0 {
+		t.Error("G must lead to the end of a menu")
+	}
+	if press(m, "ctrl+b", "ctrl+b"); m.menu.cursor > 1 {
+		t.Errorf("entry %d, want the first one", m.menu.cursor)
+	}
+}

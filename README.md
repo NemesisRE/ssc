@@ -60,7 +60,10 @@ ssc help list   # explain a command, the same as ssc list --help
 
 | Key | Action |
 | :--- | :--- |
-| `↑` `↓` | Select |
+| `↑` `↓`, or as in Vim `k` `j` | Select |
+| `Home` `End`, or `gg` `G` | First or last row |
+| `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
+| `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `Enter` | Connect |
 | `s` | Search, `Esc` clears it |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check |
