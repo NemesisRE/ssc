@@ -137,7 +137,13 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 		t.Errorf("the question %q has to be a dialog that begins with its harmless answer", d.title)
 	}
 	b := m.menuBox(d)
-	if d.dialog || d.info {
+	if d.wizard { // like the forms between its steps
+		_, y, _, height := m.formArea()
+		if b.y != y-1 || b.rows+b.note+len(b.foot)+1 != height {
+			t.Errorf("%v: the step %q has another place or height than the forms", size, d.title)
+		}
+	}
+	if d.dialog || d.info || d.wizard {
 		if left, right := b.x, m.width-b.x-b.width-4; max(left-right, right-left) > 1 {
 			t.Errorf("%v: %q is not in the middle", size, d.title)
 		}

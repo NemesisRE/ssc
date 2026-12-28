@@ -10,7 +10,8 @@ computers. You see what changes before it is used, and the hosts also work with 
 create a new one, where it is, its address, which lists or hosts, and an overview. ssc
 checks at once whether it can read the place, and for a new list also whether it can write
 there. Nothing changes before you agree to the overview, and `Esc` goes back one step
-without losing what you have entered.
+without losing what you have entered. `Space` selects lists and hosts, and `Enter` goes on
+with them.
 
 The list is a YAML file in a Git repository such as one on GitLab or GitHub, on a jump
 host, or on this computer:

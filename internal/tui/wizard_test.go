@@ -69,8 +69,27 @@ func TestWizardCreatesList(t *testing.T) {
 	typed(m, "enter", "enter")
 	wantTitle(t, m, "Which hosts?")
 	typed(m, "enter")
-	if m.tab != tabExport || m.target() != newTarget || m.rowCount() != 2 {
-		t.Fatalf("no choice of hosts:\n%s", screen(m))
+	wantTitle(t, m, "Select the hosts")
+	if s := screen(m); m.tab != tabHosts || !strings.Contains(s, "0 of 2 selected") {
+		t.Fatalf("no choice of hosts:\n%s", s)
+	}
+	checkPlaces(t, m, nil)
+	typed(m, "enter")
+	if wantTitle(t, m, "Select the hosts"); !strings.Contains(m.status, "Nothing is selected") {
+		t.Errorf("status %q", m.status)
+	}
+	// All keys are text while searching. Enter keeps what was found, and Esc clears it.
+	typed(m, "s", "q", "a")
+	if s := screen(m); !strings.Contains(s, "Search: qa") || !strings.Contains(s, "no host fits") {
+		t.Errorf("the search:\n%s", s)
+	}
+	typed(m, "backspace", "backspace", "d", "b", "enter", "a")
+	if s := screen(m); !strings.Contains(s, "● db01") || strings.Contains(s, "web01.example.com  gate") {
+		t.Errorf("only what was found:\n%s", s)
+	}
+	typed(m, "a", "esc")
+	if s := screen(m); !strings.Contains(s, "0 of 2 selected") || !strings.Contains(s, "○ web01.example.com  gate") {
+		t.Errorf("everything again:\n%s", s)
 	}
 	typed(m, "esc") // back to the question, and in again
 	wantTitle(t, m, "Which hosts?")
@@ -93,7 +112,7 @@ func TestWizardCreatesList(t *testing.T) {
 	if own, err := config.Load(m.settings); err != nil || len(own.TeamLists) != 1 || own.TeamLists[0].File != file {
 		t.Errorf("settings: %+v, %v", own.TeamLists, err)
 	}
-	if m.wizard != nil || m.tab == tabExport {
+	if m.wizard != nil {
 		t.Error("the wizard is over")
 	}
 
@@ -189,16 +208,21 @@ func TestWizardRepository(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "infra.yaml  (1 jump hosts, 1 hosts)") || !strings.Contains(s, `unknown name "nme"`) {
 		t.Fatalf("the lists:\n%s", s)
 	}
-	typed(m, "end", "up", "enter")
+	checkPlaces(t, m, nil)
+	typed(m, "enter")
 	wantTitle(t, m, "Which lists") // nothing is selected
-	typed(m, "home", "enter", "down", "enter", "end", "up", "enter")
+	typed(m, "home", " ", "down", " ", "enter")
 	wantTitle(t, m, "Use these lists? customer1, customer2")
 	if s := screen(m); !strings.Contains(s, "+ inner: inner.example.com (*.example.net), from infra.yaml") || strings.Contains(s, "ns1") {
 		t.Fatalf("where the jump host comes from:\n%s", s)
 	}
 	typed(m, "esc")
 	wantTitle(t, m, "Which lists")
-	typed(m, "end", "up", "enter", "down", "enter")
+	typed(m, "n")
+	wantTitle(t, m, "Name of the list")
+	typed(m, "esc")
+	wantTitle(t, m, "Which lists")
+	typed(m, "enter", "down", "enter")
 	if len(m.team.lists) != 2 || !strings.Contains(m.status, "In use now: customer1, customer2") {
 		t.Fatalf("status %q", m.status)
 	}
@@ -228,7 +252,7 @@ func TestWizardRepository(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "Also add a pipeline for GitLab") || strings.Contains(s, "GitHub") || !strings.Contains(s, "for a review") {
 		t.Fatalf("the overview:\n%s", s)
 	}
-	typed(m, "end", "enter")
+	typed(m, "end", " ")
 	if s := screen(m); !strings.Contains(s, "● Also add a pipeline") || !strings.Contains(s, ".gitlab-ci.yml checks all lists") {
 		t.Fatalf("the pipeline:\n%s", s)
 	}

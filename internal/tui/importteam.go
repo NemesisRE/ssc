@@ -28,8 +28,6 @@ func (m *model) target() string {
 	switch {
 	case !m.exporting:
 		return ""
-	case m.exportTarget == newTarget && m.wizard != nil:
-		return newTarget
 	case m.targetList() < 0:
 		return fileTarget
 	}
@@ -62,8 +60,6 @@ func (m *model) targetName() string {
 	switch t := m.target(); t {
 	case fileTarget:
 		return i18n.T("file")
-	case newTarget:
-		return i18n.T("new list")
 	default:
 		return sshconfig.Clean(t)
 	}
@@ -95,9 +91,6 @@ func (m *model) askTarget() {
 			return m.pickFor(true, name)
 		}})
 	}
-	if m.target() == newTarget {
-		add(newTarget, i18n.T("the new list"))
-	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
 	for _, l := range m.team.lists {
 		if l.known() { // otherwise nobody knows what it lacks
@@ -119,14 +112,14 @@ func (m *model) rescanImports() tea.Cmd {
 
 // importKnown returns the names that the target has already, in lower case, and
 // the hosts of the user's config that it lacks.
-func (m *model) importKnown() (have map[string]bool, own []importRow) {
+func (m *model) importKnown(target string) (have map[string]bool, own []importRow) {
 	have = map[string]bool{}
 	add := func(names ...string) {
 		for _, n := range names {
 			have[strings.ToLower(n)] = true
 		}
 	}
-	if m.target() == "" {
+	if target == "" {
 		for i, h := range m.survey.Hosts {
 			add(m.survey.Settings[i].HostName)
 			add(h.Names()...)
@@ -136,7 +129,7 @@ func (m *model) importKnown() (have map[string]bool, own []importRow) {
 		}
 		return have, nil
 	}
-	list, file := m.targetHosts(), m.target() == fileTarget
+	list, file := m.targetHosts(target), target == fileTarget
 	for _, h := range list.Hosts {
 		add(h.Name, h.Address)
 		add(h.Aliases...)
@@ -186,9 +179,9 @@ func rank(r importRow) int {
 	return 1
 }
 
-// targetHosts is what the target has already.
-func (m *model) targetHosts() team.List {
-	if m.target() == newTarget {
+// targetHosts is what a target has already.
+func (m *model) targetHosts(target string) team.List {
+	if target == newTarget {
 		return team.List{}.Near(m.wizard.found.Files)
 	}
 	if at := m.targetList(); at >= 0 {
@@ -201,10 +194,10 @@ func (m *model) targetHosts() team.List {
 // notes are the hosts that had to be left out. others reports whether a host has
 // a user that is not the local one. Such a user can be personal, so it only goes
 // along if users says so.
-func (m *model) chosen(users bool) (add team.Additions, notes []string, others bool) {
-	list := m.targetHosts()
+func (m *model) chosen(rows []importRow, target string, users bool) (add team.Additions, notes []string, others bool) {
+	list := m.targetHosts(target)
 	leave := func(err error) { notes = append(notes, "× "+oneLine(err.Error())) }
-	for _, r := range m.imports.rows {
+	for _, r := range rows {
 		if !r.picked {
 			continue
 		}
@@ -242,7 +235,7 @@ func (m *model) chosen(users bool) (add team.Additions, notes []string, others b
 
 // publishImport writes the selected hosts to the target, after a yes.
 func (m *model) publishImport(users bool) {
-	add, notes, others := m.chosen(users)
+	add, notes, others := m.chosen(m.imports.rows, m.target(), users)
 	if len(add.Hosts) == 0 {
 		m.say(strings.TrimPrefix(notes[2], "× "), true)
 		return
@@ -260,7 +253,8 @@ func (m *model) publishImport(users bool) {
 	}
 	end := slices.IndexFunc(m.menu.items, func(i menuItem) bool { return i.heading })
 	m.menu.items = slices.Insert(m.menu.items, end, menuItem{
-		label: stateMark(users) + i18n.T("Write users as well, if they differ from the local one"),
+		label:  stateMark(users) + i18n.T("Write users as well, if they differ from the local one"),
+		toggle: true,
 		run: func() tea.Cmd {
 			m.publishImport(!users)
 			m.menu.cursor = end // so that the same key switches back

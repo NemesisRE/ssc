@@ -30,7 +30,10 @@ type menu struct {
 	at     *[2]int        // column and line of the mouse, nil for the usual place
 	dialog bool           // a question, in the middle
 	info   bool           // only to read, there is nothing to choose, also in the middle
+	wizard bool           // one of several steps, in the middle and as large as a form
 	enter  string         // what Enter does, "select" by default
+	esc    string         // what Esc does, if it does not go back
+	next   func() tea.Cmd // Enter goes on with everything that Space has selected
 	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
 }
@@ -56,6 +59,7 @@ type menuItem struct {
 	enter   string  // what Enter does here, if it differs from the menu
 	heading bool    // not selectable
 	cancel  bool    // the same as Esc
+	toggle  bool    // on or off, Space changes it
 	pieces  []piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
@@ -200,7 +204,16 @@ func (m *model) menuKey(name string) tea.Cmd {
 		m.menu.steps(len(m.menu.items))
 	case "esc", "q":
 		return m.closeMenu()
-	case "enter", "space":
+	case "enter":
+		if d := m.menu; d.next != nil {
+			cmd := d.next()
+			if m.menu != d {
+				m.leadsBack(d)
+			}
+			return cmd
+		}
+		return m.choose()
+	case "space":
 		return m.choose()
 	}
 	return nil
@@ -344,7 +357,7 @@ func (m *model) menuBox(d *menu) menuBox {
 		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, piecesWidth(it.pieces))
 	}
 	full := b.width
-	centered := d.dialog || d.info
+	centered := d.dialog || d.info || d.wizard
 	list := !centered && d.at == nil
 	most := max(1, m.width-6)
 	switch {
@@ -352,6 +365,12 @@ func (m *model) menuBox(d *menu) menuBox {
 		b.width = menuWidth
 	case centered:
 		b.width = max(b.width, menuWidth)
+	}
+	if d.wizard {
+		_, _, width, _ := m.formArea()
+		if b.width, most = width, max(1, m.width-4); d.dialog {
+			b.width = max(b.width, full)
+		}
 	}
 	b.foot = m.foot(min(max(b.width, 30), most))
 	for _, l := range b.foot {
@@ -375,6 +394,10 @@ func (m *model) menuBox(d *menu) menuBox {
 	if b.rows > room || list {
 		b.rows, b.note = room-1, 1
 	}
+	_, formY, _, formHeight := m.formArea()
+	if d.wizard {
+		b.rows, b.note = formHeight-2-len(b.foot), 1
+	}
 	b.rows = max(1, b.rows)
 	// Show the heading above the first item as well.
 	if d.cursor >= b.rows {
@@ -386,6 +409,9 @@ func (m *model) menuBox(d *menu) menuBox {
 	b.y = m.height - height // right above the last line, where the prompt is
 	if centered {
 		b.x, b.y = (m.width-b.width-4)/2, (m.height-1-height+1)/2
+	}
+	if d.wizard {
+		b.y = formY - 1
 	}
 	if d.at != nil { // beside the mouse, but completely visible
 		b.x = max(0, min(d.at[0], m.width-b.width-4))

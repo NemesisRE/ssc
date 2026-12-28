@@ -63,16 +63,23 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 		return nil
 	}
 	m.imports.scanning = true
-	survey, resolver, ctx, target := m.survey, m.resolver, m.ctx, m.target()
-	have, own := m.importKnown()
+	survey, scan := m.survey, m.collect(m.target(), m.imports)
+	return func() tea.Msg { return importMsg{scan(), survey, quiet} }
+}
+
+// collect returns what reads all sources for a target, and keeps what was selected
+// for it in old.
+func (m *model) collect(target string, old imports) func() imports {
+	resolver, ctx := m.resolver, m.ctx
+	have, own := m.importKnown(target)
 	known, hosts, ansible := m.knownHosts, m.hostsFile, m.own.AnsibleInventory
 	before := map[string]importRow{} // what the user has chosen so far
-	if m.imports.target == target {  // a choice never moves on to another target
-		for _, r := range m.imports.rows {
+	if old.target == target {        // a choice never moves on to another target
+		for _, r := range old.rows {
 			before[strings.ToLower(r.Address)] = r
 		}
 	}
-	return func() tea.Msg {
+	return func() imports {
 		out := imports{target: target, ansible: ansible}
 		var all []inventory.Host
 		add := func(l inventory.List, err error) {
@@ -122,7 +129,7 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 		}
 		slices.SortStableFunc(out.rows, func(a, b importRow) int { return cmp.Compare(rank(a), rank(b)) })
 		out.done = true
-		return importMsg{out, survey, quiet}
+		return out
 	}
 }
 
@@ -152,8 +159,6 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	case "":
 	case fileTarget:
 		text = i18n.Tf("%d hosts can go to a file", len(m.imports.rows))
-	case newTarget:
-		text = i18n.Tf("%d hosts can go into the new list", len(m.imports.rows))
 	default:
 		text = i18n.Tf("%d hosts are missing in the list %s", len(m.imports.rows), t)
 	}
@@ -212,9 +217,6 @@ func (m *model) planImport() tea.Cmd {
 	if len(list) == 0 {
 		m.say(i18n.T("Nothing is selected, the space key does that"), false)
 		return nil
-	}
-	if m.target() == newTarget {
-		return m.contentChosen()
 	}
 	if m.target() != "" {
 		m.publishImport(false)

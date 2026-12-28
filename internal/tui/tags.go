@@ -232,7 +232,6 @@ func (m *model) passesFilter(host int, fields []field) bool {
 func (m *model) filterMenu() *menu {
 	d := &menu{
 		title:  i18n.T("Filter"),
-		enter:  i18n.T("on or off"),
 		stay:   true,
 		reopen: m.filterMenu,
 	}
@@ -255,8 +254,9 @@ func (m *model) filterMenu() *menu {
 				mark = "● "
 			}
 			d.items = append(d.items, menuItem{
-				label: mark + valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
-				run:   func() tea.Cmd { m.toggleFilter(f.key, v); return nil },
+				label:  mark + valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")",
+				toggle: true,
+				run:    func() tea.Cmd { m.toggleFilter(f.key, v); return nil },
 			})
 		}
 	}

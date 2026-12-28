@@ -358,7 +358,6 @@ func (m *model) hints(room int) (line, rest []hint) {
 			}
 			if a.name == "Enter" {
 				add(!m.searching && m.query != "", escKey, "Esc", i18n.T("clear"))
-				add(!m.searching && m.query == "" && m.target() == newTarget, escKey, "Esc", i18n.T("back"))
 			}
 		}
 		add(m.searching, tabKey, "Tab", i18n.T("view"))
@@ -926,8 +925,6 @@ func (m *model) buttons() strip {
 		switch m.target() {
 		case "":
 			add(enter, i18n.Tf("Create %d", len(m.picked())))
-		case newTarget:
-			add(enter, i18n.Tf("Continue with %d", len(m.picked())))
 		default:
 			add(enter, i18n.Tf("Write %d", len(m.picked())))
 		}

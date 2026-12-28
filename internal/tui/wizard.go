@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/edit"
@@ -23,8 +25,8 @@ import (
 // where, access, content and an overview. Nothing is written before the last one. Esc
 // leads one step back, and everything that was entered stays.
 
-// newTarget stands for the list of the wizard while the export view chooses its hosts.
-// No list can have this name.
+// newTarget stands for the list of the wizard, next to the targets of the export. No
+// list can have this name.
 const newTarget = "\x00new"
 
 type place int
@@ -49,8 +51,14 @@ type listWizard struct {
 	files    map[string]bool // the lists of the repository that are selected
 	places   *menu           // the second step
 	access   *menu           // stands for the form of the third step
+	from     *menu           // where the check was started, Esc leads there
 	waiting  *menu           // shown during the check
 	content  *menu           // the question for the hosts of a new list
+	choice   *menu           // the hosts to choose from
+	hosts    imports
+	query    string // what the hosts are searched for
+	search   bool   // the keys go into query
+	picked   bool   // hosts were chosen, so that Esc leads back to them
 	add      team.Additions
 	notes    []string
 	users    bool // write them as well
@@ -62,6 +70,12 @@ type listWizard struct {
 type wizardFoundMsg struct {
 	w     *listWizard
 	found team.Found
+}
+
+// wizardHostsMsg brings the hosts to choose from.
+type wizardHostsMsg struct {
+	w     *listWizard
+	hosts imports
 }
 
 // wizardSavedMsg tells whether the new list could be saved.
@@ -93,28 +107,16 @@ func (m *model) startWizard() {
 			return nil
 		}
 	}
-	m.openMenu(&menu{title: wizardTitle(1, i18n.T("What do you want to do?")), items: []menuItem{
+	m.wizardStep(&menu{title: wizardTitle(1, i18n.T("What do you want to do?")), items: []menuItem{
 		{label: i18n.T("Use a list that exists already"), run: next(false)},
 		{label: "    " + i18n.T("A colleague has given you its address."), heading: true},
 		{label: i18n.T("Create a new list"), run: next(true)},
 		{label: "    " + i18n.T("For your team, or for all your own computers."), heading: true},
-	}})
+	}}, nil)
 }
 
 // endWizard forgets what was entered.
-func (m *model) endWizard() {
-	if m.target() == newTarget {
-		m.imports = imports{scanning: m.imports.scanning}
-		m.exporting = false
-		if m.tab == tabExport {
-			m.tab = m.back
-		}
-	}
-	if m.wizard = nil; m.exportTarget == newTarget {
-		m.exportTarget = ""
-	}
-	delete(m.kept, newTarget)
-}
+func (m *model) endWizard() { m.wizard = nil }
 
 // askPlace is the second step.
 func (m *model) askPlace(w *listWizard) {
@@ -132,7 +134,7 @@ func (m *model) askPlace(w *listWizard) {
 		{label: i18n.T("File on this computer"), run: next(inFile)},
 		{label: "    " + i18n.T("For yourself, or in a folder that others see too."), heading: true},
 	}}
-	m.openMenu(w.places)
+	m.wizardStep(w.places, nil)
 }
 
 // wizardSource is the place that the wizard looks at. It has no name of its own yet.
@@ -209,6 +211,7 @@ func (m *model) askAccess(w *listWizard) tea.Cmd {
 	}
 	f.then = func() tea.Cmd { return m.checkAccess(w) }
 	w.access = &menu{title: f.title, back: w.places, open: func() tea.Cmd { return m.askAccess(w) }}
+	w.from = w.access
 	return m.openForm(f)
 }
 
@@ -232,10 +235,10 @@ func (m *model) checkAddress(w *listWizard) error {
 // checkAccess looks at the place without asking for a login.
 func (m *model) checkAccess(w *listWizard) tea.Cmd {
 	s := m.wizardSource(w)
-	w.waiting = &menu{title: wizardTitle(3, i18n.T("Checking the access …")), dialog: true, back: w.access, items: []menuItem{
+	w.waiting = &menu{title: wizardTitle(3, i18n.T("Checking the access …")), dialog: true, items: []menuItem{
 		backItem(), {heading: true}, {label: wherever(s), heading: true},
 	}}
-	m.openMenu(w.waiting)
+	m.wizardStep(w.waiting, w.from)
 	if w.place == onHost {
 		if err := m.remoteReady(s); err != nil {
 			return func() tea.Msg { return wizardFoundMsg{w, team.Found{Read: err}} }
@@ -288,9 +291,10 @@ func wherever(s team.Source) string {
 	return sshconfig.Clean(cmp.Or(s.Git, s.File, s.SSH+":"+s.Path))
 }
 
-// wizardStep opens the next window. Esc leads to the form of the third step, or to
-// another window.
+// wizardStep opens the next window. All of them have the place and the size of the
+// forms in between. Esc leads to such a form or to another window.
 func (m *model) wizardStep(d, back *menu) {
+	d.wizard = true
 	m.openMenu(d)
 	d.back = back
 }
@@ -311,7 +315,7 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 				d.items = append(d.items, menuItem{label: "  " + sshconfig.Clean(line), heading: true})
 			}
 		}
-		m.wizardStep(d, w.access)
+		m.wizardStep(d, w.from)
 		return nil
 	}
 	login := menuItem{label: i18n.T("Log in and check again"), run: func() tea.Cmd { return m.loginAccess(w) }}
@@ -332,7 +336,7 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 	case w.create && w.found.Write != nil:
 		return ask(i18n.T("ssc cannot write there"), w.found.Write, login)
 	case w.place == inGit && w.create:
-		return m.askNewFile(w, w.access)
+		return m.askNewFile(w, w.from)
 	case w.place == inGit && len(w.found.Files) == 0:
 		return ask(i18n.T("The repository has no lists yet"), nil, change(i18n.T("Create a list in it"), true))
 	case w.place == inGit:
@@ -349,9 +353,10 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 	return nil
 }
 
-// askLists offers the lists of a repository.
+// askLists offers the lists of a repository. As in the import, Space selects and Enter
+// goes on.
 func (m *model) askLists(w *listWizard) {
-	d := &menu{title: wizardTitle(4, i18n.T("Which lists?"))}
+	d := &menu{title: wizardTitle(4, i18n.T("Which lists?")), enter: i18n.T("continue")}
 	d.reopen = func() *menu { m.askLists(w); return m.menu }
 	var free []string
 	for _, f := range w.found.Files {
@@ -372,8 +377,8 @@ func (m *model) askLists(w *listWizard) {
 		default:
 			at := len(d.items)
 			d.items = append(d.items, menuItem{
-				label: stateMark(w.files[f.Path]) + name + "  " + i18n.Tf("(%d jump hosts, %d hosts)", len(f.List.JumpHosts), len(f.List.Hosts)),
-				enter: i18n.T("select or deselect"),
+				label:  stateMark(w.files[f.Path]) + name + "  " + i18n.Tf("(%d jump hosts, %d hosts)", len(f.List.JumpHosts), len(f.List.Hosts)),
+				toggle: true,
 				run: func() tea.Cmd {
 					w.files[f.Path] = !w.files[f.Path]
 					m.askLists(w)
@@ -383,36 +388,32 @@ func (m *model) askLists(w *listWizard) {
 			})
 		}
 	}
-	d.items = append(d.items,
-		menuItem{label: i18n.T("Continue with the selected lists"), run: func() tea.Cmd {
-			var lists []config.TeamList
-			var states []team.List
-			for _, path := range free {
-				if !w.files[path] {
-					continue
-				}
-				t := m.wizardList(w, path, lists...)
-				l, err := t.Source(m.team.dir).Read(m.ctx)
-				if err != nil {
-					m.askLists(w)
-					m.say(oneLine(err.Error()), true)
-					return nil
-				}
-				lists, states = append(lists, t), append(states, l)
+	d.next = func() tea.Cmd {
+		var lists []config.TeamList
+		var states []team.List
+		for _, path := range free {
+			if !w.files[path] {
+				continue
 			}
-			if len(lists) == 0 {
-				m.say(i18n.T("Nothing is selected, the space key does that"), false)
-				m.askLists(w)
-				m.menu.cursor = d.cursor
+			t := m.wizardList(w, path, lists...)
+			l, err := t.Source(m.team.dir).Read(m.ctx)
+			if err != nil {
+				m.say(oneLine(err.Error()), true)
 				return nil
 			}
-			return m.useLists(d, lists, states)
-		}},
-		menuItem{label: i18n.T("Create a new list in this repository"), run: func() tea.Cmd {
-			w.create = true
-			return m.checkAccess(w)
-		}},
-	)
+			lists, states = append(lists, t), append(states, l)
+		}
+		if len(lists) == 0 {
+			m.say(i18n.T("Nothing is selected, the space key does that"), false)
+			return nil
+		}
+		return m.useLists(d, lists, states)
+	}
+	d.keys = []menuKey{{key: 'n', text: i18n.T("new list"), start: func(int) tea.Cmd {
+		w.create, w.from = true, d
+		return m.checkAccess(w)
+	}}}
+	w.create, w.from = false, w.access
 	m.wizardStep(d, w.access)
 }
 
@@ -478,7 +479,7 @@ func (m *model) useLists(back *menu, lists []config.TeamList, states []team.List
 		return cmd
 	}
 	m.menu.items[0] = backItem()
-	m.menu.back = back
+	m.menu.wizard, m.menu.back = true, back
 	return cmd
 }
 
@@ -518,12 +519,14 @@ func (m *model) askNewFile(w *listWizard, back *menu) tea.Cmd {
 func (m *model) askContent(w *listWizard, back *menu) {
 	d := &menu{title: wizardTitle(4, i18n.T("Which hosts?")), items: []menuItem{
 		{label: i18n.T("Choose from your hosts"), run: func() tea.Cmd {
-			cmd := m.show(tabExport)
-			return tea.Batch(cmd, m.pickFor(true, newTarget))
+			w.query, w.search = "", false
+			m.askHosts(w, 0)
+			scan := m.collect(newTarget, w.hosts)
+			return func() tea.Msg { return wizardHostsMsg{w, scan()} }
 		}},
 		{label: "    " + i18n.T("Their jump hosts come along."), heading: true},
 		{label: i18n.T("None yet"), run: func() tea.Cmd {
-			w.add, w.notes, w.others = team.Additions{}, nil, false
+			w.add, w.notes, w.others, w.picked = team.Additions{}, nil, false, false
 			m.askCreate(w)
 			return nil
 		}},
@@ -533,16 +536,125 @@ func (m *model) askContent(w *listWizard, back *menu) {
 	m.wizardStep(d, back)
 }
 
-// contentChosen comes back from the view with the hosts.
-func (m *model) contentChosen() tea.Cmd {
-	w := m.wizard
-	w.add, w.notes, w.others = m.chosen(w.users)
-	if len(w.add.Hosts) == 0 {
-		m.say(strings.TrimPrefix(w.notes[2], "× "), true)
+// askHosts offers the user's own hosts and those that the import finds as well.
+func (m *model) askHosts(w *listWizard, cursor int) {
+	d := &menu{title: wizardTitle(4, i18n.T("Select the hosts")), enter: i18n.T("continue"), cursor: cursor}
+	d.reopen = func() *menu { m.askHosts(w, d.cursor); return m.menu }
+	again := func() { m.askHosts(w, m.menu.cursor) }
+	name, jump, picked := 0, 0, 0
+	for _, r := range w.hosts.rows {
+		name, jump = max(name, ansi.StringWidth(r.Address)), max(jump, ansi.StringWidth(r.settings.ProxyJump))
+		if r.picked {
+			picked++
+		}
+	}
+	var shown []int
+	for i, r := range w.hosts.rows {
+		text := pad(r.Address, name) + "  " + pad(r.settings.ProxyJump, jump) + "  " + strings.Join(r.Sources, ", ")
+		if !strings.Contains(strings.ToLower(text), strings.ToLower(strings.TrimSpace(w.query))) {
+			continue
+		}
+		shown = append(shown, i)
+		d.items = append(d.items, menuItem{label: stateMark(r.picked) + text, toggle: true, run: func() tea.Cmd {
+			w.hosts.rows[i].picked = !r.picked
+			again()
+			return nil
+		}})
+	}
+	// The line for the search is the first one, as in the views.
+	line := i18n.Tf("%d of %d selected", picked, len(w.hosts.rows))
+	switch {
+	case !w.hosts.done:
+		line = i18n.T("Reading your hosts …")
+	case w.search:
+		line += "   " + i18n.Tf("Search: %s", w.query+"▏")
+	case w.query != "":
+		line += "   " + i18n.Tf("Search: %s", w.query)
+	}
+	d.items = slices.Insert(d.items, 0, menuItem{label: line, heading: true}, menuItem{heading: true})
+	if w.hosts.done && len(shown) == 0 {
+		d.items = append(d.items, menuItem{label: noMarker + i18n.T("no host fits"), heading: true})
+	}
+	d.next = func() tea.Cmd {
+		if picked == 0 {
+			m.say(i18n.T("Nothing is selected, the space key does that"), false)
+			return nil
+		}
+		add, notes, others := m.chosen(w.hosts.rows, newTarget, w.users)
+		if len(add.Hosts) == 0 {
+			m.say(strings.TrimPrefix(notes[2], "× "), true)
+			return nil
+		}
+		w.add, w.notes, w.others, w.picked = add, notes, others, true
+		m.askCreate(w)
 		return nil
 	}
-	m.askCreate(w)
-	return nil
+	d.keys = []menuKey{
+		{key: 'a', text: i18n.T("all or none"), run: func(int) {
+			on := slices.ContainsFunc(shown, func(i int) bool { return !w.hosts.rows[i].picked })
+			for _, i := range shown {
+				w.hosts.rows[i].picked = on
+			}
+			m.askHosts(w, d.cursor)
+		}},
+		{key: 's', text: i18n.T("search"), run: func(int) {
+			w.search = true
+			m.askHosts(w, 0)
+		}},
+	}
+	if w.search || w.query != "" {
+		d.esc = i18n.T("clear")
+	}
+	if w.search {
+		d.enter, d.keys = i18n.T("to the list"), nil
+	}
+	d.other = func(key string) (tea.Cmd, bool) {
+		switch {
+		case key == "esc" && (w.search || w.query != ""):
+			w.search, w.query = false, ""
+		case key == "/" && !w.search:
+			w.search = true
+		case !w.search || slices.Contains([]string{"up", "down", "pgup", "pgdown"}, key):
+			return nil, false
+		case key == "enter":
+			w.search = false
+			again()
+			return nil, true
+		default:
+			w.query = editText(w.query, typedKey(key), key)
+		}
+		m.askHosts(w, 0)
+		return nil, true
+	}
+	w.choice = d
+	m.wizardStep(d, w.content)
+}
+
+// typedKey is the key press that a menu only knows by its name.
+func typedKey(name string) tea.KeyPressMsg {
+	if name == "space" {
+		name = " "
+	}
+	if utf8.RuneCountInString(name) != 1 {
+		return tea.KeyPressMsg{}
+	}
+	return tea.KeyPressMsg{Text: name}
+}
+
+// hostsFound shows the hosts, unless the user has gone on in the meantime.
+func (m *model) hostsFound(msg wizardHostsMsg) {
+	w := msg.w
+	for i, r := range msg.hosts.rows { // selected while ssc was reading
+		if at := slices.IndexFunc(w.hosts.rows, func(o importRow) bool { return strings.EqualFold(o.Address, r.Address) }); at >= 0 {
+			msg.hosts.rows[i].picked = w.hosts.rows[at].picked
+		}
+	}
+	if w.hosts = msg.hosts; m.menu != nil && m.menu == w.choice {
+		m.askHosts(w, m.menu.cursor)
+	}
+	if len(w.hosts.errs) > 0 {
+		m.say(strings.Join(w.hosts.errs, "; "), true)
+	}
 }
 
 // askCreate is the last step for a new list. It shows everything that ssc will do.
@@ -592,7 +704,8 @@ func (m *model) askCreate(w *listWizard) {
 				}
 			}
 			d.items = append(d.items, menuItem{
-				label: stateMark(on) + i18n.Tf("Also add a pipeline for %s that checks the lists", p.Kind),
+				toggle: true,
+				label:  stateMark(on) + i18n.Tf("Also add a pipeline for %s that checks the lists", p.Kind),
 				run: again(func() {
 					if w.pipeline = p.Kind; on {
 						w.pipeline = ""
@@ -602,9 +715,9 @@ func (m *model) askCreate(w *listWizard) {
 		}
 	}
 	if w.others {
-		d.items = append(d.items, menuItem{label: stateMark(w.users) + i18n.T("Write users as well, if they differ from the local one"), run: again(func() {
+		d.items = append(d.items, menuItem{toggle: true, label: stateMark(w.users) + i18n.T("Write users as well, if they differ from the local one"), run: again(func() {
 			w.users = !w.users
-			w.add, w.notes, w.others = m.chosen(w.users)
+			w.add, w.notes, w.others = m.chosen(w.hosts.rows, newTarget, w.users)
 		})})
 	}
 	where := wherever(s)
@@ -619,7 +732,11 @@ func (m *model) askCreate(w *listWizard) {
 	for _, line := range slices.Concat(jumps, hosts, w.notes, lines) {
 		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
 	}
-	m.wizardStep(d, w.content)
+	back := w.content
+	if w.picked {
+		back = w.choice
+	}
+	m.wizardStep(d, back)
 }
 
 // createList saves the new list, and adds it to the settings once that has worked.

@@ -21,12 +21,14 @@ most of these rules, also after every step of a test with random keys and clicks
 
 1. **Fixed places.** Menus and lists to choose from open at the bottom left, in one size
    that only a small window reduces. Forms, questions and information open in the middle.
-   Only the menu of a right click opens at the mouse.
+   Only the menu of a right click opens at the mouse. Steps that belong together, such as
+   those for a new list, all have one place and size in the middle.
 2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu, and
    quits if there is none.
 3. **One key, one meaning.** `n` creates, `e` edits, `D` deletes or disconnects, `d` shows
    details. A new action gets a key without a meaning so far, and a line in `meanings` in
    the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.
+   `Space` selects, and `Enter` goes on with everything that is selected.
 4. **Questions look the same.** They start with `Cancel`, which is selected, then comes
    what the question is about.
 5. **`Enter` says what it does.** Keys are named only in the last line, which fits what is
