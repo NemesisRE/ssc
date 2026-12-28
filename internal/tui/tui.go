@@ -250,6 +250,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.imported(msg)
 	case importPlanMsg:
 		return m, m.confirmImport(msg)
+	case movePlanMsg:
+		return m, m.confirmMove(msg)
+	case editedMsg:
+		return m, m.editorClosed(msg)
+	case checkedMsg:
+		return m, m.checked(msg)
 	case planMsg:
 		m.planned(msg)
 	case appliedMsg:
@@ -388,6 +394,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+tab":
 		return m.show(m.nextTab(tabCount - 1))
 	case "enter":
+		if m.searching { // back to the keys for the rows, with what was found
+			m.searching = false
+			return nil
+		}
 		return m.enter()
 	case "esc":
 		if !m.searching && m.query == "" && !m.tab.permanent() {
@@ -469,6 +479,14 @@ func (m *model) command(name string) tea.Cmd {
 	case "C":
 		if m.survey != nil {
 			return m.askSetup()
+		}
+	case "E":
+		if m.survey != nil {
+			return m.openEditor()
+		}
+	case "v":
+		if m.survey != nil {
+			return m.askMove()
 		}
 	case "n", "e", "d":
 		if c, ok := m.selectedConnection(); ok && name == "d" {
@@ -570,6 +588,9 @@ func (m *model) click(x, y int) tea.Cmd {
 	}
 	for _, z := range m.zones() {
 		if y == z.y && x >= z.from && x < z.to {
+			if y != m.bottom().y { // the letter of a button is no text for the search
+				m.searching = false
+			}
 			return z.click()
 		}
 	}

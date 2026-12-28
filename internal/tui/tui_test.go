@@ -97,17 +97,24 @@ func TestSearch(t *testing.T) {
 	if m.rowCount() != 1 || current(m) != "web01_example" {
 		t.Errorf("search for web: %d rows, %q", m.rowCount(), current(m))
 	}
-	if cmd := press(m, "enter"); cmd == nil {
-		t.Error("Enter must connect to the only match")
+	if cmd := press(m, "enter"); cmd != nil || m.searching || m.query != "web" {
+		t.Error("the first Enter must only leave the search line and keep the search")
 	}
-	press(m, "q") // a letter, not "quit", while searching
+	if press(m, "m"); m.menu == nil {
+		t.Error("the keys must work with what was found")
+	}
+	press(m, "esc")
+	if cmd := press(m, "enter"); cmd == nil {
+		t.Error("the second Enter must connect to the only match")
+	}
+	press(m, "s", "q") // a letter, not "quit", while searching
 	if m.query != "webq" {
 		t.Errorf("query = %q", m.query)
 	}
-	if cmd := press(m, "enter"); cmd != nil {
+	if cmd := press(m, "enter", "enter"); cmd != nil {
 		t.Error("Enter without a match must not connect to a hidden host")
 	}
-	press(m, "backspace")
+	press(m, "s", "backspace")
 	if m.rowCount() != 1 {
 		t.Error("backspace must widen the search")
 	}
@@ -649,5 +656,17 @@ func TestOldLookupIsIgnored(t *testing.T) {
 	m.Update(openMsg{turn: 3})
 	if len(m.open.tunnels) != 0 {
 		t.Error("a newer lookup counts")
+	}
+}
+
+func TestButtonsWhileSearching(t *testing.T) {
+	m := start(t, 140, 30)
+	press(m, "s", "w", "e", "b")
+	for _, z := range m.zonesOf(m.buttons()) {
+		m.click(z.from, z.y) // Connect, Edit, Tags
+		if m.query != "web" || m.searching {
+			t.Errorf("query = %q, still typing: %v", m.query, m.searching)
+		}
+		m.menu, m.form, m.prompt, m.searching = nil, nil, nil, true
 	}
 }

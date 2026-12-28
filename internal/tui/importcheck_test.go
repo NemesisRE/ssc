@@ -141,3 +141,24 @@ func TestAutoReachChecksOpenImport(t *testing.T) {
 		t.Error("the setting must turn it off")
 	}
 }
+
+// A new inventory must not get lost if the first scan is still running.
+func TestInventoryWhileScanning(t *testing.T) {
+	m := start(t, 130, 30)
+	scan := m.scanImports(false)
+	if scan == nil {
+		t.Fatal("no scan")
+	}
+	m.own.AnsibleInventory = filepath.Join(t.TempDir(), "inventory")
+	if err := os.WriteFile(m.own.AnsibleInventory, []byte("[web]\nnew01.example.org\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m.scanImports(false) != nil {
+		t.Error("two scans at once")
+	}
+	if cmd := m.imported(scan().(importMsg)); cmd == nil {
+		t.Fatal("the new inventory is not read")
+	} else if m.imported(cmd().(importMsg)); len(m.imports.rows) != 1 {
+		t.Errorf("rows %+v", m.imports.rows)
+	}
+}

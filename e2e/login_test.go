@@ -108,7 +108,7 @@ Host *
 
 	term.send("1", "sweb")
 	term.sees("1 of 3")
-	term.send(enter)
+	term.send(enter, enter)
 	term.sees("[target-reached]")
 	term.send("hello" + enter)
 	term.sees("Connection to web01 closed.", "1 of 3") // code 3 is no error of ssh

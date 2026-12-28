@@ -20,10 +20,12 @@ ssc help list   # explain a command, the same as ssc list --help
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `Enter` | Connect |
-| `s` | Search, `Esc` clears it |
+| `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
 | `x` | [Import and export](lists.md#import-and-export), `Esc` leads back |
 | `n`, `e`, `d` | Create, edit, delete, in every view and for tags |
+| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
+| `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `w` | Create a tunnel through the selected host |
 | `c` | Correct the selected pattern |
 | `f`, `F` | Filter, clear the filter |

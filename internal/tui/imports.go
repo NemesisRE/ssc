@@ -23,6 +23,7 @@ import (
 type imports struct {
 	rows     []importRow
 	target   string // the list that rows were picked for, or ""
+	ansible  string // the inventory that was read
 	known    int    // hosts that are in the config already
 	skipped  int    // entries that cannot be read
 	errs     []string
@@ -71,7 +72,7 @@ func (m *model) scanImports(quiet bool) tea.Cmd {
 		}
 	}
 	return func() tea.Msg {
-		out := imports{target: target}
+		out := imports{target: target, ansible: ansible}
 		var all []inventory.Host
 		add := func(l inventory.List, err error) {
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -128,7 +129,7 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	m.imports = msg.found
 	m.pickReachable() // some have been checked before
 	m.clamp()
-	if msg.survey != m.survey || msg.found.target != m.target() { // something has changed since
+	if msg.survey != m.survey || msg.found.target != m.target() || msg.found.ansible != m.own.AnsibleInventory { // something has changed since
 		return m.scanImports(msg.quiet)
 	}
 	if m.tab != tabImport {

@@ -2,10 +2,13 @@ package sshconfig
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -120,6 +123,43 @@ func ParseOptions(text string) Options {
 	return out
 }
 
+// Answer is what ssh says about one name.
+type Answer struct {
+	Options Options
+	Err     error
+}
+
+// OptionsOfAll asks for all options of many names, a few at a time.
+func (r Resolver) OptionsOfAll(ctx context.Context, names []string) []Answer {
+	out := make([]Answer, len(names))
+	parallel(len(names), func(i int) { out[i].Options, out[i].Err = r.Options(ctx, names[i]) })
+	return out
+}
+
+// Differences lists the options that have other values in now. The order counts,
+// because ssh tries keys one after the other, but not for forwards.
+func (o Options) Differences(now Options) []string {
+	keys := slices.Sorted(maps.Keys(o))
+	for k := range now {
+		if _, ok := o[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	var out []string
+	for _, k := range keys {
+		a, b := slices.Clone(o[k]), slices.Clone(now[k])
+		if strings.HasSuffix(k, "forward") {
+			slices.Sort(a)
+			slices.Sort(b)
+		}
+		if !slices.Equal(a, b) {
+			show := func(v []string) string { return cmp.Or(strings.Join(v, ", "), "-") }
+			out = append(out, k+": "+show(a)+" → "+show(b))
+		}
+	}
+	return out
+}
+
 func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -137,19 +177,23 @@ func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 
 // ResolveAll resolves many hosts, a few at a time, and keeps their order.
 func (r Resolver) ResolveAll(ctx context.Context, hosts []Host) []Settings {
-	workers := max(8, runtime.NumCPU())
 	out := make([]Settings, len(hosts))
-	slots := make(chan struct{}, workers)
+	parallel(len(hosts), func(i int) { out[i] = r.Resolve(ctx, hosts[i].Name) })
+	return out
+}
+
+// parallel calls do with the numbers below n, a few at a time.
+func parallel(n int, do func(int)) {
+	slots := make(chan struct{}, max(8, runtime.NumCPU()))
 	var wg sync.WaitGroup
-	for i, h := range hosts {
+	for i := range n {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			out[i] = r.Resolve(ctx, h.Name)
+			do(i)
 		})
 	}
 	wg.Wait()
-	return out
 }
 
 func parseSettings(s string) Settings {

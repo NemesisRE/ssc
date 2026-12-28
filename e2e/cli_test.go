@@ -27,6 +27,7 @@ func TestMain(m *testing.M) {
 		"ssc": func() {
 			os.Exit(cli.Run(context.Background(), "v0.0.0-test", os.Args[1:], os.Stdout, os.Stderr))
 		},
+		"fake-editor": fakeEditor,
 	})
 }
 
