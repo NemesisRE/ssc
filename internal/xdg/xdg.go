@@ -95,3 +95,6 @@ func WriteFile(path string, data []byte) error {
 	}
 	return os.Rename(tmp.Name(), path)
 }
+
+// ReadFile is os.ReadFile.
+func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
