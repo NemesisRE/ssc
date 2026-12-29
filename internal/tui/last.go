@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -23,13 +22,7 @@ func (m *model) readConnections() {
 // lastTime returns when a host was reached under any of its names.
 func (m *model) lastTime(host int) time.Time {
 	h := m.survey.Hosts[host]
-	last := m.last[strings.ToLower(h.Name)]
-	for _, a := range h.Aliases {
-		if t := m.last[strings.ToLower(a)]; t.After(last) {
-			last = t
-		}
-	}
-	return last
+	return m.last.Last(h.Names()...)
 }
 
 func (m *model) lastConnected(host int) string {

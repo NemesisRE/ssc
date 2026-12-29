@@ -30,9 +30,15 @@ func TestConnections(t *testing.T) {
 
 	for range 2 { // the first call shortens the file
 		got := Connections(path, "/a")
-		if len(got) != 2 || !got["web01"].Equal(recent) || !got["db01"].Equal(old) {
+		if len(got) != 2 || !got.Last("none", "WEB01").Equal(recent) || !got.Last("db01").Equal(old) || !got.Since().Equal(old) {
 			t.Errorf("got %v", got)
 		}
+	}
+	add("/a", "web01.example.com", recent)
+	add("/a", "web01", old) // the clock was wrong
+	got := Connections(path, "/a")
+	if all := got.Times("web01", "web01.example.com", "Web01"); len(all) != 4 || !got.Last("web01").Equal(recent) {
+		t.Errorf("got %v", all)
 	}
 	if info, err := os.Stat(path); err != nil || info.Size() > 1000 {
 		t.Errorf("the file was not shortened: %v, %v", info, err)

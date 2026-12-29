@@ -224,10 +224,22 @@ never sets a tag by itself. To suggest others, list them in the
 suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ```
 
-## Last connected
+## Last connected and activity
 
-ssc shows when you last connected to each host, and `o` sorts by it. To count
-connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:
+ssc shows when you last connected to each host, and `o` sorts by it. The details of a host
+also have its **activity**: the connections of the last year under all of its names, and
+bars that show when they were.
+
+![Details of a host with its activity as bars](images/activity.png)
+
+- **The period grows** with the time since the first connection that ssc knows, up to a
+  year. A bar is one day at first and about a week in a full year. The highest one is the
+  most connections in that time, so compare hosts by their numbers.
+- **Dots** are the time before ssc has counted. A gap is time without any connection.
+- **Little room** makes the bars lower. A small window only shows the last connection.
+
+It only knows connections through ssc, and nobody else sees them: they are never part of a
+shared list. To count connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:
 
 ```bash
 alias ssh='ssc ssh'                    # bash, zsh, fish; in Nushell: alias ssh = ssc ssh

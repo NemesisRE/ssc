@@ -167,7 +167,7 @@ func TestHold(t *testing.T) {
 		t.Errorf("%q: %v\n%s", args, err, out)
 	} else if runtime.GOOS == "windows" {
 		file, _ := state.ConnectionsPath()
-		if last := state.Connections(file, config); last["web01"].IsZero() {
+		if last := state.Connections(file, config); last.Last("web01").IsZero() {
 			t.Errorf("the connection was not remembered: %v, ssh said %s", last, out)
 		}
 	}

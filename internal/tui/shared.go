@@ -20,6 +20,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/state"
 )
 
 // maxGuesses limits how many names ssc asks ssh about.
@@ -57,13 +58,13 @@ func (g *guesses) find(ctx context.Context, survey *sshconfig.Survey, r sshconfi
 }
 
 // guessNames returns names from earlier connections and from known_hosts.
-func guessNames(last map[string]time.Time, knownHosts string) []string {
+func guessNames(last state.Log, knownHosts string) []string {
 	names := make([]string, 0, len(last))
 	for n := range last {
 		names = append(names, n)
 	}
-	slices.SortFunc(names, func(a, b string) int { return last[b].Compare(last[a]) }) // the latest first
-	if data, err := os.ReadFile(knownHosts); err == nil {                             //nolint:gosec // the user's own file
+	slices.SortFunc(names, func(a, b string) int { return last.Last(b).Compare(last.Last(a)) }) // the latest first
+	if data, err := os.ReadFile(knownHosts); err == nil {                                       //nolint:gosec // the user's own file
 		for _, h := range inventory.KnownHosts(data, "").Hosts {
 			names = append(names, h.Address)
 		}

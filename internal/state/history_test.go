@@ -91,7 +91,7 @@ func TestLongConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if got := Connections(path, "/a"); !got["old"].Equal(start) || !got["web01"].Equal(events[len(events)-1].At) {
+		if got := Connections(path, "/a"); !got.Last("old").Equal(start) || !got.Last("web01").Equal(events[len(events)-1].At) {
 			t.Errorf("got %v", got)
 		}
 	}

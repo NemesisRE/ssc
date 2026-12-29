@@ -742,7 +742,17 @@ func (m *model) jumpStyle(s sshconfig.Settings) lipgloss.Style {
 // detail returns the lines about the selected row. Its name is the first one, unless the
 // frame has it.
 func (m *model) detail() []string {
-	name, lines := m.describe()
+	// The activity must not push the rest and the buttons out of the window.
+	for _, bars := range []int{3, 2, 1, 0, noActivity} {
+		if lines := m.detailWith(bars); len(lines) < m.rowsHeight() {
+			return lines
+		}
+	}
+	return m.detailWith(1) // something is cut off anyway
+}
+
+func (m *model) detailWith(bars int) []string {
+	name, lines := m.describe(bars)
 	if name != "" && !m.layout().titled {
 		lines = append([]string{draw.Strong.Render(name)}, lines...)
 	} else if len(lines) > 0 && lines[0] == "" {
@@ -752,7 +762,8 @@ func (m *model) detail() []string {
 }
 
 // describe returns the name of the selected row, if it has one, and what is below it.
-func (m *model) describe() (name string, lines []string) {
+// The bars of the activity have so many rows, see activityOf.
+func (m *model) describe(bars int) (name string, lines []string) {
 	title := func(symbol, s string) { lines = append(lines, "", draw.Title(symbol, s, detailMin-detailFrame)) }
 	field := func(name, value string, look lipgloss.Style) {
 		if value != "" {
@@ -781,7 +792,10 @@ func (m *model) describe() (name string, lines []string) {
 		if s.ForwardAgent {
 			field(i18n.T("Agent"), i18n.T("forwarded"), draw.Bad)
 		}
-		field(i18n.T("Last"), m.lastConnected(i), draw.Base)
+		last := m.lastTime(i)
+		if bars == noActivity && !last.IsZero() {
+			field(i18n.T("Last"), recently(last, m.now()), draw.Base)
+		}
 		if text, why, look := m.reachText(m.hostTargets(i)[0]); text != "" {
 			if !m.reach.waiting[h.Name] {
 				mark, _ := m.reachMark(m.hostTargets(i)[0])
@@ -798,6 +812,13 @@ func (m *model) describe() (name string, lines []string) {
 		}
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
+		if bars != noActivity && !last.IsZero() {
+			count, chart := m.activityOf(i, m.detailInner(), bars)
+			title(draw.IconHistory, i18n.T("Activity through ssc"))
+			field(i18n.T("Last"), recently(last, m.now()), draw.Base)
+			field(i18n.T("Connections"), count, draw.Base)
+			lines = append(lines, chart...)
+		}
 		if list := m.tagsOf(i); len(list) > 0 {
 			title(draw.IconTag, i18n.T("Tags"))
 			parts := make([]string, len(list))
@@ -1046,7 +1067,7 @@ func (m *model) renderDetail() []string {
 	}
 	switch {
 	case l.titled:
-		name, _ := m.describe()
+		name, _ := m.describe(0)
 		lines = draw.TitledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, draw.Line)
 	case l.framed:
 		lines = draw.Frame(lines, m.detailInner()+2)
