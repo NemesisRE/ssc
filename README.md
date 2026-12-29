@@ -39,11 +39,17 @@ tunnels:
     host: web01.example.com
     local_port: 3000
     target: localhost:3000
+snippets:
+  - name: disk-free          # run it on many hosts at once
+    command: df -h
 ```
 
 - **Where you want it:** in a Git repository, on a jump host, or in a local file. Use
   several lists at once, your own config always wins.
-- **No surprises:** a new version is used only after you have seen what changes.
+- **More than hosts:** share [tunnels](docs/lists.md#tunnels) and [snippets](docs/snippets.md), too,
+  the commands that you all need now and then. ssc never starts one by itself.
+- **No surprises:** a new version is used only after you have seen what changes, with every
+  new command in full.
 - **Edit together:** create and change lists in ssc. It never overwrites what somebody
   else has saved in the meantime.
 - **Checked in CI:** `ssc check-list hosts.yaml` finds mistakes before others get them.

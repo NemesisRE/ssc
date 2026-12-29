@@ -40,7 +40,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f`, `F` | Filter, clear the filter, also when you clean up and in the archive. It ends with ssc |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
-| `L` | Write the selected host to a list |
+| `L` | Write the selected host, tunnel or snippet to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import and the export |
 | `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
@@ -71,7 +71,7 @@ both, so that you can also log in there. `ssc list` and `ssh` know every entry b
 ## Search
 
 The search looks at names, aliases and addresses, for tunnels also at the port and the
-service. A row fits if it has all words that you type, in any order. Everything else needs
+service, and for snippets at the description and the command. A row fits if it has all words that you type, in any order. Everything else needs
 the name of its column, such as `tag=prod`. Otherwise, a search for a jump host would also
 show every host behind it. The views for patterns, host keys and the check search all columns.
 
@@ -89,7 +89,7 @@ it is.
 
 | Name | Where |
 | :--- | :--- |
-| `host` | The name and the aliases, in every view except snippets and the check |
+| `host` | The name and the aliases, in every view except the check |
 | `state` | Jump hosts, tunnels, sockets and the results of a snippet |
 | `address` | Hosts, jump hosts, import, export, shared lists and the archive |
 | `jump` | Hosts, tunnels, import, export, shared lists and the archive, `jump=none` for a direct connection |

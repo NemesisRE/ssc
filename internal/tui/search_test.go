@@ -39,7 +39,7 @@ func TestSearchGuessesLast(t *testing.T) {
 // Searching for a jump host finds itself, not everything behind it.
 func TestSearchColumns(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabKeys, tabMessages, tabShared, tabList, tabImport} {
+	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabSnippets, tabResults, tabKeys, tabMessages, tabShared, tabList, tabImport} {
 		for name, at := range searchFields(tab) {
 			if at >= len(m.header(tab)) {
 				t.Errorf("%s= has no column in %s", name, m.tabTitles()[tab].name)
@@ -73,5 +73,17 @@ func TestSearchColumns(t *testing.T) {
 	}
 	if count("port=22") == 0 {
 		t.Error("no port")
+	}
+}
+
+// A search for a snippet also finds words of its command, unless it asks for the name.
+func TestSearchSnippets(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	addSnippets(t, m)
+	m.tab = tabSnippets
+	for query, want := range map[string]int{"reboot": 1, "HOME": 1, "host=reboot": 1, "host=HOME": 0, "source=own": 2, "source=list": 0} {
+		if m.query = query; m.rowCount() != want {
+			t.Errorf("%q finds %d instead of %d", query, m.rowCount(), want)
+		}
 	}
 }
