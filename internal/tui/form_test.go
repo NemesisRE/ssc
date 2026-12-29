@@ -488,6 +488,25 @@ func TestAutoReach(t *testing.T) {
 	if got := due(); got != "a b gate open" {
 		t.Errorf("later: %q", got)
 	}
+
+	// The history knows when a host that is down has last answered.
+	m.own.CheckReachability, m.reach.auto = &off, map[string]bool{}
+	m.reach.history = filepath.Join(dir, "reachability.jsonl")
+	m.selectHost("a")
+	answered := now.In(time.Local).Format("2006-01-02 15:04")
+	m.Update(reachMsg{target: m.hostTargets(0)[0].target(), result: reach.Result{State: reach.Up, Server: "x"}, auto: true})
+	now = now.Add(48 * time.Hour)
+	for i := range m.survey.Hosts {
+		result := reach.Result{State: reach.Up, Server: "x"}
+		if m.hostTargets(i)[0].target() == m.hostTargets(0)[0].target() {
+			result = reach.Result{State: reach.Down, Err: reach.ErrNoAnswer}
+		}
+		m.Update(reachMsg{target: m.hostTargets(i)[0].target(), result: result, auto: true})
+	}
+	m.selectHost(m.survey.Hosts[0].Name)
+	if s := screen(m); !strings.Contains(s, "last answered "+answered) {
+		t.Errorf("no last answer %s:\n%s", answered, s)
+	}
 }
 
 func TestKeysMenu(t *testing.T) {

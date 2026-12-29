@@ -3,6 +3,7 @@ package tui
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/team"
@@ -751,6 +753,10 @@ func (m *model) detail() []string {
 			if why != "" {
 				lines = append(lines, dim.Render(sshconfig.Clean(why)))
 			}
+			target := m.hostTargets(i)[0].target()
+			if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
+				lines = append(lines, dim.Render(i18n.Tf("last answered %s", last.In(time.Local).Format("2006-01-02 15:04"))))
+			}
 		}
 		title(iconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
@@ -839,8 +845,8 @@ func (m *model) detail() []string {
 				text = mark + text
 			}
 			field(i18n.T("Reachable"), text, look)
-			if why != "" {
-				lines = append(lines, dim.Render(sshconfig.Clean(why)))
+			for line := range strings.Lines(why) {
+				lines = append(lines, dim.Render(sshconfig.Clean(strings.TrimSpace(line))))
 			}
 		}
 		switch {

@@ -68,7 +68,8 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
-| Last connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
+| Connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
+| When hosts answered and when not | `$XDG_STATE_HOME/ssc/reachability.jsonl` | as above |
 | Known versions of ssc | `$XDG_STATE_HOME/ssc/releases.json` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
