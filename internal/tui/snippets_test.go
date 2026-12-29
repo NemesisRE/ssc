@@ -216,3 +216,43 @@ func TestSharedSnippets(t *testing.T) {
 		t.Errorf("draft %+v", l.work.Snippets)
 	}
 }
+
+// Only one snippet runs at a time, and nobody has to guess what a stop has left behind.
+func TestStoppedRun(t *testing.T) {
+	m, _ := manyModel(t)
+	addSnippets(t, m)
+	someResults(m)
+	if m.askRun(snippetRow{Name: "reboot"}, []string{"web01"}, 0); m.menu != nil || !strings.Contains(m.status, "uptime is still running") {
+		t.Errorf("a second run, status %q", m.status)
+	}
+	typed(m, "Y", "D")
+	if !strings.Contains(m.status, "it may go on") {
+		t.Errorf("status %q", m.status)
+	}
+	lost := result("web05", fleet.Disconnected, 0, "")
+	lost.Reason = "no answer"
+	m.runs.results = append(m.runs.results[:0:0], result("web03", fleet.Stopped, 0, ""), result("web04", fleet.Skipped, 0, ""), lost)
+	m.Update(fleetMsg{run: m.runs.run, ended: true})
+	s := screen(m)
+	for _, want := range []string{"stopped", "not started", "no connection", "no answer"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q is missing:\n%s", want, s)
+		}
+	}
+	for i, g := range m.runs.groups {
+		if g.State == fleet.Stopped {
+			m.showOutput(m.runs.groups[i])
+		}
+	}
+	if s := screen(m); !strings.Contains(s, "You have stopped it.") {
+		t.Errorf("output:\n%s", s)
+	}
+}
+
+func TestLimitText(t *testing.T) {
+	for seconds, want := range map[int]string{1: "1 second", 60: "60 seconds", 90: "90 seconds", 300: "5 minutes"} {
+		if got := limitText(seconds); got != want {
+			t.Errorf("%d: %q", seconds, got)
+		}
+	}
+}

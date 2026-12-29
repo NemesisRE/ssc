@@ -118,3 +118,12 @@ func TestSnippetDiff(t *testing.T) {
 		t.Errorf("%q", lines)
 	}
 }
+
+func TestSnippetTitle(t *testing.T) {
+	a, b := Snippet{Name: "a"}, Snippet{Name: "b"}
+	for want, c := range map[string]SnippetChange{"Add snippet b": {New: &b}, "Remove snippet a": {Old: &a}, "Change snippet a": {Old: &a, New: &b}} {
+		if got := c.Title(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
