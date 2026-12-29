@@ -42,6 +42,18 @@ jobs:
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
+      - name: Lint the code for Windows
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        env:
+          GOOS: windows
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+      - name: Lint the code for macOS
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        env:
+          GOOS: darwin
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
       - name: Check go.mod
         run: go mod tidy -diff
       - name: Check the workflows

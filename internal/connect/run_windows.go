@@ -13,8 +13,7 @@ func Run(program string, args, env []string) (int, error) {
 	cmd := exec.Command(program, args...) //nolint:gosec,noctx // the user's own call
 	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, os.Stdin, os.Stdout, os.Stderr
 	err := cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode(), nil
 	}
 	return 0, err

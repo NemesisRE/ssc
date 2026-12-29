@@ -6,7 +6,7 @@ Read `CONTRIBUTING.md` first; its principles are binding.
 
 ```bash
 go vet ./... && go test ./... && golangci-lint run
-GOOS=windows go vet ./... && GOOS=darwin go vet ./...
+GOOS=windows golangci-lint run && GOOS=darwin golangci-lint run
 ```
 
 The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
