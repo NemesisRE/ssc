@@ -147,7 +147,7 @@ func TestShowURL(t *testing.T) {
 		t.Error(err)
 	}
 	script := "#!/bin/sh\necho \"$*\" > '" + dir + "/said'\nexit 3\n"
-	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte(script), 0o700); err != nil { //nolint:gosec // has to run
+	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := showURL(context.Background(), "http://localhost:1/"); err == nil {
