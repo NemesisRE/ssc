@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/NemesisRE/ssc/internal/natural"
 )
 
 // Survey is a configuration together with what ssh makes of it.
@@ -136,7 +138,7 @@ func (s *Survey) findBastions(ctx context.Context, r Resolver) []Bastion {
 			add(h.Name, 0)
 		}
 	}
-	slices.SortFunc(out, func(a, b Bastion) int { return cmp.Compare(a.Dest, b.Dest) })
+	slices.SortFunc(out, func(a, b Bastion) int { return natural.Compare(a.Dest, b.Dest) })
 	targets := make([]Host, len(out))
 	for i, b := range out {
 		targets[i].Name = b.Dest

@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/state"
 )
 
@@ -26,9 +27,9 @@ func (m *model) sortHosts(rows []int, cells [][]string) {
 		case x == "" || y == "":
 			return strings.Compare(y, x) // the empty one is last
 		case m.descending:
-			return compareFold(y, x)
+			return natural.Compare(y, x)
 		}
-		return compareFold(x, y)
+		return natural.Compare(x, y)
 	})
 }
 

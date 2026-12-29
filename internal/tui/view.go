@@ -322,7 +322,11 @@ func (m *model) searchPieces() []piece {
 		if m.tab == tabHosts {
 			total = len(m.hosts())
 		}
-		out = append(out, piece{text: "   " + i18n.Tf("%d of %d", m.rowCount(), total), style: dim})
+		count := i18n.Tf("%d of %d", m.rowCount(), total)
+		if newSearch(m.query).wrong {
+			count = i18n.T("expression not complete")
+		}
+		out = append(out, piece{text: "   " + count, style: dim})
 	}
 	return out
 }

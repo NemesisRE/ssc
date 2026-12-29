@@ -635,9 +635,10 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 		}
 	}
 	var shown []int
+	find := newSearch(w.query)
 	for i, r := range w.hosts.rows {
 		text := pad(r.Address, name) + "  " + pad(r.settings.ProxyJump, jump) + "  " + strings.Join(r.Sources, ", ")
-		if !strings.Contains(strings.ToLower(text), strings.ToLower(strings.TrimSpace(w.query))) {
+		if !find.finds(r.Address + "\n" + r.settings.ProxyJump + "\n" + strings.Join(r.Sources, ", ")) {
 			continue
 		}
 		shown = append(shown, i)

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/NemesisRE/ssc/internal/natural"
 )
 
 // Host is a machine that is named in the configuration.
@@ -81,7 +83,7 @@ func (c *Config) findHosts() ([]Host, []Problem) {
 		out[i].Name, out[i].Aliases = names[0], names[1:]
 	}
 	slices.SortStableFunc(out, func(a, b Host) int {
-		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		return natural.Compare(a.Name, b.Name)
 	})
 	return out, twice
 }

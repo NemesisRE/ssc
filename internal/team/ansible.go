@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 )
 
 // FromAnsible turns the output of `ansible-inventory --list` into a list. It
@@ -56,7 +57,7 @@ func FromAnsible(r io.Reader) (l List, skipped []error, err error) {
 	l.Version = version
 	for name, list := range found {
 		list = slices.DeleteFunc(list, func(t string) bool { return t == "" })
-		slices.Sort(list)
+		slices.SortFunc(list, natural.Compare)
 		h := Host{Name: name, Tags: list}
 		if v, ok := meta.Hostvars[name]; ok {
 			if v.Host != name {
@@ -73,6 +74,6 @@ func FromAnsible(r io.Reader) (l List, skipped []error, err error) {
 	if len(l.Hosts) == 0 {
 		return List{}, skipped, errors.New(i18n.T("The inventory has no hosts."))
 	}
-	slices.SortFunc(l.Hosts, func(a, b Host) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(l.Hosts, func(a, b Host) int { return natural.Compare(a.Name, b.Name) })
 	return l, skipped, nil
 }
