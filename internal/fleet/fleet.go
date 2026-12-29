@@ -272,9 +272,9 @@ func noWay(t Target, log, output string) bool {
 // The parts that name the host are in the way when hosts with the same problem should get
 // the same text.
 var (
-	where  = regexp.MustCompile(`^(?:ssh: connect to host|banner exchange: Connection to) \S+ port -?\d+: `) // the second one on Windows
-	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \((?:bin=.*, )?pid=\d+\): `)                           // newer versions of ssh name the program
-	closed = regexp.MustCompile(`^(?:ssh_dispatch_run_fatal: )?Connection (?:closed|reset) by |^kex_exchange_identification: |closed by remote host`)
+	where  = regexp.MustCompile(`^(?:ssh: connect to host|banner exchange: Connection to) \S+ port -?\d+: `)                                                                               // the second one on Windows
+	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \((?:bin=.*, )?pid=\d+\): `)                                                                                                         // newer versions of ssh name the program
+	closed = regexp.MustCompile(`^(?:ssh_dispatch_run_fatal: )?Connection (?:closed|reset) by |^kex_exchange_identification: |closed by remote host|^banner exchange: .*: Unknown error$`) // the last one on Windows
 	silent = regexp.MustCompile(`^Connection (?:to|with) .* timed out|^Connection timed out|Operation timed out$`)
 )
 
@@ -286,6 +286,7 @@ func reason(log string) string {
 			last = prefix.ReplaceAllString(l, "")
 		}
 	}
+	broken := closed.MatchString(last)
 	last = where.ReplaceAllString(last, "")
 	switch {
 	case strings.Contains(log, "IDENTIFICATION HAS CHANGED"):
@@ -294,7 +295,7 @@ func reason(log string) string {
 		return i18n.T("the host key is not known yet, connect once to check it")
 	case strings.Contains(last, "Permission denied ("):
 		return i18n.T("the login does not work without a question") + strings.TrimSuffix(last[strings.LastIndex(last, " ("):], ".")
-	case closed.MatchString(last):
+	case broken || closed.MatchString(last):
 		return i18n.T("the host has closed the connection")
 	case silent.MatchString(last):
 		return reach.ErrNoAnswer.Error()
