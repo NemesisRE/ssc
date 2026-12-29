@@ -680,6 +680,7 @@
   "an SSH server answers": "ein SSH-Server antwortet",
   "and %d more": "und %d weitere",
   "another one in %s than in %s, so ssc uses neither": "in %s ein anderer als in %s, daher nimmt ssc keinen davon",
+  "another program is using the file": "ein anderes Programm benutzt die Datei",
   "as its domain says": "wie bei der Domain",
   "back": "zurück",
   "backup in %s": "Backup in %s",
