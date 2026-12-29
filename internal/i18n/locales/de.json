@@ -751,7 +751,6 @@
   "has changed": "hat sich geändert",
   "hidden name": "verborgener Name",
   "host": "Host",
-  "host keys": "Hostschlüssel",
   "if a general Host * sets the value, write Match final all in its place": "falls ein allgemeines Host * den Wert setzt, dort stattdessen Match final all schreiben",
   "in the agent": "im Agent",
   "in use since %s": "in Verwendung seit %s",
