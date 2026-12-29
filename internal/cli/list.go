@@ -7,10 +7,10 @@ import (
 	"text/tabwriter"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // listed is a host in the output for scripts. They depend on it: names stay, new
@@ -58,14 +58,14 @@ func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string
 		}
 	}
 	shared := map[string][]string{}
-	if dir, err := team.DefaultDir(); err == nil {
-		var lists []team.Named
-		for _, t := range own.TeamLists {
+	if dir, err := hostlist.DefaultDir(); err == nil {
+		var lists []hostlist.Named
+		for _, t := range own.Lists {
 			s := t.Source(dir)
 			l, _ := s.Accepted()
 			lists = append(lists, s.Named(l))
 		}
-		for _, h := range team.Combine(lists, func(string) bool { return true }).Hosts {
+		for _, h := range hostlist.Combine(lists, func(string) bool { return true }).Hosts {
 			shared[strings.ToLower(h.Name)] = h.Tags
 		}
 	}
@@ -78,7 +78,7 @@ func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string
 			}
 		}
 		if store != nil {
-			list, _ = team.JoinTags(list, store.Get(h.Names()))
+			list, _ = hostlist.JoinTags(list, store.Get(h.Names()))
 		}
 		return list
 	}

@@ -1,10 +1,10 @@
-// Package team reads lists of hosts that teams share, from Git repositories or
+// Package hostlist reads the lists of hosts that people share, from Git repositories or
 // files, and turns them into one file for ssh.
 //
 // Whoever may change a list could lead others to a foreign jump host. So only
 // checked fields count, never raw options of ssh, and ssc shows every change
 // before it takes it over.
-package team
+package hostlist
 
 import (
 	"cmp"

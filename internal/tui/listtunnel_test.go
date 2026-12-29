@@ -13,7 +13,7 @@ import (
 func tunnelList(t *testing.T, work string) (m *model, dir, list string) {
 	t.Helper()
 	m, dir = realConfig(t, "Include @DIR@/config.d/*\n", work)
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	list = filepath.Join(dir, "hosts.yaml")
 	if err := os.WriteFile(list, []byte(tunnelText), 0o600); err != nil {
 		t.Fatal(err)
@@ -74,10 +74,10 @@ func TestTunnelOfList(t *testing.T) {
 		t.Fatalf("status %q\n%s", m.status, content(t, early))
 	}
 	own, err := config.Load(m.settings)
-	if err != nil || own.TeamLists[0].TunnelPorts["grafana"] != 13000 {
+	if err != nil || own.Lists[0].TunnelPorts["grafana"] != 13000 {
 		t.Fatalf("settings %+v, %v\n%s", own, err, content(t, m.settings))
 	}
-	if m.team.outdated {
+	if m.lists.outdated {
 		t.Error("the files must fit the settings")
 	}
 	typed(m, "e", "enter", "ctrl+u", "enter")
@@ -108,7 +108,7 @@ func TestEditTunnelsOfList(t *testing.T) {
 	}
 	// A host of the own config comes along, but not its user.
 	typed(m, "up", "up", "ctrl+u", "db01", "enter")
-	if row := m.teamRow(m.visible(tabTeam)[m.cursor[tabTeam]]); row.name() != "db" || m.rowCount() != 4 {
+	if row := m.listRow(m.visible(tabList)[m.cursor[tabList]]); row.name() != "db" || m.rowCount() != 4 {
 		t.Fatalf("%d rows, status %q", m.rowCount(), m.status)
 	}
 	if s := screen(m); !strings.Contains(s, "Local port") || !strings.Contains(s, "5432") {

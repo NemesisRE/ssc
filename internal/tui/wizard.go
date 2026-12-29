@@ -16,11 +16,11 @@ import (
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/search"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
@@ -50,7 +50,7 @@ type listWizard struct {
 	file   string // on this computer
 	inRepo string // the file of a new list in the repository
 
-	found    team.Found
+	found    hostlist.Found
 	files    map[string]bool // the lists of the repository that are selected
 	places   *menu           // the second step
 	known    *menu           // places that other lists have already, nil if there are none
@@ -63,7 +63,7 @@ type listWizard struct {
 	query    string // what the hosts are searched for
 	search   bool   // the keys go into query
 	picked   bool   // hosts were chosen, so that Esc leads back to them
-	add      team.Additions
+	add      hostlist.Additions
 	notes    []string
 	users    bool // write them as well
 	others   bool // there are some
@@ -73,7 +73,7 @@ type listWizard struct {
 // wizardFoundMsg brings the answer of the check.
 type wizardFoundMsg struct {
 	w     *listWizard
-	found team.Found
+	found hostlist.Found
 }
 
 // wizardHostsMsg brings the hosts to choose from.
@@ -84,7 +84,7 @@ type wizardHostsMsg struct {
 
 // wizardSavedMsg tells whether the new list could be saved.
 type wizardSavedMsg struct {
-	list   config.TeamList
+	list   config.List
 	ask    *menu // the overview, to try again
 	branch string
 	empty  bool
@@ -97,7 +97,7 @@ func wizardTitle(step int, text string) string {
 
 // startWizard asks what to do.
 func (m *model) startWizard() {
-	if m.settings == "" || m.team.dir == "" {
+	if m.settings == "" || m.lists.dir == "" {
 		m.say(i18n.T("There is no folder for the settings"), true)
 		return
 	}
@@ -143,7 +143,7 @@ func (m *model) askPlace(w *listWizard) {
 
 // folderOf returns the folder of a list, with a separator at its end. A file without
 // one has none.
-func folderOf(t config.TeamList) string {
+func folderOf(t config.List) string {
 	file, separators := t.Path, "/"
 	if t.File != "" {
 		file, separators = t.File, "/"+string(filepath.Separator)
@@ -157,7 +157,7 @@ func (m *model) askKnown(w *listWizard) tea.Cmd {
 	type known struct{ git, host, folder string }
 	var places []known
 	lists := map[known][]string{}
-	for _, t := range m.own.TeamLists {
+	for _, t := range m.own.Lists {
 		k := known{git: t.Git, host: t.SSH}
 		switch {
 		case w.place == inGit && t.Git == "", w.place == onHost && t.SSH == "", w.place == inFile && t.File == "":
@@ -192,11 +192,11 @@ func (m *model) askKnown(w *listWizard) tea.Cmd {
 				w.git, w.access, w.from = k.git, d, d
 				return m.checkAccess(w)
 			case onHost:
-				if w.host != k.host || folderOf(config.TeamList{Path: w.path}) != k.folder {
+				if w.host != k.host || folderOf(config.List{Path: w.path}) != k.folder {
 					w.host, w.path = k.host, k.folder
 				}
 			default:
-				if folderOf(config.TeamList{File: w.file}) != k.folder {
+				if folderOf(config.List{File: w.file}) != k.folder {
 					w.file = k.folder
 				}
 			}
@@ -222,40 +222,40 @@ func (m *model) askKnown(w *listWizard) tea.Cmd {
 }
 
 // wizardSource is the place that the wizard looks at. It has no name of its own yet.
-func (m *model) wizardSource(w *listWizard) team.Source {
-	s := m.wizardList(w, cmp.Or(w.inRepo, team.DefaultPath)).Source(m.team.dir)
+func (m *model) wizardSource(w *listWizard) hostlist.Source {
+	s := m.wizardList(w, cmp.Or(w.inRepo, hostlist.DefaultPath)).Source(m.lists.dir)
 	s.Resolver = m.resolver
 	return s
 }
 
 // wizardList describes a list for the settings. inRepo is its file in a repository.
-func (m *model) wizardList(w *listWizard, inRepo string, taken ...config.TeamList) config.TeamList {
+func (m *model) wizardList(w *listWizard, inRepo string, taken ...config.List) config.List {
 	name := func(address string) string {
-		return team.NameFor(address, func(name string) bool {
-			same := func(t config.TeamList) bool { return strings.EqualFold(t.Name, name) }
-			return slices.ContainsFunc(m.own.TeamLists, same) || slices.ContainsFunc(taken, same)
+		return hostlist.NameFor(address, func(name string) bool {
+			same := func(t config.List) bool { return strings.EqualFold(t.Name, name) }
+			return slices.ContainsFunc(m.own.Lists, same) || slices.ContainsFunc(taken, same)
 		})
 	}
 	switch w.place {
 	case onHost:
-		return config.TeamList{Name: name(w.path), SSH: w.host, Path: w.path}
+		return config.List{Name: name(w.path), SSH: w.host, Path: w.path}
 	case inFile:
 		file := w.file
 		if abs, err := filepath.Abs(inventory.Expand(file)); err == nil && !strings.HasPrefix(file, "~") {
 			file = abs
 		}
-		return config.TeamList{Name: name(file), File: file}
+		return config.List{Name: name(file), File: file}
 	}
-	if inRepo == team.DefaultPath {
-		return config.TeamList{Name: name(w.git), Git: w.git}
+	if inRepo == hostlist.DefaultPath {
+		return config.List{Name: name(w.git), Git: w.git}
 	}
-	return config.TeamList{Name: name(inRepo), Git: w.git, Path: inRepo}
+	return config.List{Name: name(inRepo), Git: w.git, Path: inRepo}
 }
 
 // inUse returns the name under which the settings have a list already.
-func (m *model) inUse(t config.TeamList) string {
-	for _, o := range m.own.TeamLists {
-		if o.Git == t.Git && o.SSH == t.SSH && o.File == t.File && (o.Path == t.Path || t.Git != "" && cmp.Or(o.Path, team.DefaultPath) == cmp.Or(t.Path, team.DefaultPath)) {
+func (m *model) inUse(t config.List) string {
+	for _, o := range m.own.Lists {
+		if o.Git == t.Git && o.SSH == t.SSH && o.File == t.File && (o.Path == t.Path || t.Git != "" && cmp.Or(o.Path, hostlist.DefaultPath) == cmp.Or(t.Path, hostlist.DefaultPath)) {
 			return o.Name
 		}
 	}
@@ -312,7 +312,7 @@ func (m *model) checkAddress(w *listWizard) error {
 	switch {
 	case w.place == inGit && w.git == "":
 		return errors.New(i18n.T("The address of the repository is missing."))
-	case w.place == onHost && (w.host == "" || w.path == "" || strings.HasSuffix(w.path, "/")), w.place == inFile && (w.file == "" || folderOf(config.TeamList{File: w.file}) == w.file):
+	case w.place == onHost && (w.host == "" || w.path == "" || strings.HasSuffix(w.path, "/")), w.place == inFile && (w.file == "" || folderOf(config.List{File: w.file}) == w.file):
 		return errors.New(i18n.T("The name of a file is missing."))
 	}
 	s := m.wizardSource(w)
@@ -334,7 +334,7 @@ func (m *model) checkAccess(w *listWizard) tea.Cmd {
 	m.wizardStep(w.waiting, w.from)
 	if w.place == onHost {
 		if err := m.remoteReady(s); err != nil {
-			return func() tea.Msg { return wizardFoundMsg{w, team.Found{Read: err}} }
+			return func() tea.Msg { return wizardFoundMsg{w, hostlist.Found{Read: err}} }
 		}
 	}
 	write := w.create
@@ -355,17 +355,17 @@ func (m *model) loginAccess(w *listWizard) tea.Cmd {
 			// The connection stays open, so that saving needs no further login.
 			return tea.Exec(&terminal.Program{Cmd: m.control.OpenBastion(m.ctx, b), Detach: true}, func(err error) tea.Msg {
 				if err != nil {
-					return wizardFoundMsg{w, team.Found{Read: err}}
+					return wizardFoundMsg{w, hostlist.Found{Read: err}}
 				}
 				return wizardFoundMsg{w, s.Probe(m.ctx, nil, write)}
 			})
 		}
 	}
-	var found team.Found
+	var found hostlist.Found
 	p := &terminal.Task{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr}
 	p.Do = func(in io.Reader, out, errOut io.Writer) error {
-		found = s.Probe(m.ctx, &team.Terminal{In: in, Out: out, ErrOut: errOut}, write)
-		if _, missing := errors.AsType[*team.MissingError](found.Read); found.Read != nil && !missing {
+		found = s.Probe(m.ctx, &hostlist.Terminal{In: in, Out: out, ErrOut: errOut}, write)
+		if _, missing := errors.AsType[*hostlist.MissingError](found.Read); found.Read != nil && !missing {
 			return found.Read
 		}
 		return found.Write
@@ -380,7 +380,7 @@ func backItem() menuItem {
 }
 
 // wherever is the place of a list for people.
-func wherever(s team.Source) string {
+func wherever(s hostlist.Source) string {
 	return sshconfig.Clean(cmp.Or(s.Git, s.File, s.SSH+":"+s.Path))
 }
 
@@ -418,7 +418,7 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 			return m.checkAccess(w)
 		}}
 	}
-	_, missing := errors.AsType[*team.MissingError](w.found.Read)
+	_, missing := errors.AsType[*hostlist.MissingError](w.found.Read)
 	switch {
 	case w.found.Read != nil && !missing && w.place == inFile:
 		return ask(i18n.T("This is no valid list"), w.found.Read)
@@ -441,7 +441,7 @@ func (m *model) accessChecked(msg wizardFoundMsg) tea.Cmd {
 	case missing:
 		return ask(i18n.T("There is no list yet"), w.found.Read, change(i18n.T("Create it"), true))
 	default:
-		return m.useLists(w.access, []config.TeamList{m.wizardList(w, "")}, []team.List{w.found.List})
+		return m.useLists(w.access, []config.List{m.wizardList(w, "")}, []hostlist.List{w.found.List})
 	}
 	return nil
 }
@@ -478,14 +478,14 @@ func (m *model) askLists(w *listWizard) {
 		}
 	}
 	d.next = func() tea.Cmd {
-		var lists []config.TeamList
-		var states []team.List
+		var lists []config.List
+		var states []hostlist.List
 		for _, path := range free {
 			if !w.files[path] {
 				continue
 			}
 			t := m.wizardList(w, path, lists...)
-			l, err := t.Source(m.team.dir).Read(m.ctx)
+			l, err := t.Source(m.lists.dir).Read(m.ctx)
 			if err != nil {
 				m.say(oneLine(err.Error()), true)
 				return nil
@@ -507,28 +507,28 @@ func (m *model) askLists(w *listWizard) {
 }
 
 // useLists shows what the lists bring, and takes them over after a yes.
-func (m *model) useLists(back *menu, lists []config.TeamList, states []team.List) tea.Cmd {
-	before, names := m.team.lists, make([]string, len(lists))
-	m.team.lists = slices.Clone(before) // as if they were in use already
+func (m *model) useLists(back *menu, lists []config.List, states []hostlist.List) tea.Cmd {
+	before, names := m.lists.all, make([]string, len(lists))
+	m.lists.all = slices.Clone(before) // as if they were in use already
 	for i, t := range lists {
 		names[i] = t.Name
-		m.team.lists = append(m.team.lists, teamList{source: t.Source(m.team.dir), used: states[i], since: m.now()})
+		m.lists.all = append(m.lists.all, sharedList{source: t.Source(m.lists.dir), used: states[i], since: m.now()})
 	}
 	p, all, err := m.planLists(-1, nil)
-	m.team.lists = before
+	m.lists.all = before
 	add := func(accept bool) error {
 		for i, t := range lists {
-			if err := config.AddTeamList(m.settings, t); err != nil {
+			if err := config.AddList(m.settings, t); err != nil {
 				return err
 			}
-			if s := t.Source(m.team.dir); accept {
+			if s := t.Source(m.lists.dir); accept {
 				if err := s.Accept(states[i]); err != nil {
 					return err
 				}
 			}
 		}
 		m.endWizard()
-		m.reloadTeam()
+		m.reloadLists()
 		return nil
 	}
 	if errors.Is(err, edit.ErrNoInclude) { // they wait until ssh can read them
@@ -537,8 +537,8 @@ func (m *model) useLists(back *menu, lists []config.TeamList, states []team.List
 			return nil
 		}
 		for i, t := range lists {
-			at := slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == t.Name })
-			m.team.lists[at].next = &states[i]
+			at := slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == t.Name })
+			m.lists.all[at].next = &states[i]
 		}
 		return m.askSetup()
 	}
@@ -549,7 +549,7 @@ func (m *model) useLists(back *menu, lists []config.TeamList, states []team.List
 			if i == 0 {
 				notes = all.Notes
 			}
-			out = append(out, i18n.Tf("List %s:", lists[i].Name), teamPreview(l, team.List{}, notes), "")
+			out = append(out, i18n.Tf("List %s:", lists[i].Name), listPreview(l, hostlist.List{}, notes), "")
 		}
 		p.Preview = strings.Join(out, "\n")
 	}
@@ -579,7 +579,7 @@ func (m *model) askNewFile(w *listWizard, back *menu) tea.Cmd {
 		have[i] = f.Path
 	}
 	if w.inRepo == "" && len(have) == 0 {
-		w.inRepo = team.DefaultPath
+		w.inRepo = hostlist.DefaultPath
 	}
 	file := newExample(i18n.T("File"), "infra.yaml", w.inRepo)
 	file.note = i18n.T("One file for each topic or customer, such as infra.yaml or customer1.yaml. Its name is also that of the list.")
@@ -590,7 +590,7 @@ func (m *model) askNewFile(w *listWizard, back *menu) tea.Cmd {
 	f.read = func() func() (*edit.Plan, error) {
 		w.inRepo = strings.TrimSpace(file.value())
 		var err error
-		if wrong := team.ValidPath(w.inRepo); wrong != "" {
+		if wrong := hostlist.ValidPath(w.inRepo); wrong != "" {
 			err = errors.New(wrong)
 		} else if slices.Contains(w.found.Paths, w.inRepo) {
 			err = errors.New(i18n.T("The file exists already."))
@@ -615,7 +615,7 @@ func (m *model) askContent(w *listWizard, back *menu) {
 		}},
 		{label: "    " + i18n.T("Their jump hosts come along."), heading: true},
 		{label: i18n.T("None yet"), run: func() tea.Cmd {
-			w.add, w.notes, w.others, w.picked = team.Additions{}, nil, false, false
+			w.add, w.notes, w.others, w.picked = hostlist.Additions{}, nil, false, false
 			m.askCreate(w)
 			return nil
 		}},
@@ -751,9 +751,9 @@ func (m *model) hostsFound(msg wizardHostsMsg) {
 // askCreate is the last step for a new list. It shows everything that ssc will do.
 func (m *model) askCreate(w *listWizard) {
 	t := m.wizardList(w, w.inRepo)
-	s := t.Source(m.team.dir)
+	s := t.Source(m.lists.dir)
 	s.Resolver = m.resolver
-	c := team.Create{Name: t.Name, List: team.List(w.add)}
+	c := hostlist.Create{Name: t.Name, List: hostlist.List(w.add)}
 	d := &menu{title: wizardTitle(5, i18n.Tf("Create the list %s?", t.Name)), dialog: true, items: []menuItem{backItem()}}
 	save := func(label, branch string) {
 		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.createList(d, t, s, c, branch) }})
@@ -776,7 +776,7 @@ func (m *model) askCreate(w *listWizard) {
 	default:
 		save(i18n.T("Save for everybody at once"), "")
 		if len(w.found.Paths) > 0 { // an empty repository has nothing to compare with
-			save(i18n.T("Save on a branch of its own, for a review"), "ssc/"+team.Slug(c.Title())+"-"+m.now().Format("20060102-150405"))
+			save(i18n.T("Save on a branch of its own, for a review"), "ssc/"+hostlist.Slug(c.Title())+"-"+m.now().Format("20060102-150405"))
 		}
 		for _, p := range s.Pipelines(m.ctx, w.found, w.inRepo, m.updates.build.Version) {
 			if p.Exists {
@@ -827,7 +827,7 @@ func (m *model) askCreate(w *listWizard) {
 }
 
 // createList saves the new list, and adds it to the settings once that has worked.
-func (m *model) createList(ask *menu, t config.TeamList, s team.Source, c team.Create, branch string) tea.Cmd {
+func (m *model) createList(ask *menu, t config.List, s hostlist.Source, c hostlist.Create, branch string) tea.Cmd {
 	if s.SSH != "" {
 		if err := m.remoteBlocked(); err != nil {
 			m.say(oneLine(err.Error()), true)
@@ -856,17 +856,17 @@ func (m *model) created(msg wizardSavedMsg) tea.Cmd {
 		return nil
 	}
 	m.endWizard()
-	if err := config.AddTeamList(m.settings, msg.list); err != nil {
+	if err := config.AddList(m.settings, msg.list); err != nil {
 		m.say(oneLine(err.Error()), true)
 		return nil
 	}
-	m.reloadTeam()
-	at := slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == msg.list.Name })
+	m.reloadLists()
+	at := slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == msg.list.Name })
 	if at < 0 {
 		return nil
 	}
 	if msg.empty && msg.branch == "" { // nothing to agree to
-		s := m.team.lists[at].source
+		s := m.lists.all[at].source
 		l, err := s.Read(m.ctx)
 		if err == nil {
 			err = s.Accept(l)
@@ -875,8 +875,8 @@ func (m *model) created(msg wizardSavedMsg) tea.Cmd {
 			m.say(oneLine(err.Error()), true)
 			return nil
 		}
-		m.openTeam()
-		cmd := m.editTeamList(at)
+		m.openLists()
+		cmd := m.editList(at)
 		m.say(i18n.Tf("List %s created. n adds the first entry.", msg.list.Name), false)
 		return cmd
 	}

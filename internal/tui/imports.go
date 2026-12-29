@@ -13,11 +13,11 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // imports is what the views for import and export know. It is empty until one of
@@ -40,9 +40,9 @@ type importRow struct {
 	picked   bool
 	decided  bool // by the user, so a check changes nothing
 	settings sshconfig.Settings
-	own      *team.Host // from the user's config, for a list or a file. For a tunnel, the host that it goes to.
-	tunnel   *team.Tunnel
-	ofTeam   bool // own comes from a list, so its user is meant for all
+	own      *hostlist.Host // from the user's config, for a list or a file. For a tunnel, the host that it goes to.
+	tunnel   *hostlist.Tunnel
+	fromList bool // own comes from a list, so its user is meant for all
 }
 
 type (

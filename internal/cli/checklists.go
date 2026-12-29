@@ -7,14 +7,14 @@ import (
 	"os"
 	"strings"
 
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // exportAnsible turns the output of `ansible-inventory --list` into a list.
 func exportAnsible(in io.Reader, stdout, stderr io.Writer) int {
-	list, skipped, err := team.FromAnsible(in)
+	list, skipped, err := hostlist.FromAnsible(in)
 	for _, s := range skipped {
 		_, _ = fmt.Fprintln(stderr, "ssc:", clean(s.Error()))
 	}
@@ -39,12 +39,12 @@ type finding struct {
 	Message  string `json:"message" yaml:"message"`
 }
 
-// checkTeam checks the files of lists.
-func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Writer) int {
+// checkLists checks the files of lists.
+func checkLists(files []string, set settable, in io.Reader, stdout, stderr io.Writer) int {
 	if len(files) == 0 {
 		return fail(stderr, errors.New(i18n.T("which file? For example: ssc check-list hosts.yaml")))
 	}
-	texts, lists := make([][]byte, len(files)), make([]team.Named, len(files))
+	texts, lists := make([][]byte, len(files)), make([]hostlist.Named, len(files))
 	for i, file := range files {
 		var err error
 		if file == "-" {
@@ -56,11 +56,11 @@ func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Wri
 			return fail(stderr, err)
 		}
 		lists[i].Name = file
-		lists[i].List, _ = team.Check(texts[i])
+		lists[i].List, _ = hostlist.Check(texts[i])
 	}
 	var found []finding
 	code := exitOK
-	add := func(file string, f team.Finding) {
+	add := func(file string, f hostlist.Finding) {
 		out := finding{File: file, Line: f.Line, Severity: "error", Message: clean(f.Text)}
 		if f.Warning {
 			out.Severity = "warning"
@@ -72,22 +72,22 @@ func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Wri
 	}
 	said := map[string]bool{}
 	for i, file := range files {
-		var others []team.List
+		var others []hostlist.List
 		for j := range lists {
 			if j != i {
 				others = append(others, lists[j].List)
 			}
 		}
-		_, wrong := team.Check(texts[i], others...)
+		_, wrong := hostlist.Check(texts[i], others...)
 		for _, f := range wrong {
 			said[f.Text] = true
 			add(file, f)
 		}
 	}
 	if len(files) > 1 && code == exitOK { // broken lists only lead to more of the same
-		for _, note := range team.Combine(lists, func(string) bool { return true }).Notes {
+		for _, note := range hostlist.Combine(lists, func(string) bool { return true }).Notes {
 			if !said[note] {
-				add(strings.Join(files, ", "), team.Finding{Warning: true, Text: note})
+				add(strings.Join(files, ", "), hostlist.Finding{Warning: true, Text: note})
 			}
 		}
 	}

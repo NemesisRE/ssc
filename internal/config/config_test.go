@@ -129,10 +129,10 @@ func TestSetText(t *testing.T) {
 	}
 }
 
-func TestTeamLists(t *testing.T) {
-	infra := TeamList{Name: "infra", Git: "https://git.example.com/infra.git"}
-	db := TeamList{Name: "db", Git: "git@git.example.com:db.git", Path: "ssh/hosts.yaml"}
-	win := TeamList{Name: "win", File: `C:\Users\me\it's: #1.yaml`}
+func TestLists(t *testing.T) {
+	infra := List{Name: "infra", Git: "https://git.example.com/infra.git"}
+	db := List{Name: "db", Git: "git@git.example.com:db.git", Path: "ssh/hosts.yaml"}
+	win := List{Name: "win", File: `C:\Users\me\it's: #1.yaml`}
 	for _, before := range []string{
 		"",
 		"language: de",
@@ -144,8 +144,8 @@ func TestTeamLists(t *testing.T) {
 	} {
 		path := file(t, before)
 		had, _ := Load(path)
-		for _, l := range []TeamList{infra, db, win} {
-			if err := AddTeamList(path, l); err != nil {
+		for _, l := range []List{infra, db, win} {
+			if err := AddList(path, l); err != nil {
 				if before == "lists: []\n# end\n" {
 					break // has to be changed by hand
 				}
@@ -159,19 +159,19 @@ func TestTeamLists(t *testing.T) {
 			continue
 		}
 		got, err := Load(path)
-		if want := slices.Concat(had.TeamLists, []TeamList{infra, db, win}); err != nil || !reflect.DeepEqual(got.TeamLists, want) {
-			t.Errorf("%q: %+v, %v", before, got.TeamLists, err)
+		if want := slices.Concat(had.Lists, []List{infra, db, win}); err != nil || !reflect.DeepEqual(got.Lists, want) {
+			t.Errorf("%q: %+v, %v", before, got.Lists, err)
 		}
 		if got.Language != had.Language || got.Theme != had.Theme {
 			t.Errorf("%q: other settings have changed: %+v", before, got)
 		}
 		for _, name := range []string{"db", "infra", "win"} {
-			if err := RemoveTeamList(path, name); err != nil {
+			if err := RemoveList(path, name); err != nil {
 				t.Errorf("%q: remove %s: %v", before, name, err)
 			}
 		}
 		text, _ := os.ReadFile(path)
-		if len(had.TeamLists) > 0 && string(text) != before {
+		if len(had.Lists) > 0 && string(text) != before {
 			t.Errorf("%q became %q", before, text)
 		}
 		if got, err := Load(path); err != nil || !reflect.DeepEqual(got, had) {
@@ -179,8 +179,8 @@ func TestTeamLists(t *testing.T) {
 		}
 	}
 	got, err := Load(file(t, "lists:\n- {name: a, file: x}\n- {name: A, file: y}\n- {name: b}\n- {name: c, git: 'http://x/y'}\n"))
-	if err == nil || len(got.TeamLists) != 1 {
-		t.Errorf("%+v, %v", got.TeamLists, err)
+	if err == nil || len(got.Lists) != 1 {
+		t.Errorf("%+v, %v", got.Lists, err)
 	}
 }
 

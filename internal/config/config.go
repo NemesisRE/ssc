@@ -13,10 +13,10 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
 	"github.com/NemesisRE/ssc/internal/yamlfile"
@@ -48,7 +48,7 @@ type Config struct {
 	// CheckUpdates is nil if it is not set, which means yes.
 	CheckUpdates *bool `yaml:"check_updates"`
 
-	TeamLists []TeamList `yaml:"lists"` // the first one wins
+	Lists []List `yaml:"lists"` // the first one wins
 }
 
 // ChecksReachability reports whether ssc checks hosts by itself.
@@ -59,8 +59,8 @@ func (c Config) ChecksReachability() bool {
 // ChecksUpdates reports whether ssc looks for new versions by itself.
 func (c Config) ChecksUpdates() bool { return c.CheckUpdates == nil || *c.CheckUpdates }
 
-// TeamList is where a list of hosts comes from, one of Git, SSH and File.
-type TeamList struct {
+// List is where a list of hosts comes from, one of Git, SSH and File.
+type List struct {
 	Name string `yaml:"name"`
 	Git  string `yaml:"git,omitempty"`
 	SSH  string `yaml:"ssh,omitempty"`  // a host, usually a jump host
@@ -72,8 +72,8 @@ type TeamList struct {
 }
 
 // Source returns the list as one that keeps its state below dir.
-func (t TeamList) Source(dir string) team.Source {
-	return team.Source{Name: t.Name, Git: t.Git, SSH: t.SSH, Path: t.Path, File: xdg.Expand(t.File), Dir: filepath.Join(dir, t.Name)}
+func (l List) Source(dir string) hostlist.Source {
+	return hostlist.Source{Name: l.Name, Git: l.Git, SSH: l.SSH, Path: l.Path, File: xdg.Expand(l.File), Dir: filepath.Join(dir, l.Name)}
 }
 
 // DefaultPath returns the settings file of the current user.
@@ -138,7 +138,7 @@ func Load(path string) (Config, error) {
 		return true
 	})
 	names := map[string]bool{}
-	c.TeamLists = slices.DeleteFunc(c.TeamLists, func(t TeamList) bool {
+	c.Lists = slices.DeleteFunc(c.Lists, func(t List) bool {
 		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
 		if wrong == nil && names[key] {
 			wrong = errors.New(i18n.Tf("There are two lists with the name %s", t.Name))
@@ -149,7 +149,7 @@ func Load(path string) (Config, error) {
 		}
 		return wrong != nil
 	})
-	for _, t := range c.TeamLists {
+	for _, t := range c.Lists {
 		maps.DeleteFunc(t.TunnelPorts, func(tunnel string, port int) bool {
 			if port > 0 && port < 65536 {
 				return false

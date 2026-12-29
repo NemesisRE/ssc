@@ -56,7 +56,7 @@ func (m *model) changeRow(i int, remove bool) tea.Cmd {
 	case tabHosts:
 		h := m.survey.Hosts[i]
 		if sshconfig.IsListFile(h.File) {
-			return m.changeTeamHost(i, remove)
+			return m.changeListHost(i, remove)
 		}
 		if remove {
 			return m.askDeleteHost(h)

@@ -49,7 +49,7 @@ func (m *model) actions() []action {
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
-		tabTeam: i18n.T("edit"),
+		tabList: i18n.T("edit"),
 	}[m.tab]
 	marked, _ := m.markedHosts()
 	if len(marked) > 0 {
@@ -84,7 +84,7 @@ func (m *model) actions() []action {
 	rare(hosts || m.tab == tabBastions, 'W', i18n.T("find out why it does not connect"))
 	rare(hosts || m.tab == tabBastions, 'K', i18n.T("SSH keys for the login"))
 	rare(hosts || m.tab == tabBastions, 'y', i18n.T("copy a command or the address"))
-	if m.tab == tabTeam {
+	if m.tab == tabList {
 		letter(true, 'n', false, i18n.T("new"))
 		letter(true, 'D', true, i18n.T("delete"))
 		if l := m.edited(); l != nil && len(l.edits) > 0 {
@@ -108,7 +108,7 @@ func (m *model) actions() []action {
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
-	letter((hosts || m.tab == tabTunnels) && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
+	letter((hosts || m.tab == tabTunnels) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all connections"))

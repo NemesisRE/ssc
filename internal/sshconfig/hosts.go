@@ -92,7 +92,7 @@ func (c *Config) findHosts() ([]Host, []Problem) {
 func (c *Config) Patterns() []Block {
 	var out []Block
 	for _, b := range c.Blocks {
-		if (b.Match || len(concreteNames(b)) == 0) && !b.OfTeamHost() {
+		if (b.Match || len(concreteNames(b)) == 0) && !b.OfListHost() {
 			out = append(out, b)
 		}
 	}

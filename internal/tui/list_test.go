@@ -7,24 +7,24 @@ import (
 	"testing"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/reach"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // addList includes a file without the wizard, and does not take it over yet.
 func addList(t *testing.T, m *model, file string) {
 	t.Helper()
-	name := team.NameFor(file, func(string) bool { return false })
-	if err := config.AddTeamList(m.settings, config.TeamList{Name: name, File: file}); err != nil {
+	name := hostlist.NameFor(file, func(string) bool { return false })
+	if err := config.AddList(m.settings, config.List{Name: name, File: file}); err != nil {
 		t.Fatal(err)
 	}
-	m.reloadTeam()
-	settle(m, m.loginTeam(len(m.team.lists)-1))
+	m.reloadLists()
+	settle(m, m.loginList(len(m.lists.all)-1))
 }
 
-func TestTeamList(t *testing.T) {
+func TestList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\nHost *.example.com\n  User me\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	list := filepath.Join(dir, "hosts.yaml")
 	write := func(text string) {
 		t.Helper()
@@ -61,7 +61,7 @@ hosts:
 		t.Errorf("host is not there:\n%s", s)
 	}
 	if len(m.survey.Patterns) != 1 {
-		t.Errorf("%d patterns, the values of team hosts are none", len(m.survey.Patterns))
+		t.Errorf("%d patterns, the values of shared hosts are none", len(m.survey.Patterns))
 	}
 	host := m.visible(tabHosts)[m.cursor[tabHosts]]
 	if s := m.survey.Settings[host]; s.User != "me" || s.ProxyJump != "gate" {
@@ -80,7 +80,7 @@ hosts:
 	// A mistake keeps the last state.
 	write(strings.Replace(first, "port:", "prot:", 1))
 	typed(m, "g", "r")
-	if !strings.Contains(m.status, "Not up to date") || len(m.team.hosts) != 1 {
+	if !strings.Contains(m.status, "Not up to date") || len(m.lists.hosts) != 1 {
 		t.Errorf("status %q", m.status)
 	}
 	if typed(m, "g"); !strings.Contains(screen(m), `unknown name "prot"`) {
@@ -94,7 +94,7 @@ hosts:
 	}
 
 	typed(m, "g", "D", "down", "enter")
-	if !strings.Contains(m.status, "no longer used") || len(m.survey.Hosts) != 1 || len(m.own.TeamLists) != 0 {
+	if !strings.Contains(m.status, "no longer used") || len(m.survey.Hosts) != 1 || len(m.own.Lists) != 0 {
 		t.Errorf("status %q, %d hosts", m.status, len(m.survey.Hosts))
 	}
 	if _, err := os.Stat(created); err == nil {
@@ -106,7 +106,7 @@ hosts:
 func TestFilePerList(t *testing.T) {
 	const old = "Host old01 old01.example.com\n  HostName old01.example.com\n"
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	put := func(path, text string) string {
 		t.Helper()
 		path = filepath.Join(dir, path)
@@ -139,7 +139,7 @@ func TestFilePerList(t *testing.T) {
 			t.Errorf("no message:\n%s", s)
 		}
 		typed(m, "g")
-		m.menu.cursor = len(m.team.lists) - 1
+		m.menu.cursor = len(m.lists.all) - 1
 		typed(m, "enter", "down", "enter")
 	}
 	if got := files(); got != "zz-ssc-shared-01-file-db.conf zz-ssc-shared-02-file-infra.conf" {
@@ -173,7 +173,7 @@ func TestFilePerList(t *testing.T) {
 
 	// Removed by hand from the settings.
 	put("ssc.yaml", "")
-	m.reloadTeam()
+	m.reloadLists()
 	typed(m, "g", "down", "enter", "down", "enter")
 	if got := files(); got != "" || len(m.survey.Hosts) != 1 || len(m.messages()) > 0 {
 		t.Errorf("left %q, %d hosts, %q", got, len(m.survey.Hosts), m.status)
@@ -209,9 +209,9 @@ func TestLongPreviewScrolls(t *testing.T) {
 	}
 }
 
-func TestWriteTeamList(t *testing.T) {
+func TestWriteList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  ProxyJump gate\n  User me\nHost gate\n  HostName gate.example.com\n  Port 2222\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	list := filepath.Join(dir, "hosts.yaml")
 	if err := os.WriteFile(list, []byte("# Ours\nversion: 1\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -281,9 +281,9 @@ func TestWriteTeamList(t *testing.T) {
 	}
 }
 
-func TestImportIntoTeamList(t *testing.T) {
+func TestImportIntoList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  User me\nHost db01.example.com\n  Port 2222\nHost gate\n  HostName gate.example.com\nHost far.example.com\n  ProxyJump gate,other\nMatch host *.example.com,!gate.example.com,!far.example.com\n  ProxyJump gate\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	m.knownHosts = filepath.Join(dir, "known_hosts")
 	list := filepath.Join(dir, "hosts.yaml")
 	for path, text := range map[string]string{
@@ -358,9 +358,9 @@ jump_hosts:
 	}
 }
 
-func TestExportKeepsUserOfTeam(t *testing.T) {
+func TestExportKeepsUserOfList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n  User me\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	list := filepath.Join(dir, "hosts.yaml")
 	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - {name: app01.example.com, user: deploy}\n"), 0o600); err != nil {
 		t.Fatal(err)

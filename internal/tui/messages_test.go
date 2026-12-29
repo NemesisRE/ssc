@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // Every message has an answer, and what matters most comes first.
@@ -22,12 +22,12 @@ func TestMessages(t *testing.T) {
 		}
 		m.survey.Problems = append(m.survey.Problems, p)
 	}
-	m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", File: "/nope/ops.yaml"}}
-	m.team.dir = t.TempDir()
-	m.openTeam()
-	news := team.List{Hosts: []team.Host{{Name: "web01.example.com"}}}
+	m.own.Lists = []config.List{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", File: "/nope/ops.yaml"}}
+	m.lists.dir = t.TempDir()
+	m.openLists()
+	news := hostlist.List{Hosts: []hostlist.Host{{Name: "web01.example.com"}}}
 	fetch := func(loud bool) {
-		m.Update(teamMsg{loud: loud, found: map[string]fetched{"infra": {list: news}, "ops": {err: errors.New("no network")}}})
+		m.Update(listsMsg{loud: loud, found: map[string]fetched{"infra": {list: news}, "ops": {err: errors.New("no network")}}})
 	}
 	fetch(false)
 	if !strings.Contains(m.status, "infra. 0 shows") {
@@ -81,9 +81,9 @@ func TestLookAgain(t *testing.T) {
 	m := start(t, 120, 30)
 	now := time.Now()
 	m.now = func() time.Time { return now }
-	m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}}
-	m.team.dir = t.TempDir()
-	m.openTeam()
+	m.own.Lists = []config.List{{Name: "infra", File: "/nope/infra.yaml"}}
+	m.lists.dir = t.TempDir()
+	m.openLists()
 	if m.lookAgain() != nil {
 		t.Error("the start has just looked")
 	}
@@ -96,11 +96,11 @@ func TestLookAgain(t *testing.T) {
 		t.Error("a menu is open")
 	}
 	press(m, "esc")
-	m.team.lists[0].tried = true
-	if m.lookAgain() == nil || !m.team.fetching || m.team.lists[0].tried {
+	m.lists.all[0].tried = true
+	if m.lookAgain() == nil || !m.lists.fetching || m.lists.all[0].tried {
 		t.Error("ssc has to look")
 	}
-	if m.team.fetching = false; m.lookAgain() != nil {
+	if m.lists.fetching = false; m.lookAgain() != nil {
 		t.Error("once an hour is enough")
 	}
 }

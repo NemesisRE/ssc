@@ -12,23 +12,23 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // A tunnel of a list has an entry like any other tunnel, and only runs after the
 // user has started it. The local port can be another one here than in the list.
 
 // listTunnel returns the tunnel of a list behind an entry of the config, or nil.
-func (m *model) listTunnel(host int) *team.Tunnel {
+func (m *model) listTunnel(host int) *hostlist.Tunnel {
 	h := m.survey.Hosts[host]
 	if !sshconfig.IsListFile(h.File) {
 		return nil
 	}
-	for i, t := range m.team.combined.Tunnels {
+	for i, t := range m.lists.combined.Tunnels {
 		if strings.EqualFold(t.Name, h.Name) {
-			return &m.team.combined.Tunnels[i]
+			return &m.lists.combined.Tunnels[i]
 		}
 	}
 	return nil
@@ -36,14 +36,14 @@ func (m *model) listTunnel(host int) *team.Tunnel {
 
 // listWith returns the place of the list that a tunnel comes from, and the tunnel as
 // the list has it.
-func (m *model) listWith(name string) (at int, t team.Tunnel) {
-	from := m.team.combined.TunnelFrom[strings.ToLower(name)]
-	at = slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == from })
+func (m *model) listWith(name string) (at int, t hostlist.Tunnel) {
+	from := m.lists.combined.TunnelFrom[strings.ToLower(name)]
+	at = slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == from })
 	if at < 0 {
 		return -1, t
 	}
-	i := slices.IndexFunc(m.team.lists[at].used.Tunnels, func(t team.Tunnel) bool { return strings.EqualFold(t.Name, name) })
-	return at, m.team.lists[at].used.Tunnels[i]
+	i := slices.IndexFunc(m.lists.all[at].used.Tunnels, func(t hostlist.Tunnel) bool { return strings.EqualFold(t.Name, name) })
+	return at, m.lists.all[at].used.Tunnels[i]
 }
 
 // changeListTunnel edits or deletes a tunnel that comes from a list.
@@ -59,24 +59,24 @@ func (m *model) changeListTunnel(host int, remove bool) tea.Cmd {
 		return nil
 	}
 	if remove {
-		m.askPublish(at, team.TunnelChange{Old: &t})
+		m.askPublish(at, hostlist.TunnelChange{Old: &t})
 		return nil
 	}
-	l := m.team.lists[at]
+	l := m.lists.all[at]
 	m.openMenu(&menu{title: i18n.Tf("Tunnel %s from the list %s", name, l.source.Name), items: []menuItem{
 		{label: i18n.T("Another local port, only for you"), run: func() tea.Cmd { return m.portForm(at, t) }},
 		{label: i18n.T("Change it in the list, for everybody"), run: func() tea.Cmd {
-			return m.teamTunnelForm(l, l.used, &t, t, func(e team.Edit) { m.askPublish(at, e) })
+			return m.listTunnelForm(l, l.used, &t, t, func(e hostlist.Edit) { m.askPublish(at, e) })
 		}},
 	}})
 	return nil
 }
 
 // portForm gives a tunnel another local port on this computer. The list stays as it is.
-func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
-	key, name := strings.ToLower(t.Name), m.team.lists[at].source.Name
+func (m *model) portForm(at int, t hostlist.Tunnel) tea.Cmd {
+	key, name := strings.ToLower(t.Name), m.lists.all[at].source.Name
 	value := ""
-	if p := m.team.lists[at].ports[key]; p != 0 {
+	if p := m.lists.all[at].ports[key]; p != 0 {
 		value = strconv.Itoa(p)
 	}
 	port := newExample(i18n.T("Local port"), strconv.Itoa(t.LocalPort), value)
@@ -88,15 +88,15 @@ func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
 		if err != nil || n > 65535 {
 			return func() (*edit.Plan, error) { return nil, errors.New(i18n.T("Please enter a port from 1 to 65535.")) }
 		}
-		before := m.team.lists[at].ports
+		before := m.lists.all[at].ports
 		if ports = maps.Clone(before); n == 0 {
 			delete(ports, key)
 		} else {
 			ports[key] = n
 		}
-		m.team.lists[at].ports = ports
+		m.lists.all[at].ports = ports
 		p, _, err := m.planLists(-1, nil)
-		m.team.lists[at].ports = before
+		m.lists.all[at].ports = before
 		if err == nil {
 			mine := t
 			mine.LocalPort = cmp.Or(n, t.LocalPort)
@@ -108,29 +108,29 @@ func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
 		if err := config.SetTunnelPorts(m.settings, name, ports); err != nil {
 			return oneLine(err.Error())
 		}
-		m.reloadTeam()
+		m.reloadLists()
 		return i18n.Tf("%s saved, Enter starts it", t.Name)
 	}
 	return m.openForm(f)
 }
 
 // draftTunnel asks for a tunnel of the list in the view, starting with v.
-func (m *model) draftTunnel(old *team.Tunnel, v team.Tunnel) tea.Cmd {
+func (m *model) draftTunnel(old *hostlist.Tunnel, v hostlist.Tunnel) tea.Cmd {
 	l := m.edited()
-	return m.teamTunnelForm(*l, l.work, old, v, func(e team.Edit) {
+	return m.listTunnelForm(*l, l.work, old, v, func(e hostlist.Edit) {
 		m.addEdit(e)
 		switch e := e.(type) {
-		case team.TunnelChange:
+		case hostlist.TunnelChange:
 			m.selectEntry(e.New.Name)
-		case team.Additions:
+		case hostlist.Additions:
 			m.selectEntry(e.Tunnels[0].Name)
 		}
 	})
 }
 
-// teamTunnelForm asks for the values of a tunnel in a list, whose state is now. A host
+// listTunnelForm asks for the values of a tunnel in a list, whose state is now. A host
 // that the list does not have comes along from the user's config, without its user.
-func (m *model) teamTunnelForm(l teamList, now team.List, old *team.Tunnel, v team.Tunnel, then func(team.Edit)) tea.Cmd {
+func (m *model) listTunnelForm(l sharedList, now hostlist.List, old *hostlist.Tunnel, v hostlist.Tunnel, then func(hostlist.Edit)) tea.Cmd {
 	f := &form{title: i18n.Tf("New tunnel in the list %s", l.source.Name)}
 	f.info = i18n.T("Everybody who uses the list can start it. Only their own computer can use its port.")
 	if old != nil {
@@ -153,9 +153,9 @@ func (m *model) teamTunnelForm(l teamList, now team.List, old *team.Tunnel, v te
 	} else {
 		f.fields = append(f.fields, target)
 	}
-	var change team.Edit
+	var change hostlist.Edit
 	f.read = func() func() (*edit.Plan, error) {
-		t := team.Tunnel{Name: strings.TrimSpace(name.value()), Host: strings.TrimSpace(host.value()), Target: strings.TrimSpace(target.value())}
+		t := hostlist.Tunnel{Name: strings.TrimSpace(name.value()), Host: strings.TrimSpace(host.value()), Target: strings.TrimSpace(target.value())}
 		e, err := m.tunnelChange(now, old, t, strings.TrimSpace(portIn.value()))
 		if err != nil {
 			return func() (*edit.Plan, error) { return nil, err }
@@ -168,7 +168,7 @@ func (m *model) teamTunnelForm(l teamList, now team.List, old *team.Tunnel, v te
 }
 
 // tunnelChange puts the values of the form together.
-func (m *model) tunnelChange(l team.List, old *team.Tunnel, t team.Tunnel, port string) (team.Edit, error) {
+func (m *model) tunnelChange(l hostlist.List, old *hostlist.Tunnel, t hostlist.Tunnel, port string) (hostlist.Edit, error) {
 	if t.Name == "" || t.Host == "" || t.Target == "" || port == "" {
 		return nil, errors.New(i18n.T("A tunnel needs a name, a host, a local port and a service."))
 	}
@@ -179,7 +179,7 @@ func (m *model) tunnelChange(l team.List, old *team.Tunnel, t team.Tunnel, port 
 	if wrong := t.Check(); len(wrong) > 0 {
 		return nil, wrong[0]
 	}
-	var e team.Edit = team.TunnelChange{Old: old, New: &t}
+	var e hostlist.Edit = hostlist.TunnelChange{Old: old, New: &t}
 	if !l.Reaches(t.Host) {
 		h, known, err := m.ownHost(t.Host)
 		if !known || old != nil {
@@ -189,23 +189,23 @@ func (m *model) tunnelChange(l team.List, old *team.Tunnel, t team.Tunnel, port 
 			return nil, err
 		}
 		h.User, h.Tags, t.Host = "", nil, h.Name
-		add := team.Additions{Hosts: []team.Host{h}, Tunnels: []team.Tunnel{t}}
+		add := hostlist.Additions{Hosts: []hostlist.Host{h}, Tunnels: []hostlist.Tunnel{t}}
 		if h.Jump != "" && !l.HasJump(h.Jump) {
 			j, err := m.jumpFor(h.Jump)
 			if err != nil {
 				return nil, err
 			}
-			add.JumpHosts = []team.JumpHost{*j}
+			add.JumpHosts = []hostlist.JumpHost{*j}
 		}
 		e = add
 	}
-	d := team.Draft{Base: l}
+	d := hostlist.Draft{Base: l}
 	return e, d.Add(e)
 }
 
 // ownHost describes a host of the user's config by its name or address. Tunnels have
 // the address of their host, so they count only if nothing else has it.
-func (m *model) ownHost(name string) (h team.Host, known bool, err error) {
+func (m *model) ownHost(name string) (h hostlist.Host, known bool, err error) {
 	at, best := -1, 0
 	for i, o := range m.survey.Hosts {
 		tunnel, address := len(m.survey.Settings[i].Forwards) > 0, strings.EqualFold(m.survey.Settings[i].HostName, name)
@@ -244,40 +244,40 @@ func (m *model) shareTunnel(i int) tea.Cmd {
 		return nil
 	}
 	return m.askList(t.Name, func(at int) tea.Cmd {
-		l := m.team.lists[at]
-		return m.teamTunnelForm(l, l.used, nil, t, func(e team.Edit) { m.askPublish(at, e) })
+		l := m.lists.all[at]
+		return m.listTunnelForm(l, l.used, nil, t, func(e hostlist.Edit) { m.askPublish(at, e) })
 	})
 }
 
 // sharedTunnel describes one of the user's own tunnels for a list, with the host that
-// it goes to. ofTeam reports that this host comes from a list.
-func (m *model) sharedTunnel(i int) (t team.Tunnel, to team.Host, ofTeam bool, err error) {
+// it goes to. fromList reports that this host comes from a list.
+func (m *model) sharedTunnel(i int) (t hostlist.Tunnel, to hostlist.Host, fromList bool, err error) {
 	s := m.survey.Settings[i]
-	t = team.Tunnel{Name: m.survey.Hosts[i].Name, Host: s.HostName}
+	t = hostlist.Tunnel{Name: m.survey.Hosts[i].Name, Host: s.HostName}
 	if len(s.Forwards) == 1 && s.Forwards[0].Kind != sshconfig.RemoteForward {
 		f := s.Forwards[0]
 		if t.Target = f.Target; f.Kind == sshconfig.DynamicForward {
-			t.Target = team.Socks
+			t.Target = hostlist.Socks
 		}
 		t.LocalPort, _ = strconv.Atoi(f.Listen[strings.LastIndexByte(f.Listen, ':')+1:])
 	}
 	if t.LocalPort == 0 || len(t.Check()) > 0 {
 		return t, to, false, errors.New(i18n.T("A list can only have tunnels that open one port on your own computer (-L or -D)."))
 	}
-	to = team.Host{Name: s.HostName, User: otherUser(s)}
+	to = hostlist.Host{Name: s.HostName, User: otherUser(s)}
 	err = setRoute(&to, s)
 	for at, h := range m.survey.Hosts {
 		o := m.survey.Settings[at]
 		if len(o.Forwards) > 0 || !strings.EqualFold(o.HostName, s.HostName) || cmp.Or(o.Port, "22") != cmp.Or(s.Port, "22") {
 			continue
 		}
-		if known, ok := m.teamHost(at); ok && sshconfig.IsListFile(h.File) {
-			to, ofTeam, err = known, true, nil
+		if known, ok := m.listHost(at); ok && sshconfig.IsListFile(h.File) {
+			to, fromList, err = known, true, nil
 		} else {
 			to, err = m.shared(at)
 		}
 		break
 	}
 	t.Host = to.Name
-	return t, to, ofTeam, err
+	return t, to, fromList, err
 }

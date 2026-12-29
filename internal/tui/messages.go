@@ -10,9 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/NemesisRE/ssc/internal/draw"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // lookEvery is how often ssc looks for new versions while it runs.
@@ -64,25 +64,25 @@ func (m *model) messages() []message {
 	for i := range m.survey.Problems {
 		out = append(out, m.problemMessage(&m.survey.Problems[i]))
 	}
-	if m.team.outdated && !m.newLists() { // taking over a list updates all files
+	if m.lists.outdated && !m.newLists() { // taking over a list updates all files
 		out = append(out, message{
 			level: levelWarning, text: i18n.T("The SSH files do not fit the lists"),
 			enter: i18n.T("update"), button: i18n.T("Update"), run: m.updateListFiles,
 		})
 	}
-	for i, l := range m.team.lists {
+	for i, l := range m.lists.all {
 		switch {
 		case l.next != nil:
 			out = append(out, message{
 				level: levelInfo, text: i18n.Tf("New version of the shared list %s", l.source.Name),
-				detail: func() []string { return strings.Split(teamPreview(*l.next, l.used, nil), "\n") },
+				detail: func() []string { return strings.Split(listPreview(*l.next, l.used, nil), "\n") },
 				enter:  i18n.T("show changes"), button: i18n.T("Show changes"), run: func() tea.Cmd { return m.takeOver(i) },
 			})
 		case l.err != "" && !l.missing:
 			failed := message{
 				level: levelInfo, text: i18n.Tf("The shared list %s is not up to date", l.source.Name),
 				detail: func() []string { return []string{l.err} },
-				enter:  i18n.T("log in"), button: i18n.T("Log in"), run: func() tea.Cmd { return m.loginTeam(i) },
+				enter:  i18n.T("log in"), button: i18n.T("Log in"), run: func() tea.Cmd { return m.loginList(i) },
 			}
 			if l.source.File != "" {
 				failed.enter, failed.button = i18n.T("try again"), i18n.T("Try again")
@@ -110,7 +110,7 @@ func (m *model) problemMessage(p *sshconfig.Problem) message {
 		out.enter, out.button, out.run = i18n.T("correct"), i18n.T("Fix"), func() tea.Cmd { return m.fixProblem(*p) }
 	case sshconfig.IsListFile(p.File):
 		out.enter, out.button = i18n.T("shared lists"), i18n.T("Shared lists")
-		out.run = func() tea.Cmd { m.openMenu(m.teamMenu()); return nil }
+		out.run = func() tea.Cmd { m.openMenu(m.listMenu()); return nil }
 	default:
 		out.enter, out.button, out.run = i18n.T("open in your editor"), i18n.T("Open in your editor"), m.openEditor
 	}
@@ -178,15 +178,15 @@ func (m *model) lookAgain() tea.Cmd {
 	if m.looked.IsZero() {
 		m.looked = m.now() // the start has just done it
 	}
-	if m.now().Sub(m.looked) < lookEvery || m.team.fetching || m.menu != nil || m.form != nil || m.prompt != nil {
+	if m.now().Sub(m.looked) < lookEvery || m.lists.fetching || m.menu != nil || m.form != nil || m.prompt != nil {
 		return nil
 	}
 	m.looked = m.now()
-	for i := range m.team.lists {
-		m.team.lists[i].tried = false // see fetchRemote
+	for i := range m.lists.all {
+		m.lists.all[i].tried = false // see fetchRemote
 	}
-	return tea.Batch(m.fetchTeam(false), m.checkUpdates())
+	return tea.Batch(m.fetchAllLists(false), m.checkUpdates())
 }
 
 // sameList reports whether two versions of a list have the same content.
-func sameList(a *team.List, b team.List) bool { return a != nil && b.Diff(*a).None() }
+func sameList(a *hostlist.List, b hostlist.List) bool { return a != nil && b.Diff(*a).None() }

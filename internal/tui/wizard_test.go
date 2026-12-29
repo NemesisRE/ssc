@@ -20,7 +20,7 @@ Host web01 web01.example.com
 Host db01 db01.example.com
   HostName db01.example.com
 `)
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	return m, dir
 }
 
@@ -109,8 +109,8 @@ func TestWizardCreatesList(t *testing.T) {
 		t.Fatalf("%s, %v", data, err)
 	}
 	wantTitle(t, m, "Use the new version of team?")
-	if own, err := config.Load(m.settings); err != nil || len(own.TeamLists) != 1 || own.TeamLists[0].File != file {
-		t.Errorf("settings: %+v, %v", own.TeamLists, err)
+	if own, err := config.Load(m.settings); err != nil || len(own.Lists) != 1 || own.Lists[0].File != file {
+		t.Errorf("settings: %+v, %v", own.Lists, err)
 	}
 	if m.wizard != nil {
 		t.Error("the wizard is over")
@@ -124,7 +124,7 @@ func TestWizardCreatesList(t *testing.T) {
 		t.Errorf("used twice:\n%s", screen(m))
 	}
 	typed(m, "esc", "esc", "esc", "esc", "esc", "g", "n", "down", "enter", "down", "down", "enter", "enter", "empty.yaml", "enter", "down", "enter", "down", "enter")
-	if m.tab != tabTeam || !strings.Contains(m.status, "List empty created") || m.team.lists[1].since.IsZero() {
+	if m.tab != tabList || !strings.Contains(m.status, "List empty created") || m.lists.all[1].since.IsZero() {
 		t.Errorf("status %q, screen:\n%s", m.status, screen(m))
 	}
 }
@@ -148,7 +148,7 @@ func TestWizardUsesFile(t *testing.T) {
 	typed(m, "enter")
 	wantTitle(t, m, "Use the list ops?")
 	typed(m, "down", "enter")
-	if !strings.Contains(m.status, "In use now: ops") || len(m.team.lists) != 1 || m.team.lists[0].next != nil {
+	if !strings.Contains(m.status, "In use now: ops") || len(m.lists.all) != 1 || m.lists.all[0].next != nil {
 		t.Fatalf("status %q", m.status)
 	}
 	if m.selectHost("new"); current(m) != "new" {
@@ -225,14 +225,14 @@ func TestWizardRepository(t *testing.T) {
 	typed(m, "esc")
 	wantTitle(t, m, "Which lists")
 	typed(m, "enter", "down", "enter")
-	if len(m.team.lists) != 2 || !strings.Contains(m.status, "In use now: customer1, customer2") {
+	if len(m.lists.all) != 2 || !strings.Contains(m.status, "In use now: customer1, customer2") {
 		t.Fatalf("status %q", m.status)
 	}
 	m.selectHost("shop")
 	if i, _ := m.selected(); m.survey.Settings[i].ProxyJump != "inner" {
 		t.Errorf("settings of shop: %+v", m.survey.Settings[i])
 	}
-	if copies, _ := os.ReadDir(filepath.Join(m.team.dir, ".repositories")); len(copies) != 1 {
+	if copies, _ := os.ReadDir(filepath.Join(m.lists.dir, ".repositories")); len(copies) != 1 {
 		t.Errorf("%d copies of one repository", len(copies))
 	}
 
@@ -291,16 +291,16 @@ func TestWizardRepository(t *testing.T) {
 
 func TestWizardKnownFolderOnHost(t *testing.T) {
 	m, _ := wizardModel(t)
-	for _, l := range []config.TeamList{
+	for _, l := range []config.List{
 		{Name: "infra", SSH: "gate", Path: "/srv/ssc/infra.yaml"},
 		{Name: "mgmt", SSH: "gate", Path: "/srv/ssc/mgmt.yaml"},
 		{Name: "home", SSH: "gate", Path: "home.yaml"},
 	} {
-		if err := config.AddTeamList(m.settings, l); err != nil {
+		if err := config.AddList(m.settings, l); err != nil {
 			t.Fatal(err)
 		}
 	}
-	m.reloadTeam()
+	m.reloadLists()
 	typed(m, "g", "n", "enter", "down", "enter")
 	wantTitle(t, m, "Which computer and folder?")
 	if s := screen(m); strings.Count(s, "gate:/srv/ssc/") != 1 || !strings.Contains(s, "In use: infra, mgmt") {
@@ -360,7 +360,7 @@ func TestShowHostsOfList(t *testing.T) {
 	typed(m, "g", "end", "V")
 	wantTitle(t, m, "Use the new version of shop?")
 	typed(m, "esc", "esc", "g", "home", "V")
-	if m.menu == nil || m.menu.title != teamTitle() {
+	if m.menu == nil || m.menu.title != listsTitle() {
 		t.Errorf("infra has no new version:\n%s", screen(m))
 	}
 

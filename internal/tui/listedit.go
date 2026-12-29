@@ -12,9 +12,9 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // The view for lists shows one whole list, also what the user does not use
@@ -24,14 +24,14 @@ import (
 // maxDraftLines limits the changes in the details.
 const maxDraftLines = 12
 
-// teamRow is an entry of a list: a jump host, a host or a tunnel.
-type teamRow struct {
-	jump   *team.JumpHost
-	host   *team.Host
-	tunnel *team.Tunnel
+// listRow is an entry of a list: a jump host, a host or a tunnel.
+type listRow struct {
+	jump   *hostlist.JumpHost
+	host   *hostlist.Host
+	tunnel *hostlist.Tunnel
 }
 
-func (r teamRow) name() string {
+func (r listRow) name() string {
 	switch {
 	case r.jump != nil:
 		return r.jump.Name
@@ -42,13 +42,13 @@ func (r teamRow) name() string {
 }
 
 // known reports whether ssc has seen the list, or knows that there is none yet.
-func (l teamList) known() bool { return l.next != nil || !l.since.IsZero() || l.missing }
+func (l sharedList) known() bool { return l.next != nil || !l.since.IsZero() || l.missing }
 
-func (l teamList) draft() team.Draft { return team.Draft{Base: l.latest(), Edits: l.edits} }
+func (l sharedList) draft() hostlist.Draft { return hostlist.Draft{Base: l.latest(), Edits: l.edits} }
 
 // redo applies the draft to the newest state of the list. If that does not work
 // any more, the edits stay until the user drops them.
-func (l *teamList) redo() {
+func (l *sharedList) redo() {
 	l.conflict = ""
 	if l.work = l.latest(); len(l.edits) == 0 {
 		return
@@ -62,45 +62,45 @@ func (l *teamList) redo() {
 }
 
 // edited returns the list in the view, or nil if there is none.
-func (m *model) edited() *teamList {
-	if len(m.team.lists) == 0 {
+func (m *model) edited() *sharedList {
+	if len(m.lists.all) == 0 {
 		return nil
 	}
-	at := slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == m.team.edit })
-	return &m.team.lists[max(0, at)]
+	at := slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == m.lists.edit })
+	return &m.lists.all[max(0, at)]
 }
 
-func (m *model) teamRows() []teamRow {
+func (m *model) listRows() []listRow {
 	l := m.edited()
 	if l == nil {
 		return nil
 	}
-	var out []teamRow
+	var out []listRow
 	for i := range l.work.JumpHosts {
-		out = append(out, teamRow{jump: &l.work.JumpHosts[i]})
+		out = append(out, listRow{jump: &l.work.JumpHosts[i]})
 	}
 	for i := range l.work.Hosts {
-		out = append(out, teamRow{host: &l.work.Hosts[i]})
+		out = append(out, listRow{host: &l.work.Hosts[i]})
 	}
 	for i := range l.work.Tunnels {
-		out = append(out, teamRow{tunnel: &l.work.Tunnels[i]})
+		out = append(out, listRow{tunnel: &l.work.Tunnels[i]})
 	}
 	return out
 }
 
-func (m *model) teamRow(i int) teamRow {
+func (m *model) listRow(i int) listRow {
 	l := m.edited()
 	jumps, hosts := len(l.work.JumpHosts), len(l.work.Hosts)
 	switch {
 	case i < jumps:
-		return teamRow{jump: &l.work.JumpHosts[i]}
+		return listRow{jump: &l.work.JumpHosts[i]}
 	case i < jumps+hosts:
-		return teamRow{host: &l.work.Hosts[i-jumps]}
+		return listRow{host: &l.work.Hosts[i-jumps]}
 	}
-	return teamRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
+	return listRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
 }
 
-func (r teamRow) cells() []string {
+func (r listRow) cells() []string {
 	port := func(p int) string {
 		if p == 0 {
 			return ""
@@ -121,27 +121,27 @@ func (r teamRow) cells() []string {
 	return []string{h.Name, i18n.T("host"), h.Address, h.Jump, strings.Join(h.Tags, ", "), h.User, port(h.Port), strings.Join(h.Aliases, ", ")}
 }
 
-func (r teamRow) style(column int) lipgloss.Style {
+func (r listRow) style(column int) lipgloss.Style {
 	switch {
 	case column == 1 && r.jump != nil:
 		return draw.Accent
 	case column == 1:
 		return draw.Dim
-	case column == 3 && r.host != nil && r.host.Jump != "" && r.host.Jump != team.NoJump:
+	case column == 3 && r.host != nil && r.host.Jump != "" && r.host.Jump != hostlist.NoJump:
 		return draw.ColourOf(r.host.Jump)
 	}
 	return draw.Base
 }
 
-// editTeamList opens the view with a list.
-func (m *model) editTeamList(at int) tea.Cmd {
-	m.team.edit = m.team.lists[at].source.Name
-	m.cursor[tabTeam], m.offset[tabTeam], m.query = 0, 0, ""
-	return m.show(tabTeam)
+// editList opens the view with a list.
+func (m *model) editList(at int) tea.Cmd {
+	m.lists.edit = m.lists.all[at].source.Name
+	m.cursor[tabList], m.offset[tabList], m.query = 0, 0, ""
+	return m.show(tabList)
 }
 
-// teamCommand runs the keys of the view.
-func (m *model) teamCommand(name string) tea.Cmd {
+// listCommand runs the keys of the view.
+func (m *model) listCommand(name string) tea.Cmd {
 	l := m.edited()
 	if l == nil {
 		if name == "n" {
@@ -157,34 +157,34 @@ func (m *model) teamCommand(name string) tea.Cmd {
 	switch name {
 	case "n":
 		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), items: []menuItem{
-			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, team.Host{}) }},
+			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, hostlist.Host{}) }},
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
-			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil, team.Tunnel{}) }},
-			{label: i18n.T("SOCKS proxy"), run: func() tea.Cmd { return m.draftTunnel(nil, team.Tunnel{Target: team.Socks}) }},
+			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{}) }},
+			{label: i18n.T("SOCKS proxy"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{Target: hostlist.Socks}) }},
 		}})
 	case "e", "enter":
 		if !selected {
 			return nil
 		}
-		if j := m.teamRow(i).jump; j != nil {
+		if j := m.listRow(i).jump; j != nil {
 			return m.draftJump(j)
 		}
-		if t := m.teamRow(i).tunnel; t != nil {
+		if t := m.listRow(i).tunnel; t != nil {
 			return m.draftTunnel(t, *t)
 		}
-		h := m.teamRow(i).host
+		h := m.listRow(i).host
 		return m.draftHost(h, *h)
 	case "D":
 		if !selected {
 			return nil
 		}
-		r := m.teamRow(i)
-		var e team.Edit = team.JumpChange{Old: r.jump}
+		r := m.listRow(i)
+		var e hostlist.Edit = hostlist.JumpChange{Old: r.jump}
 		switch {
 		case r.host != nil:
-			e = team.Change{Old: r.host}
+			e = hostlist.Change{Old: r.host}
 		case r.tunnel != nil:
-			e = team.TunnelChange{Old: r.tunnel}
+			e = hostlist.TunnelChange{Old: r.tunnel}
 		}
 		m.addEdit(e)
 	case "w":
@@ -196,14 +196,14 @@ func (m *model) teamCommand(name string) tea.Cmd {
 			m.say(l.conflict+" "+i18n.T("u drops your changes."), true)
 			return nil
 		}
-		m.askPublish(slices.IndexFunc(m.team.lists, func(o teamList) bool { return o.source == l.source }), l.draft())
+		m.askPublish(slices.IndexFunc(m.lists.all, func(o sharedList) bool { return o.source == l.source }), l.draft())
 	case "u":
 		m.askDropDraft(l)
 	}
 	return nil
 }
 
-func (m *model) askDropDraft(l *teamList) {
+func (m *model) askDropDraft(l *sharedList) {
 	if len(l.edits) == 0 {
 		return
 	}
@@ -227,7 +227,7 @@ func (m *model) askDropDraft(l *teamList) {
 }
 
 // addEdit puts a change into the draft.
-func (m *model) addEdit(e team.Edit) {
+func (m *model) addEdit(e hostlist.Edit) {
 	l := m.edited()
 	d := l.draft()
 	if err := d.Add(e); err != nil {
@@ -247,7 +247,7 @@ func (m *model) addEdit(e team.Edit) {
 // unsaved returns the names of the lists with a draft.
 func (m *model) unsaved() []string {
 	var out []string
-	for _, l := range m.team.lists {
+	for _, l := range m.lists.all {
 		if len(l.edits) > 0 {
 			out = append(out, l.source.Name)
 		}
@@ -269,19 +269,19 @@ func (m *model) quit() tea.Cmd {
 }
 
 // draftHost asks for a host of the list in the view.
-func (m *model) draftHost(old *team.Host, v team.Host) tea.Cmd {
+func (m *model) draftHost(old *hostlist.Host, v hostlist.Host) tea.Cmd {
 	l := m.edited()
-	return m.teamHostForm(*l, l.work, old, v, func(c team.Change) {
+	return m.listHostForm(*l, l.work, old, v, func(c hostlist.Change) {
 		m.addEdit(c)
 		m.selectEntry(c.New.Name)
 	})
 }
 
 // draftJump asks for a jump host.
-func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
+func (m *model) draftJump(old *hostlist.JumpHost) tea.Cmd {
 	l := m.edited()
 	f := &form{title: i18n.Tf("New jump host in the list %s", l.source.Name), info: i18n.T("Logins of everybody who uses the list go through it.")}
-	var v team.JumpHost
+	var v hostlist.JumpHost
 	port := ""
 	if old != nil {
 		v = *old
@@ -298,18 +298,18 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 	)
 	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have. A user before the @ and a port behind the colon count for the whole domain.")
 	f.fields = []*input{name, address, portIn, domains}
-	var change team.JumpChange
+	var change hostlist.JumpChange
 	f.read = func() func() (*edit.Plan, error) {
-		now := team.JumpHost{Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()), Domains: edit.SplitNames(domains.value())}
+		now := hostlist.JumpHost{Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()), Domains: edit.SplitNames(domains.value())}
 		for i, d := range now.Domains {
-			now.Domains[i] = team.ParseDomain(d).String()
+			now.Domains[i] = hostlist.ParseDomain(d).String()
 		}
 		var err error
 		if now.Name == "" || now.Address == "" {
 			err = errors.New(i18n.T("A jump host needs a name and an address."))
 		} else if now.Port, err = readPort(portIn.value()); err == nil {
-			change = team.JumpChange{Old: old, New: &now}
-			d := team.Draft{Base: l.work}
+			change = hostlist.JumpChange{Old: old, New: &now}
+			d := hostlist.Draft{Base: l.work}
 			err = d.Add(change)
 		}
 		c := change
@@ -323,7 +323,7 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 	return m.openForm(f)
 }
 
-func editPreview(e team.Edit) *edit.Plan {
+func editPreview(e hostlist.Edit) *edit.Plan {
 	return &edit.Plan{Preview: strings.Join(e.Diff().All(), "\n")}
 }
 
@@ -339,17 +339,17 @@ func readPort(text string) (int, error) {
 }
 
 func (m *model) selectEntry(name string) {
-	rows := m.teamRows()
-	for pos, i := range m.visible(tabTeam) {
+	rows := m.listRows()
+	for pos, i := range m.visible(tabList) {
 		if rows[i].name() == name {
-			m.cursor[tabTeam] = pos
+			m.cursor[tabList] = pos
 		}
 	}
 	m.clamp()
 }
 
-// emptyTeamText explains a view without rows.
-func (m *model) emptyTeamText() string {
+// emptyListText explains a view without rows.
+func (m *model) emptyListText() string {
 	l := m.edited()
 	switch {
 	case l == nil:
