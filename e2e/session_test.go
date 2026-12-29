@@ -22,6 +22,27 @@ import (
 	"github.com/NemesisRE/ssc/internal/state"
 )
 
+func reachable(port int) bool {
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err == nil {
+		_ = conn.Close()
+	}
+	return err == nil
+}
+
+func (s *terminal) misses(texts ...string) {
+	s.t.Helper()
+	s.wait(fmt.Sprintf("a screen without %q", texts), func() bool {
+		screen := s.emu.String()
+		for _, text := range texts {
+			if strings.Contains(screen, text) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
 // sshd starts a real OpenSSH server on localhost and returns its port.
 func sshd(t *testing.T, dir, name, authorizedKeys string, options ...string) int {
 	t.Helper()

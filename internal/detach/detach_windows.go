@@ -1,3 +1,4 @@
+// Package detach runs programs that must not use the terminal.
 package detach
 
 import (

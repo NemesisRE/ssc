@@ -51,14 +51,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-func reachable(port int) bool {
-	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err == nil {
-		_ = conn.Close()
-	}
-	return err == nil
-}
-
 // terminal is a program running in a pseudo terminal.
 type terminal struct {
 	t       *testing.T
@@ -137,19 +129,6 @@ func (s *terminal) sees(texts ...string) {
 		screen := s.emu.String()
 		for _, text := range texts {
 			if !strings.Contains(screen, text) {
-				return false
-			}
-		}
-		return true
-	})
-}
-
-func (s *terminal) misses(texts ...string) {
-	s.t.Helper()
-	s.wait(fmt.Sprintf("a screen without %q", texts), func() bool {
-		screen := s.emu.String()
-		for _, text := range texts {
-			if strings.Contains(screen, text) {
 				return false
 			}
 		}
