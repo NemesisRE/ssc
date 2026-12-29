@@ -200,7 +200,7 @@ func TestTunnelFromList(t *testing.T) {
 	key := keygen(t, dir, "id", "")
 	target, bastion := sshd(t, dir, "target", key+".pub"), sshd(t, dir, "bastion", key+".pub")
 	service, busy := serve(t, "hello from the service"), serve(t, "somebody else")
-	local := freePort(t)
+	local, socks := freePort(t), freePort(t)
 	_, busyPort, _ := net.SplitHostPort(busy)
 
 	for _, folder := range []string{"config.d", filepath.Join("settings", "ssc")} {
@@ -226,7 +226,8 @@ hosts:
   - {name: localhost, port: %d, jump: gate}
 tunnels:
   - {name: hello, host: localhost, local_port: %s, target: "%s"}
-`, bastion, target, busyPort, service))
+  - {name: proxy, host: localhost, local_port: %d, target: socks}
+`, bastion, target, busyPort, service, socks))
 	writeFile(t, filepath.Join(dir, "settings", "ssc", "config.yaml"), "check_updates: false\nlists:\n  - name: infra\n    file: "+list+"\n")
 	t.Cleanup(func() { // in case the test ends early
 		_ = exec.Command("ssh", "-F", config, "-O", "exit", "gate").Run()
@@ -280,6 +281,53 @@ tunnels:
 	if got := said(t, local); got != "hello from the service" {
 		t.Errorf("through plain ssh came %q", got)
 	}
+
+	proxy := exec.Command("ssh", "-F", config, "-N", "proxy")
+	if err := proxy.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = proxy.Process.Kill(); _ = proxy.Wait() }()
+	for deadline := time.Now().Add(10 * time.Second); !reachable(socks); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("plain ssh does not open the proxy")
+		}
+	}
+	if got := throughSocks(t, socks, service); got != "hello from the service" {
+		t.Errorf("through the proxy came %q", got)
+	}
+}
+
+// throughSocks reads what a service says to somebody who comes through a SOCKS proxy.
+func throughSocks(t *testing.T, proxy int, service string) string {
+	t.Helper()
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", proxy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	to, err := net.ResolveTCPAddr("tcp4", service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SOCKS 5 without a password, then a connection to an IPv4 address.
+	hello := []byte{5, 1, 0}
+	open := append([]byte{5, 1, 0, 1}, to.IP.To4()...)
+	open = append(open, byte(to.Port>>8), byte(to.Port))
+	for _, step := range []struct {
+		send   []byte
+		answer int
+	}{{hello, 2}, {open, 10}} {
+		if _, err := conn.Write(step.send); err != nil {
+			t.Fatal(err)
+		}
+		answer := make([]byte, step.answer)
+		if _, err := io.ReadFull(conn, answer); err != nil || answer[1] != 0 {
+			t.Fatalf("the proxy answered %v, %v", answer, err)
+		}
+	}
+	data, _ := io.ReadAll(conn)
+	return string(data)
 }
 
 // TestBastionAndTunnel logs in to a bastion once, with a question on the

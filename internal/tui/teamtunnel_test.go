@@ -9,13 +9,13 @@ import (
 	"github.com/NemesisRE/ssc/internal/config"
 )
 
-// tunnelList is a config with a list in use that has a tunnel.
-func tunnelList(t *testing.T, work, text string) (m *model, dir, list string) {
+// tunnelList is a config that uses a list with the text tunnelText.
+func tunnelList(t *testing.T, work string) (m *model, dir, list string) {
 	t.Helper()
 	m, dir = realConfig(t, "Include @DIR@/config.d/*\n", work)
 	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
 	list = filepath.Join(dir, "hosts.yaml")
-	if err := os.WriteFile(list, []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(list, []byte(tunnelText), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
@@ -43,7 +43,7 @@ func content(t *testing.T, path string) string {
 }
 
 func TestTunnelOfList(t *testing.T) {
-	m, dir, list := tunnelList(t, "Host web01\n  HostName web01.example.com\nHost *\n  ControlMaster auto\n", tunnelText)
+	m, dir, list := tunnelList(t, "Host web01\n  HostName web01.example.com\nHost *\n  ControlMaster auto\n")
 	if s := screen(m); !strings.Contains(s, "only after you have started them") || !strings.Contains(s, "+ grafana: local port 3000 to localhost:3000 through mon01.example.net") || !strings.Contains(s, "root@*.example.net:2222") {
 		t.Fatalf("no preview:\n%s", s)
 	}
@@ -101,7 +101,7 @@ func TestTunnelOfList(t *testing.T) {
 }
 
 func TestEditTunnelsOfList(t *testing.T) {
-	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n  User me2\n", tunnelText)
+	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n  User me2\n")
 	typed(m, "down", "enter", "g", "e", "n", "down", "down", "enter", "db", "tab", "db99.example.org", "tab", "5432", "tab", "localhost:5432")
 	if m.form == nil || !strings.Contains(m.form.err, "The list has no host db99.example.org, please add it first.") {
 		t.Fatalf("form %+v", m.form)
@@ -121,8 +121,40 @@ func TestEditTunnelsOfList(t *testing.T) {
 	}
 }
 
+func TestAddProxyToList(t *testing.T) {
+	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
+	typed(m, "down", "enter", "g", "e", "n", "down", "down", "down", "enter")
+	typed(m, "proxy", "tab", "db01.example.org", "tab", "1080")
+	if s := screen(m); !strings.Contains(s, "reach everything that the host can reach") || strings.Contains(s, "Service, seen") {
+		t.Errorf("form for a proxy:\n%s", s)
+	}
+	typed(m, "enter")
+	if s := screen(m); !strings.Contains(s, "SOCKS") {
+		t.Errorf("no proxy:\n%s", s)
+	}
+	typed(m, "w", "down", "enter")
+	if got := content(t, list); !strings.Contains(got, "  - name: proxy\n    host: db01.example.org\n    local_port: 1080\n    target: socks\n") {
+		t.Fatalf("status %q, list:\n%s", m.status, got)
+	}
+}
+
+func TestShareOwnProxy(t *testing.T) {
+	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
+	typed(m, "down", "enter")
+	m.selectHost("db01")
+	typed(m, "T", "down", "down", "enter", "1080", "enter")
+	typed(m, "3", "home", "L", "enter")
+	if s := screen(m); !strings.Contains(s, "SOCKS proxy on local port 1080 through db01.example.org") {
+		t.Fatalf("no question, status %q:\n%s", m.status, s)
+	}
+	typed(m, "down", "enter")
+	if got := content(t, list); !strings.Contains(got, "    local_port: 1080\n    target: socks\n") {
+		t.Fatalf("status %q, list:\n%s", m.status, got)
+	}
+}
+
 func TestShareOwnTunnel(t *testing.T) {
-	m, dir, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n", tunnelText)
+	m, dir, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
 	typed(m, "down", "enter")
 	m.selectHost("db01")
 	typed(m, "T", "enter", "8080", "tab", "localhost:80", "enter")

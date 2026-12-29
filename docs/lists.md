@@ -90,7 +90,10 @@ They also work without ssc: `ssh -N grafana`.
 - ssc never starts a tunnel by itself, and no other computer can use its port, whatever
   your config says about `GatewayPorts`.
 - `target` is a name or address with a port, seen from the host. Lists cannot have
-  tunnels in the other direction or SOCKS proxies.
+  tunnels in the other direction.
+- `target: socks` is a SOCKS proxy. A browser that uses it reaches all web interfaces that
+  the host can reach, so one tunnel is enough for a whole network. Let the proxy also
+  resolve the names, in Firefox with "Proxy DNS when using SOCKS v5".
 - `host` is a host or jump host of the list, or any host in one of its domains. If nobody
   knows how to get there, the tunnel is left out and ssc says so.
 - If the local port is in use on your computer, `e` in the tunnels view sets another one

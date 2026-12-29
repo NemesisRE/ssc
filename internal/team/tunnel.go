@@ -10,14 +10,29 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
+// Socks is the target of a tunnel that is a SOCKS proxy.
+const Socks = "socks"
+
 // Tunnel opens a service that a host can reach on the computer of whoever starts
-// it. A list can only describe tunnels in this direction, no other computer can use
+// it, or with a SOCKS proxy everything that the host can reach. A list can only describe tunnels in this direction, no other computer can use
 // them, and ssc never starts one by itself.
 type Tunnel struct {
 	Name      string `yaml:"name"` // for ssh -N
 	Host      string `yaml:"host"` // a host or jump host, or one in a domain
 	LocalPort int    `yaml:"local_port"`
-	Target    string `yaml:"target"` // the service, seen from the host
+	Target    string `yaml:"target"` // the service, seen from the host, or Socks
+}
+
+// IsSocks reports whether the tunnel is a SOCKS proxy.
+func (t Tunnel) IsSocks() bool { return strings.EqualFold(t.Target, Socks) }
+
+// Forward returns the option for ssh. Only this computer can use the port, even with
+// GatewayPorts.
+func (t Tunnel) Forward() string {
+	if t.IsSocks() {
+		return fmt.Sprintf("DynamicForward localhost:%d", t.LocalPort)
+	}
+	return fmt.Sprintf("LocalForward localhost:%d %s", t.LocalPort, t.Target)
 }
 
 // Check reports values that a list cannot have. The target goes into the file for
@@ -28,11 +43,14 @@ func (t Tunnel) Check() []error {
 	c.want(isAddress(t.Host) && !strings.EqualFold(t.Host, NoJump), "host", t.Host)
 	c.want(t.LocalPort > 0 && validPort(t.LocalPort), "local_port", strconv.Itoa(t.LocalPort))
 	_, _, ok := splitService(t.Target)
-	c.want(ok, "target", t.Target)
+	c.want(ok || t.IsSocks(), "target", t.Target)
 	return c.wrong
 }
 
 func (t Tunnel) describe() string {
+	if t.IsSocks() {
+		return i18n.Tf("SOCKS proxy on local port %d through %s", t.LocalPort, t.Host)
+	}
 	return i18n.Tf("local port %d to %s through %s", t.LocalPort, t.Target, t.Host)
 }
 
@@ -111,8 +129,7 @@ func (l Combined) RenderTunnels(source string, own func(name string) bool, mine 
 		if own(t.Host) {
 			writeValues(&b, h)
 		}
-		// Only this computer can use the port, even with GatewayPorts.
-		fmt.Fprintf(&b, "  LocalForward localhost:%d %s\n  ControlMaster no\n  ControlPath none\n  ExitOnForwardFailure yes\n", t.LocalPort, t.Target)
+		fmt.Fprintf(&b, "  %s\n  ControlMaster no\n  ControlPath none\n  ExitOnForwardFailure yes\n", t.Forward())
 	}
 	if b.Len() == 0 {
 		return ""
