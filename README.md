@@ -55,10 +55,21 @@ tunnels:
 
 Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
 
+## One login for the jump host, also on Windows
+
+Log in to a jump host once, even with a one-time code, and reach everything behind it
+until you disconnect. On Linux and macOS, `ssh` can share a connection like that
+(`ControlMaster`). The `ssh` of Windows cannot, so every new session there logs in again,
+with a new code if the jump host wants one.
+
+**ssc closes this gap:** on Windows it keeps the login itself, in the background, and opens
+all your sessions through it, several at once. It needs no WSL and nothing on your servers.
+
+This works for everything that you start in ssc, and in any terminal with `ssc ssh web01`.
+A plain `ssh` still logs in by itself. [What else is different on Windows](docs/connections.md#jump-hosts)
+
 ## And everything around it
 
-- **Jump hosts:** log in once, even with a one-time code, and keep the connection open.
-  This also works on Windows.
 - **Tunnels:** create, start and stop port forwards, your own and those of a list.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
   [find out why](docs/connections.md#why-does-it-not-connect) one does not.
