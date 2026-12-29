@@ -36,6 +36,7 @@ type menu struct {
 	next   func() tea.Cmd // Enter goes on with everything that Space has selected
 	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
+	typing bool // letters are text for a search
 }
 
 // noEnter leaves Enter out of the hints, because it does nothing useful.

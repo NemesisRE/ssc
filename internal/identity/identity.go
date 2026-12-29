@@ -19,6 +19,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/NemesisRE/ssc/internal/hostkeys"
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -346,8 +347,8 @@ func Path(o sshconfig.Options, home, s string) string {
 }
 
 var (
-	errOff  = errors.New("the config turns the agent off")
-	errNone = errors.New("no agent is set")
+	errOff  = i18n.Error("the config turns the agent off")
+	errNone = i18n.Error("no agent is set")
 )
 
 // DialAgent connects to the agent that ssh uses for the host.

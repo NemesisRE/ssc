@@ -66,6 +66,27 @@ The number `(1/3)` beside the jump hosts says that one of three is connected. Me
 appear behind the keys in the last line. They disappear after some seconds, errors after
 twenty.
 
+## Keyboards without Latin letters
+
+The keys are the same in every language. On a keyboard without Latin letters, the place of
+a key counts: `й` is `q` on a Russian one. In a search or a form, you get what you type.
+Latin letters always count as typed, also on QWERTZ and AZERTY.
+
+ssc knows the standard layouts for Arabic, Armenian, Belarusian, Bulgarian, Devanagari,
+Georgian, Greek, Hebrew, Kazakh, Korean, Macedonian, Persian, Russian, Serbian, Thai and
+Ukrainian. If a letter has different places, as in Russian and Serbian, the language of
+your system decides, or `keyboard: sr` in the [settings](settings.md#settings-file).
+
+- **Any other layout,** such as a phonetic one, works in terminals with the
+  [keyboard protocol of kitty](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which
+  tell the place of a key, and on Windows. If the language of your system does not say
+  that you have such a keyboard, ssc learns it from the first letter, and that one may
+  still count as another key.
+- **A few keys** do not work in other terminals: some layouts type a sign such as `/`
+  instead of a letter, and in Georgian, Arabic and Thai not every key has a capital.
+- **Input methods** for Chinese, Japanese and Korean have to be in the mode for letters.
+  Wide letters count as normal ones, and in Korean a letter alone also works.
+
 ## Clipboard
 
 `y` asks your terminal to copy, and also uses `pbcopy`, `clip`, `wl-copy`, `xclip` or

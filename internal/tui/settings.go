@@ -5,6 +5,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -70,6 +71,7 @@ func (m *model) set(key string, value any) {
 	}
 	useLook(own.Theme, own.ColorTheme, own.NerdFont)
 	i18n.Use(own.Language)
+	m.keyboard = keyboard.New(own.Keyboard)
 	m.clamp()
 	switch {
 	case err != nil: // something else in the file

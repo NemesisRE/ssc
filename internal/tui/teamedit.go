@@ -214,7 +214,7 @@ func (m *model) addEdit(e team.Edit) {
 	l.edits = d.Edits
 	l.redo()
 	m.clamp()
-	m.say(i18n.Tf("%d changes, w saves them.", len(l.edits)), false)
+	m.say(i18n.Count(len(l.edits), "%d change, w saves it.", "%d changes, w saves them.", len(l.edits)), false)
 }
 
 // unsaved returns the names of the lists with a draft.

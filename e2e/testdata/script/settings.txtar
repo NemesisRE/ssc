@@ -2,10 +2,10 @@
 # first previews is taken over once.
 env XDG_CONFIG_HOME=$WORK/xdg
 exec ssc -F config check
-stdout 'no problems found'
+stdout 'No problems found'
 env SSC_LANG=
 exec ssc -F config check
-stdout 'keine Probleme gefunden'
+stdout 'Keine Probleme gefunden'
 ! stderr .
 grep '^language: "de" # mine$' xdg/ssc/config.yaml
 exists xdg/ssc/config.toml.old
@@ -14,7 +14,7 @@ exists xdg/ssc/config.toml.old
 # A mistake in it is reported, but stops nothing.
 env XDG_CONFIG_HOME=$WORK/wrong
 exec ssc -F config check
-stdout 'no problems found'
+stdout 'No problems found'
 stderr 'there is no language "xx", only de, en'
 
 -- config --

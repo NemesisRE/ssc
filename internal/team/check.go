@@ -3,9 +3,7 @@ package team
 import (
 	"cmp"
 	"errors"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -127,21 +125,16 @@ func (l *List) lint(jumps map[string]bool) []problem {
 	return out
 }
 
-var inLine = regexp.MustCompile(`^line (\d+): `)
-
 // Check reports everything that is wrong with the text of a list, by line.
 // together are other lists that are used with it.
 func Check(data []byte, together ...List) (List, []Finding) {
 	var l List
 	if _, err := yamlfile.Decode(data, &l); err != nil {
 		var out []Finding
-		for text := range strings.SplitSeq(err.Error(), "\n") {
-			f := Finding{Text: text}
-			if m := inLine.FindStringSubmatch(text); m != nil {
-				f.Line, _ = strconv.Atoi(m[1])
-				f.Text = strings.TrimPrefix(text, m[0])
+		if all, ok := errors.AsType[yamlfile.Problems](err); ok {
+			for _, p := range all {
+				out = append(out, Finding{Line: p.Line, Text: p.Text})
 			}
-			out = append(out, f)
 		}
 		return List{}, out
 	}

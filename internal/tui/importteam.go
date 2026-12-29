@@ -261,7 +261,7 @@ func (m *model) publishImport(users bool) {
 
 // askExport shows what goes into the file.
 func (m *model) askExport(l team.List, notes []string) {
-	d := &menu{title: i18n.Tf("Write %d hosts to a file?", len(l.Hosts)), dialog: true, items: []menuItem{
+	d := &menu{title: i18n.Count(len(l.Hosts), "Write %d host to a file?", "Write %d hosts to a file?", len(l.Hosts)), dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: i18n.T("Choose the file"), run: func() tea.Cmd {
 			m.askExportPath(l)
@@ -295,7 +295,7 @@ func (m *model) askExportPath(l team.List) {
 			return nil
 		}
 		m.prompt = nil
-		said := i18n.Tf("%d hosts written to %s", len(l.Hosts), typed)
+		said := i18n.Count(len(l.Hosts), "%d host written to %s", "%d hosts written to %s", len(l.Hosts), typed)
 		if len(l.JumpHosts) > 0 {
 			said += ". " + i18n.Tf("To copy it: %s", "scp "+typed+" "+l.JumpHosts[0].Name+":")
 		}

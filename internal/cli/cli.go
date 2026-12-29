@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/NemesisRE/ssc/internal/config"
@@ -40,7 +41,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 			usage(stdout)
 			return exitOK
 		}
-		return fail(stderr, err)
+		settings()
+		return fail(stderr, wrongFlag(err))
 	}
 
 	own := settings()
@@ -52,7 +54,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 			c.help(stdout)
 			return exitOK
 		} else if err != nil {
-			return fail(stderr, err)
+			return fail(stderr, wrongFlag(err))
 		}
 		if most := c.most(); most >= 0 && len(rest) > most {
 			return fail(stderr, errors.New(i18n.Tf("unexpected argument %q", rest[most])))
@@ -164,8 +166,33 @@ func settings() tui.Settings {
 }
 
 func fail(w io.Writer, err error) int {
-	_, _ = fmt.Fprintln(w, "ssc:", err)
+	_, _ = fmt.Fprintln(w, "ssc:", i18n.System(err.Error()))
 	return exitFailure
+}
+
+// wrongFlag translates what the flag package says about a wrong option.
+func wrongFlag(err error) error {
+	text := err.Error()
+	if name, ok := strings.CutPrefix(text, "flag provided but not defined: "); ok {
+		return errors.New(i18n.Tf("there is no option %s", written(name)))
+	}
+	if name, ok := strings.CutPrefix(text, "flag needs an argument: "); ok {
+		return errors.New(i18n.Tf("the option %s needs a value", written(name)))
+	}
+	if m := wrongValue.FindStringSubmatch(text); m != nil {
+		return errors.New(i18n.Tf("wrong value %s for the option %s: %s", m[1], written(m[2]), m[3]))
+	}
+	return err
+}
+
+var wrongValue = regexp.MustCompile(`^invalid (?:boolean )?value (".*") for (?:flag )?(-\S+): (.*)$`)
+
+// written writes the name of an option as the help does.
+func written(name string) string {
+	if name = strings.TrimLeft(name, "-"); len(name) > 1 {
+		return "--" + name
+	}
+	return "-" + name
 }
 
 func failConfig(w io.Writer, path string, err error) int {
@@ -177,7 +204,7 @@ func failConfig(w io.Writer, path string, err error) int {
 
 func check(w io.Writer, s *sshconfig.Survey) int {
 	if len(s.Problems) == 0 {
-		_, _ = fmt.Fprintln(w, i18n.Tf("%d hosts, %d patterns, no problems found.", len(s.Hosts), len(s.Patterns)))
+		_, _ = fmt.Fprintln(w, i18n.Tf("No problems found. Hosts: %d, patterns: %d", len(s.Hosts), len(s.Patterns)))
 		return exitOK
 	}
 	code := exitOK
@@ -195,5 +222,5 @@ func check(w io.Writer, s *sshconfig.Survey) int {
 
 // clean keeps line breaks from ssh's messages readable and drops the rest.
 func clean(s string) string {
-	return sshconfig.Clean(strings.NewReplacer("\r\n", "; ", "\n", "; ", "\t", " ").Replace(s))
+	return sshconfig.Clean(i18n.System(strings.NewReplacer("\r\n", "; ", "\n", "; ", "\t", " ").Replace(s)))
 }

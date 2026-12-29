@@ -5,7 +5,7 @@ stdout 'warning: these names miss settings .*: own, web01$'
 
 # "Match final all" solves it, also in plain ssh. Own values win.
 exec ssc -F fixed check
-stdout 'no problems found'
+stdout 'No problems found'
 exec ssh -G -F fixed web01
 stdout '^user admin'
 stdout '^proxyjump gate'
@@ -25,7 +25,7 @@ exec ssc -F general check
 stdout 'web01 and web01\.example\.com are the same host.*: ForwardAgent'
 stdout 'write Match final all in its place'
 exec ssc -F better check
-stdout 'no problems found'
+stdout 'No problems found'
 
 -- config --
 Include @WORK@/hosts

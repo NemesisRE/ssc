@@ -466,7 +466,7 @@ func (m *model) askLists(w *listWizard) {
 			d.items = append(d.items, menuItem{label: noMarker + name + ": " + oneLine(f.Err.Error()), heading: true})
 		default:
 			at := len(d.items)
-			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(%d jump hosts, %d hosts)", len(f.List.JumpHosts), len(f.List.Hosts)), func() tea.Cmd {
+			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(jump hosts: %d, hosts: %d)", len(f.List.JumpHosts), len(f.List.Hosts)), func() tea.Cmd {
 				w.files[f.Path] = !w.files[f.Path]
 				m.askLists(w)
 				m.menu.cursor = at
@@ -692,7 +692,7 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 		d.esc = i18n.T("clear")
 	}
 	if w.search {
-		d.enter, d.keys = i18n.T("to the list"), nil
+		d.enter, d.keys, d.typing = i18n.T("to the list"), nil, true
 	}
 	d.other = func(key string) (tea.Cmd, bool) {
 		switch {

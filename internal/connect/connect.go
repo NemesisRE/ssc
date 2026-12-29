@@ -7,7 +7,6 @@ package connect
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 )
@@ -49,7 +49,7 @@ func find(self string) (string, error) {
 	}
 	if a, err := os.Stat(program); err == nil {
 		if b, err := os.Stat(self); err == nil && os.SameFile(a, b) {
-			return "", errors.New("the ssh in PATH is ssc itself")
+			return "", i18n.Error("the ssh in PATH is ssc itself")
 		}
 	}
 	return program, nil

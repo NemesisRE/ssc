@@ -37,9 +37,9 @@ const (
 
 var (
 	// ErrChanged means that a file is no longer as ssc has read it.
-	ErrChanged = errors.New("the file has changed in the meantime")
+	ErrChanged = i18n.Error("the file has changed in the meantime")
 	// ErrNoInclude means that ssh would not read a new file of ssc.
-	ErrNoInclude = errors.New("no Include covers a folder for new files")
+	ErrNoInclude = i18n.Error("no Include covers a folder for new files")
 )
 
 // Editor changes the config of a survey.

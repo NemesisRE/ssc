@@ -372,7 +372,7 @@ Host *
 			term.send("n\r")
 			term.sees("New host in the list infra")
 			term.send("db02.example.com\r")
-			term.sees("w saves them")
+			term.sees("w saves it")
 			term.send("w")
 			term.sees("Save on gate")
 			term.send("\x1b[B\r")

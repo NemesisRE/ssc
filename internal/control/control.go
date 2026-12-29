@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/hold"
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
@@ -220,7 +221,7 @@ func (m *Manager) SpawnTunnel(host string, s sshconfig.Settings) error {
 		if msg := strings.TrimSpace(c.stderr.String()); msg != "" {
 			return errors.New(msg)
 		}
-		return errors.Join(errors.New("ssh ended"), result)
+		return errors.Join(i18n.Error("ssh ended"), result)
 	case <-time.After(3 * time.Second): // ssh reports a login or port error within this time
 	}
 	m.mu.Lock()
