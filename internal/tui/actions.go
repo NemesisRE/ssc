@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
@@ -195,13 +196,13 @@ func (m *model) keysMenu() *menu {
 	for _, a := range slices.Concat(here, every, moves) {
 		nameWidth = max(nameWidth, ansi.StringWidth(a.name))
 	}
-	section := func(title string, list []action) [][]piece {
-		out := [][]piece{{{text: title, style: heading}}}
+	section := func(title string, list []action) [][]draw.Piece {
+		out := [][]draw.Piece{{{Text: title, Style: draw.Heading}}}
 		for _, a := range list {
-			out = append(out, []piece{
-				{text: "  "},
-				{text: " " + a.name + " ", style: keycap()},
-				{text: strings.Repeat(" ", nameWidth-ansi.StringWidth(a.name)+hintGap) + a.text, style: base},
+			out = append(out, []draw.Piece{
+				{Text: "  "},
+				{Text: " " + a.name + " ", Style: keycap()},
+				{Text: strings.Repeat(" ", nameWidth-ansi.StringWidth(a.name)+hintGap) + a.text, Style: draw.Base},
 			})
 		}
 		return out
@@ -213,16 +214,16 @@ func (m *model) keysMenu() *menu {
 	}
 	width := 0
 	for _, l := range left {
-		width = max(width, piecesWidth(l))
+		width = max(width, draw.Width(l))
 	}
 	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
 	for i := range max(len(left), len(right)) {
-		var l []piece
+		var l []draw.Piece
 		if i < len(left) {
 			l = left[i]
 		}
 		if i < len(right) {
-			l = append(append(l, piece{text: strings.Repeat(" ", width-piecesWidth(l)+4)}), right[i]...)
+			l = append(append(l, draw.Piece{Text: strings.Repeat(" ", width-draw.Width(l)+4)}), right[i]...)
 		}
 		d.items = append(d.items, menuItem{heading: true, pieces: l})
 	}

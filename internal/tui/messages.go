@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/team"
@@ -31,12 +32,12 @@ func (l level) label() string {
 	return []string{i18n.T("error"), i18n.T("warning"), i18n.T("info")}[l]
 }
 
-func (l level) look() lipgloss.Style { return []lipgloss.Style{bad, heading, accent}[l] }
+func (l level) look() lipgloss.Style { return []lipgloss.Style{draw.Bad, draw.Heading, draw.Accent}[l] }
 
 // mark tells the levels apart without colours.
 func (l level) mark() string {
-	if nerdFont {
-		return []string{iconError, iconWarning, iconInfo}[l] + " "
+	if draw.NerdFont {
+		return []string{draw.IconError, draw.IconWarning, draw.IconInfo}[l] + " "
 	}
 	return []string{"✗", "!", "i"}[l]
 }
@@ -135,15 +136,15 @@ func (n message) where() string {
 // describe returns the lines for the details.
 func (n message) describe(title func(symbol, text string), add func(string)) {
 	add(n.level.look().Render(n.level.label()))
-	add(base.Render(sshconfig.Clean(oneLine(n.text))))
+	add(draw.Base.Render(sshconfig.Clean(oneLine(n.text))))
 	var more []string
 	if n.detail != nil {
 		more = n.detail()
 	}
-	look := base
+	look := draw.Base
 	if n.problem != nil && len(more) > 0 {
-		title(iconCheck, i18n.T("Suggestion"))
-		look = good
+		title(draw.IconCheck, i18n.T("Suggestion"))
+		look = draw.Good
 	} else if len(more) > 0 {
 		add("")
 	}
@@ -151,21 +152,21 @@ func (n message) describe(title func(symbol, text string), add func(string)) {
 		add(look.Render(sshconfig.Clean(l)))
 	}
 	if n.problem != nil {
-		title(iconFile, i18n.T("Defined in"))
-		add(dim.Render(sshconfig.Clean(n.problem.Where())))
+		title(draw.IconFile, i18n.T("Defined in"))
+		add(draw.Dim.Render(sshconfig.Clean(n.problem.Where())))
 	}
 }
 
 // levelCounts returns the numbers for the title of the view, those above zero.
-func (m *model) levelCounts() []piece {
+func (m *model) levelCounts() []draw.Piece {
 	var n [levelCount]int
 	for _, msg := range m.messages() {
 		n[msg.level]++
 	}
-	var out []piece
+	var out []draw.Piece
 	for l, count := range n {
 		if count > 0 {
-			out = append(out, piece{text: " " + level(l).mark() + strconv.Itoa(count), style: level(l).look()})
+			out = append(out, draw.Piece{Text: " " + level(l).mark() + strconv.Itoa(count), Style: level(l).look()})
 		}
 	}
 	return out

@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -308,17 +309,17 @@ func (m *model) labelWidth() int {
 func (m *model) formLines() (lines []string, at []int) {
 	f, width := m.form, m.labelWidth()
 	_, _, full, height := m.formArea()
-	lines = append(lines, heading.Render(m.fit(f.title, full)), "")
+	lines = append(lines, draw.Heading.Render(m.fit(f.title, full)), "")
 	at = make([]int, len(f.fields))
 	for i, in := range f.fields {
 		at[i] = len(lines)
-		mark, label := noMarker, dim
+		mark, label := noMarker, draw.Dim
 		if i == f.cursor {
-			mark, label = marker(), accent
+			mark, label = draw.Marker(), draw.Accent
 		}
 		value := in.render(i == f.cursor, full-width-6)
 		if in.choices != nil {
-			value = renderPieces(m.choicePieces(i), full-width-6)
+			value = draw.Render(m.choicePieces(i), full-width-6)
 		}
 		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
 	}
@@ -333,19 +334,19 @@ func (m *model) formLines() (lines []string, at []int) {
 	lines = append(lines, "")
 	switch {
 	case f.saving:
-		wrap(i18n.T("Saving and checking all hosts …"), heading)
+		wrap(i18n.T("Saving and checking all hosts …"), draw.Heading)
 	case f.err != "" && f.failed:
-		wrap(f.err, bad)
+		wrap(f.err, draw.Bad)
 	case f.err != "" && (!f.step || f.fields[f.cursor].value() != ""): // a step explains an empty field first
-		wrap(f.err, dim)
+		wrap(f.err, draw.Dim)
 	case f.fields[f.cursor].note != "":
-		wrap(f.fields[f.cursor].note, dim)
+		wrap(f.fields[f.cursor].note, draw.Dim)
 	case f.info != "":
-		wrap(f.info, dim)
+		wrap(f.info, draw.Dim)
 	}
 	if f.preview != nil && f.err == "" {
 		if f.preview.Note != "" {
-			wrap(f.preview.Note, heading)
+			wrap(f.preview.Note, draw.Heading)
 		}
 		lines = append(lines, "")
 		var files []string
@@ -353,10 +354,10 @@ func (m *model) formLines() (lines []string, at []int) {
 			files = append(files, c.Path)
 		}
 		if len(files) > 0 {
-			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), heading)
+			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
 		}
-		for _, l := range previewPieces(f.preview, good) {
-			lines = append(lines, noMarker+ansi.Truncate(renderPieces(l, piecesWidth(l)), full-len(noMarker), "…"))
+		for _, l := range draw.Preview(f.preview, draw.Good) {
+			lines = append(lines, noMarker+ansi.Truncate(draw.Render(l, draw.Width(l)), full-len(noMarker), "…"))
 		}
 	}
 	// A low window shows the part around the current field.
@@ -375,13 +376,13 @@ func (f *input) render(focus bool, width int) string {
 		if !focus {
 			text = ""
 		}
-		return selected.Render(text) + strong.Render(ansi.Truncate(i18n.T("remove the value"), width-1, "…"))
+		return draw.Selected.Render(text) + draw.Strong.Render(ansi.Truncate(i18n.T("remove the value"), width-1, "…"))
 	}
 	if !focus {
 		if len(f.text) == 0 {
-			return faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
+			return draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
 		}
-		return strong.Render(ansi.Truncate(sshconfig.Clean(f.value()), width, "…"))
+		return draw.Strong.Render(ansi.Truncate(sshconfig.Clean(f.value()), width, "…"))
 	}
 	// Keep the cursor visible in a long text.
 	from := max(0, f.pos-width+1)
@@ -391,9 +392,9 @@ func (f *input) render(focus bool, width int) string {
 		under = sshconfig.Clean(string(f.text[f.pos]))
 		after = ansi.Truncate(sshconfig.Clean(string(f.text[f.pos+1:])), max(0, width-ansi.StringWidth(before)-1), "")
 	}
-	out := strong.Render(before) + selected.Render(under) + strong.Render(after)
+	out := draw.Strong.Render(before) + draw.Selected.Render(under) + draw.Strong.Render(after)
 	if len(f.text) == 0 {
-		out += faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
+		out += draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
 	}
 	return out
 }
@@ -418,9 +419,9 @@ func (m *model) renderForm(screen string) string {
 		lines = append(lines, "")
 	}
 	for i := range lines {
-		lines[i] = onPanel(pad(lines[i], width))
+		lines[i] = draw.OnPanel(draw.Pad(lines[i], width))
 	}
-	return overlay(screen, lines, x-2, y-1, m.width, m.height)
+	return draw.Overlay(screen, lines, x-2, y-1, m.width, m.height)
 }
 
 func (m *model) formZones() []zone {

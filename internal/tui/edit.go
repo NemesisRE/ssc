@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -104,8 +105,8 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 	for _, c := range p.Changes {
 		d.items = append(d.items, menuItem{label: c.Path, heading: true})
 	}
-	for _, l := range previewPieces(p, dim) {
-		d.items = append(d.items, menuItem{pieces: append([]piece{{text: configIndent}}, l...), heading: true})
+	for _, l := range draw.Preview(p, draw.Dim) {
+		d.items = append(d.items, menuItem{pieces: append([]draw.Piece{{Text: draw.ConfigIndent}}, l...), heading: true})
 	}
 	m.openMenu(d)
 	return nil

@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/identity"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -53,36 +54,36 @@ func (m *model) gotIdentities(msg identitiesMsg) {
 		return // the user went on meanwhile
 	}
 	d := &menu{title: i18n.Tf("SSH keys for %s", msg.name), info: true}
-	line := func(pieces ...piece) { d.items = append(d.items, menuItem{heading: true, pieces: pieces}) }
+	line := func(pieces ...draw.Piece) { d.items = append(d.items, menuItem{heading: true, pieces: pieces}) }
 	text := func(indent int, s string) {
-		for _, l := range wrapWords(s, whyWidth) {
-			line(piece{text: strings.Repeat(" ", indent) + l, style: dim})
+		for _, l := range draw.WrapWords(s, whyWidth) {
+			line(draw.Piece{Text: strings.Repeat(" ", indent) + l, Style: draw.Dim})
 		}
 	}
 	k := msg.keys
-	key := func(mark piece, number string, i identity.Key) {
-		line(mark, piece{text: number, style: dim}, piece{text: sshconfig.Clean(identityName(i, msg.home)), style: strong})
+	key := func(mark draw.Piece, number string, i identity.Key) {
+		line(mark, draw.Piece{Text: number, Style: draw.Dim}, draw.Piece{Text: sshconfig.Clean(identityName(i, msg.home)), Style: draw.Strong})
 		if i.Fingerprint != "" {
-			line(piece{text: "     " + i.Type + "  " + i.Fingerprint, style: base})
+			line(draw.Piece{Text: "     " + i.Type + "  " + i.Fingerprint, Style: draw.Base})
 		}
 	}
 
-	line(piece{text: i18n.T("Agent") + "  ", style: heading}, piece{text: agentText(k), style: base})
+	line(draw.Piece{Text: i18n.T("Agent") + "  ", Style: draw.Heading}, draw.Piece{Text: agentText(k), Style: draw.Base})
 	line()
 	switch {
 	case k.Off:
-		line(piece{text: i18n.T("PubkeyAuthentication is off, so ssh offers no key."), style: bad})
+		line(draw.Piece{Text: i18n.T("PubkeyAuthentication is off, so ssh offers no key."), Style: draw.Bad})
 	case len(k.Offered) == 0:
-		line(piece{text: i18n.T("ssh has no key for this host."), style: bad})
+		line(draw.Piece{Text: i18n.T("ssh has no key for this host."), Style: draw.Bad})
 		text(0, i18n.T("Create one with ssh-keygen, or name yours with IdentityFile, e opens the form."))
 	default:
-		line(piece{text: i18n.T("ssh offers these keys, in this order:"), style: heading})
+		line(draw.Piece{Text: i18n.T("ssh offers these keys, in this order:"), Style: draw.Heading})
 		for at, i := range k.Offered {
-			mark := piece{text: stateMark(true), style: good}
+			mark := draw.Piece{Text: draw.StateMark(true), Style: draw.Good}
 			if i.State == identity.Locked {
-				mark.style = heading
+				mark.Style = draw.Heading
 			}
-			key(mark, pad(strconv.Itoa(at+1), 3), i)
+			key(mark, draw.Pad(strconv.Itoa(at+1), 3), i)
 			text(5, identityState(i, k.AddKeys))
 			if at == identity.ServerLimit {
 				text(5, i18n.Tf("Most servers hang up after %d keys, so this one and the ones below may never be tried.", identity.ServerLimit))
@@ -91,9 +92,9 @@ func (m *model) gotIdentities(msg identitiesMsg) {
 	}
 	if len(k.Useless) > 0 {
 		line()
-		line(piece{text: i18n.T("ssh cannot log in with these:"), style: heading})
+		line(draw.Piece{Text: i18n.T("ssh cannot log in with these:"), Style: draw.Heading})
 		for _, i := range k.Useless {
-			key(piece{text: stateMark(false), style: bad}, "   ", i)
+			key(draw.Piece{Text: draw.StateMark(false), Style: draw.Bad}, "   ", i)
 			text(5, identityProblem(i))
 		}
 	}

@@ -3,7 +3,6 @@ package tui
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"io"
 	"net/netip"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 // publishedMsg tells how saving a change in a list went.
@@ -26,32 +26,6 @@ type publishedMsg struct {
 	branch string
 	draft  bool // the changes of the view for lists
 	err    error
-}
-
-// publishing changes a list in the foreground, where Git can ask for a login and
-// the server can answer with a link.
-type publishing struct {
-	run         func(in io.Reader, out, errOut io.Writer) error
-	wait        bool // also after success
-	in          io.Reader
-	out, errOut io.Writer
-}
-
-func (p *publishing) SetStdin(r io.Reader)  { p.in = r }
-func (p *publishing) SetStdout(w io.Writer) { p.out = w }
-func (p *publishing) SetStderr(w io.Writer) { p.errOut = w }
-
-func (p *publishing) Run() error {
-	restore := keepTerminal(p.in)
-	err := p.run(p.in, p.out, p.errOut)
-	restore()
-	if err != nil {
-		_, _ = fmt.Fprintln(p.out, sshconfig.Clean(oneLine(err.Error())))
-	}
-	if err != nil || p.wait {
-		waitForEnter(p.in, p.out)
-	}
-	return err
 }
 
 // shareHost offers to write the selected host to a list.
@@ -323,11 +297,11 @@ func (m *model) publish(s team.Source, c team.Edit, branch string) tea.Cmd {
 	}
 	m.status = ""
 	_, draft := c.(team.Draft)
-	p := &publishing{in: os.Stdin, out: os.Stdout, errOut: os.Stderr, wait: branch != ""}
-	p.run = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
+	p := &terminal.Task{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr, Wait: branch != ""}
+	p.Do = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
 	done := func(err error) tea.Msg { return publishedMsg{name: s.Name, branch: branch, draft: draft, err: err} }
 	if s.File != "" { // needs no terminal
-		return func() tea.Msg { return done(p.run(nil, io.Discard, io.Discard)) }
+		return func() tea.Msg { return done(p.Do(nil, io.Discard, io.Discard)) }
 	}
 	return tea.Exec(p, done)
 }

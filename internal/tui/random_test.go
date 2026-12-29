@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
@@ -80,7 +81,7 @@ Host web[1-3].example.com *.example.net
 		}
 		i18n.SetLanguage([]string{"en", "de"}[seed%2])
 		i18n.Pseudo(seed%3 == 2) // wide letters, as in Chinese
-		useLook(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
+		draw.Use(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
 		m.team.dir = t.TempDir()
 		m.settings = filepath.Join(t.TempDir(), "config.yaml")
 		m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
@@ -151,7 +152,7 @@ Host web[1-3].example.com *.example.net
 					}
 				}
 				for _, l := range lines {
-					if !nerdFont && strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) {
+					if !draw.NerdFont && strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) {
 						t.Fatalf("seed %d: needs a Nerd Font without being asked to: %q", seed, l)
 					}
 					if w := lineWidth(l); w > m.width {

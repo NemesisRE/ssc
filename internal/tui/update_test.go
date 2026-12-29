@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -42,17 +43,17 @@ func TestUpdateNotice(t *testing.T) {
 	m.Update(cmd())
 	for _, look := range theme.Styles() {
 		for _, font := range []bool{false, true} {
-			useLook(look, "", font)
+			draw.Use(look, "", font)
 			want := "0 Messages ✗1 " + levelInfo.mark() + "1"
 			if font {
-				want = "0 Messages " + iconError + " 1 " + iconInfo + " 1"
+				want = "0 Messages " + draw.IconError + " 1 " + draw.IconInfo + " 1"
 			}
 			if lines := strings.Split(screen(m), "\n"); !strings.Contains(strings.Join(lines[:3], "\n"), want) {
 				t.Errorf("%s: no %q:\n%s", look, want, strings.Join(lines, "\n"))
 			}
 		}
 	}
-	useLook("", "", false)
+	draw.Use("", "", false)
 	press(m, "0", "end", "enter")
 	if got := screen(m); !strings.Contains(got, "Here: v0.1.0") {
 		t.Errorf("Enter shows no details:\n%s", got)

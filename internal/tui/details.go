@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -30,7 +31,7 @@ func (m *model) toggleDetails() {
 		lines = lines[1:]
 	}
 	for _, l := range lines {
-		d.items = append(d.items, menuItem{heading: true, pieces: []piece{{text: onPanel(l)}}})
+		d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: draw.OnPanel(l)}}})
 	}
 	d.other = func(name string) (tea.Cmd, bool) {
 		if name != "d" {

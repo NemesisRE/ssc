@@ -1,18 +1,16 @@
 package tui
 
 import (
-	"context"
 	"net/url"
-	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/desktop"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -146,15 +144,7 @@ func shellLine(words []string) string {
 // terminals that cannot do it.
 func (m *model) copyText(text string) tea.Cmd {
 	program := func() tea.Msg {
-		command := clipboardCommand(runtime.GOOS, os.Getenv, exec.LookPath)
-		if command == nil {
-			return copiedMsg{text: text}
-		}
-		ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, command[0], command[1:]...) //nolint:gosec // one of a few fixed programs
-		cmd.Stdin = strings.NewReader(text)
-		return copiedMsg{text: text, sure: cmd.Run() == nil}
+		return copiedMsg{text: text, sure: desktop.Copy(m.ctx, text)}
 	}
 	return tea.Batch(tea.SetClipboard(text), program)
 }
@@ -165,32 +155,4 @@ func (m *model) copied(msg copiedMsg) {
 		return
 	}
 	m.say(i18n.Tf("Copied, if your terminal can do it: %s", msg.text), false)
-}
-
-// clipboardCommand returns a program that fills the clipboard from its input. Over
-// ssh there is none: it would fill the clipboard of the wrong computer.
-func clipboardCommand(system string, env func(string) string, find func(string) (string, error)) []string {
-	if env("SSH_CONNECTION") != "" || env("SSH_TTY") != "" {
-		return nil
-	}
-	var list [][]string
-	switch system {
-	case "windows":
-		list = [][]string{{"clip"}}
-	case "darwin":
-		list = [][]string{{"pbcopy"}}
-	default:
-		if env("WAYLAND_DISPLAY") != "" {
-			list = append(list, []string{"wl-copy"})
-		}
-		if env("DISPLAY") != "" {
-			list = append(list, []string{"xclip", "-selection", "clipboard"}, []string{"xsel", "--clipboard", "--input"})
-		}
-	}
-	for _, command := range list {
-		if path, err := find(command[0]); err == nil {
-			return append([]string{path}, command[1:]...)
-		}
-	}
-	return nil
 }

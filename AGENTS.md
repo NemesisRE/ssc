@@ -35,7 +35,11 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/release` | Asks GitHub for a newer ssc |
 | `internal/state` | Sorting and details of the last session, last connections, may be lost |
 | `internal/sshtest` | Small SSH server for tests, also with one-time codes |
-| `internal/theme` | Styles and colors of the interface |
+| `internal/theme` | Themes and color schemes, only their values |
+| `internal/draw` | How the interface looks: styles, frames, SSH config in colors |
+| `internal/search` | Finds rows by what somebody types |
+| `internal/terminal` | Runs programs that take over the terminal |
+| `internal/desktop` | Browser and clipboard |
 | `internal/xdg` | Folders for ssc's own files |
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/natural` | Order of names: web2 before web10 |
@@ -53,7 +57,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - Pass host names to `ssh` after `--`, never through a shell.
 - Everything in the repository is in English, except `internal/i18n/locales`.
 - ssc's own files go to the folders from `internal/xdg`.
-- Start `ssh -f` in its own process group (`runDetached`). Otherwise the `ssh` it
+- Start `ssh -f` in its own process group (`runDetached` in
+  `internal/terminal`). Otherwise the `ssh` it
   starts for a `ProxyJump` dies with the terminal, and the tunnel with it.
 - Run text from files through `sshconfig.Clean` before showing it.
 - Change SSH config files only through `internal/edit`. It keeps every line that is

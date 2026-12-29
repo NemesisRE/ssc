@@ -1,103 +1,17 @@
 package tui
 
 import (
-	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NemesisRE/ssc/internal/theme"
+	"github.com/NemesisRE/ssc/internal/draw"
 )
 
-// Only the row with the cursor has a background, in lists as well as in menus. It is
-// light, so that the row keeps its colours. The retro theme has a full bar instead.
-func onCursor(s lipgloss.Style) lipgloss.Style {
-	if style == theme.Retro {
-		return selected
-	}
-	return s.Background(cursorBack)
-}
-
-// marker shows the row with the cursor also in terminals without colours.
-func marker() string {
-	if style == theme.Retro {
-		return "› "
-	}
-	return "▌ "
-}
-
-// cursorEnd is the right end of the row with the cursor.
-func cursorEnd() string {
-	end := base.Foreground(cursorBack)
-	switch {
-	case !nerdFont:
-	case style == theme.P10k:
-		return end.Render(arrowRight)
-	case style == theme.Pills:
-		return end.Render(roundRight)
-	}
-	return ""
-}
-
-// onBack gives all pieces without a background this one.
-func onBack(pieces []piece, back color.Color) []piece {
-	for i, p := range pieces {
-		if p.style.GetBackground() == (lipgloss.NoColor{}) {
-			pieces[i].style = p.style.Background(back)
-		}
-	}
-	return pieces
-}
-
-// capsule puts pieces on the background of a style, with round ends if the font has
-// them. The ends can be clicked like the pieces beside them.
-func capsule(pieces []piece, look lipgloss.Style) []piece {
-	first, last := pieces[0], pieces[len(pieces)-1]
-	first.text, last.text = " ", " "
-	first.style, last.style = look, look
-	if nerdFont {
-		end := base.Foreground(look.GetBackground())
-		first.text, last.text = roundLeft, roundRight
-		first.style, last.style = end, end
-	}
-	out := append([]piece{first}, onBack(pieces, look.GetBackground())...)
-	return append(out, last)
-}
-
-// spaced puts space around pieces, which belongs to them.
-func spaced(pieces []piece, width int) []piece {
-	first, last := pieces[0], pieces[len(pieces)-1]
-	first.text, last.text = strings.Repeat(" ", width), strings.Repeat(" ", width)
-	first.style, last.style = first.style.Underline(false), last.style.Underline(false)
-	return append(append([]piece{first}, pieces...), last)
-}
-
-// titledFrame is a frame with a title in its upper edge.
-func titledFrame(lines []string, width int, symbol, title string, look lipgloss.Style) []string {
-	border, name := lipgloss.RoundedBorder(), strong
-	if style == theme.Retro {
-		border, look, name = lipgloss.DoubleBorder(), accent, heading.Bold(true)
-	}
-	if title != "" {
-		title = ansi.Truncate(" "+icon(symbol)+title+" ", width-2, "…")
-	}
-	left, rest := 1, width-ansi.StringWidth(title)
-	if style == theme.Retro {
-		left = rest / 2
-	}
-	out := []string{look.Render(border.TopLeft+strings.Repeat(border.Top, left)) + name.Render(title) +
-		look.Render(strings.Repeat(border.Top, rest-left)+border.TopRight)}
-	for _, l := range lines {
-		out = append(out, look.Render(border.Left)+l+look.Render(border.Right))
-	}
-	return append(out, look.Render(border.BottomLeft+strings.Repeat(border.Bottom, width)+border.BottomRight))
-}
-
 // allTabs joins the name of ssc and the titles of all views, as detailed as they fit.
-func (m *model) allTabs(room int, app func(text string) []piece, tab func(tabTitle, tabDetail) []piece) []piece {
-	out := fitTabs(room, func(d tabDetail) []piece {
-		out := app(when(d >= tabIcons, icon(iconApp)) + "ssc")
+func (m *model) allTabs(room int, app func(text string) []draw.Piece, tab func(tabTitle, tabDetail) []draw.Piece) []draw.Piece {
+	out := fitTabs(room, func(d tabDetail) []draw.Piece {
+		out := app(when(d >= tabIcons, draw.Icon(draw.IconApp)) + "ssc")
 		for _, t := range m.tabTitles() {
 			if !t.hidden {
 				out = append(out, tab(t, d)...)
@@ -105,104 +19,104 @@ func (m *model) allTabs(room int, app func(text string) []piece, tab func(tabTit
 		}
 		return out
 	})
-	if piecesWidth(out) > room {
-		return cutPieces(out, room)
+	if draw.Width(out) > room {
+		return draw.Cut(out, room)
 	}
 	return out
 }
 
 // titledTop is one frame with the tabs, the search and the buttons.
-func (m *model) titledTop(l layout, filter []piece) []strip {
-	edge := func(text string) piece { return piece{text: text, style: line} }
-	tabs := m.allTabs(m.width-2, func(text string) []piece {
-		return []piece{edge("╭─"), {text: " " + text + " ", style: accent.Bold(true)}}
-	}, func(t tabTitle, d tabDetail) []piece {
+func (m *model) titledTop(l layout, filter []draw.Piece) []strip {
+	edge := func(text string) draw.Piece { return draw.Piece{Text: text, Style: draw.Line} }
+	tabs := m.allTabs(m.width-2, func(text string) []draw.Piece {
+		return []draw.Piece{edge("╭─"), {Text: " " + text + " ", Style: draw.Accent.Bold(true)}}
+	}, func(t tabTitle, d tabDetail) []draw.Piece {
 		name, count := t.looks()
-		return append(append([]piece{edge("─ ")}, t.pieces(d, accent, name, count)...), piece{text: " "})
+		return append(append([]draw.Piece{edge("─ ")}, t.pieces(d, draw.Accent, name, count)...), draw.Piece{Text: " "})
 	})
-	tabs = append(tabs, edge(strings.Repeat("─", max(0, m.width-2-piecesWidth(tabs)))+"─╮"))
+	tabs = append(tabs, edge(strings.Repeat("─", max(0, m.width-2-draw.Width(tabs)))+"─╮"))
 
-	search := append([]piece{edge("│ ")}, m.searchText(m.width-4)...)
+	search := append([]draw.Piece{edge("│ ")}, m.searchText(m.width-4)...)
 	search = append(search, edge(" │"))
 
-	var buttons []piece
+	var buttons []draw.Piece
 	for _, b := range m.searchButtons() {
-		buttons = append(append(append(buttons, edge("─ ")), b...), piece{text: " "})
+		buttons = append(append(append(buttons, edge("─ ")), b...), draw.Piece{Text: " "})
 	}
-	bottom := append([]piece{edge("╰" + strings.Repeat("─", max(0, m.width-3-piecesWidth(buttons))))}, buttons...)
+	bottom := append([]draw.Piece{edge("╰" + strings.Repeat("─", max(0, m.width-3-draw.Width(buttons))))}, buttons...)
 	bottom = append(bottom, edge("─╯"))
 
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}, {y: l.search + 1, pieces: bottom}}
 	if l.filter >= 0 {
-		out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
+		out = append(out, strip{y: l.filter, pieces: append([]draw.Piece{{Text: "  "}}, filter...)})
 	}
 	return out
 }
 
-func (m *model) cardTabs() []piece {
-	tabs := m.allTabs(m.width, func(text string) []piece {
-		return []piece{{text: "  " + text + "  ", style: accent.Bold(true)}}
-	}, func(t tabTitle, d tabDetail) []piece {
+func (m *model) cardTabs() []draw.Piece {
+	tabs := m.allTabs(m.width, func(text string) []draw.Piece {
+		return []draw.Piece{{Text: "  " + text + "  ", Style: draw.Accent.Bold(true)}}
+	}, func(t tabTitle, d tabDetail) []draw.Piece {
 		name, count := t.looks()
 		if t.active {
-			name = strong
+			name = draw.Strong
 		}
-		out := spaced(t.pieces(d, accent, name, count), min(2, int(d)))
+		out := draw.Spaced(t.pieces(d, draw.Accent, name, count), min(2, int(d)))
 		if t.active {
-			onBack(out, cursorBack)
+			draw.OnBack(out, draw.CursorBack)
 		}
 		return out
 	})
-	return onBack(padPieces(tabs, m.width), panel)
+	return draw.OnBack(draw.Fill(tabs, m.width), draw.Panel)
 }
 
-func (m *model) cardSearch() []piece {
-	var buttons []piece
+func (m *model) cardSearch() []draw.Piece {
+	var buttons []draw.Piece
 	for _, b := range m.searchButtons() {
-		buttons = append(append(buttons, piece{text: " "}), onBack(spaced(b, 2), raised)...)
+		buttons = append(append(buttons, draw.Piece{Text: " "}), draw.OnBack(draw.Spaced(b, 2), draw.Raised)...)
 	}
-	search := m.searchText(m.width - 4 - piecesWidth(buttons))
-	return append(onBack(append(append([]piece{{text: "  "}}, search...), piece{text: "  "}), panel), buttons...)
+	search := m.searchText(m.width - 4 - draw.Width(buttons))
+	return append(draw.OnBack(append(append([]draw.Piece{{Text: "  "}}, search...), draw.Piece{Text: "  "}), draw.Panel), buttons...)
 }
 
-func (m *model) pillTabs() []piece {
-	tabs := m.allTabs(m.width, func(text string) []piece {
-		look := good.Background(raised).Bold(true)
-		return capsule([]piece{{text: text, style: look}}, look)
-	}, func(t tabTitle, d tabDetail) []piece {
+func (m *model) pillTabs() []draw.Piece {
+	tabs := m.allTabs(m.width, func(text string) []draw.Piece {
+		look := draw.Good.Background(draw.Raised).Bold(true)
+		return draw.Capsule([]draw.Piece{{Text: text, Style: look}}, look)
+	}, func(t tabTitle, d tabDetail) []draw.Piece {
 		name, count := t.looks()
-		key, back := accent, chip
+		key, back := draw.Accent, draw.Chip
 		if t.active {
-			key, name, count, back = selected, selected.Bold(true), selected, selected
+			key, name, count, back = draw.Selected, draw.Selected.Bold(true), draw.Selected, draw.Selected
 		}
-		return append([]piece{{text: when(d > tabTiny, " ")}}, capsule(t.pieces(d, key, name, count), back)...)
+		return append([]draw.Piece{{Text: when(d > tabTiny, " ")}}, draw.Capsule(t.pieces(d, key, name, count), back)...)
 	})
-	return padPieces(tabs, m.width)
+	return draw.Fill(tabs, m.width)
 }
 
-func (m *model) pillSearch() []piece {
-	var buttons []piece
+func (m *model) pillSearch() []draw.Piece {
+	var buttons []draw.Piece
 	for _, b := range m.searchButtons() {
-		buttons = append(append(buttons, piece{text: " "}), capsule(b, chip)...)
+		buttons = append(append(buttons, draw.Piece{Text: " "}), draw.Capsule(b, draw.Chip)...)
 	}
-	return append(capsule(m.searchText(m.width-2-piecesWidth(buttons)), chip), buttons...)
+	return append(draw.Capsule(m.searchText(m.width-2-draw.Width(buttons)), draw.Chip), buttons...)
 }
 
 // retroTabs is a bar over the whole width, in which the current view is cut out.
-func (m *model) retroTabs() []piece {
-	tabs := m.allTabs(m.width, func(text string) []piece {
-		return []piece{{text: " " + text + " ", style: selected.Bold(true)}}
-	}, func(t tabTitle, d tabDetail) []piece {
-		look := selected
+func (m *model) retroTabs() []draw.Piece {
+	tabs := m.allTabs(m.width, func(text string) []draw.Piece {
+		return []draw.Piece{{Text: " " + text + " ", Style: draw.Selected.Bold(true)}}
+	}, func(t tabTitle, d tabDetail) []draw.Piece {
+		look := draw.Selected
 		if t.active {
-			look = accent.Background(background)
+			look = draw.Accent.Background(draw.Background)
 		}
-		return spaced(t.pieces(d, look, look, look), min(1, int(d)))
+		return draw.Spaced(t.pieces(d, look, look, look), min(1, int(d)))
 	})
-	tabs = padPieces(tabs, m.width)
+	tabs = draw.Fill(tabs, m.width)
 	for i, p := range tabs {
-		if p.style.GetBackground() == (lipgloss.NoColor{}) {
-			tabs[i].style = selected
+		if p.Style.GetBackground() == (lipgloss.NoColor{}) {
+			tabs[i].Style = draw.Selected
 		}
 	}
 	return tabs

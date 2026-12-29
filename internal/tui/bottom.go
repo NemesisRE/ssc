@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
@@ -61,25 +62,25 @@ func (m *model) bottom() strip {
 func (m *model) lastLine() (out strip, rest []hint) {
 	out.y = m.height - 1
 	const gap = 2
-	keys := func(room int) (pieces []piece) {
+	keys := func(room int) (pieces []draw.Piece) {
 		var line []hint
 		line, rest = m.hints(room)
 		return renderHints(line)
 	}
 	if m.prompt != nil {
 		text := m.promptLine() + strings.Repeat(" ", gap)
-		out.pieces = append([]piece{{text: text}}, keys(m.width-ansi.StringWidth(text))...)
+		out.pieces = append([]draw.Piece{{Text: text}}, keys(m.width-ansi.StringWidth(text))...)
 		return out, rest
 	}
 	if m.status == "" {
 		out.pieces = keys(m.width)
 		return out, rest
 	}
-	look, symbol := good, iconCheck
+	look, symbol := draw.Good, draw.IconCheck
 	if m.statusBad {
-		look, symbol = bad, iconProblem
+		look, symbol = draw.Bad, draw.IconProblem
 	}
-	text := icon(symbol) + m.status
+	text := draw.Icon(symbol) + m.status
 	// A long message is worth more than the keys, which come back after it. In a
 	// menu it is the other way round.
 	room := m.width - ansi.StringWidth(text) - gap
@@ -87,8 +88,8 @@ func (m *model) lastLine() (out strip, rest []hint) {
 		room = m.width
 	}
 	out.pieces = keys(room)
-	room = max(0, m.width-piecesWidth(out.pieces))
-	out.pieces = append(out.pieces, piece{text: ansi.Truncate(text, room, "…"), style: look})
+	room = max(0, m.width-draw.Width(out.pieces))
+	out.pieces = append(out.pieces, draw.Piece{Text: ansi.Truncate(text, room, "…"), Style: look})
 	return out, rest
 }
 
@@ -96,9 +97,9 @@ func (m *model) promptLine() string {
 	p := m.prompt
 	// The end of a long text stays visible, also in a narrow window.
 	label := ansi.Truncate(p.label, max(0, m.width-30), "…") + " "
-	text := heading.Render(label) + p.render(true, m.width-ansi.StringWidth(label))
+	text := draw.Heading.Render(label) + p.render(true, m.width-ansi.StringWidth(label))
 	if left := m.width - ansi.StringWidth(text); p.err != "" && left > 0 {
-		text += bad.Render(ansi.Truncate("  "+p.err, left, "…"))
+		text += draw.Bad.Render(ansi.Truncate("  "+p.err, left, "…"))
 	}
 	return text
 }

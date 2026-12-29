@@ -14,11 +14,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
+	"github.com/NemesisRE/ssc/internal/search"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 // The wizard creates a shared list or includes existing ones, in five steps: what,
@@ -350,7 +353,7 @@ func (m *model) loginAccess(w *listWizard) tea.Cmd {
 		}
 		if b, known := m.bastion(s.SSH); known && m.control.CanShare(b.Settings) && !m.control.Children && !m.open.bastions[b.Dest] {
 			// The connection stays open, so that saving needs no further login.
-			return tea.Exec(&session{cmd: m.control.OpenBastion(m.ctx, b), detach: true}, func(err error) tea.Msg {
+			return tea.Exec(&terminal.Program{Cmd: m.control.OpenBastion(m.ctx, b), Detach: true}, func(err error) tea.Msg {
 				if err != nil {
 					return wizardFoundMsg{w, team.Found{Read: err}}
 				}
@@ -359,8 +362,8 @@ func (m *model) loginAccess(w *listWizard) tea.Cmd {
 		}
 	}
 	var found team.Found
-	p := &publishing{in: os.Stdin, out: os.Stdout, errOut: os.Stderr}
-	p.run = func(in io.Reader, out, errOut io.Writer) error {
+	p := &terminal.Task{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr}
+	p.Do = func(in io.Reader, out, errOut io.Writer) error {
 		found = s.Probe(m.ctx, &team.Terminal{In: in, Out: out, ErrOut: errOut}, write)
 		if _, missing := errors.AsType[*team.MissingError](found.Read); found.Read != nil && !missing {
 			return found.Read
@@ -635,11 +638,11 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 		}
 	}
 	var shown []int
-	find := newSearch(w.query, []string{"host", jumpField, "source"})
+	find := search.New(w.query, []string{"host", jumpField, "source"})
 	for i, r := range w.hosts.rows {
-		text := pad(r.Address, name) + "  " + pad(r.settings.ProxyJump, jump) + "  " + strings.Join(r.Sources, ", ")
+		text := draw.Pad(r.Address, name) + "  " + draw.Pad(r.settings.ProxyJump, jump) + "  " + strings.Join(r.Sources, ", ")
 		sources := strings.Join(r.Sources, ", ")
-		if !find.finds(found{text: r.Address, fields: map[string]string{"host": r.Address, jumpField: r.settings.ProxyJump, "source": sources}}) {
+		if !find.Finds(search.Row{Text: r.Address, Fields: map[string]string{"host": r.Address, jumpField: r.settings.ProxyJump, "source": sources}}) {
 			continue
 		}
 		shown = append(shown, i)
@@ -832,13 +835,13 @@ func (m *model) createList(ask *menu, t config.TeamList, s team.Source, c team.C
 		}
 	}
 	m.status = ""
-	p := &publishing{in: os.Stdin, out: os.Stdout, errOut: os.Stderr, wait: branch != ""}
-	p.run = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
+	p := &terminal.Task{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr, Wait: branch != ""}
+	p.Do = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
 	done := func(err error) tea.Msg {
 		return wizardSavedMsg{list: t, ask: ask, branch: branch, empty: len(c.List.Hosts)+len(c.List.Tunnels) == 0, err: err}
 	}
 	if s.File != "" { // needs no terminal
-		return func() tea.Msg { return done(p.run(nil, io.Discard, io.Discard)) }
+		return func() tea.Msg { return done(p.Do(nil, io.Discard, io.Discard)) }
 	}
 	return tea.Exec(p, done)
 }

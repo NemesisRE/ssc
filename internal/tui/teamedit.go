@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -123,13 +124,13 @@ func (r teamRow) cells() []string {
 func (r teamRow) style(column int) lipgloss.Style {
 	switch {
 	case column == 1 && r.jump != nil:
-		return accent
+		return draw.Accent
 	case column == 1:
-		return dim
+		return draw.Dim
 	case column == 3 && r.host != nil && r.host.Jump != "" && r.host.Jump != team.NoJump:
-		return colourOf(r.host.Jump)
+		return draw.ColourOf(r.host.Jump)
 	}
-	return base
+	return draw.Base
 }
 
 // editTeamList opens the view with a list.
@@ -367,16 +368,16 @@ func (m *model) draftDetail(title func(symbol, text string), add func(string)) {
 	if len(l.edits) == 0 {
 		return
 	}
-	title(iconFile, i18n.T("Not saved yet"))
+	title(draw.IconFile, i18n.T("Not saved yet"))
 	if l.conflict != "" {
-		add(bad.Render(sshconfig.Clean(l.conflict)))
+		add(draw.Bad.Render(sshconfig.Clean(l.conflict)))
 		return
 	}
 	lines := l.draft().Diff().All()
 	for _, line := range lines[:min(len(lines), maxDraftLines)] {
-		add(good.Render(sshconfig.Clean(line)))
+		add(draw.Good.Render(sshconfig.Clean(line)))
 	}
 	if more := len(lines) - maxDraftLines; more > 0 {
-		add(dim.Render(i18n.Tf("%d more", more)))
+		add(draw.Dim.Render(i18n.Tf("%d more", more)))
 	}
 }

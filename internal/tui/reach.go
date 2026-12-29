@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -213,20 +214,20 @@ func (m *model) sayWaiting() {
 // not checked.
 func (m *model) reachText(host reachTarget) (text, why string, look lipgloss.Style) {
 	if m.reach.waiting[host.name] {
-		return i18n.T("checking …"), "", dim
+		return i18n.T("checking …"), "", draw.Dim
 	}
 	r, ok := m.reach.results[host.target()]
 	if !ok {
-		return "", "", dim
+		return "", "", draw.Dim
 	}
 	at := " (" + i18n.Clock(r.at) + ")"
 	switch r.State {
 	case reach.Up:
-		return i18n.T("yes") + at, i18n.Tf("%s after %d ms", r.Server, r.Took.Milliseconds()), good
+		return i18n.T("yes") + at, i18n.Tf("%s after %d ms", r.Server, r.Took.Milliseconds()), draw.Good
 	case reach.Down:
-		return i18n.T("no") + at, reachReason(r.Err), bad
+		return i18n.T("no") + at, reachReason(r.Err), draw.Bad
 	}
-	return i18n.T("unknown") + at, reachReason(r.Err), dim
+	return i18n.T("unknown") + at, reachReason(r.Err), draw.Dim
 }
 
 func reachReason(err error) string {
@@ -249,13 +250,13 @@ func reachReason(err error) string {
 // not, so that the two also differ without colours.
 func (m *model) reachMark(host reachTarget) (string, lipgloss.Style) {
 	if m.reach.waiting[host.name] {
-		return "… ", dim
+		return "… ", draw.Dim
 	}
 	switch m.reach.results[host.target()].State {
 	case reach.Up:
-		return stateMark(true), good
+		return draw.StateMark(true), draw.Good
 	case reach.Down:
-		return stateMark(false), bad
+		return draw.StateMark(false), draw.Bad
 	}
-	return "· ", dim
+	return "· ", draw.Dim
 }

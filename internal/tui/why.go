@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/NemesisRE/ssc/internal/diagnose"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -100,21 +101,21 @@ func (m *model) showWhy(d *whyView) {
 	if d.running < 0 {
 		m.offerWhy(d, w)
 	}
-	line := func(pieces ...piece) { w.items = append(w.items, menuItem{heading: true, pieces: pieces}) }
+	line := func(pieces ...draw.Piece) { w.items = append(w.items, menuItem{heading: true, pieces: pieces}) }
 	width := 0
 	for _, s := range d.steps {
 		width = max(width, lipgloss.Width(s.Name))
 	}
 	line()
 	for i, s := range d.steps {
-		mark, look, text := "· ", dim, s.Text
+		mark, look, text := "· ", draw.Dim, s.Text
 		switch s.State {
 		case diagnose.Good:
-			mark, look = stateMark(true), good
+			mark, look = draw.StateMark(true), draw.Good
 		case diagnose.Notice:
-			mark, look = stateMark(true), heading
+			mark, look = draw.StateMark(true), draw.Heading
 		case diagnose.Bad:
-			mark, look = stateMark(false), bad
+			mark, look = draw.StateMark(false), draw.Bad
 		case diagnose.Unclear:
 			if text == "" {
 				text = i18n.T("no clear result")
@@ -127,11 +128,11 @@ func (m *model) showWhy(d *whyView) {
 		}
 		textLook := look
 		if s.State == diagnose.Good {
-			textLook = base
+			textLook = draw.Base
 		}
-		line(piece{text: mark, style: look}, piece{text: pad(s.Name, width) + "  ", style: heading}, piece{text: sshconfig.Clean(text), style: textLook})
-		for _, l := range wrapWords(s.Advice, whyWidth) {
-			line(piece{text: strings.Repeat(" ", width+4) + l, style: dim})
+		line(draw.Piece{Text: mark, Style: look}, draw.Piece{Text: draw.Pad(s.Name, width) + "  ", Style: draw.Heading}, draw.Piece{Text: sshconfig.Clean(text), Style: textLook})
+		for _, l := range draw.WrapWords(s.Advice, whyWidth) {
+			line(draw.Piece{Text: strings.Repeat(" ", width+4) + l, Style: draw.Dim})
 		}
 	}
 	d.menu = w
@@ -140,13 +141,6 @@ func (m *model) showWhy(d *whyView) {
 
 // whyWidth keeps the advice readable, also in a small window.
 const whyWidth = 56
-
-func wrapWords(text string, width int) []string {
-	if text == "" {
-		return nil
-	}
-	return strings.Split(lipgloss.Wrap(text, width, ""), "\n")
-}
 
 // offerWhy adds what the user can do next.
 func (m *model) offerWhy(d *whyView, w *menu) {

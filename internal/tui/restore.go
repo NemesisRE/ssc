@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -87,8 +88,8 @@ func (m *model) askRestore(at string, files []edit.BackupFile, back *menu) tea.C
 			}
 			return strconv.Itoa(n)
 		}
-		d.items = append(d.items, menuItem{heading: true}, menuItem{heading: true, pieces: []piece{
-			{text: m.shortPath(c.Path) + "  ", style: heading}, {text: "+" + count('+'), style: good}, {text: " "}, {text: "-" + count('-'), style: bad},
+		d.items = append(d.items, menuItem{heading: true}, menuItem{heading: true, pieces: []draw.Piece{
+			{Text: m.shortPath(c.Path) + "  ", Style: draw.Heading}, {Text: "+" + count('+'), Style: draw.Good}, {Text: " "}, {Text: "-" + count('-'), Style: draw.Bad},
 		}})
 		if c.Removes() {
 			d.items = append(d.items, menuItem{heading: true, label: i18n.T("This file goes away, it did not exist yet.")})
@@ -100,15 +101,15 @@ func (m *model) askRestore(at string, files []edit.BackupFile, back *menu) tea.C
 	return nil
 }
 
-func diffPieces(l edit.DiffLine) []piece {
-	mark := piece{text: "  "}
+func diffPieces(l edit.DiffLine) []draw.Piece {
+	mark := draw.Piece{Text: "  "}
 	switch l.Op {
 	case 0:
-		return []piece{{text: "  …", style: dim}}
+		return []draw.Piece{{Text: "  …", Style: draw.Dim}}
 	case '+':
-		mark = piece{text: "+ ", style: good}
+		mark = draw.Piece{Text: "+ ", Style: draw.Good}
 	case '-':
-		mark = piece{text: "- ", style: bad}
+		mark = draw.Piece{Text: "- ", Style: draw.Bad}
 	}
-	return slices.Insert(configPieces(l.Text), 0, mark)
+	return slices.Insert(draw.Config(l.Text), 0, mark)
 }
