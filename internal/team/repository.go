@@ -151,7 +151,8 @@ func (s Source) borrow(ctx context.Context, l *List) error {
 	l.near = nearby(files, s.repoPath())
 	l.Borrowed = nil
 	for _, b := range l.near {
-		needed := slices.ContainsFunc(l.Hosts, func(h Host) bool { return strings.EqualFold(h.Jump, b.Name) })
+		needed := slices.ContainsFunc(l.Hosts, func(h Host) bool { return strings.EqualFold(h.Jump, b.Name) }) ||
+			slices.ContainsFunc(l.Tunnels, func(t Tunnel) bool { return strings.EqualFold(t.Host, b.Name) })
 		if needed && !l.hasOwnJump(b.Name) {
 			l.Borrowed = append(l.Borrowed, b)
 		}
@@ -196,7 +197,7 @@ func (l List) hasOwnJump(name string) bool {
 // HasJump reports whether hosts of the list can go through a jump host, because the
 // list itself or another file of its repository has it.
 func (l List) HasJump(name string) bool {
-	return l.hasOwnJump(name) || slices.ContainsFunc(l.near, func(b Borrowed) bool { return strings.EqualFold(b.Name, name) && b.Other == "" })
+	return strings.EqualFold(name, NoJump) || l.hasOwnJump(name) || slices.ContainsFunc(l.near, func(b Borrowed) bool { return strings.EqualFold(b.Name, name) && b.Other == "" })
 }
 
 // Follow keeps for a changed list what is known of the other files.

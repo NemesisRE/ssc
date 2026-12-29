@@ -466,7 +466,7 @@ func (m *model) askLists(w *listWizard) {
 			d.items = append(d.items, menuItem{label: noMarker + name + ": " + oneLine(f.Err.Error()), heading: true})
 		default:
 			at := len(d.items)
-			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(jump hosts: %d, hosts: %d)", len(f.List.JumpHosts), len(f.List.Hosts)), func() tea.Cmd {
+			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(jump hosts: %d, hosts: %d, tunnels: %d)", len(f.List.JumpHosts), len(f.List.Hosts), len(f.List.Tunnels)), func() tea.Cmd {
 				w.files[f.Path] = !w.files[f.Path]
 				m.askLists(w)
 				m.menu.cursor = at
@@ -667,7 +667,7 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 			return nil
 		}
 		add, notes, others := m.chosen(w.hosts.rows, newTarget, w.users)
-		if len(add.Hosts) == 0 {
+		if len(add.Hosts)+len(add.Tunnels) == 0 {
 			m.say(strings.TrimPrefix(notes[2], "× "), true)
 			return nil
 		}
@@ -806,12 +806,12 @@ func (m *model) askCreate(w *listWizard) {
 	if s.Git != "" {
 		where += ", " + w.inRepo
 	}
-	jumps, hosts := c.Diff()
-	if len(jumps)+len(hosts) == 0 {
-		hosts = []string{i18n.T("The list has no hosts yet.")}
+	entries := c.Diff().All()
+	if len(entries) == 0 {
+		entries = []string{i18n.T("The list has no hosts yet.")}
 	}
 	d.items = append(d.items, menuItem{heading: true}, menuItem{label: where, heading: true})
-	for _, line := range slices.Concat(jumps, hosts, w.notes, lines) {
+	for _, line := range slices.Concat(entries, w.notes, lines) {
 		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
 	}
 	back := w.content
@@ -833,7 +833,7 @@ func (m *model) createList(ask *menu, t config.TeamList, s team.Source, c team.C
 	p := &publishing{in: os.Stdin, out: os.Stdout, errOut: os.Stderr, wait: branch != ""}
 	p.run = func(in io.Reader, out, errOut io.Writer) error { return s.Publish(m.ctx, c, branch, in, out, errOut) }
 	done := func(err error) tea.Msg {
-		return wizardSavedMsg{list: t, ask: ask, branch: branch, empty: len(c.List.Hosts) == 0, err: err}
+		return wizardSavedMsg{list: t, ask: ask, branch: branch, empty: len(c.List.Hosts)+len(c.List.Tunnels) == 0, err: err}
 	}
 	if s.File != "" { // needs no terminal
 		return func() tea.Msg { return done(p.run(nil, io.Discard, io.Discard)) }

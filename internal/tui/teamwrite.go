@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +60,12 @@ func (m *model) shareHost() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if m.tab == tabTunnels {
+		return m.shareTunnel(m.tunnels()[i])
+	}
+	if len(m.survey.Settings[i].Forwards) > 0 && filepath.Base(m.survey.Hosts[i].File) == edit.TunnelFile {
+		return m.shareTunnel(i)
+	}
 	if sshconfig.IsListFile(m.survey.Hosts[i].File) {
 		return m.changeTeamHost(i, false)
 	}
@@ -73,9 +80,20 @@ func (m *model) shareHost() tea.Cmd {
 			h.Aliases = append(h.Aliases, n)
 		}
 	}
-	d := &menu{title: i18n.Tf("Add %s to a list", m.survey.Hosts[i].Name)}
+	return m.askList(m.survey.Hosts[i].Name, func(at int) tea.Cmd {
+		v := h
+		if v.Jump == "" && m.team.lists[at].used.Covers(v) {
+			v.Jump = team.NoJump // otherwise the list would send it through a jump host
+		}
+		return m.shareForm(at, nil, v)
+	})
+}
+
+// askList asks for the list that something goes to, if there is a choice.
+func (m *model) askList(name string, then func(at int) tea.Cmd) tea.Cmd {
+	d := &menu{title: i18n.Tf("Add %s to a list", name)}
 	for at, l := range m.team.lists {
-		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return m.shareForm(at, nil, h) }})
+		d.items = append(d.items, menuItem{label: l.source.Name, run: func() tea.Cmd { return then(at) }})
 	}
 	switch {
 	case len(m.team.lists) == 0:
@@ -130,6 +148,9 @@ func setRoute(h *team.Host, s sshconfig.Settings) error {
 
 // changeTeamHost edits or deletes a host in the list that it comes from.
 func (m *model) changeTeamHost(host int, remove bool) tea.Cmd {
+	if m.listTunnel(host) != nil {
+		return m.changeListTunnel(host, remove)
+	}
 	h, ok := m.teamHost(host)
 	at := slices.IndexFunc(m.team.lists, func(l teamList) bool {
 		return l.source.Name == m.team.combined.From[strings.ToLower(h.Name)]
@@ -178,11 +199,12 @@ func (m *model) teamHostForm(l teamList, now team.List, old *team.Host, v team.H
 		name    = newInput(i18n.T("Full name"), "web03.example.com", v.Name)
 		address = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
 		alias   = newInput(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
-		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("direct"), v.Jump)
+		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("as its domain says"), v.Jump)
 		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
 		portIn  = newInput(i18n.T("Port"), "22", port)
 		tagsIn  = newInput(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
 	)
+	jumpTo.note = i18n.T("Empty leaves it to the domain of a jump host. \"none\" always goes directly.")
 	who := func() string { return strings.TrimSpace(user.value()) }
 	if old == nil && v.User != "" { // can be personal, so it never goes along unasked
 		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
@@ -194,13 +216,22 @@ func (m *model) teamHostForm(l teamList, now team.List, old *team.Host, v team.H
 		c, err := m.teamChange(now, old, team.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
 			Aliases: edit.SplitNames(alias.value()),
-			Jump:    strings.TrimSpace(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
+			Jump:    readJump(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c
 		return func() (*edit.Plan, error) { return editPreview(c), err }
 	}
 	f.then = func() tea.Cmd { then(change); return nil }
 	return m.openForm(f)
+}
+
+// readJump also takes the word that ssc shows for no jump host.
+func readJump(text string) string {
+	text = strings.TrimSpace(text)
+	if strings.EqualFold(text, "direct") || strings.EqualFold(text, i18n.T("direct")) || strings.EqualFold(text, team.NoJump) {
+		return team.NoJump
+	}
+	return text
 }
 
 func splitTags(text string) []string {
@@ -257,8 +288,8 @@ func (m *model) jumpFor(name string) (*team.JumpHost, error) {
 // notes are shown below the change.
 func (m *model) askPublish(at int, c team.Edit, notes ...string) {
 	l := m.team.lists[at]
-	jumps, hosts := c.Diff()
-	if len(jumps)+len(hosts) == 0 {
+	lines := c.Diff().All()
+	if len(lines) == 0 {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
@@ -277,7 +308,7 @@ func (m *model) askPublish(at int, c team.Edit, notes ...string) {
 			menuItem{label: i18n.T("Save on a branch of its own, for a review"), run: func() tea.Cmd { return m.publish(l.source, c, branch) }})
 	}
 	d.items = append(d.items, menuItem{heading: true}, menuItem{label: cmp.Or(l.source.Git, l.source.File, l.source.SSH+":"+l.source.Path), heading: true})
-	for _, line := range slices.Concat(jumps, hosts, notes) {
+	for _, line := range slices.Concat(lines, notes) {
 		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
 	}
 	m.openMenu(d)

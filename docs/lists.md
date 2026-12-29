@@ -1,6 +1,6 @@
 # Shared lists
 
-A list has hosts and jump hosts in one YAML file, for a team or just for all your own
+A list has jump hosts, hosts and tunnels in one YAML file, for a team or just for all your own
 computers. You see what changes before it is used, and the hosts also work with plain
 `ssh`.
 
@@ -26,12 +26,17 @@ version: 1
 jump_hosts:
   - name: bastion
     address: bastion.example.com
-    domains: [example.com]     # everything below goes through it, also unlisted hosts
+    domains: [example.com, root@example.net:2222]  # with user and port if needed
 hosts:
   - name: web01.example.com
     jump: bastion              # also possible: address, port, user
     aliases: [shop, 192.0.2.7]
     tags: [ENV::prod, SVC:web]
+tunnels:
+  - name: grafana
+    host: mon01.example.com
+    local_port: 3000
+    target: localhost:3000     # seen from mon01
 ```
 
 - **Several lists:** Your own config always wins. After that, the order in the
@@ -58,6 +63,41 @@ hosts:
   starts with `zz` because `ssh` takes the first value it finds: this way, your own
   entries win, and then the list that comes first in the settings. Raw SSH options such as `ProxyCommand` are not possible in a list.
 
+### Domains
+
+Everything below a domain goes through the jump host that has it, also hosts that no list
+has. A domain can have a user and a port for all its hosts, written as for `ssh`:
+`example.com`, `root@example.com`, `example.com:2222` or `root@example.com:2222`.
+
+- The most exact domain counts, and only that one. If one jump host has `example.com` and
+  another one `lab.example.com`, then `db01.lab.example.com` gets nothing from
+  `example.com`. The order does not matter, not even across lists.
+- A host in the list can have another `user`, `port` or `jump`, and keeps the rest of its
+  domain. With `jump: none` it is reached directly.
+- Jump hosts themselves get nothing from a domain.
+- Your own config wins over all of this.
+
+Other patterns are not possible, because something like `*` in a list would also change
+hosts that have nothing to do with it. Options such as `ForwardAgent`, which let others
+use your keys, belong in your own config.
+
+### Tunnels
+
+A tunnel opens a service that a host can reach on your own computer. The tunnels of a list
+appear in the tunnels view (`3`) next to your own ones, and `Enter` starts and stops them.
+They also work without ssc: `ssh -N grafana`.
+
+- ssc never starts a tunnel by itself, and no other computer can use its port, whatever
+  your config says about `GatewayPorts`.
+- `target` is a name or address with a port, seen from the host. Lists cannot have
+  tunnels in the other direction or SOCKS proxies.
+- `host` is a host or jump host of the list, or any host in one of its domains. If nobody
+  knows how to get there, the tunnel is left out and ssc says so.
+- If the local port is in use on your computer, `e` in the tunnels view sets another one
+  only for you. It goes to your [settings](settings.md#settings-file), not to the list.
+- `L` in the tunnels view puts one of your own tunnels into a list, together with its host
+  if the list does not have it.
+
 ### Several lists in one repository
 
 One Git repository can have a file for each topic or customer, such as `infra.yaml`,
@@ -67,7 +107,8 @@ them. Whoever may read the repository can read all its lists, so a list that not
 may see needs a repository of its own.
 
 If hosts of a list go through a jump host that only another file of the repository has,
-ssc takes over that jump host as well, but no other hosts from there:
+ssc takes over that jump host as well, but no other hosts from there. The same goes for a
+tunnel through such a jump host:
 
 - The preview names the file, and also shows later changes of that jump host. If it has
   `domains`, these also count for hosts that no list has.
@@ -85,9 +126,9 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 ## Create and edit
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
-`g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts and jump
-hosts. If a jump host gets a new name, its hosts follow, and one that is still in use
-cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
+`g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
+hosts and tunnels. If a host or jump host gets a new name, what goes through it follows, and
+one that is still in use cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 
 `g` and `n` [create a list](#add-a-list), also in an empty repository. You can choose its
@@ -110,8 +151,8 @@ change.
 ## Check in a pipeline
 
 `ssc check-list hosts.yaml` finds typos, invalid values and names that are listed twice.
-It warns if a jump host is missing, if two hosts have the same address, or if tags
-exclude each other. Each line names the file and the line in it. The exit code is 1 for
+It warns if the jump host of a host or the host of a tunnel is missing, if two hosts have
+the same address, if two tunnels have the same local port, or if tags exclude each other. Each line names the file and the line in it. The exit code is 1 for
 errors, with `--strict` also for warnings, and 2 if a file cannot be read.
 `--format json` or `yaml` prints the same for scripts. Neither an SSH config nor a login is needed.
 
@@ -159,7 +200,7 @@ the user of Ansible itself.
 
 ## Export
 
-`X` writes hosts to a file or into a [list](#add-a-list), and asks which one if you have
+`X` writes hosts and [tunnels](#tunnels) to a file or into a [list](#add-a-list), and asks which one if you have
 lists. Press it again to choose another one. It offers the hosts of your own config and
 also everything that the [import](#import) finds, so that those hosts can go straight into
 a list. Selecting works as in the import, but ssc selects nothing by itself.
@@ -167,7 +208,8 @@ a list. Selecting works as in the import, but ssc selects nothing by itself.
 For a list, the view shows what the list lacks, including hosts of your own config.
 `Enter` writes all selected hosts in one commit, together with the jump hosts that they
 need. The preview also offers to write the users that differ from your local one. Hosts
-behind several jump hosts are not offered, because a list cannot describe them.
+behind several jump hosts are not offered, because a list cannot describe them, and neither
+are tunnels with several ports.
 
 For a file, the view shows all hosts, also those from lists. The file is a list in YAML
 that you can put on a jump host, for example with `scp`. Only you can read it at first, so

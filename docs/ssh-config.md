@@ -10,6 +10,7 @@ edited where they are. Comments, order and permissions of a file stay as they ar
 | `00-ssc-bastions.conf`, `00-ssc-hosts.conf`, `00-ssc-tunnels.conf` | New entries, read first |
 | `zz-ssc-patterns.conf` | New patterns, read last, so that yours win |
 | `zz-ssc-shared-…conf` | One file per [shared list](lists.md), after all your own files |
+| `00-ssc-shared-…conf` | The [tunnels](lists.md#tunnels) of a shared list, read first, because each needs a connection of its own |
 | `zz-ssc.conf` | The second pass for [short names](#short-names) |
 
 Before each change, ssc copies the file to `~/.ssh/config.backup`, which keeps the

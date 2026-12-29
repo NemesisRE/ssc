@@ -136,7 +136,7 @@ func SetField(mapping *yaml.Node, key string, value any) error {
 	if err := node.Encode(value); err != nil {
 		return err
 	}
-	if node.Kind == yaml.SequenceNode {
+	if node.Kind != yaml.ScalarNode {
 		node.Style = yaml.FlowStyle
 	}
 	if name == nil {

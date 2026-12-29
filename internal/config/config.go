@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,6 +63,9 @@ type TeamList struct {
 	SSH  string `yaml:"ssh,omitempty"`  // a host, usually a jump host
 	Path string `yaml:"path,omitempty"` // the file in the repository or on the host
 	File string `yaml:"file,omitempty"`
+
+	// TunnelPorts are other local ports for tunnels of the list, by name.
+	TunnelPorts map[string]int `yaml:"tunnel_ports,omitempty"`
 }
 
 // Source returns the list as one that keeps its state below dir.
@@ -156,6 +160,15 @@ func Load(path string) (Config, error) {
 		}
 		return wrong != nil
 	})
+	for _, t := range c.TeamLists {
+		maps.DeleteFunc(t.TunnelPorts, func(tunnel string, port int) bool {
+			if port > 0 && port < 65536 {
+				return false
+			}
+			err = errors.New(i18n.Tf("%s: the port %d of the tunnel %s is not valid", path, port, tunnel))
+			return true
+		})
+	}
 	return c, err
 }
 

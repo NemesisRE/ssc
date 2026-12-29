@@ -29,6 +29,11 @@ const BastionFile = "00-ssc-bastions.conf"
 // all others but ShortNameFile, so that the user's own hosts and patterns win.
 const listFilePrefix = "zz-ssc-shared-"
 
+// The tunnels of a list have a file that ssh reads first, because they need a
+// connection of their own even if the user's patterns share connections. Each entry
+// only has the name of its tunnel, so nothing of the user changes.
+const listTunnelPrefix = "00-ssc-shared-"
+
 // singleListFile had all lists in the first previews. It has to go away, because
 // its hosts would otherwise be there twice.
 const singleListFile = "zz-ssc-team.conf"
@@ -39,10 +44,16 @@ func ListFile(place int, kind, name string) string {
 	return fmt.Sprintf("%s%02d-%s-%s.conf", listFilePrefix, place, kind, name)
 }
 
+// ListTunnelFile names the file with the tunnels of a list.
+func ListTunnelFile(place int, kind, name string) string {
+	return listTunnelPrefix + strings.TrimPrefix(ListFile(place, kind, name), listFilePrefix)
+}
+
 // IsListFile reports whether ssc has created a file from a shared list.
 func IsListFile(path string) bool {
 	name := filepath.Base(path)
-	return name == singleListFile || strings.HasPrefix(name, listFilePrefix) && strings.HasSuffix(name, ".conf")
+	return name == singleListFile || strings.HasSuffix(name, ".conf") &&
+		(strings.HasPrefix(name, listFilePrefix) || strings.HasPrefix(name, listTunnelPrefix))
 }
 
 // OfTeamHost reports whether a block holds the values of a single host from a

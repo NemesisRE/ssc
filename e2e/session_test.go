@@ -156,6 +156,132 @@ Host *
 	term.exits()
 }
 
+// serve answers every connection to a local port with a text and returns the address.
+func serve(t *testing.T, text string) string {
+	t.Helper()
+	service, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	go func() {
+		for {
+			conn, err := service.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = conn.Write([]byte(text))
+			_ = conn.Close()
+		}
+	}()
+	return service.Addr().String()
+}
+
+// said returns what comes from a local port.
+func said(t *testing.T, port int) string {
+	t.Helper()
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	got, _ := io.ReadAll(conn)
+	return string(got)
+}
+
+// TestTunnelFromList takes over a list with a tunnel, which only runs after it was
+// started, moves away from a port that is in use, and works with plain ssh.
+func TestTunnelFromList(t *testing.T) {
+	dir := shortDir(t)
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	target, bastion := sshd(t, dir, "target", key+".pub"), sshd(t, dir, "bastion", key+".pub")
+	service, busy := serve(t, "hello from the service"), serve(t, "somebody else")
+	local := freePort(t)
+	_, busyPort, _ := net.SplitHostPort(busy)
+
+	for _, folder := range []string{"config.d", filepath.Join("settings", "ssc")} {
+		if err := os.MkdirAll(filepath.Join(dir, folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, list := filepath.Join(dir, "config"), filepath.Join(dir, "infra.yaml")
+	writeFile(t, config, fmt.Sprintf("Include %s/config.d/*\n", dir))
+	writeFile(t, filepath.Join(dir, "config.d", "mine.conf"), fmt.Sprintf(`Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+  ControlMaster auto
+  ControlPath %s/cm-%%C
+`, me.Username, key, filepath.Join(dir, "known_hosts"), dir))
+	writeFile(t, list, fmt.Sprintf(`version: 1
+jump_hosts:
+  - {name: gate, address: 127.0.0.1, port: %d}
+hosts:
+  - {name: localhost, port: %d, jump: gate}
+tunnels:
+  - {name: hello, host: localhost, local_port: %s, target: "%s"}
+`, bastion, target, busyPort, service))
+	writeFile(t, filepath.Join(dir, "settings", "ssc", "config.yaml"), "check_updates: false\nlists:\n  - name: infra\n    file: "+list+"\n")
+	t.Cleanup(func() { // in case the test ends early
+		_ = exec.Command("ssh", "-F", config, "-O", "exit", "gate").Run()
+	})
+
+	term := openSSC(t, dir, config)
+	term.sees("New version of the lists: infra")
+	term.send("g", "V")
+	term.sees("only after you have started them", "+ hello: local port "+busyPort)
+	term.pick("Take over")
+	term.sees("List infra taken over")
+	term.send("3")
+	term.sees("○ stopped", "from the list infra")
+	term.send("\r")
+	term.sees("Port " + busyPort + " is already in use on this computer")
+	term.send("e")
+	term.sees("› Another local port, only for you")
+	term.send(enter)
+	term.send(fmt.Sprint(local))
+	term.sees(fmt.Sprintf("LocalForward localhost:%d", local))
+	term.send("\r")
+	term.sees("hello saved, Enter starts it")
+	if reachable(local) {
+		t.Fatal("the port is open before the tunnel is")
+	}
+	term.send("\r")
+	term.sees("Tunnel hello is running")
+	if got := said(t, local); got != "hello from the service" {
+		t.Errorf("through the tunnel came %q", got)
+	}
+	term.send("\r")
+	term.sees("Tunnel hello stopped")
+	term.send("q")
+	term.exits()
+	for deadline := time.Now().Add(5 * time.Second); reachable(local); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the port is still open after the tunnel was stopped")
+		}
+	}
+
+	plain := exec.Command("ssh", "-F", config, "-N", "hello")
+	if err := plain.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = plain.Process.Kill(); _ = plain.Wait() }()
+	for deadline := time.Now().Add(10 * time.Second); !reachable(local); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("plain ssh does not open the tunnel")
+		}
+	}
+	if got := said(t, local); got != "hello from the service" {
+		t.Errorf("through plain ssh came %q", got)
+	}
+}
+
 // TestBastionAndTunnel logs in to a bastion once, with a question on the
 // terminal, and then runs a tunnel without another one.
 func TestBastionAndTunnel(t *testing.T) {
@@ -168,22 +294,7 @@ func TestBastionAndTunnel(t *testing.T) {
 	target := sshd(t, dir, "target", targetKey+".pub")
 	bastion := sshd(t, dir, "bastion", bastionKey+".pub")
 
-	service, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = service.Close() }()
-	go func() {
-		for {
-			conn, err := service.Accept()
-			if err != nil {
-				return
-			}
-			_, _ = conn.Write([]byte("hello from the service"))
-			_ = conn.Close()
-		}
-	}()
-	local := freePort(t)
+	service, local := serve(t, "hello from the service"), freePort(t)
 
 	config := filepath.Join(dir, "config")
 	writeFile(t, config, fmt.Sprintf(`
@@ -203,7 +314,7 @@ Host *
   IdentitiesOnly yes
   UserKnownHostsFile %s
   StrictHostKeyChecking accept-new
-`, bastion, bastionKey, dir, target, targetKey, local, service.Addr(), me.Username, filepath.Join(dir, "known_hosts")))
+`, bastion, bastionKey, dir, target, targetKey, local, service, me.Username, filepath.Join(dir, "known_hosts")))
 
 	t.Cleanup(func() { // in case the test ends early
 		_ = exec.Command("ssh", "-F", config, "-O", "exit", "gate").Run()
@@ -232,13 +343,7 @@ Host *
 	}
 	term.send("\r")
 	term.sees("Tunnel web01 is running") // no second question for the passphrase
-	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", local))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, _ := io.ReadAll(conn)
-	_ = conn.Close()
-	if string(got) != "hello from the service" {
+	if got := said(t, local); got != "hello from the service" {
 		t.Fatalf("through the tunnel came %q", got)
 	}
 

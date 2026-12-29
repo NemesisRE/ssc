@@ -83,7 +83,7 @@ func TestBorrow(t *testing.T) {
 	if err != nil || len(l.JumpHosts) != 0 || len(l.Borrowed) != 1 || l.Borrowed[0].File != "infra.yaml" {
 		t.Fatalf("%+v, %v", l, err)
 	}
-	if jumps, _ := l.Diff(List{}); len(jumps) != 1 || jumps[0] != "+ gate: gate.example.com (*.example.com), from infra.yaml" {
+	if jumps := l.Diff(List{}).Jumps; len(jumps) != 1 || jumps[0] != "+ gate: gate.example.com (*.example.com), from infra.yaml" {
 		t.Errorf("the preview does not say where the jump host comes from: %q", jumps)
 	}
 	if data, _ := l.Encode(); strings.Contains(string(data), "gate.example.com") {
@@ -96,8 +96,8 @@ func TestBorrow(t *testing.T) {
 	if since.IsZero() || len(used.Borrowed) != 1 {
 		t.Fatalf("taken over: %+v", used)
 	}
-	if jumps, hosts := l.Diff(used); len(jumps)+len(hosts) > 0 {
-		t.Errorf("taken over, but still new: %q %q", jumps, hosts)
+	if all := l.Diff(used); !all.None() {
+		t.Errorf("taken over, but still new: %q", all.All())
 	}
 	nobody := func(string) bool { return false }
 	alone := Combine([]Named{kunde.Named(used)}, nobody)
@@ -126,7 +126,7 @@ func TestBorrow(t *testing.T) {
 		t.Fatal(err)
 	}
 	l, err = kunde.Read(t.Context())
-	if jumps, _ := l.Diff(used); err != nil || len(jumps) != 1 || !strings.Contains(jumps[0], "another one in infra.yaml than in mgmt.yaml") {
+	if jumps := l.Diff(used).Jumps; err != nil || len(jumps) != 1 || !strings.Contains(jumps[0], "another one in infra.yaml than in mgmt.yaml") {
 		t.Errorf("%q, %v", jumps, err)
 	}
 	if l.HasJump("gate") {

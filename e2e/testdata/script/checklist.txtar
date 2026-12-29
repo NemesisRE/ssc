@@ -1,6 +1,6 @@
 # A pipeline checks lists by the exit code.
 exec ssc check-list good.yaml
-stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1$'
+stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1, tunnels: 0$'
 stdin good.yaml
 exec ssc check-list -
 stdout 'No problems found'

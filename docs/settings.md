@@ -26,6 +26,7 @@ lists:                    # the first one wins
     path: /srv/ssc/hosts.yaml
   - name: lab
     file: ~/lab.yaml
+    tunnel_ports: {grafana: 13000}  # your own local port for a tunnel of the list
 ```
 
 A change made in ssc shows at once and keeps your comments. The first previews used a

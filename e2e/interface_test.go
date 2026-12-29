@@ -239,13 +239,13 @@ func TestImportAndExport(t *testing.T) {
 
 	list := filepath.Join(dir, "team.yaml")
 	term.send("X")
-	term.sees("hosts can go to a file", "· □ web01.example.org")
+	term.sees("entries can go to a file", "· □ web01.example.org")
 	term.send("a", enter)
 	term.sees("+ web02.example.org: Port 2222, ProxyJump gate")
 	term.pick("Choose the file")
 	term.sees("Write to this file:")
 	term.send(ctrlU, list, enter)
-	term.sees("hosts written to")
+	term.sees("entries written to")
 	term.send("q")
 	term.exits()
 	if out, err := exec.Command(program(t), "check-list", "--strict", list).CombinedOutput(); err != nil {

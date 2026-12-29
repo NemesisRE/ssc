@@ -561,6 +561,10 @@ func (m *model) command(name string) tea.Cmd {
 		case m.tab == tabCheck:
 			return m.fixProblem()
 		}
+	case "L":
+		if m.survey != nil && (m.tab == tabHosts || m.tab == tabTunnels) {
+			return m.shareHost()
+		}
 	case "H":
 		return m.askHostKey()
 	case "S":
@@ -630,8 +634,6 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
 	case "t":
 		m.tagMenu()
-	case "L":
-		return m.shareHost()
 	case "T":
 		if h, ok := m.selectedHost(); ok {
 			if m.survey.Config.IncludedFile(edit.TunnelFile) == "" {
