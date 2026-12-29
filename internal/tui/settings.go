@@ -83,6 +83,7 @@ func (m *model) set(key string, value any) {
 	}
 	useLook(own.Theme, own.ColorTheme, own.NerdFont)
 	i18n.Use(own.Language)
+	i18n.UseFormats(own.DateFormat, own.TimeFormat)
 	m.keyboard = keyboard.New(own.Keyboard)
 	m.clamp()
 	switch {

@@ -155,7 +155,7 @@ func identityState(k identity.Key, addKeys bool) string {
 		parts = append(parts, i18n.T("the security key has to be touched"))
 	}
 	if !k.Until.IsZero() {
-		parts = append(parts, i18n.Tf("valid until %s", k.Until.Format("2006-01-02 15:04")))
+		parts = append(parts, i18n.Tf("valid until %s", i18n.DateTime(k.Until)))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -170,7 +170,7 @@ func identityProblem(k identity.Key) string {
 		return i18n.T("others may read the file, so ssh ignores it. This helps:") + " chmod 600 " + filepath.Base(k.File)
 	case identity.Expired:
 		if !k.Until.IsZero() {
-			return i18n.Tf("the certificate is not valid now, it ends on %s", k.Until.Format("2006-01-02 15:04"))
+			return i18n.Tf("the certificate is not valid now, it ends on %s", i18n.DateTime(k.Until))
 		}
 		return i18n.T("the certificate is not valid now")
 	}

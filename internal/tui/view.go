@@ -3,7 +3,6 @@ package tui
 import (
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -790,7 +789,7 @@ func (m *model) describe() (name string, lines []string) {
 			}
 			target := m.hostTargets(i)[0].target()
 			if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
-				lines = append(lines, dim.Render(i18n.Tf("last answered %s", last.In(time.Local).Format("2006-01-02 15:04"))))
+				lines = append(lines, dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
 			}
 		}
 		title(iconKey, i18n.T("Host key"))

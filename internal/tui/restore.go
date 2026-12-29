@@ -27,11 +27,11 @@ func (m *model) askBackup() {
 	d := &menu{title: i18n.T("Backups, from before each change"), enter: i18n.T("show changes")}
 	show := func(i int) tea.Cmd {
 		b := list[i]
-		return m.askRestore(b.Time.Format("2006-01-02 15:04:05"), b.Files, d)
+		return m.askRestore(i18n.Exact(b.Time), b.Files, d)
 	}
 	d.keys = []menuKey{{key: 'V', text: i18n.T("show changes"), start: show}}
 	for i, b := range list {
-		at := b.Time.Format("2006-01-02 15:04:05")
+		at := i18n.Exact(b.Time)
 		d.items = append(d.items, menuItem{label: at + "  " + m.fileNames(b.Files), run: func() tea.Cmd { return show(i) }})
 	}
 	m.openMenu(d)

@@ -516,7 +516,7 @@ func (m *model) teamMenu() *menu {
 			state = i18n.T("not up to date")
 		}
 		if !l.since.IsZero() {
-			state += ", " + i18n.Tf("in use since %s", l.since.Format("2006-01-02 15:04"))
+			state += ", " + i18n.Tf("in use since %s", i18n.DateTime(l.since))
 		}
 		if n := len(l.edits); n > 0 {
 			state += " " + i18n.Tf("(%d not saved)", n)

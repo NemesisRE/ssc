@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"time"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -100,7 +98,7 @@ func (m *model) updateMenu() *menu {
 	note("")
 	note(i18n.Tf("Here: %s", m.updates.build.Version))
 	for _, r := range m.updates.newer {
-		note(i18n.Tf("New: %s", releaseName(r)+", "+r.Date.In(time.Local).Format(time.DateOnly)))
+		note(i18n.Tf("New: %s", releaseName(r)+", "+i18n.Date(r.Date)))
 		note("  " + r.URL())
 	}
 	return d
