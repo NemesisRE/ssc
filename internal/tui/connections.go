@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -62,6 +65,35 @@ func (m *model) tunnels() []int {
 	var out []int
 	for i, s := range m.survey.Settings {
 		if len(s.Forwards) > 0 {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// findRepeats works out which hosts are not in the host view, because they only repeat
+// another one to have a tunnel. The tunnel view has them all.
+func (m *model) findRepeats() {
+	same := func(a, b sshconfig.Settings) bool {
+		return strings.EqualFold(a.HostName, b.HostName) && a.Port == b.Port && strings.EqualFold(a.ProxyJump, b.ProxyJump) && a.ProxyCommand == b.ProxyCommand
+	}
+	m.repeats = make([]bool, len(m.survey.Hosts))
+	for _, i := range m.tunnels() {
+		// Whoever wrote an entry with another user wants to log in with it. The tunnels of
+		// ssc are nothing but tunnels.
+		file, s := m.survey.Hosts[i].File, m.survey.Settings[i]
+		made := filepath.Base(file) == edit.TunnelFile || sshconfig.IsListFile(file)
+		m.repeats[i] = slices.ContainsFunc(m.survey.Settings, func(o sshconfig.Settings) bool {
+			return o.Err == nil && len(o.Forwards) == 0 && same(s, o) && (made || s.User == o.User)
+		})
+	}
+}
+
+// hosts returns the indexes of the hosts in the host view, before any search or filter.
+func (m *model) hosts() []int {
+	var out []int
+	for i := range m.survey.Hosts {
+		if !m.repeats[i] {
 			out = append(out, i)
 		}
 	}

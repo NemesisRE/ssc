@@ -132,7 +132,7 @@ func (m *model) tabTitles() []tabTitle {
 	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconExport, iconFile, iconKey, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.survey.Hosts), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -314,6 +314,9 @@ func (m *model) searchPieces() []piece {
 	out := []piece{{text: "s " + icon(iconSearch), style: accent, key: char('s')}, {text: text, style: look, key: char('s')}}
 	if m.survey != nil {
 		total := len(m.cells(m.tab))
+		if m.tab == tabHosts {
+			total = len(m.hosts())
+		}
 		out = append(out, piece{text: "   " + i18n.Tf("%d of %d", m.rowCount(), total), style: dim})
 	}
 	return out

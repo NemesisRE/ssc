@@ -269,7 +269,7 @@ func (m *model) showList(i int) tea.Cmd {
 		return m.takeOver(i)
 	}
 	name, some := i18n.Tf("list %s", l.source.Name), false
-	for host := range m.survey.Hosts {
+	for _, host := range m.hosts() {
 		some = some || containsFold(m.sources(host), name)
 	}
 	if !some {

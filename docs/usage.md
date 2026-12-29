@@ -59,6 +59,9 @@ ssc help list   # explain a command, the same as ssc list --help
 In the jump host and tunnel views, `Enter` connects and disconnects. Everything
 also works with the mouse.
 
+A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
+both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.
+
 Menus and lists to choose from open at the bottom left, always in the same size. Forms,
 questions and information open in the middle. Every question starts with `Cancel`, so
 pressing `Enter` once too often changes nothing.
