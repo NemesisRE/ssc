@@ -74,6 +74,18 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   them on your servers. Automatic tests cover both.
 - **Keyboard or mouse:** search, tags, filters, Vim keys and [themes](docs/themes.md), in English and German.
 
+> [!NOTE]
+> **How ssc is made**
+>
+> All code in this project was written by AI (Claude). What it does was decided by a
+> person: I planned ssc for my own daily work with jump hosts, made the design decisions,
+> and used and corrected it until it felt right.
+>
+> Every change runs through automated tests on Linux, macOS and Windows. I have not
+> reviewed the code line by line myself. ssc works with your SSH config, so it shows you
+> every change first and keeps a backup. If you find a mistake, please
+> [open an issue](https://github.com/NemesisRE/ssc/issues).
+
 ## Install
 
 Download the file for your system from the

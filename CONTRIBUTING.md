@@ -78,7 +78,8 @@ words that are left on the screen.
   [categories of Unicode](https://cldr.unicode.org/index/cldr-spec/plural-rules):
   `{"one": "…", "few": "…", "many": "…", "other": "…"}`.
 - **Keys** are the same letters in every language, only names such as `Space` are texts.
-- **Dates** are always written like `2026-12-29 13:37`.
+- **Dates and times** follow the language and the settings. Write them with `i18n.Date`,
+  `i18n.Clock`, `i18n.DateTime` or `i18n.Exact`, never with a format of your own.
 - **Not translated:** what `ssh`, `git` and the system say, comments that ssc writes into
   files, and the messages of its commits in shared lists.
 - **Right to left:** ssc writes such texts in the order of reading and leaves the rest to
