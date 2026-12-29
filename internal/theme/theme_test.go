@@ -2,7 +2,11 @@ package theme
 
 import (
 	"math"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -59,5 +63,29 @@ func TestFaint(t *testing.T) {
 func TestFind(t *testing.T) {
 	if Find("").ID != "one-dark-pro" || Find("nord").ID != "nord" || len(SchemeIDs()) != len(Schemes()) {
 		t.Error("Find must know all schemes and fall back to the default")
+	}
+}
+
+// The page with the pictures must know every theme and every scheme.
+func TestDocs(t *testing.T) {
+	docs := filepath.Join("..", "..", "docs")
+	page, err := os.ReadFile(filepath.Join(docs, "themes.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, style := range Styles() {
+		if !strings.Contains(string(page), "### `"+style+"`") {
+			t.Errorf("the theme %s is missing", style)
+		}
+	}
+	for _, s := range Schemes() {
+		if !strings.Contains(string(page), "### "+s.Name+"\n") || !strings.Contains(string(page), "`color_theme: "+s.ID+"`") {
+			t.Errorf("the color scheme %s is missing", s.ID)
+		}
+	}
+	for _, m := range regexp.MustCompile(`src="([^"]+)"`).FindAllStringSubmatch(string(page), -1) {
+		if _, err := os.Stat(filepath.Join(docs, m[1])); err != nil {
+			t.Error(err)
+		}
 	}
 }
