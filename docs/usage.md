@@ -74,8 +74,8 @@ show every host behind it. The views for patterns, host keys and the check searc
 | Search | Finds |
 | :--- | :--- |
 | `web prod` | Rows with both words |
-| `ct*worker` | `*` stands for any text within a column, `?` for one character |
-| `ctwor` | `ct-app-worker-1`: the beginnings of words in a name, if nothing has the text itself |
+| `k8s*worker` | `*` stands for any text within a column, `?` for one character |
+| `k8swor` | `k8s-app-worker-1`: the beginnings of words in a name, if nothing has the text itself |
 | `/prod-[12]$` | A [regular expression](https://github.com/google/re2/wiki/Syntax) after a slash, for each column |
 | `tag=prod host=web*` | Both, each only in its column, which can also be `host=/^web[12]` |
 
