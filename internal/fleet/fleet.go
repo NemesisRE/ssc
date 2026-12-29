@@ -219,6 +219,9 @@ func (r Runner) run(ctx context.Context, t Target, command string) (out Result, 
 	cmd.Env = env
 	detach.FromTerminal(cmd)
 	cmd.WaitDelay = time.Second
+	// An empty input ends at once. On Windows, ssh never passes on the end of the null
+	// device, and a command that reads its input would wait until the time is over.
+	cmd.Stdin = strings.NewReader("")
 	var text collector
 	cmd.Stdout, cmd.Stderr = &text, &text // in the order in which they come
 	err = cmd.Run()
@@ -269,8 +272,8 @@ func noWay(t Target, log, output string) bool {
 // The parts that name the host are in the way when hosts with the same problem should get
 // the same text.
 var (
-	where  = regexp.MustCompile(`^ssh: connect to host \S+ port \d+: `)
-	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \((?:bin=.*, )?pid=\d+\): `) // newer versions of ssh name the program
+	where  = regexp.MustCompile(`^(?:ssh: connect to host|banner exchange: Connection to) \S+ port -?\d+: `) // the second one on Windows
+	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \((?:bin=.*, )?pid=\d+\): `)                           // newer versions of ssh name the program
 	closed = regexp.MustCompile(`^(?:ssh_dispatch_run_fatal: )?Connection (?:closed|reset) by |^kex_exchange_identification: |closed by remote host`)
 	silent = regexp.MustCompile(`^Connection (?:to|with) .* timed out|^Connection timed out|Operation timed out$`)
 )
