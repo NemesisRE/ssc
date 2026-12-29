@@ -58,6 +58,24 @@ const (
 	kundeList = "version: 1\nhosts: [{name: web01.example.net, jump: gate}]\n"
 )
 
+// A file can have tunnels alone, through the jump host of another file.
+func TestLooksLikeList(t *testing.T) {
+	for text, want := range map[string]bool{
+		infraList: true,
+		kundeList: true,
+		"version: 1\ntunnels: [{name: grafana, host: gate, local_port: 3000, target: 'localhost:3000'}]\n": true,
+		"version: 1\n":                       true,
+		"tunnels:\n  - name: [\n":            true, // broken, somebody has to see why
+		"version: 3\nservices: {}\n":         false,
+		"- hosts: all\n":                     false,
+		"tunnels: {}\nservices: {web: {}}\n": false,
+	} {
+		if looksLikeList([]byte(text)) != want {
+			t.Errorf("want %v for:\n%s", want, text)
+		}
+	}
+}
+
 func TestBorrow(t *testing.T) {
 	address, write := repo(t, map[string]string{
 		"infra.yaml": infraList, "kunde1.yaml": kundeList, "broken.yaml": "version: 1\nhosts: [{nme: x}]\n",
