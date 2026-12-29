@@ -19,6 +19,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Home` `End`, or `gg` `G` | First or last row |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
+| `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
 | `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |

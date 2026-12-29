@@ -337,6 +337,8 @@ func (m *model) hints(room int) (line, rest []hint) {
 			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
 		}
 		add(true, escKey, i18n.T("Esc"), esc)
+		// Last, so that the others stay in place while it comes and goes.
+		add(m.form.fields[m.form.cursor].offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
 	case m.menu != nil:
 		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:

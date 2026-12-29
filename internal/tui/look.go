@@ -23,7 +23,7 @@ var (
 	pickedBack                                         color.Color // of rows that the user has selected
 	palette                                            []color.Color
 
-	base, strong, dim, heading, accent, good, bad, jump, active, selected, line, chip lipgloss.Style
+	base, strong, dim, faint, heading, accent, good, bad, jump, active, selected, line, chip lipgloss.Style
 )
 
 func init() { useLook("", "", false) }
@@ -45,6 +45,7 @@ func useLook(newStyle, scheme string, icons bool) {
 	base = lipgloss.NewStyle().Foreground(foreground)
 	strong = base.Foreground(lipgloss.Color(s.Bright)).Bold(true)
 	dim = base.Foreground(lipgloss.Color(s.Muted))
+	faint = base.Foreground(lipgloss.Color(s.Faint())).Italic(true)
 	heading = base.Foreground(lipgloss.Color(s.Heading))
 	accent = base.Foreground(lipgloss.Color(s.Accent))
 	good = base.Foreground(lipgloss.Color(s.Good))

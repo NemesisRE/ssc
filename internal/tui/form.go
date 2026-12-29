@@ -47,6 +47,8 @@ type input struct {
 	text  []rune
 	pos   int
 
+	example bool // the hint is a value that the user can take over, not an explanation
+
 	choices []string // fixed values instead of a text, the first is "not set"
 	chosen  int
 	note    string // explains the field while it is selected
@@ -55,6 +57,18 @@ type input struct {
 func newInput(label, hint, value string) *input {
 	r := []rune(value)
 	return &input{label: label, hint: hint, text: r, pos: len(r)}
+}
+
+// newExample is a field whose hint is a value that the user can take over.
+func newExample(label, example, value string) *input {
+	in := newInput(label, example, value)
+	in.example = true
+	return in
+}
+
+// offers reports whether → takes over the hint.
+func (f *input) offers() bool {
+	return f.example && f.hint != "" && len(f.text) == 0 && f.choices == nil
 }
 
 func (f *input) value() string { return string(f.text) }
@@ -87,6 +101,10 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 	case "left":
 		f.pos = max(0, f.pos-1)
 	case "right":
+		if f.offers() {
+			f.insert(sshconfig.Clean(f.hint))
+			return true
+		}
 		f.pos = min(len(f.text), f.pos+1)
 	case "home":
 		f.pos = 0
@@ -344,7 +362,7 @@ func (m *model) formLines() (lines []string, at []int) {
 func (f *input) render(focus bool, width int) string {
 	if !focus {
 		if len(f.text) == 0 {
-			return dim.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
+			return faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
 		}
 		return strong.Render(ansi.Truncate(sshconfig.Clean(f.value()), width, "…"))
 	}
@@ -358,7 +376,7 @@ func (f *input) render(focus bool, width int) string {
 	}
 	out := strong.Render(before) + selected.Render(under) + strong.Render(after)
 	if len(f.text) == 0 {
-		out += dim.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
+		out += faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
 	}
 	return out
 }

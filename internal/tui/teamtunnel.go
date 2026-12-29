@@ -79,7 +79,7 @@ func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
 	if p := m.team.lists[at].ports[key]; p != 0 {
 		value = strconv.Itoa(p)
 	}
-	port := newInput(i18n.T("Local port"), strconv.Itoa(t.LocalPort), value)
+	port := newExample(i18n.T("Local port"), strconv.Itoa(t.LocalPort), value)
 	port.note = i18n.T("Empty takes the port of the list.")
 	f := &form{title: i18n.Tf("Local port of the tunnel %s", t.Name), info: i18n.T("This stays in your settings, the list does not change."), fields: []*input{port}}
 	ports := map[string]int{}
@@ -141,10 +141,10 @@ func (m *model) teamTunnelForm(l teamList, now team.List, old *team.Tunnel, v te
 		port = strconv.Itoa(v.LocalPort)
 	}
 	var (
-		name   = newInput(i18n.T("Name"), "grafana", v.Name)
-		host   = newInput(i18n.T("Host"), "mon01.example.com", v.Host)
-		portIn = newInput(i18n.T("Local port"), "3000", port)
-		target = newInput(i18n.T("Service, seen from the target"), "localhost:3000", v.Target)
+		name   = newExample(i18n.T("Name"), "grafana", v.Name)
+		host   = newExample(i18n.T("Host"), "mon01.example.com", v.Host)
+		portIn = newExample(i18n.T("Local port"), "3000", port)
+		target = newExample(i18n.T("Service, seen from the target"), "localhost:3000", v.Target)
 	)
 	f.fields = []*input{name, host, portIn}
 	if v.IsSocks() {

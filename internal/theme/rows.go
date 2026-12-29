@@ -5,6 +5,9 @@ import "fmt"
 // PickedRow is the colour behind a selected row.
 func (s Scheme) PickedRow() string { return mix(s.Background, s.Accent, 22) }
 
+// Faint is for examples in empty fields of a form, clearly weaker than any value.
+func (s Scheme) Faint() string { return mix(s.Panel, s.Muted, 70) }
+
 // mix adds some percent of a second colour.
 func mix(a, b string, percent int) string {
 	var x, y [3]int
