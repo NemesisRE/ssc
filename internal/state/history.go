@@ -16,8 +16,11 @@ import (
 // pays for with a large library. Two that shorten the file at once may lose a line.
 
 const (
-	// maxLog is the size at which a history loses its oldest lines.
+	// maxLog is the size at which the history of the checks loses its oldest lines.
 	maxLog = 1 << 20
+	// maxConnections is the same for the connections. Even right after that, a year with 40 of
+	// them each day is left.
+	maxConnections = 4 << 20
 	// noteEvery is how often a host that stays the same gets a new line.
 	noteEvery = time.Hour
 	// sameNetwork is how close another answer has to be, to know that a host that
@@ -68,7 +71,7 @@ func AddHistory(path string, checks map[string]Check) (map[string]time.Time, err
 	}
 	if size > maxLog {
 		// The first and the last line say it all while a host stays the same.
-		return up, shorten(path, changes(append(events, fresh...)), func(a answer) string {
+		return up, shorten(path, maxLog, changes(append(events, fresh...)), func(a answer) string {
 			if a.Up {
 				return a.Target + " up"
 			}
@@ -157,9 +160,9 @@ func appendLines[T any](path string, events ...T) error {
 	return err
 }
 
-// shorten writes the newest events, up to half of the size, and the last one of each
+// shorten writes the newest events, up to half of the limit, and the last one of each
 // key however old it is.
-func shorten[T any](path string, events []T, key func(T) string) error {
+func shorten[T any](path string, limit int, events []T, key func(T) string) error {
 	var lines [][]byte
 	seen, size := map[string]bool{}, 0
 	for _, e := range slices.Backward(events) {
@@ -168,7 +171,7 @@ func shorten[T any](path string, events []T, key func(T) string) error {
 			return err
 		}
 		k := key(e)
-		if size += len(line) + 1; size > maxLog/2 && seen[k] {
+		if size += len(line) + 1; size > limit/2 && seen[k] {
 			continue
 		}
 		seen[k] = true
