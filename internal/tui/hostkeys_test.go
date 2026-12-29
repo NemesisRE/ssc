@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,6 +89,34 @@ func TestRemoveHostKeys(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, "known_hosts"))
 	if err != nil || strings.Contains(string(got), "old") || strings.Count(string(got), "\n") != 3 || len(m.keys.rows) != 3 {
 		t.Errorf("%d rows, %v\n%s", len(m.keys.rows), err, got)
+	}
+}
+
+// TestSearchIgnoresHashes has a hidden name and a fingerprint with the word by chance.
+func TestSearchIgnoresHashes(t *testing.T) {
+	has := func(s string) bool { return strings.Contains(strings.ToLower(s), "old") }
+	hidden := knownhosts.HashHostname("web01")
+	for !has(hidden) {
+		hidden = knownhosts.HashHostname("web01")
+	}
+	key, _ := sshtest.Key(t, "")
+	for !has(hostkeys.Fingerprint(key.PublicKey())) {
+		key, _ = sshtest.Key(t, "")
+	}
+	text := " " + string(ssh.MarshalAuthorizedKey(key.PublicKey()))
+	file := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(file, []byte(hidden+text+"old1"+text+"web02"+text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := hostkeys.Read(file)
+	if err != nil || len(lines) != 3 {
+		t.Fatal(lines, err)
+	}
+	m, _ := realConfig(t, mainText, workText)
+	m.keys = keyState{done: true, rows: []keyRow{{Line: lines[0], name: "web01"}, {Line: lines[1]}, {Line: lines[2]}}}
+	m.tab = tabKeys
+	if m.setQuery("old"); !slices.Equal(m.visible(tabKeys), []int{1}) {
+		t.Errorf("found the rows %v", m.visible(tabKeys))
 	}
 }
 
