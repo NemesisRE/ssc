@@ -37,7 +37,7 @@ func AddItem(data []byte, key, comment string, items ...any) ([]byte, error) {
 			if list.Style&yaml.FlowStyle != 0 {
 				return nil, byHand(key)
 			}
-			at, indent = lastLine(list), list.Column-1
+			at, indent = lastLine(lines, list, list), list.Column-1
 		}
 	}
 	added, err := itemText(indent, nodes...)
@@ -59,7 +59,8 @@ func ChangeItem(data []byte, key string, match func(*yaml.Node) bool, change fun
 		return nil, byHand(key)
 	}
 	item, text := list.Content[at], ""
-	from, to := item.Line, lastLine(item)
+	lines := strings.SplitAfter(string(data), "\n")
+	from, to := item.Line, lastLine(lines, list, item)
 	if change == nil {
 		if len(list.Content) == 1 {
 			from = name.Line
@@ -78,7 +79,6 @@ func ChangeItem(data []byte, key string, match func(*yaml.Node) bool, change fun
 			return nil, err
 		}
 	}
-	lines := strings.SplitAfter(string(data), "\n")
 	return []byte(strings.Join(slices.Replace(lines, from-1, to, text), "")), nil
 }
 
@@ -144,10 +144,24 @@ func SetField(mapping *yaml.Node, key string, value any) error {
 	return nil
 }
 
-func lastLine(n *yaml.Node) int {
-	last := n.Line
-	for _, c := range n.Content {
-		last = max(last, lastLine(c))
+// lastLine returns the last line of an entry of list, or of the whole list.
+func lastLine(lines []string, list, n *yaml.Node) int {
+	last := n
+	for len(last.Content) > 0 {
+		last = last.Content[len(last.Content)-1]
 	}
-	return last
+	// A text can go on in the next lines, which all stand to the right of the dash.
+	block := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
+	end := last.Line
+	for i := last.Line; i < len(lines); i++ {
+		text := strings.TrimSpace(lines[i])
+		switch {
+		case text == "" && block: // belongs to it only if more follows
+			continue
+		case text == "", strings.HasPrefix(text, "#") && !block, len(lines[i])-len(strings.TrimLeft(lines[i], " ")) < list.Column:
+			return end
+		}
+		end = i + 1
+	}
+	return end
 }

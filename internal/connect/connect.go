@@ -34,10 +34,20 @@ const (
 // Command returns the ssh program, its arguments and its environment for a call
 // with args. If anything is unclear, that is the call as it is.
 func Command(ctx context.Context, self string, args []string) (program string, argv, env []string, err error) {
+	return command(ctx, self, args, true)
+}
+
+// Quiet is Command for calls that nobody sees. They are no connection of the user, so ssc
+// does not note them.
+func Quiet(ctx context.Context, self string, args []string) (program string, argv, env []string, err error) {
+	return command(ctx, self, args, false)
+}
+
+func command(ctx context.Context, self string, args []string, note bool) (program string, argv, env []string, err error) {
 	if program, err = find(self); err != nil {
 		return "", nil, nil, err
 	}
-	extra, vars := options(ctx, program, self, args)
+	extra, vars := options(ctx, program, self, args, note)
 	return program, append(extra, args...), append(os.Environ(), vars...), nil
 }
 
@@ -55,7 +65,7 @@ func find(self string) (string, error) {
 	return program, nil
 }
 
-func options(ctx context.Context, program, self string, args []string) (extra, vars []string) {
+func options(ctx context.Context, program, self string, args []string, note bool) (extra, vars []string) {
 	call := parse(args)
 	if call.host == "" || call.special {
 		return nil, nil
@@ -79,6 +89,9 @@ func options(ctx context.Context, program, self string, args []string) (extra, v
 		// The ssh of Windows takes any ControlPath for a shared connection, without looking,
 		// and then waits forever.
 		extra = append(extra, "-o", "ControlPath=none")
+	}
+	if !note {
+		return extra, nil
 	}
 	if o.First("permitlocalcommand") == "yes" && o.First("localcommand") != "" && o.First("localcommand") != "none" {
 		return extra, nil // the user's own command matters more

@@ -24,11 +24,13 @@ import (
 // maxDraftLines limits the changes in the details.
 const maxDraftLines = 12
 
-// listRow is an entry of a list: a jump host, a host or a tunnel.
+// listRow is an entry of a list: a jump host, a host, a tunnel or a snippet.
 type listRow struct {
 	jump   *hostlist.JumpHost
 	host   *hostlist.Host
 	tunnel *hostlist.Tunnel
+
+	snippet *hostlist.Snippet
 }
 
 func (r listRow) name() string {
@@ -37,6 +39,8 @@ func (r listRow) name() string {
 		return r.jump.Name
 	case r.tunnel != nil:
 		return r.tunnel.Name
+	case r.snippet != nil:
+		return r.snippet.Name
 	}
 	return r.host.Name
 }
@@ -85,19 +89,24 @@ func (m *model) listRows() []listRow {
 	for i := range l.work.Tunnels {
 		out = append(out, listRow{tunnel: &l.work.Tunnels[i]})
 	}
+	for i := range l.work.Snippets {
+		out = append(out, listRow{snippet: &l.work.Snippets[i]})
+	}
 	return out
 }
 
 func (m *model) listRow(i int) listRow {
 	l := m.edited()
-	jumps, hosts := len(l.work.JumpHosts), len(l.work.Hosts)
+	jumps, hosts, tunnels := len(l.work.JumpHosts), len(l.work.Hosts), len(l.work.Tunnels)
 	switch {
 	case i < jumps:
 		return listRow{jump: &l.work.JumpHosts[i]}
 	case i < jumps+hosts:
 		return listRow{host: &l.work.Hosts[i-jumps]}
+	case i < jumps+hosts+tunnels:
+		return listRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
 	}
-	return listRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
+	return listRow{snippet: &l.work.Snippets[i-jumps-hosts-tunnels]}
 }
 
 func (r listRow) cells() []string {
@@ -116,6 +125,9 @@ func (r listRow) cells() []string {
 			target = "SOCKS"
 		}
 		return []string{t.Name, i18n.T("tunnel"), target, t.Host, "", "", port(t.LocalPort), ""}
+	}
+	if s := r.snippet; s != nil {
+		return []string{s.Name, i18n.T("snippet"), commandText(s.Command), "", "", "", "", ""}
 	}
 	h := r.host
 	return []string{h.Name, i18n.T("host"), h.Address, h.Jump, strings.Join(h.Tags, ", "), h.User, port(h.Port), strings.Join(h.Aliases, ", ")}
@@ -161,6 +173,7 @@ func (m *model) listCommand(name string) tea.Cmd {
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
 			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{}) }},
 			{label: i18n.T("SOCKS proxy"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{Target: hostlist.Socks}) }},
+			{label: i18n.T("Snippet"), run: func() tea.Cmd { return m.draftSnippet(nil, hostlist.Snippet{}) }},
 		}})
 	case "e", "enter":
 		if !selected {
@@ -171,6 +184,9 @@ func (m *model) listCommand(name string) tea.Cmd {
 		}
 		if t := m.listRow(i).tunnel; t != nil {
 			return m.draftTunnel(t, *t)
+		}
+		if s := m.listRow(i).snippet; s != nil {
+			return m.draftSnippet(s, *s)
 		}
 		h := m.listRow(i).host
 		return m.draftHost(h, *h)
@@ -185,6 +201,8 @@ func (m *model) listCommand(name string) tea.Cmd {
 			e = hostlist.Change{Old: r.host}
 		case r.tunnel != nil:
 			e = hostlist.TunnelChange{Old: r.tunnel}
+		case r.snippet != nil:
+			e = hostlist.SnippetChange{Old: r.snippet}
 		}
 		m.addEdit(e)
 	case "w":
@@ -258,6 +276,17 @@ func (m *model) unsaved() []string {
 // quit leaves ssc, but not without a word about a draft.
 func (m *model) quit() tea.Cmd {
 	names := m.unsaved()
+	if m.runs.going() {
+		m.openMenu(&menu{title: i18n.Tf("%s is still running. Quit and stop it?", m.runs.snippet.Name), dialog: true, items: []menuItem{
+			cancelItem(),
+			{label: i18n.T("Stop it"), run: func() tea.Cmd {
+				m.endRun()
+				m.runs.ended = true
+				return m.quit()
+			}},
+		}})
+		return nil
+	}
 	if len(names) == 0 {
 		return tea.Quit
 	}
@@ -374,8 +403,8 @@ func (m *model) draftDetail(title func(symbol, text string), add func(string)) {
 		return
 	}
 	lines := l.draft().Diff().All()
-	for _, line := range lines[:min(len(lines), maxDraftLines)] {
-		add(draw.Good.Render(sshconfig.Clean(line)))
+	for _, line := range draw.Lines(lines[:min(len(lines), maxDraftLines)], draw.Good, m.detailInner()) {
+		add(draw.Render(line, draw.Width(line)))
 	}
 	if more := len(lines) - maxDraftLines; more > 0 {
 		add(draw.Dim.Render(i18n.Tf("%d more", more)))

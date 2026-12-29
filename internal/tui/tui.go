@@ -30,6 +30,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/search"
+	"github.com/NemesisRE/ssc/internal/snippets"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -54,6 +55,8 @@ const (
 	tabKeys
 	tabCleanup
 	tabArchive
+	tabSnippets
+	tabResults
 	tabMessages
 	tabCount
 )
@@ -105,6 +108,8 @@ type model struct {
 	lists        listState
 	cleanup      cleanup
 	archive      archived
+	snippets     snippetState
+	runs         runState
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
@@ -173,11 +178,15 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 		m.settingsErr = oneLine(own.Err.Error())
 	}
 	defer m.control.Close()
+	defer m.endRun()
 	if file, err := tags.DefaultPath(); err == nil {
 		m.openTags(file)
 	}
 	if file, err := archive.DefaultPath(); err == nil {
 		m.archive.path = file
+	}
+	if file, err := snippets.DefaultPath(); err == nil {
+		m.snippets.path = file
 	}
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
@@ -316,6 +325,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.refresh(msg.done), m.readAllKeys())
 		}
 		return m, m.refresh(msg.done)
+	case fleetMsg:
+		return m, m.gotResults(msg)
 	case reachMsg:
 		return m, m.reached(msg)
 	case listsMsg:
@@ -358,7 +369,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
 		case m.form != nil && !m.form.saving:
-			m.form.fields[m.form.cursor].insert(text)
+			m.form.fields[m.form.cursor].paste(msg.Content)
 			return m, m.replan()
 		case m.prompt != nil:
 			m.prompt.insert(text)
@@ -431,6 +442,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	m.findApplies()
 	m.readConnections()
 	m.openArchive()
+	m.openSnippets()
 	m.readRecords()
 	m.keepOn(tabCleanup, suspect)
 	m.clamp()
@@ -441,6 +453,8 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		m.say(m.settingsErr, true)
 	case m.archive.err != "":
 		m.say(m.archive.err, true)
+	case m.snippets.err != "":
+		m.say(m.snippets.err, true)
 	case n > 0:
 		m.say(i18n.Count(n, "%d problem in your SSH config, details with 0", "%d problems in your SSH config, details with 0", n), true)
 	case msg.reload:
@@ -551,6 +565,14 @@ func (m *model) command(name string) tea.Cmd {
 		return m.show(tabCleanup)
 	case "R":
 		return m.show(tabArchive)
+	case "N":
+		return m.show(tabSnippets)
+	case "Y":
+		if m.runs.run == nil {
+			m.say(i18n.T("No snippet has run yet, J starts one."), false)
+			return nil
+		}
+		return m.show(tabResults)
 	case "k":
 		m.move(-1)
 	case "j":
@@ -613,6 +635,9 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil && (m.tab == tabHosts || m.tab == tabTunnels) {
 			return m.shareHost()
 		}
+		if m.tab == tabSnippets {
+			return m.snippetCommand(name)
+		}
 	case "H":
 		return m.askHostKeys()
 	case "S":
@@ -659,6 +684,12 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabList:
 			return m.listCommand(name)
+		case m.tab == tabSnippets:
+			return m.snippetCommand(name)
+		case m.tab == tabResults:
+			if name == "D" {
+				m.stopRun()
+			}
 		case m.tab == tabKeys && name == "D":
 			return m.askRemoveKeys()
 		case m.tab == tabCleanup, m.tab == tabArchive:
@@ -706,6 +737,12 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		if i, ok := m.selected(); ok {
 			return m.askArchive([]int{i}, 0)
 		}
+	case "J":
+		if rows, hidden := m.markedHosts(); len(rows) > 0 {
+			m.askSnippet(m.namesOf(rows), hidden)
+		} else if i, ok := m.selected(); ok {
+			m.askSnippet(m.namesOf([]int{i}), 0)
+		}
 	case "t":
 		m.tagMenu()
 	case "T":
@@ -750,6 +787,10 @@ func (m *model) enter() tea.Cmd {
 		return m.listCommand("enter")
 	case tabCleanup, tabArchive:
 		return m.cleanupCommand("enter")
+	case tabSnippets:
+		return m.runSelectedSnippet()
+	case tabResults:
+		m.showOutput(m.runs.groups[i])
 	case tabMessages:
 		return m.messages()[i].run()
 	}
@@ -844,6 +885,8 @@ func (m *model) shown(t tab) bool {
 		return true
 	case tabList:
 		return len(m.unsaved()) > 0
+	case tabResults:
+		return m.runs.going()
 	case tabMessages: // 0 opens it anyway
 		return len(m.messages()) > 0
 	}

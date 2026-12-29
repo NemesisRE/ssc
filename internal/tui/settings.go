@@ -61,6 +61,14 @@ func (m *model) settingsMenu() *menu {
 	for _, n := range days {
 		add(n == m.own.UnusedAfter(), i18n.Count(n, "%d day", "%d days", n), "unused_after_days", n)
 	}
+	group(i18n.T("Time that a snippet may take on a host"))
+	seconds, limit := []int{30, 60, 300, 900}, int(m.own.SnippetTimeout().Seconds())
+	if !slices.Contains(seconds, limit) {
+		seconds = append(seconds, limit)
+	}
+	for _, n := range seconds {
+		add(n == limit, limitText(n), "snippet_timeout", n)
+	}
 	for _, light := range []bool{false, true} {
 		group(map[bool]string{false: i18n.T("Dark colors"), true: i18n.T("Light colors")}[light])
 		for _, s := range theme.Schemes() {

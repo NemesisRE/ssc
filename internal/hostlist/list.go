@@ -3,7 +3,7 @@
 //
 // Whoever may change a list could lead others to a foreign jump host. So only
 // checked fields count, never raw options of ssh, and ssc shows every change
-// before it takes it over.
+// before it takes it over. The commands of snippets are the only free text, see Snippet.
 package hostlist
 
 import (
@@ -28,6 +28,7 @@ type List struct {
 	JumpHosts []JumpHost `yaml:"jump_hosts,omitempty"`
 	Hosts     []Host     `yaml:"hosts,omitempty"`
 	Tunnels   []Tunnel   `yaml:"tunnels,omitempty"`
+	Snippets  []Snippet  `yaml:"snippets,omitempty"`
 
 	// Borrowed are jump hosts that its hosts need from other files of the same
 	// repository. They are never written into the list.
@@ -483,10 +484,10 @@ func (l List) shortNames(own func(string) bool) map[string]string {
 }
 
 // Changes describes in lines what is new, different or gone.
-type Changes struct{ Jumps, Hosts, Tunnels []string }
+type Changes struct{ Jumps, Hosts, Tunnels, Snippets []string }
 
 // All returns all lines. Jump hosts come first: a wrong one can do the most harm.
-func (c Changes) All() []string { return slices.Concat(c.Jumps, c.Hosts, c.Tunnels) }
+func (c Changes) All() []string { return slices.Concat(c.Jumps, c.Hosts, c.Tunnels, c.Snippets) }
 
 // None reports that everything stays as it is.
 func (c Changes) None() bool { return len(c.All()) == 0 }
@@ -532,6 +533,7 @@ func (l List) Diff(old List) Changes {
 		return strings.Join(append(parts, h.Tags...), ", ")
 	})
 	out.Tunnels = diff(old.Tunnels, l.Tunnels, func(t Tunnel) string { return t.Name }, Tunnel.describe)
+	out.Snippets = diffSnippets(old.Snippets, l.Snippets)
 	return out
 }
 

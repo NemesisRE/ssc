@@ -610,7 +610,7 @@ func TestKeysMenu(t *testing.T) {
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
-	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " b       jump host on or off") {
+	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " p       check connection") {
 		t.Fatalf("no menu for the row:\n%s", screen(m))
 	}
 	typed(m, "t") // the keys of the view work in the menu

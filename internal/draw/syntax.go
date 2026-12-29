@@ -100,20 +100,24 @@ func Config(line string) []Piece {
 	return out
 }
 
-// Preview shows what a plan writes, line by line.
-func Preview(p *edit.Plan, plain lipgloss.Style) [][]Piece {
+// Preview shows what a plan writes, line by line. Only commands are wrapped at the width.
+func Preview(p *edit.Plan, plain lipgloss.Style, width int) [][]Piece {
 	if p.Preview == "" {
 		return nil
 	}
-	var out [][]Piece
-	for l := range strings.SplitSeq(p.Preview, "\n") {
-		if p.Syntax {
-			out = append(out, Config(l))
-		} else {
-			out = append(out, []Piece{{Text: sshconfig.Clean(strings.ReplaceAll(l, "\t", ConfigIndent)), Style: plain}})
-		}
+	lines := strings.Split(p.Preview, "\n")
+	if !p.Syntax {
+		return Lines(lines, plain, width)
+	}
+	out := make([][]Piece, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, Config(l))
 	}
 	return out
+}
+
+func plainLine(text string, look lipgloss.Style) []Piece {
+	return []Piece{{Text: sshconfig.Clean(strings.ReplaceAll(text, "\t", ConfigIndent)), Style: look}}
 }
 
 // valueParts colours one word. A list can go on in the next line after a comma.

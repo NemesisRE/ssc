@@ -207,7 +207,7 @@ func TestWizardRepository(t *testing.T) {
 
 	typed(m, "g", "n", "enter", "enter", repo, "enter")
 	wantTitle(t, m, "Which lists?")
-	if s := screen(m); !strings.Contains(s, "infra.yaml  (jump hosts: 1, hosts: 1, tunnels: 0)") || !strings.Contains(s, `unknown name "nme"`) {
+	if s := screen(m); !strings.Contains(s, "infra.yaml  (jump hosts: 1, hosts: 1, tunnels: 0, snippets: 0)") || !strings.Contains(s, `unknown name "nme"`) {
 		t.Fatalf("the lists:\n%s", s)
 	}
 	checkPlaces(t, m, nil)

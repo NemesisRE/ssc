@@ -1,6 +1,6 @@
 # Shared lists
 
-A list has jump hosts, hosts and tunnels in one YAML file, for a team or just for all your own
+A list has jump hosts, hosts, tunnels and [snippets](snippets.md) in one YAML file, for a team or just for all your own
 computers. You see what changes before it is used, and the hosts also work with plain
 `ssh`.
 
@@ -37,6 +37,10 @@ tunnels:
     host: mon01.example.com
     local_port: 3000
     target: localhost:3000     # seen from mon01
+snippets:
+  - name: kernel               # a command to run on several hosts
+    description: Which kernel runs, and since when
+    command: uname -r; uptime
 ```
 
 - **Several lists:** Your own config always wins. After that, the order in the
@@ -101,6 +105,14 @@ They also work without ssc: `ssh -N grafana`.
 - `L` in the tunnels view puts one of your own tunnels into a list, together with its host
   if the list does not have it.
 
+### Snippets
+
+A list can have commands that everybody runs on [several hosts at once](snippets.md). They run
+with the login of whoever starts them. So the preview of a new version shows every new or changed
+command in full, and ssc asks before each start. Whoever may change the list can suggest
+commands to everybody who uses it, so choose well who that is, or let changes go through a
+review.
+
 ### Several lists in one repository
 
 One Git repository can have a file for each topic or customer, such as `infra.yaml`,
@@ -130,7 +142,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
 `g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
-hosts and tunnels. If a host or jump host gets a new name, what goes through it follows, and
+hosts, tunnels and snippets. If a host or jump host gets a new name, what goes through it follows, and
 one that is still in use cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 
@@ -155,7 +167,8 @@ change.
 
 `ssc check-list hosts.yaml` finds typos, invalid values and names that are listed twice.
 It warns if the jump host of a host or the host of a tunnel is missing, if two hosts have
-the same address, if two tunnels have the same local port, or if tags exclude each other. Each line names the file and the line in it. The exit code is 1 for
+the same address, if two tunnels have the same local port, or if tags exclude each other. A snippet
+without a command or with invisible characters is an error. Each line names the file and the line in it. The exit code is 1 for
 errors, with `--strict` also for warnings, and 2 if a file cannot be read.
 `--format json` or `yaml` prints the same for scripts. Neither an SSH config nor a login is needed.
 

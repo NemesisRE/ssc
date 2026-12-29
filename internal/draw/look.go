@@ -100,6 +100,8 @@ const (
 	IconKey     = "\U000f0306"
 	IconCleanup = "\U000f00e2"
 	IconArchive = "\U000f003c"
+	IconCommand = "\U000f018d"
+	IconResult  = "\U000f0279"
 	IconFile    = "\U000f0219"
 	IconHistory = "\U000f02da"
 	IconPicked  = "\U000f0132"

@@ -105,7 +105,7 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 	for _, c := range p.Changes {
 		d.items = append(d.items, menuItem{label: c.Path, heading: true})
 	}
-	for _, l := range draw.Preview(p, draw.Dim) {
+	for _, l := range draw.Preview(p, draw.Dim, m.dialogWidth()) {
 		d.items = append(d.items, menuItem{pieces: append([]draw.Piece{{Text: draw.ConfigIndent}}, l...), heading: true})
 	}
 	m.openMenu(d)

@@ -262,6 +262,10 @@ func (m *model) showList(i int) tea.Cmd {
 	for _, host := range m.hosts() {
 		some = some || containsFold(m.sources(host), name)
 	}
+	if !some && len(l.used.Snippets) > 0 {
+		m.query, m.searching = "source="+l.source.Name, false
+		return m.show(tabSnippets)
+	}
 	if !some {
 		m.say(i18n.Tf("The list %s has no hosts to show, g and e open it.", l.source.Name), false)
 		return nil
@@ -579,6 +583,10 @@ func listPreview(next, old hostlist.List, notes []string) string {
 		}
 		out = append(out, "")
 	}
+	if len(change.Snippets) > 0 {
+		out = append(out, i18n.T("Snippets. They run on your hosts with your login, but only when you start them. Read every command:"))
+		out = append(append(out, change.Snippets...), "")
+	}
 	if len(notes) > 0 {
 		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")
 	}
@@ -615,6 +623,9 @@ func (m *model) removeList(i int) tea.Cmd {
 	p, _, err := m.planLists(i, nil)
 	if err == nil {
 		p.Preview = i18n.Count(len(l.used.Hosts), "Its %d host goes away. The list itself stays as it is.", "Its %d hosts go away. The list itself stays as it is.", len(l.used.Hosts))
+		if n := len(l.used.Snippets); n > 0 {
+			p.Preview += "\n" + i18n.Count(n, "Its %d snippet goes away as well.", "Its %d snippets go away as well.", n)
+		}
 	}
 	return m.confirm(i18n.Tf("Stop using the list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
 }
