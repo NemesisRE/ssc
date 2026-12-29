@@ -71,6 +71,11 @@ func (d *menu) hints() []hint {
 			enter, same = i18n.T("cancel"), 0
 		}
 	}
+	for _, k := range d.keys { // one hint for two keys that do the same
+		if k.text == enter && k.works(d.cursor) {
+			same = k.key
+		}
+	}
 	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	switch {
 	case d.info || same != 0 || enter == noEnter:
