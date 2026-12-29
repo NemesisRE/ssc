@@ -58,7 +58,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
 - **Jump hosts:** log in once, even with a one-time code, and keep the connection open.
   This also works on Windows.
 - **Tunnels:** create, start and stop port forwards.
-- **Reachability:** see which hosts answer, also behind a jump host, without a ping.
+- **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
+  [find out why](docs/connections.md#why-does-it-not-connect) one does not.
 - **Host keys:** compare fingerprints before you trust a server, see what has changed, and
   clean up `known_hosts`.
 - **Your config:** create and edit hosts and patterns, in ssc or in your own editor, and
@@ -104,7 +105,7 @@ ssc check-list hosts.yaml   # check a list
 | :--- | :--- |
 | [Lists](docs/lists.md) | Create, edit, check, import and export |
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
-| [Connections](docs/connections.md) | Jump hosts, shared connections, reachability |
+| [Connections](docs/connections.md) | Jump hosts, shared connections, host keys, problems, reachability |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
 | [Settings](docs/settings.md) | Settings file, themes, where ssc keeps its files |
 

@@ -76,6 +76,35 @@ ssc never trusts a key by itself, and [shared lists](lists.md) contain no host k
 everybody decides alone which server to trust. `HostKeyAlias`, other ports and several
 `known_hosts` files work as in `ssh`. With a `KnownHostsCommand`, ssc cannot tell.
 
+## Why does it not connect
+
+`W` follows the way to the selected host or jump host step by step and stops where it
+ends. Each step shows its result, and the first problem comes with what it means and what
+helps:
+
+| Step | What ssc looks at |
+| :--- | :--- |
+| SSH config | Which user, address, port and jump host `ssh` would use |
+| Jump host | Whether it is connected. If not, whether it answers and shows the saved host key |
+| Name | Whether the name is known where it has to be: on the jump host, or on this computer |
+| Port | Whether an SSH server answers there |
+| Host key | Whether it is the saved one. `H` compares and saves it, this check never does |
+| Login | Only if you choose it: one login with your keys, by the real `ssh` |
+
+- **Jump host:** If it needs a login, ssc offers it and then goes on by itself. Nothing
+  asks for a one-time code without you.
+- **Login:** ssc tries it once and without any question. It ends the connection right after
+  the login, so nothing runs on the host. If the server also wants a password or a
+  one-time code, ssc says so and stops there. A refused login can count for tools such as
+  fail2ban.
+- **On the jump host:** A shared connection does not tell why the jump host cannot reach a
+  host. Only then does ssc run two commands there that change nothing: `getent` looks up
+  the name, and `bash` opens the port. If that is not allowed, ssc says that it does not
+  know the reason.
+- **Without a login,** a check opens up to three connections to the server. A server that
+  is off and a firewall that drops everything look the same from outside, and a server
+  gives the same answer for a wrong user name and an unknown key. ssc then names both.
+
 ## Reachability
 
 `p` checks the selected host and `P` all hosts in the list. ssc uses no ping, because many
@@ -91,6 +120,8 @@ The list shows the result in front of each host:
 | `○` red | Not reachable |
 | `·` | Not checked, or no clear result |
 | `…` | Being checked |
+
+`W` tells [why](#why-does-it-not-connect) a host cannot be reached.
 
 A jump host with a shared login has to be connected first, with `b`: ssc never sends a
 login in the background that may need a code.
