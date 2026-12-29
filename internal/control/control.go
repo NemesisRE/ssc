@@ -83,7 +83,55 @@ const (
 
 // held returns the name under which a login to a jump host is held.
 func (m *Manager) held(dest string) (string, error) {
-	return hold.Name(m.Dir, fingerprint(m.SSH.Config, "bastion", strings.ToLower(dest)))
+	return hold.Name(m.Dir, m.loginID(dest))
+}
+
+func (m *Manager) loginID(dest string) []byte {
+	return fingerprint(m.SSH.Config, "bastion", strings.ToLower(dest))
+}
+
+const loginFile = "login-"
+
+// loginFile returns where the process with a login tells what it leads to.
+func (m *Manager) loginFile(id []byte) string {
+	return filepath.Join(m.Dir, loginFile+hex.EncodeToString(id))
+}
+
+// Target describes where ssh logs in with these options, and as whom.
+func Target(o sshconfig.Options) string {
+	return o.First("user") + "@" + net.JoinHostPort(strings.ToLower(o.First("hostname")), o.First("port"))
+}
+
+// Share returns the options with which ssh opens a session on a jump host through the
+// login that ssc holds. It does not matter by which name the jump host is called. There
+// are none if ssh has to log in itself.
+func (m *Manager) Share(ctx context.Context, o sshconfig.Options) []string {
+	if !m.Children || len(o["remoteforward"]) > 0 || o.First("forwardx11") == "yes" || // the login is not for these
+		!hold.Supported(sshconfig.Settings{ProxyJump: o.First("proxyjump"), ProxyCommand: o.First("proxycommand")}) {
+		return nil
+	}
+	files, _ := filepath.Glob(filepath.Join(m.Dir, loginFile+"*"))
+	for _, file := range files {
+		id, err := hex.DecodeString(strings.TrimPrefix(filepath.Base(file), loginFile))
+		if err != nil || hold.Target(file) != Target(o) {
+			continue
+		}
+		name, err := hold.Name(m.Dir, id)
+		if err != nil || !hold.Room(ctx, name) {
+			continue
+		}
+		options := []string{"-o", "ProxyCommand=" + escape(strings.Join([]string{quote(m.Self), ProxyCommand, quote(name)}, " "))}
+		// ssc has checked the key of the jump host at the login. Here ssh checks that it
+		// talks to ssc.
+		for _, option := range []string{
+			"HostKeyAlias=" + hold.ServerName, `UserKnownHostsFile="` + escape(filepath.ToSlash(file)) + `"`, "GlobalKnownHostsFile=none",
+			"StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519", "UpdateHostKeys=no",
+		} {
+			options = append(options, "-o", option)
+		}
+		return options
+	}
+	return nil
 }
 
 // Via returns the options that lead ssh through a login that ssc holds. There
@@ -129,9 +177,10 @@ func quote(path string) string {
 // terminal. Every later ssh through this jump host uses the same connection.
 func (m *Manager) OpenBastion(ctx context.Context, b sshconfig.Bastion) *exec.Cmd {
 	if m.Children {
-		name, _ := m.held(b.Dest) // without a name, the process reports it
+		id := m.loginID(b.Dest)
+		name, _ := hold.Name(m.Dir, id) // without a name, the process reports it
 		// Not tied to ctx: like ssh -f, it outlives ssc.
-		return exec.Command(m.Self, "-F", m.SSH.Config, HoldCommand, b.Dest, name) //nolint:gosec,noctx // ssc itself, no shell
+		return exec.Command(m.Self, "-F", m.SSH.Config, HoldCommand, b.Dest, name, m.loginFile(id)) //nolint:gosec,noctx // ssc itself, no shell
 	}
 	return m.command(ctx, b.Dest, "-f", "-N", "-T",
 		"-o", "ControlMaster=auto",

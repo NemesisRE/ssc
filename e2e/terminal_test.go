@@ -287,6 +287,11 @@ func program(t *testing.T) string {
 // a test has not changed them in ssc.
 func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
 	t.Helper()
+	return open(t, ssc(t, dir, config, more...))
+}
+
+func ssc(t *testing.T, dir, config string, more ...string) *exec.Cmd {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 	settings := filepath.Join(dir, "settings", "ssc")
@@ -301,7 +306,7 @@ func openSSC(t *testing.T, dir, config string, more ...string) *terminal {
 	// ssc's own files go to the test directory. ssh does not look at HOME.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "SSC_LANG=",
 		"HOME="+dir, "XDG_CONFIG_HOME="+filepath.Join(dir, "settings"), "XDG_DATA_HOME="+filepath.Join(dir, "data"), "XDG_STATE_HOME="+filepath.Join(dir, "state"), "XDG_RUNTIME_DIR="+filepath.Join(dir, "run"), "SSH_AUTH_SOCK=")
-	return open(t, cmd)
+	return cmd
 }
 
 // shortDir is a folder for a test. The usual ones are too long on macOS: for the

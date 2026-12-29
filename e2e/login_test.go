@@ -38,7 +38,8 @@ func (n newlines) Read(p []byte) (int, error) {
 
 // TestOneTimeCode uses a jump host that wants a key and a code. Each code works only
 // once, so everything behind it has to share the first login: a session, a check
-// and a tunnel, on Windows as well, where the ssh cannot do that.
+// and a tunnel, on Windows as well, where the ssh cannot do that. Sessions on the
+// jump host itself share it too.
 func TestOneTimeCode(t *testing.T) {
 	dir := shortDir(t)
 	me, private := sshtest.Key(t, "")
@@ -105,6 +106,25 @@ Host *
 	term.sees(strings.TrimSpace(sshtest.Prompt))
 	term.send("123456" + enter)
 	term.sees("gate connected, further connections need no new login")
+
+	// Two sessions on the jump host itself at the same time, one of them without the
+	// interface.
+	term.send("1", "sgate")
+	term.sees("s gate")
+	term.send(enter, enter)
+	term.expect("[target-reached]")
+	cmd := ssc(t, dir, config)
+	cmd.Args = append(cmd.Args[:1], "ssh", "-F", config, "gate")
+	second := open(t, cmd)
+	second.expect("[target-reached]")
+	second.send("second" + enter)
+	second.expect("[got second]")
+	if err := second.ends(); err == nil || !strings.Contains(err.Error(), "3") {
+		t.Errorf("the session ended with %v, want code 3", err)
+	}
+	term.send("first" + enter)
+	term.sees("Connection to gate closed.", "3 of 3")
+	term.esc()
 
 	term.send("1", "sweb")
 	term.sees("1 of 3")

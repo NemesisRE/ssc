@@ -72,7 +72,7 @@ func options(ctx context.Context, program, self string, args []string) (extra, v
 	m := control.New(sshconfig.Resolver{SSH: program, Config: call.config})
 	m.Self = self
 	if !call.proxy {
-		extra = m.Via(ctx, sshconfig.Settings{ProxyJump: o.First("proxyjump")})
+		extra = append(m.Via(ctx, sshconfig.Settings{ProxyJump: o.First("proxyjump")}), m.Share(ctx, o)...)
 	}
 	if o.First("permitlocalcommand") == "yes" && o.First("localcommand") != "" && o.First("localcommand") != "none" {
 		return extra, nil // the user's own command matters more

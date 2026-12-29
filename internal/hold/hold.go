@@ -3,7 +3,7 @@
 // passes connections on, like the master process of OpenSSH's ControlMaster.
 //
 // Other processes of the same user reach it by a named pipe. They ask for a
-// connection from the jump host to an address, never for a login or a command.
+// connection from the jump host to an address, or for a session on it, see Server.
 package hold
 
 import (
@@ -20,10 +20,13 @@ import (
 )
 
 // The requests, each on one line. The answer is a line too: answerOK or the
-// reason why not. After connect, the connection itself follows.
+// reason why not. After connect and
+// session, the connection itself follows.
 const (
 	requestCheck   = "check"
 	requestExit    = "exit"
+	requestRoom    = "room"
+	requestSession = "session"
 	requestConnect = "connect "
 	answerOK       = "ok"
 	maxLine        = 1024
@@ -32,7 +35,8 @@ const (
 
 // Serve passes connections on until the login ends, somebody calls Exit, or ctx
 // is done.
-func Serve(ctx context.Context, client *ssh.Client, l net.Listener) {
+func Serve(ctx context.Context, s *Server, l net.Listener) {
+	client := s.client
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -52,7 +56,7 @@ func Serve(ctx context.Context, client *ssh.Client, l net.Listener) {
 		}
 		go func() {
 			defer func() { _ = conn.Close() }()
-			answer(conn, client, cancel)
+			s.answer(conn, cancel)
 		}()
 	}
 }
@@ -84,7 +88,7 @@ func keepAlive(ctx context.Context, client *ssh.Client, dead func()) {
 	}
 }
 
-func answer(conn net.Conn, client *ssh.Client, exit func()) {
+func (s *Server) answer(conn net.Conn, exit func()) {
 	_ = conn.SetReadDeadline(time.Now().Add(requestTimeout))
 	request, err := readLine(conn)
 	if err != nil {
@@ -98,10 +102,20 @@ func answer(conn net.Conn, client *ssh.Client, exit func()) {
 	case request == requestExit:
 		_, _ = fmt.Fprintln(conn, answerOK)
 		exit()
+	case request == requestRoom:
+		if err := s.room(); err != nil {
+			_, _ = fmt.Fprintln(conn, oneLine(err))
+			return
+		}
+		_, _ = fmt.Fprintln(conn, answerOK)
+	case request == requestSession:
+		if _, err := fmt.Fprintln(conn, answerOK); err == nil {
+			s.serve(conn)
+		}
 	case connect:
-		target, err := client.Dial("tcp", address)
+		target, err := s.client.Dial("tcp", address)
 		if err != nil {
-			_, _ = fmt.Fprintln(conn, strings.Join(strings.Fields(err.Error()), " "))
+			_, _ = fmt.Fprintln(conn, oneLine(err))
 			return
 		}
 		defer func() { _ = target.Close() }()
@@ -111,6 +125,8 @@ func answer(conn net.Conn, client *ssh.Client, exit func()) {
 		join(target, conn, conn)
 	}
 }
+
+func oneLine(err error) string { return strings.Join(strings.Fields(err.Error()), " ") }
 
 // join copies both ways until the target has nothing more to say.
 func join(target net.Conn, in io.Reader, out io.Writer) {
@@ -186,7 +202,11 @@ func Dial(ctx context.Context, name, address string) (net.Conn, error) {
 
 // Proxy is what ssh runs as its ProxyCommand.
 func Proxy(ctx context.Context, name, address string, in io.Reader, out io.Writer) error {
-	conn, err := Dial(ctx, name, address)
+	return proxy(ctx, name, requestConnect+address, in, out)
+}
+
+func proxy(ctx context.Context, name, request string, in io.Reader, out io.Writer) error {
+	conn, err := ask(ctx, name, request)
 	if err != nil {
 		return err
 	}
