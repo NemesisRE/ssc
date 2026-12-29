@@ -31,6 +31,7 @@ const (
 
 // Run executes ssc and returns the exit code.
 func Run(ctx context.Context, version string, args []string, stdout, stderr io.Writer) int {
+	sshconfig.PreferNativeSSH()
 	flags := flag.NewFlagSet("ssc", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var set settable
