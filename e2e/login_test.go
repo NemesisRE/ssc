@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -80,6 +83,7 @@ func TestOneTimeCode(t *testing.T) {
 	config := filepath.Join(dir, "config")
 	writeFile(t, config, fmt.Sprintf(`
 Host gate
+  LogLevel DEBUG3
   Port %d
   ControlPath "%s/cm-%%C"
 Host service
@@ -112,6 +116,10 @@ Host *
 	term.send("1", "sgate")
 	term.sees("s gate")
 	term.send(enter, enter)
+	time.Sleep(8 * time.Second)
+	term.mu.Lock()
+	t.Logf("RAW %s", ansi.Strip(term.out.String()))
+	term.mu.Unlock()
 	term.expect("[target-reached]")
 	cmd := ssc(t, dir, config)
 	cmd.Args = append(cmd.Args[:1], "ssh", "-F", config, "gate")

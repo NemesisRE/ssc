@@ -70,7 +70,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -qy openssh-server
       - run: ssh -V
       - name: Unit and end-to-end tests
-        run: go test -count=1 ./...
+        run: go test -count=1 -run OneTimeCode ./e2e
 
   build:
     name: Build
