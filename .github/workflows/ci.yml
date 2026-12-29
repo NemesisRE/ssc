@@ -26,6 +26,8 @@ env:
   GOVULNCHECK_VERSION: v1.11.0
   # renovate: datasource=github-releases depName=zellij-org/zellij
   ZELLIJ_VERSION: v0.46.2
+  # renovate: datasource=github-releases depName=coverallsapp/coverage-reporter
+  COVERALLS_REPORTER_VERSION: v0.6.22
 
 jobs:
   lint:
@@ -100,7 +102,29 @@ jobs:
           fi
       - run: ssh -V
       - name: Unit and end-to-end tests
+        if: runner.os != 'Linux'
         run: go test -count=1 ./...
+      # "go test -coverprofile" leaves out the ssc that the end-to-end tests build and
+      # start. In one folder, the tests and ssc count together.
+      - name: Unit and end-to-end tests with coverage
+        if: runner.os == 'Linux'
+        run: |
+          dir="$RUNNER_TEMP/coverage" && mkdir "$dir"
+          go test -count=1 -cover -coverpkg=./... -exec "env GOCOVERDIR=$dir" ./... -args -test.gocoverdir="$dir"
+          go tool covdata textfmt -i="$dir" -o="$dir/all.out"
+          grep -v /internal/sshtest/ "$dir/all.out" > coverage.out # only a server for the tests
+          go tool cover -func=coverage.out | tail -n 1
+      # Coveralls only informs: whatever goes wrong there must not stop a pull request.
+      - name: Send the coverage to Coveralls
+        if: runner.os == 'Linux' && github.ref_type != 'tag'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          file: coverage.out
+          format: golang
+          fail-on-error: false
+          coverage-reporter-version: ${{ env.COVERALLS_REPORTER_VERSION }}
 
   build:
     name: Build

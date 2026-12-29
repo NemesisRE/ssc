@@ -239,7 +239,8 @@ var programs = struct {
 	err  error
 }{}
 
-// program builds ssc as for a release.
+// program builds ssc as for a release. If GOCOVERDIR is set, ssc also writes there
+// which of its lines ran, because the tests cannot count them in another program.
 func program(t *testing.T) string {
 	t.Helper()
 	name := "ssc"
@@ -250,7 +251,11 @@ func program(t *testing.T) string {
 		if programs.dir, programs.err = os.MkdirTemp("", "ssc-e2e"); programs.err != nil {
 			return
 		}
-		build := exec.Command("go", "build", "-o", filepath.Join(programs.dir, name), "../cmd/ssc")
+		args := []string{"build", "-o", filepath.Join(programs.dir, name)}
+		if os.Getenv("GOCOVERDIR") != "" {
+			args = append(args, "-cover", "-coverpkg=github.com/NemesisRE/ssc/...")
+		}
+		build := exec.Command("go", append(args, "../cmd/ssc")...)
 		build.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := build.CombinedOutput(); err != nil {
 			programs.err = fmt.Errorf("build: %w\n%s", err, out)
