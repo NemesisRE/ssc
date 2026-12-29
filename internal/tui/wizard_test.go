@@ -173,14 +173,15 @@ func TestJumpHostOfAnotherList(t *testing.T) {
 	}
 }
 
-func TestWizardRepository(t *testing.T) {
+// listRepository creates a Git repository with some files.
+func listRepository(t *testing.T, dir string, files map[string]string) string {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("needs git")
 	}
 	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"} {
 		t.Setenv(k, "t@example.com")
 	}
-	m, dir := wizardModel(t)
 	repo := filepath.Join(dir, "gitlab")
 	if err := os.Mkdir(repo, 0o700); err != nil {
 		t.Fatal(err)
@@ -191,12 +192,7 @@ func TestWizardRepository(t *testing.T) {
 			t.Fatalf("%v: %s", args, out)
 		}
 	}
-	for name, text := range map[string]string{
-		"infra.yaml":     "version: 1\njump_hosts: [{name: inner, address: inner.example.com, domains: [example.net]}]\nhosts: [{name: ns1.example.net, jump: inner}]\n",
-		"customer1.yaml": "version: 1\nhosts: [{name: shop.example.org, jump: inner}]\n",
-		"customer2.yaml": "version: 1\nhosts: [{name: mail.example.org}]\n",
-		"broken.yaml":    "version: 1\nhosts: [{nme: x}]\n",
-	} {
+	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +200,17 @@ func TestWizardRepository(t *testing.T) {
 	git("init", "-q", "-b", "main")
 	git("add", "-A")
 	git("-c", "commit.gpgsign=false", "commit", "-qm", "x")
+	return repo
+}
+
+func TestWizardRepository(t *testing.T) {
+	m, dir := wizardModel(t)
+	repo := listRepository(t, dir, map[string]string{
+		"infra.yaml":     "version: 1\njump_hosts: [{name: inner, address: inner.example.com, domains: [example.net]}]\nhosts: [{name: ns1.example.net, jump: inner}]\n",
+		"customer1.yaml": "version: 1\nhosts: [{name: shop.example.org, jump: inner}]\n",
+		"customer2.yaml": "version: 1\nhosts: [{name: mail.example.org}]\n",
+		"broken.yaml":    "version: 1\nhosts: [{nme: x}]\n",
+	})
 
 	typed(m, "g", "n", "enter", "enter", repo, "enter")
 	wantTitle(t, m, "Which lists?")
@@ -368,5 +375,34 @@ func TestShowHostsOfList(t *testing.T) {
 	typed(m, "home", "enter", "g", "home", "D", "down", "enter")
 	if len(m.filter) != 0 || !strings.Contains(names(m), "db01") {
 		t.Errorf("filter %v, hosts %q", m.filter, names(m))
+	}
+}
+
+// A list can have nothing but snippets, from finding it in a repository to using it.
+func TestOnlySnippets(t *testing.T) {
+	m, dir := wizardModel(t)
+	repo := listRepository(t, dir, map[string]string{
+		"infra.yaml": "version: 1\nhosts: [{name: ns1.example.net}]\n",
+		"ops.yaml":   "version: 1\nsnippets: [{name: kernel, command: uname -r}]\n",
+	})
+	typed(m, "g", "n", "enter", "enter", repo, "enter")
+	if s := screen(m); !strings.Contains(s, "ops.yaml  (jump hosts: 0, hosts: 0, tunnels: 0, snippets: 1)") {
+		t.Fatalf("the list is not offered:\n%s", s)
+	}
+	typed(m, "end", " ", "enter")
+	if s := screen(m); !strings.Contains(s, "│ uname -r") || strings.Contains(s, "Changed hosts") {
+		t.Fatalf("preview:\n%s", s)
+	}
+	typed(m, "down", "enter")
+	if len(m.lists.all) != 1 || m.lists.all[0].since.IsZero() || len(m.snippetRows()) != 1 {
+		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
+	}
+	typed(m, "g", "enter") // the hosts of a list, or else its snippets
+	if m.tab != tabSnippets || m.rowCount() != 1 || !strings.Contains(screen(m), "kernel") {
+		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
+	}
+	typed(m, "g", "r")
+	if !strings.Contains(m.status, "up to date") {
+		t.Errorf("status %q", m.status)
 	}
 }

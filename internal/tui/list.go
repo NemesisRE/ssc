@@ -594,12 +594,14 @@ func listPreview(next, old hostlist.List, notes []string) string {
 		out = append(out, i18n.T("Tunnels. Only this computer can use them, and only after you have started them:"))
 		out = append(append(out, change.Tunnels...), "")
 	}
-	out = append(out, i18n.Tf("Changed hosts: %d", len(hosts)))
+	if len(hosts) > 0 || len(out) == 0 {
+		out = append(out, i18n.Tf("Changed hosts: %d", len(hosts)))
+	}
 	more := len(hosts) - maxListHosts
 	if out = append(out, hosts[:min(len(hosts), maxListHosts)]...); more > 0 {
 		out = append(out, i18n.Tf("%d more", more))
 	}
-	return strings.Join(out, "\n")
+	return strings.TrimRight(strings.Join(out, "\n"), "\n")
 }
 
 // removeList stops using a list. Its hosts go away with it.

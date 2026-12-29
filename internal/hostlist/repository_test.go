@@ -64,6 +64,8 @@ func TestLooksLikeList(t *testing.T) {
 		infraList: true,
 		kundeList: true,
 		"version: 1\ntunnels: [{name: grafana, host: gate, local_port: 3000, target: 'localhost:3000'}]\n": true,
+		"version: 1\nsnippets: [{name: kernel, command: uname -r}]\n":                                      true,
+		"snippets:\n  - name: [\n":           true,
 		"version: 1\n":                       true,
 		"tunnels:\n  - name: [\n":            true, // broken, somebody has to see why
 		"version: 3\nservices: {}\n":         false,
