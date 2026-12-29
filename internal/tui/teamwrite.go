@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"bufio"
 	"cmp"
 	"errors"
 	"fmt"
@@ -43,13 +42,14 @@ func (p *publishing) SetStdout(w io.Writer) { p.out = w }
 func (p *publishing) SetStderr(w io.Writer) { p.errOut = w }
 
 func (p *publishing) Run() error {
+	restore := keepTerminal(p.in)
 	err := p.run(p.in, p.out, p.errOut)
+	restore()
 	if err != nil {
 		_, _ = fmt.Fprintln(p.out, sshconfig.Clean(oneLine(err.Error())))
 	}
 	if err != nil || p.wait {
-		_, _ = fmt.Fprintf(p.out, "\n%s", i18n.T("Press Enter to return to ssc."))
-		_, _ = bufio.NewReader(p.in).ReadString('\n')
+		waitForEnter(p.in, p.out)
 	}
 	return err
 }

@@ -23,6 +23,9 @@ func (m tests) Run() int {
 }
 
 func TestMain(m *testing.M) {
+	if program := os.Getenv(inRaw); program != "" {
+		os.Exit(runInRaw(program))
+	}
 	testscript.Main(tests{m}, map[string]func(){
 		"ssc": func() {
 			os.Exit(cli.Run(context.Background(), "v0.0.0-test", os.Args[1:], os.Stdout, os.Stderr))

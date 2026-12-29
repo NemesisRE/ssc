@@ -1,12 +1,14 @@
 package tui
 
 import (
-	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"time"
+
+	"golang.org/x/term"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
@@ -44,7 +46,9 @@ func (s *session) Run() error {
 	if s.ready != nil {
 		run = s.untilReady
 	}
+	restore := keepTerminal(s.cmd.Stdin)
 	err := run()
+	restore()
 	var exit *exec.ExitError
 	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
 		return nil
@@ -52,9 +56,36 @@ func (s *session) Run() error {
 	if exit != nil && s.quiet != 0 && exit.ExitCode() == s.quiet {
 		return err
 	}
-	_, _ = fmt.Fprintf(s.out, "\n%s", i18n.T("Press Enter to return to ssc."))
-	_, _ = bufio.NewReader(s.cmd.Stdin).ReadString('\n')
+	waitForEnter(s.cmd.Stdin, s.out)
 	return err
+}
+
+// keepTerminal returns a function that brings the terminal back to its present
+// state, in case a program leaves it as it used it.
+func keepTerminal(in io.Reader) (restore func()) {
+	f, ok := in.(interface{ Fd() uintptr })
+	if !ok {
+		return func() {}
+	}
+	state, err := term.GetState(int(f.Fd()))
+	if err != nil {
+		return func() {} // not a terminal
+	}
+	return func() { _ = term.Restore(int(f.Fd()), state) }
+}
+
+// waitForEnter leaves the output of a program on the screen until Enter.
+func waitForEnter(in io.Reader, out io.Writer) {
+	_, _ = fmt.Fprintf(out, "\n%s", i18n.T("Press Enter to return to ssc."))
+	buf := make([]byte, 4096) // a whole line, so that nothing is left for the next time
+	for {
+		// Whoever used the terminal before ssc can have left it without line input. Then
+		// Enter is only a \r, and Ctrl+C is a key as well.
+		n, err := in.Read(buf)
+		if err != nil || bytes.ContainsAny(buf[:n], "\r\n\x03") {
+			return
+		}
+	}
 }
 
 // untilReady leaves the command running once it is ready.
