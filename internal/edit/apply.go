@@ -67,6 +67,13 @@ type FileChange struct {
 	exists bool
 	after  []byte
 	remove bool
+	data   bool // a file of ssc and not of ssh, so it gets no backup
+}
+
+// DataChange is the new content of a file of ssc's own that belongs to a change of the SSH
+// config. Both are saved, or none of them.
+func DataChange(path string, before []byte, exists bool, after []byte) FileChange {
+	return FileChange{Path: path, before: before, exists: exists, after: after, data: true}
 }
 
 // Result tells what a change did.
@@ -146,6 +153,9 @@ func (e Editor) Apply(ctx context.Context, p *Plan) (*Result, error) {
 	res := &Result{}
 	now := time.Now() // the same for all files, so that they come back together
 	for _, c := range p.Changes {
+		if c.data {
+			continue
+		}
 		backup, err := e.backup(c, now)
 		if err != nil {
 			return nil, errors.New(i18n.Tf("no backup possible, nothing was changed: %v", err))

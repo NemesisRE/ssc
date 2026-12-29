@@ -113,11 +113,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Messages")}
-	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconMessage}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Messages")}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), 0}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -249,12 +249,16 @@ func tabKey(t tab) rune {
 		return 'g'
 	case tabKeys:
 		return 'H'
+	case tabCleanup:
+		return 'Z'
+	case tabArchive:
+		return 'R'
 	}
 	return rune("123456789"[t])
 }
 
 func (m *model) filterPieces() []draw.Piece {
-	if len(m.filter) == 0 || m.survey == nil {
+	if !m.filtered() {
 		return nil
 	}
 	return []draw.Piece{
@@ -284,6 +288,10 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name, address or tag=prod")
 	case tabKeys:
 		return i18n.T("Search: name, host, fingerprint, file")
+	case tabCleanup:
+		return i18n.T("Search: name or source=work")
+	case tabArchive:
+		return i18n.T("Search: name, address or tag=prod")
 	case tabMessages:
 		return i18n.T("Search: message, file")
 	}
@@ -300,10 +308,7 @@ func (m *model) searchPieces() []draw.Piece {
 	}
 	out := []draw.Piece{{Text: "s " + draw.Icon(draw.IconSearch), Style: draw.Accent, Key: char('s')}, {Text: text, Style: look, Key: char('s')}}
 	if m.survey != nil {
-		total := len(m.cells(m.tab))
-		if m.tab == tabHosts {
-			total = len(m.hosts())
-		}
+		total := m.total(m.tab)
 		count := i18n.Tf("%d of %d", m.rowCount(), total)
 		if m.searchFor(m.tab).Wrong {
 			count = i18n.T("expression not complete")
@@ -427,7 +432,7 @@ func (m *model) headerZones() []zone {
 	if m.side[m.tab] < t.steps {
 		arrow(t.room-1, 1)
 	}
-	if m.tab != tabHosts {
+	if !m.tab.marks() {
 		return out
 	}
 	for i := range t.widths {
@@ -480,8 +485,29 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("KIND"), i18n.T("MESSAGE"), i18n.T("WHERE")}
 	}
 	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE"), i18n.T("LAST")}
-	head[m.sortColumn()] += map[bool]string{false: " ▲", true: " ▼"}[m.descending]
+	switch t {
+	case tabCleanup:
+		head = []string{i18n.T("NAME"), i18n.T("WHY"), i18n.T("LAST ANSWER"), i18n.T("LAST CONNECTION"), i18n.T("SOURCE")}
+	case tabArchive:
+		head[len(head)-1] = i18n.T("ARCHIVED")
+	}
+	column, descending := m.order(t)
+	head[column] += map[bool]string{false: " ▲", true: " ▼"}[descending]
 	return head
+}
+
+// total is the number of rows of a tab without any search or filter.
+func (m *model) total(t tab) int {
+	if !t.marks() {
+		return len(m.cells(t))
+	}
+	n := 0
+	for _, i := range m.rowsOf(t) {
+		if !m.isHidden(t, i) {
+			n++
+		}
+	}
+	return n
 }
 
 // cells returns the text of all rows of a tab, before the search.
@@ -528,7 +554,11 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabImport, tabExport:
 		for _, r := range m.imports.rows {
-			out = append(out, []string{pickMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, strings.Join(r.Sources, ", ")})
+			found := strings.Join(r.Sources, ", ")
+			if r.archived {
+				found = i18n.T("archived") + ", " + found
+			}
+			out = append(out, []string{pickMark(r.picked) + r.Address, jumpLabel(r.settings), r.settings.User, r.settings.Port, found})
 		}
 	case tabShared:
 		for _, c := range m.open.shared {
@@ -541,6 +571,14 @@ func (m *model) readCells(t tab) [][]string {
 	case tabKeys:
 		for _, r := range m.keys.rows {
 			out = append(out, r.cells())
+		}
+	case tabCleanup:
+		for _, r := range m.cleanup.rows {
+			out = append(out, m.suspectCells(r))
+		}
+	case tabArchive:
+		for _, h := range m.archive.hosts {
+			out = append(out, archivedCells(h))
 		}
 	case tabMessages:
 		for _, n := range m.messages() {
@@ -562,13 +600,14 @@ func (m *model) readCells(t tab) [][]string {
 
 // beforeRow is the room in front of the columns, for the cursor, the dot and the box.
 func (m *model) beforeRow() string {
-	switch {
-	case m.marking():
-		return hostMarker + strings.Repeat(" ", lipgloss.Width(pickMark(true)))
-	case m.hasDots():
-		return hostMarker
+	blank := noMarker
+	if m.hasDots() {
+		blank = hostMarker
 	}
-	return noMarker
+	if m.marking() {
+		blank += strings.Repeat(" ", lipgloss.Width(pickMark(true)))
+	}
+	return blank
 }
 
 func (m *model) renderList() []string {
@@ -607,6 +646,12 @@ func (m *model) renderList() []string {
 			text = i18n.T("Nothing to report.")
 		case m.tab == tabList && m.query == "":
 			text = m.emptyListText()
+		case m.tab == tabCleanup && m.query == "":
+			text = i18n.Tf("Nothing to clean up: no host is without an answer or a connection for %d days, and none is there twice.", m.own.UnusedAfter())
+		case m.tab == tabArchive && m.archive.err != "":
+			text = m.archive.err
+		case m.tab == tabArchive && m.query == "":
+			text = i18n.T("The archive is empty. x puts a host here instead of deleting it.")
 		case m.tab == tabKeys && !m.keys.done:
 			text = i18n.T("reading host keys …")
 		case m.tab == tabKeys && m.query == "":
@@ -636,7 +681,7 @@ func (m *model) renderList() []string {
 // what is selected has a filled box and its name in the colour of the box.
 func (m *model) renderRow(row int, cells []string, t table, current bool) string {
 	broken := m.tab == tabHosts && m.survey.Settings[row].Err != nil
-	picked := m.tab.picks() && m.imports.rows[row].picked || m.marking() && m.marked[m.survey.Hosts[row].Name]
+	picked := m.tab.picks() && m.imports.rows[row].picked || m.isMarked(row)
 
 	var columns strings.Builder
 	for i, c := range cells {
@@ -682,7 +727,7 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 		}
 	}
 	if m.marking() {
-		on := m.marked[m.survey.Hosts[row].Name]
+		on := m.isMarked(row)
 		look := pickLook(on)
 		if current {
 			look = draw.OnCursor(look)
@@ -701,6 +746,12 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	}
 	if column == 0 {
 		return draw.Strong.Bold(false)
+	}
+	if m.tab == tabCleanup && column > 1 {
+		return draw.Dim
+	}
+	if m.tab == tabArchive {
+		return archivedStyle(m.archive.hosts[row], column)
 	}
 	if (m.tab == tabBastions || m.tab == tabTunnels || m.tab == tabShared) && column == 1 {
 		if m.isOpen(row) {
@@ -961,6 +1012,14 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconFile, i18n.T("Defined in"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
+	case m.tab == tabCleanup:
+		r := m.cleanup.rows[i]
+		name = sshconfig.Clean(m.survey.Hosts[r.host].Name)
+		m.describeSuspect(r, title, field, func(l string) { lines = append(lines, l) })
+	case m.tab == tabArchive:
+		h := m.archive.hosts[i]
+		name = sshconfig.Clean(h.Name)
+		m.describeArchived(h, title, field, func(l string) { lines = append(lines, l) })
 	default:
 		m.messages()[i].describe(title, func(l string) { lines = append(lines, l) })
 	}
@@ -1031,6 +1090,19 @@ func (m *model) buttons() strip {
 		return s
 	case tabKeys:
 		add(char('D'), i18n.T("Delete"))
+		return s
+	case tabCleanup, tabArchive:
+		if rows, _ := m.markedRows(); len(rows) > 0 {
+			add(enter, i18n.Count(len(rows), "%d host selected", "%d hosts selected", len(rows)))
+			return s
+		}
+		if m.tab == tabArchive {
+			add(enter, i18n.T("Bring back"))
+			add(char('D'), i18n.T("Delete"))
+			return s
+		}
+		add(enter, i18n.T("Decide"))
+		add(char('x'), i18n.T("Archive this"))
 		return s
 	case tabMessages:
 		add(enter, m.messages()[i].button)

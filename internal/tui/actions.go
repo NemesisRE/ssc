@@ -49,9 +49,9 @@ func (m *model) actions() []action {
 	enter := map[tab]string{
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
-		tabList: i18n.T("edit"),
+		tabList: i18n.T("edit"), tabCleanup: i18n.T("decide what to do"), tabArchive: i18n.T("bring back"),
 	}[m.tab]
-	marked, _ := m.markedHosts()
+	marked, _ := m.markedRows()
 	if len(marked) > 0 {
 		enter = i18n.T("continue with the selection")
 	}
@@ -65,8 +65,8 @@ func (m *model) actions() []action {
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
 	}
-	letter(hosts, 'f', false, i18n.T("filter"))
-	letter(hosts, 'o', false, i18n.T("sort"))
+	letter(m.tab.marks(), 'f', false, i18n.T("filter"))
+	letter(m.tab.marks(), 'o', false, i18n.T("sort"))
 	letter(selected && m.tab == tabTunnels && len(webForwards(m.survey.Settings[m.tunnels()[i]])) > 0, 'O', true, i18n.T("open in the browser"))
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
@@ -78,7 +78,7 @@ func (m *model) actions() []action {
 			}
 		}
 	}
-	letter(m.tab == tabKeys, 'D', true, i18n.T("delete"))
+	letter(m.tab == tabKeys || m.tab == tabCleanup || m.tab == tabArchive, 'D', true, i18n.T("delete"))
 	rare(m.hasPlaces() && (!isMessage || note.problem != nil), 'E', i18n.T("open in your editor"))
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	rare(hosts || m.tab == tabBastions, 'W', i18n.T("find out why it does not connect"))
@@ -93,26 +93,28 @@ func (m *model) actions() []action {
 		}
 	}
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
-	if (hosts || m.tab.picks()) && selected {
+	if (m.tab.marks() || m.tab.picks()) && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
 	letter(selected, 'd', false, i18n.T("details"))
 	letter(m.tab.picks(), 'P', false, i18n.T("check all"))
 	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
-	letter(hosts, 'a', false, i18n.T("select all or none"))
+	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
-	letter(hosts || m.tab.picks(), 'p', true, i18n.T("check connection"))
+	letter(hosts || m.tab == tabCleanup || m.tab.picks(), 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
 	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
+	letter(m.tab == tabCleanup, 'x', true, i18n.T("archive"))
+	rare(hosts, 'x', i18n.T("archive"))
 	letter((hosts || m.tab == tabTunnels) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
-	quiet(hosts, 'P', i18n.T("check all connections"))
-	quiet(hosts && len(m.filter) > 0, 'F', i18n.T("clear filter"))
+	quiet(hosts || m.tab == tabCleanup, 'P', i18n.T("check all connections"))
+	quiet(m.tab.marks() && m.filtered(), 'F', i18n.T("clear filter"))
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
@@ -126,13 +128,15 @@ func (m *model) actions() []action {
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
 	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
+	every('Z', true, i18n.Tf("view: %s", i18n.T("Clean up")))
+	every('R', true, i18n.Tf("view: %s", i18n.T("Archive")))
 	every('H', true, i18n.Tf("view: %s", i18n.T("Host keys")))
 	out[len(out)-1].row = selected && (hosts || m.tab == tabBastions) // it compares the key of the host as well
 	if !m.control.Children {                                          // Windows has none
 		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
 	}
 	for i := range out {
-		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "p"}, a.name) {
+		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "p", "x"}, a.name) {
 			a.many, a.text = true, a.text+" ("+strconv.Itoa(len(marked))+")"
 		}
 	}

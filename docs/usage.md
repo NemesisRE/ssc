@@ -26,6 +26,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
+| `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
+| `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages |
@@ -33,7 +35,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the messages |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
-| `f`, `F` | Filter, clear the filter. It ends with ssc |
+| `f`, `F` | Filter, clear the filter, also when you clean up and in the archive. It ends with ssc |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
 | `L` | Write the selected host to a list |
@@ -87,11 +89,11 @@ it is.
 | :--- | :--- |
 | `host` | The name and the aliases, in every view except the check |
 | `state` | Jump hosts, tunnels and sockets |
-| `address` | Hosts, jump hosts, import, export and shared lists |
-| `jump` | Hosts, tunnels, import, export and shared lists, `jump=none` for a direct connection |
-| `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and `port` of tunnels |
-| `tag` | Hosts and shared lists |
-| `source` | Hosts, import, export, patterns, host keys and the check |
+| `address` | Hosts, jump hosts, import, export, shared lists and the archive |
+| `jump` | Hosts, tunnels, import, export, shared lists and the archive, `jump=none` for a direct connection |
+| `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and the archive, and `port` of tunnels |
+| `tag` | Hosts, shared lists and the archive |
+| `source` | Hosts, import, export, patterns, host keys, the archive, the view for cleaning up and the check |
 | `target` | Tunnels and sockets |
 
 The view for host keys only finds what you typed and never guesses by the beginnings of
@@ -110,6 +112,7 @@ selection, and these keys do it at once:
 | `e` | Change the jump host, user, port, key file and the switches |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
 | `D` | Delete them, with their tags |
+| `x` | [Archive](cleanup.md#archive) them, with their tags |
 | `p` | Check the connection |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field
@@ -208,7 +211,7 @@ does something about each of them:
 | :--- | :--- | :--- |
 | Error | A pattern that `ssh` never matches, a jump host that leads back to itself | Corrects it, or opens the file in your editor if ssc cannot do that |
 | Warning | Names that stand in two entries, outdated SSH files of shared lists | The same, or updates the files |
-| Info | A new version of a shared list or of ssc, a list that could not be fetched | Shows what changes, or logs in |
+| Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md) | Shows them or what changes, or logs in |
 
 ## Tags
 

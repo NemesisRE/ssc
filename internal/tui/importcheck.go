@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	"charm.land/lipgloss/v2"
 
 	"github.com/NemesisRE/ssc/internal/draw"
@@ -24,14 +26,14 @@ func (m *model) pickReachable() {
 	for i, r := range m.imports.rows {
 		// Patterns for domains do not apply to a bare address.
 		if !r.decided {
-			m.imports.rows[i].picked = r.Full() && m.importState(r) == reach.Up
+			m.imports.rows[i].picked = r.Full() && !r.archived && m.importState(r) == reach.Up
 		}
 	}
 }
 
 // pickNext selects the visible hosts that answer, then all, then none.
 func (m *model) pickNext() {
-	rows := m.visible(m.tab)
+	rows := slices.DeleteFunc(m.visible(m.tab), func(i int) bool { return m.imports.rows[i].archived })
 	up, picked, same := 0, 0, true
 	for _, i := range rows {
 		r := m.imports.rows[i]
@@ -70,11 +72,14 @@ func (m *model) pickedUnchecked() int {
 }
 
 // hasDots reports whether a dot in front of every row shows if the host answers.
-func (m *model) hasDots() bool { return m.tab == tabHosts || m.tab.picks() }
+func (m *model) hasDots() bool { return m.tab == tabHosts || m.tab == tabCleanup || m.tab.picks() }
 
 func (m *model) rowTarget(row int) reachTarget {
 	if m.tab.picks() {
 		return m.imports.rows[row].target()
+	}
+	if m.tab == tabCleanup {
+		row = m.cleanup.rows[row].host
 	}
 	return m.hostTargets(row)[0]
 }

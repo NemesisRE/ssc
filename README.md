@@ -80,6 +80,8 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
   find mistakes that `ssh` accepts silently.
 - **Safe changes:** see a preview first. ssc backs up every file before it changes it, and
   takes the change back if `ssh` reports an error or other hosts change unexpectedly.
+- **Clean up:** find hosts that do not answer any more or are there twice, merge them, or put
+  them into an [archive](docs/cleanup.md) from which you can bring them back.
 - **Import and export:** from `known_hosts`, the hosts file and Ansible inventories, to a
   file or a shared list.
 - **Zellij and tmux:** use ssc in a pane of Zellij, also with the mouse, or run either of

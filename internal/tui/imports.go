@@ -42,6 +42,7 @@ type importRow struct {
 	settings sshconfig.Settings
 	own      *hostlist.Host // from the user's config, for a list or a file. For a tunnel, the host that it goes to.
 	tunnel   *hostlist.Tunnel
+	archived bool
 	fromList bool // own comes from a list, so its user is meant for all
 }
 
@@ -75,6 +76,7 @@ func (m *model) collect(target string, old imports) func() imports {
 	resolver, ctx := m.resolver, m.ctx
 	have, own := m.importKnown(target)
 	known, hosts, ansible := m.knownHosts, m.hostsFile, m.own.AnsibleInventory
+	archived := m.archivedNames()
 	before := map[string]importRow{} // what the user has chosen so far
 	if old.target == target {        // a choice never moves on to another target
 		for _, r := range old.rows {
@@ -128,6 +130,9 @@ func (m *model) collect(target string, old imports) func() imports {
 			was := before[strings.ToLower(r.Address)]
 			r.picked, r.decided = was.picked, was.decided
 			out.rows = append(out.rows, r)
+		}
+		for i, r := range out.rows {
+			out.rows[i].archived = archived[strings.ToLower(r.Address)] && r.own == nil && r.tunnel == nil
 		}
 		slices.SortStableFunc(out.rows, func(a, b importRow) int {
 			return cmp.Or(cmp.Compare(rank(a), rank(b)), natural.Compare(a.Address, b.Address))

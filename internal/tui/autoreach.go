@@ -151,5 +151,6 @@ func (m *model) saveChecks() {
 	_ = state.AddChecks(m.reach.file, m.now(), checks)
 	if m.reach.history != "" {
 		m.reach.answered, _ = state.AddHistory(m.reach.history, checks)
+		m.readRecords()
 	}
 }

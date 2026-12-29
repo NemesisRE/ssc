@@ -81,6 +81,39 @@ func AddHistory(path string, checks map[string]Check) (map[string]time.Time, err
 	return up, appendLines(path, fresh...)
 }
 
+// Record is what the history knows about a target.
+type Record struct {
+	First    time.Time // the first check that counts
+	Answered time.Time // the last answer, zero if none is known
+	// Since and Until are the first and the last check after that answer. They are zero if
+	// the target answered when it was checked last.
+	Since, Until time.Time
+}
+
+// Records sums up the history by target. alive says which reasons for a check that failed
+// still prove that something is there.
+func Records(path string, alive func(reason string) bool) map[string]Record {
+	events, _ := readLines[answer](path)
+	slices.SortStableFunc(events, func(a, b answer) int { return a.At.Compare(b.At) }) // several ssc can write
+	out := map[string]Record{}
+	for _, a := range events {
+		r, known := out[a.Target]
+		if !known {
+			r.First = a.At
+		}
+		switch {
+		case a.Up || alive(a.Reason):
+			r.Answered, r.Since, r.Until = a.At, time.Time{}, time.Time{}
+		case r.Since.IsZero():
+			r.Since, r.Until = a.At, a.At
+		default:
+			r.Until = a.At
+		}
+		out[a.Target] = r
+	}
+	return out
+}
+
 func anyUp(checks map[string]Check, at time.Time) bool {
 	for _, c := range checks {
 		if c.Up && c.At.Sub(at).Abs() <= sameNetwork {

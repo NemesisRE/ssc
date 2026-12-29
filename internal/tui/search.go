@@ -27,6 +27,10 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "address": 2, jumpField: 3, "tag": 4, "user": 5, "port": 6}
 	case tabKeys:
 		return map[string]int{"host": 0, "source": 4}
+	case tabCleanup:
+		return map[string]int{"host": 0, "source": 4}
+	case tabArchive:
+		return map[string]int{"host": 0, "address": 1, jumpField: 2, "tag": 3, "user": 4, "source": 5}
 	case tabPatterns:
 		return map[string]int{"host": 0, "source": 3}
 	}
@@ -38,8 +42,10 @@ func searchFields(t tab) map[string]int {
 // that do not list hosts search all columns.
 func plainColumns(t tab) []int {
 	switch t {
-	case tabHosts:
+	case tabHosts, tabArchive:
 		return []int{0, 1}
+	case tabCleanup:
+		return []int{0}
 	case tabBastions, tabList:
 		return []int{0, 2}
 	case tabTunnels: // the ports and services are their addresses
@@ -93,6 +99,12 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 		fields["tag"] = strings.Join(m.tagsOf(i), "\n") // the column is only a summary
 		fields["port"] = m.survey.Settings[i].Port
 		fields[jumpField] += "\n" + jumpValue(m.survey.Settings[i]) // "none" in every language
+	case t == tabCleanup:
+		names = append(names, m.survey.Hosts[m.cleanup.rows[i].host].Aliases...)
+	case t == tabArchive:
+		h := m.archive.hosts[i]
+		names = append(names, h.Aliases...)
+		fields["tag"] = strings.Join(h.Tags, "\n")
 	case t == tabList:
 		names = append(names, cells[len(cells)-1])
 	case t == tabKeys && !m.keys.rows[i].Hashed(): // further names of the same line

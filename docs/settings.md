@@ -19,6 +19,7 @@ time_format: ""
 ansible_inventory: ""     # file or folder for the import
 check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
+unused_after_days: 90     # when to suggest a host to clean up
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
@@ -35,6 +36,7 @@ A change made in ssc shows at once and keeps your comments.
 
 - **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
+- **Cleaning up:** `unused_after_days` counts days [without an answer or a connection](cleanup.md).
 - **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
   German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
   `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)
@@ -64,6 +66,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | :--- | :--- | :--- |
 | Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
+| [Archived hosts](cleanup.md#archive), and what stays | `$XDG_DATA_HOME/ssc/archive.yaml` | as above |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |

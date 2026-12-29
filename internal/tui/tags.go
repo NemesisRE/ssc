@@ -175,8 +175,9 @@ func (m *model) saveTags(names, list []string, done string) {
 }
 
 // tagSummary is the first tag and the number of further ones.
-func (m *model) tagSummary(host int) string {
-	list := m.tagsOf(host)
+func (m *model) tagSummary(host int) string { return summary(m.tagsOf(host)) }
+
+func summary(list []string) string {
 	if len(list) == 0 {
 		return ""
 	}
@@ -187,15 +188,89 @@ func (m *model) tagSummary(host int) string {
 	return text
 }
 
-func (m *model) fields() []field {
-	out := []field{
-		{"jump", i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
-		{"source", i18n.T("Source"), m.sources},
+// filterTab is the view whose filter shows now. Those without one show that of the hosts.
+func (m *model) filterTab() tab {
+	if m.tab.marks() {
+		return m.tab
 	}
+	return tabHosts
+}
+
+// filterOf returns the filter of a view, field key -> wanted values.
+func (m *model) filterOf(t tab) map[string][]string {
+	if t == tabHosts {
+		return m.filter
+	}
+	return m.filters[t]
+}
+
+func (m *model) filtered() bool { return m.survey != nil && len(m.filterOf(m.filterTab())) > 0 }
+
+func (m *model) setFilter(t tab, filter map[string][]string) {
+	if t == tabHosts {
+		m.filter = filter
+		return
+	}
+	if m.filters == nil {
+		m.filters = map[tab]map[string][]string{}
+	}
+	m.filters[t] = filter
+}
+
+func (m *model) clearFilter() { m.keepRow(func() { m.setFilter(m.tab, map[string][]string{}) }) }
+
+// rowsOf returns the rows of a view that has a filter, before any search or filter.
+func (m *model) rowsOf(t tab) []int {
+	n := 0
+	switch t {
+	case tabHosts:
+		return m.hosts()
+	case tabCleanup:
+		n = len(m.cleanup.rows)
+	case tabArchive:
+		n = len(m.archive.hosts)
+	}
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// isHidden reports whether a row only shows if the filter asks for it, or never.
+func (m *model) isHidden(t tab, row int) bool {
+	switch t {
+	case tabHosts:
+		return m.repeats[row]
+	case tabCleanup:
+		return m.cleanup.rows[row].kept && !containsFold(m.filterOf(t)[whyField], whyKept)
+	}
+	return false
+}
+
+func (m *model) fieldsOf(t tab) []field {
+	switch t {
+	case tabCleanup:
+		return m.cleanupFields()
+	case tabArchive:
+		return m.archiveFields()
+	}
+	return m.fields()
+}
+
+func (m *model) fields() []field {
+	return append([]field{
+		{jumpField, i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
+		{"source", i18n.T("Source"), m.sources},
+	}, tagFields(m.allTags(), m.tagsOf)...)
+}
+
+// tagFields are the groups of all tags. of returns the ones of a row.
+func tagFields(all []string, of func(row int) []string) (out []field) {
 	group := func(name string) func(int) []string {
 		return func(i int) []string {
 			var values []string
-			for _, text := range m.tagsOf(i) {
+			for _, text := range of(i) {
 				if t := tags.Parse(text); strings.EqualFold(t.Group, name) {
 					values = append(values, t.Value)
 				}
@@ -205,7 +280,7 @@ func (m *model) fields() []field {
 	}
 	var groups []string
 	plain := false
-	for _, text := range m.allTags() {
+	for _, text := range all {
 		switch t := tags.Parse(text); {
 		case t.Group == "":
 			plain = true
@@ -221,13 +296,13 @@ func (m *model) fields() []field {
 }
 
 // passesFilter combines values of one field with "or", and fields with "and".
-func (m *model) passesFilter(host int, fields []field) bool {
-	for key, wanted := range m.filter {
+func passesFilter(row int, filter map[string][]string, fields []field) bool {
+	for key, wanted := range filter {
 		i := slices.IndexFunc(fields, func(f field) bool { return f.key == key })
 		if i < 0 {
 			return false
 		}
-		if !slices.ContainsFunc(fields[i].values(host), func(v string) bool { return containsFold(wanted, v) }) {
+		if !slices.ContainsFunc(fields[i].values(row), func(v string) bool { return containsFold(wanted, v) }) {
 			return false
 		}
 	}
@@ -240,10 +315,10 @@ func (m *model) filterMenu() *menu {
 		stay:   true,
 		reopen: m.filterMenu,
 	}
-	for _, f := range m.fields() {
+	for _, f := range m.fieldsOf(m.tab) {
 		counts := map[string]int{}
 		var values []string
-		for _, i := range m.hosts() {
+		for _, i := range m.rowsOf(m.tab) {
 			for _, v := range f.values(i) {
 				if !containsFold(values, v) {
 					values = append(values, v)
@@ -251,42 +326,50 @@ func (m *model) filterMenu() *menu {
 				counts[strings.ToLower(v)]++
 			}
 		}
+		if len(values) == 0 {
+			continue
+		}
 		slices.SortFunc(values, natural.Compare)
 		d.items = append(d.items, menuItem{label: f.name, heading: true})
 		for _, v := range values {
 			label := valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")"
-			d.items = append(d.items, toggle(containsFold(m.filter[f.key], v), label, func() tea.Cmd {
+			d.items = append(d.items, toggle(containsFold(m.filterOf(m.tab)[f.key], v), label, func() tea.Cmd {
 				m.toggleFilter(f.key, v)
 				return nil
 			}))
 		}
 	}
+	if len(d.items) == 0 {
+		d.items = []menuItem{{label: i18n.T("Nothing found."), heading: true}}
+	}
 	return d
 }
 
 func (m *model) toggleFilter(key, value string) {
-	keep, had := m.selectedHost()
-	if old := m.filter[key]; containsFold(old, value) {
-		m.filter[key] = slices.DeleteFunc(old, func(v string) bool { return strings.EqualFold(v, value) })
+	row, had := m.selected()
+	filter := m.filterOf(m.tab)
+	if filter == nil {
+		filter = map[string][]string{}
+		m.setFilter(m.tab, filter)
+	}
+	if old := filter[key]; containsFold(old, value) {
+		filter[key] = slices.DeleteFunc(old, func(v string) bool { return strings.EqualFold(v, value) })
 	} else {
-		m.filter[key] = append(old, value)
+		filter[key] = append(old, value)
 	}
-	if len(m.filter[key]) == 0 {
-		delete(m.filter, key)
+	if len(filter[key]) == 0 {
+		delete(filter, key)
 	}
-	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
-	if had {
-		m.selectHost(keep.Name)
-	}
-	m.clamp()
+	m.toRow(row, had)
 }
 
 // filterText describes the active filter in the order of the menu.
 func (m *model) filterText() string {
 	var parts []string
-	for _, f := range m.fields() {
+	t := m.filterTab()
+	for _, f := range m.fieldsOf(t) {
 		var values []string
-		for _, v := range m.filter[f.key] {
+		for _, v := range m.filterOf(t)[f.key] {
 			values = append(values, valueLabel(f.key, v))
 		}
 		if len(values) > 0 {
@@ -296,10 +379,13 @@ func (m *model) filterText() string {
 	return strings.Join(parts, "   ")
 }
 
-// valueLabel translates the only value that is a text of ssc.
+// valueLabel translates the values that are texts of ssc.
 func valueLabel(key, value string) string {
-	if key == "jump" && value == noJump {
+	switch {
+	case key == jumpField && value == noJump:
 		return i18n.T("direct")
+	case key == whyField:
+		return whyLabel(value)
 	}
 	return value
 }
