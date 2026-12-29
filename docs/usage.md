@@ -31,7 +31,6 @@ ssc help list   # explain a command, the same as ssc list --help
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host |
-| `O` | Open the service behind a running tunnel (`-L`) in the browser. ssc finds out whether it is `http` or `https`, and says so if it is no web page |
 | `c` | Correct the selected pattern, or the selected problem in the check view |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
 | `f`, `F` | Filter, clear the filter. It ends with ssc |
@@ -44,6 +43,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
 | `K` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
+| `O` | Open the service behind a running tunnel (`-L`) in the browser. ssc finds out whether it is `http` or `https`, and says so if it is no web page |
 | `H` | [Host keys](connections.md#host-keys): `Space` compares the one of the selected host or jump host, `H` again lists all that `ssh` knows |
 | `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
 | `C` | Check whether your SSH config is set up for ssc |
