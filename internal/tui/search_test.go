@@ -8,7 +8,7 @@ import (
 )
 
 func TestSearchFor(t *testing.T) {
-	const names = "ct-app-worker-prod-10\nct-app-worker-prod-10.example.com"
+	const names = "k8s-app-worker-prod-10\nk8s-app-worker-prod-10.example.com"
 	row := found{text: names + "\nbastion\n~/.ssh/config.d/10-own.conf\nENV::prod\na=b\n2001:db8::7", fields: map[string]string{
 		"host": names, "tag": "ENV::prod\nSVC:shop", "jump": "gate",
 	}}
@@ -17,43 +17,43 @@ func TestSearchFor(t *testing.T) {
 		"worker":              "found",
 		"WORKER bastion":      "found",
 		"worker web":          "",
-		"ct*worker":           "found",
-		"ct*worker-prod-?0":   "found",
-		"worker*ct":           "",
+		"k8s*worker":          "found",
+		"k8s*worker-prod-?0":  "found",
+		"worker*k8s":          "",
 		"prod-10*bastion":     "", // not across columns
-		"ct*worker gate":      "",
+		"k8s*worker gate":     "",
 		"*":                   "found",
-		"ctwor":               "guessed",
-		"cawp10":              "guessed",
-		"ctwor basti":         "guessed",
-		"ctorker":             "", // no word starts with orker
-		"worct":               "",
+		"k8swor":              "guessed",
+		"kawp10":              "guessed",
+		"k8swor basti":        "guessed",
+		"k8sorker":            "", // no word starts with orker
+		"work8s":              "",
 		"confown":             "", // only in the path
-		`/^ct-.*-\d+$`:        "found",
-		`/CT-app`:             "found",
+		`/^k8s-.*-\d+$`:       "found",
+		`/K8S-app`:            "found",
 		`/worker\.`:           "",
-		`/prod-10\nct`:        "",
+		`/prod-10\nk8s`:       "",
 		"/":                   "found",
 		"/(worker|master)-pr": "found",
 		"/(worker":            "",
 		"worker.prod":         "", // a dot is a dot
 
-		"tag=prod":                  "found",
-		"TAG=env::PROD host=ct*-10": "found",
-		"tag=prod host=web":         "",
-		"tag=ct":                    "",
-		"jump=gate worker":          "found",
-		"gate":                      "",
-		"tag=":                      "found", // not complete yet
-		"tag=/^svc:s":               "found",
-		"tag=/^shop":                "",
-		"tag=/(":                    "",
-		"host=ctwor":                "guessed",
-		"env::prod":                 "found",
-		"2001:db8::7":               "found",
-		"a=b":                       "found",
-		"b=a":                       "",
-		"colour=red":                "",
+		"tag=prod":                   "found",
+		"TAG=env::PROD host=k8s*-10": "found",
+		"tag=prod host=web":          "",
+		"tag=k8s":                    "",
+		"jump=gate worker":           "found",
+		"gate":                       "",
+		"tag=":                       "found", // not complete yet
+		"tag=/^svc:s":                "found",
+		"tag=/^shop":                 "",
+		"tag=/(":                     "",
+		"host=k8swor":                "guessed",
+		"env::prod":                  "found",
+		"2001:db8::7":                "found",
+		"a=b":                        "found",
+		"b=a":                        "",
+		"colour=red":                 "",
 	} {
 		s, got := newSearch(query, []string{"host", "tag", "jump"}), ""
 		switch {
@@ -84,20 +84,20 @@ func TestSearchGuessesLast(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	m.survey.Hosts = []sshconfig.Host{{Name: "ct-worker-2"}, {Name: "ct-worker-10"}, {Name: "ctw-1"}}
+	m.survey.Hosts = []sshconfig.Host{{Name: "k8s-worker-2"}, {Name: "k8s-worker-10"}, {Name: "k8sw-1"}}
 	m.survey.Settings = make([]sshconfig.Settings, 3)
 	m.repeats = make([]bool, 3)
 	for query, want := range map[string]string{
-		"ctw":       "ctw-1",
-		"ctwo":      "ct-worker-2 ct-worker-10",
-		"ct*worker": "ct-worker-2 ct-worker-10",
-		`/r-\d$`:    "ct-worker-2",
+		"k8sw":       "k8sw-1",
+		"k8swo":      "k8s-worker-2 k8s-worker-10",
+		"k8s*worker": "k8s-worker-2 k8s-worker-10",
+		`/r-\d$`:     "k8s-worker-2",
 	} {
 		if m.query = query; names() != want {
 			t.Errorf("%q finds %q instead of %q", query, names(), want)
 		}
 	}
-	m.query = "/ct("
+	m.query = "/k8s("
 	if s := screen(m); !strings.Contains(s, "expression not complete") || m.rowCount() != 0 {
 		t.Errorf("%d rows\n%s", m.rowCount(), s)
 	}
@@ -106,7 +106,7 @@ func TestSearchGuessesLast(t *testing.T) {
 // Searching for a jump host finds itself, not everything behind it.
 func TestSearchColumns(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabKeys, tabCheck, tabShared, tabTeam, tabImport} {
+	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabKeys, tabMessages, tabShared, tabTeam, tabImport} {
 		for name, at := range searchFields(tab) {
 			if at >= len(m.header(tab)) {
 				t.Errorf("%s= has no column in %s", name, m.tabTitles()[tab].name)

@@ -114,16 +114,13 @@ func (m *model) allTabs(room int, app func(text string) []piece, tab func(tabTit
 // titledTop is one frame with the tabs, the search and the buttons.
 func (m *model) titledTop(l layout, filter []piece) []strip {
 	edge := func(text string) piece { return piece{text: text, style: line} }
-	tabs := m.allTabs(m.width-2-m.updateRoom(), func(text string) []piece {
+	tabs := m.allTabs(m.width-2, func(text string) []piece {
 		return []piece{edge("╭─"), {text: " " + text + " ", style: accent.Bold(true)}}
 	}, func(t tabTitle, d tabDetail) []piece {
 		name, count := t.looks()
 		return append(append([]piece{edge("─ ")}, t.pieces(d, accent, name, count)...), piece{text: " "})
 	})
-	room := m.width - 2 - piecesWidth(tabs)
-	update := m.updatePieces(room)
-	tabs = append(append(tabs, edge(strings.Repeat("─", max(0, room-piecesWidth(update))))), update...)
-	tabs = append(tabs, edge("─╮"))
+	tabs = append(tabs, edge(strings.Repeat("─", max(0, m.width-2-piecesWidth(tabs)))+"─╮"))
 
 	search := append([]piece{edge("│ ")}, m.searchText(m.width-4)...)
 	search = append(search, edge(" │"))
@@ -143,7 +140,7 @@ func (m *model) titledTop(l layout, filter []piece) []strip {
 }
 
 func (m *model) cardTabs() []piece {
-	tabs := m.allTabs(m.width-m.updateRoom(), func(text string) []piece {
+	tabs := m.allTabs(m.width, func(text string) []piece {
 		return []piece{{text: "  " + text + "  ", style: accent.Bold(true)}}
 	}, func(t tabTitle, d tabDetail) []piece {
 		name, count := t.looks()
@@ -156,7 +153,7 @@ func (m *model) cardTabs() []piece {
 		}
 		return out
 	})
-	return onBack(m.withUpdate(tabs, m.width), panel)
+	return onBack(padPieces(tabs, m.width), panel)
 }
 
 func (m *model) cardSearch() []piece {
@@ -169,7 +166,7 @@ func (m *model) cardSearch() []piece {
 }
 
 func (m *model) pillTabs() []piece {
-	tabs := m.allTabs(m.width-m.updateRoom(), func(text string) []piece {
+	tabs := m.allTabs(m.width, func(text string) []piece {
 		look := good.Background(raised).Bold(true)
 		return capsule([]piece{{text: text, style: look}}, look)
 	}, func(t tabTitle, d tabDetail) []piece {
@@ -180,7 +177,7 @@ func (m *model) pillTabs() []piece {
 		}
 		return append([]piece{{text: when(d > tabTiny, " ")}}, capsule(t.pieces(d, key, name, count), back)...)
 	})
-	return m.withUpdate(tabs, m.width)
+	return padPieces(tabs, m.width)
 }
 
 func (m *model) pillSearch() []piece {
@@ -193,7 +190,7 @@ func (m *model) pillSearch() []piece {
 
 // retroTabs is a bar over the whole width, in which the current view is cut out.
 func (m *model) retroTabs() []piece {
-	tabs := m.allTabs(m.width-m.updateRoom(), func(text string) []piece {
+	tabs := m.allTabs(m.width, func(text string) []piece {
 		return []piece{{text: " " + text + " ", style: selected.Bold(true)}}
 	}, func(t tabTitle, d tabDetail) []piece {
 		look := selected
@@ -202,7 +199,7 @@ func (m *model) retroTabs() []piece {
 		}
 		return spaced(t.pieces(d, look, look, look), min(1, int(d)))
 	})
-	tabs = m.withUpdate(tabs, m.width)
+	tabs = padPieces(tabs, m.width)
 	for i, p := range tabs {
 		if p.style.GetBackground() == (lipgloss.NoColor{}) {
 			tabs[i].style = selected

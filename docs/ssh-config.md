@@ -94,5 +94,5 @@ Host test test.example.com test_example 192.0.2.7
 - An alias gets the same user, port and jump host as the host, even if no pattern matches
   it: ssc writes out what would be missing.
 - ssc shows the first name without a dot in the list.
-- A name can only belong to one host. The check view reports a name that stands in two
+- A name can only belong to one host. The messages report a name that stands in two
   entries with different addresses, because `ssh` always takes the first one.

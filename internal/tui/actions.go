@@ -57,8 +57,9 @@ func (m *model) actions() []action {
 	if t := m.target(); m.tab == tabExport && t != fileTarget {
 		enter = i18n.Tf("write selected to %s", t)
 	}
-	if selected && m.tab == tabCheck && fixable(m.survey.Problems[i]) {
-		enter = i18n.T("correct")
+	note, isMessage := m.selectedMessage()
+	if isMessage {
+		enter = note.enter
 	}
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
@@ -77,7 +78,7 @@ func (m *model) actions() []action {
 		}
 	}
 	letter(m.tab == tabKeys, 'D', true, i18n.T("delete"))
-	rare(m.hasPlaces(), 'E', i18n.T("open in your editor"))
+	rare(m.hasPlaces() && (!isMessage || note.problem != nil), 'E', i18n.T("open in your editor"))
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	rare(hosts || m.tab == tabBastions, 'W', i18n.T("find out why it does not connect"))
 	rare(hosts || m.tab == tabBastions, 'K', i18n.T("SSH keys for the login"))
@@ -102,7 +103,7 @@ func (m *model) actions() []action {
 	letter(hosts, 't', true, i18n.T("tags"))
 	letter(hosts || m.tab.picks(), 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
-	rare(selected && m.tab == tabCheck && fixable(m.survey.Problems[i]), 'c', i18n.T("correct"))
+	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))

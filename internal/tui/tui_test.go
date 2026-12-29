@@ -571,7 +571,7 @@ func TestTabTitles(t *testing.T) {
 		// All views stay visible in a small window, the numbers may go.
 		i18n.SetLanguage("de")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Prüf") {
+		if s := ansi.Strip(m.render()); !strings.Contains(s, "0 Meld") {
 			t.Errorf("%s: a view is missing:\n%s", name, s)
 		}
 		i18n.SetLanguage("en")

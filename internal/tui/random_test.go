@@ -23,7 +23,7 @@ import (
 // fixedNames are the same in every language: from the config of the test, options of ssh, themes.
 // local is what a narrow field shows of localhost.
 var fixedNames = strings.Fields("Host Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
-	"admin config conf example gate hosts infra known local localhost English Deutsch PATH Light Dark ERROR root work yaml " +
+	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"address host jump port source state target user") // the columns for the search
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)

@@ -11,7 +11,7 @@ import (
 // search is what somebody types to find rows. All words have to be in a row:
 //
 //	web prod        as they are, in the name or the address
-//	ct*worker       * stands for any text within a column and ? for one character
+//	k8s*worker      * stands for any text within a column and ? for one character
 //	/web[12]\.      a regular expression, also with spaces
 //	tag=prod        only in this column, also with the others: host=web*, host=/^web
 type search struct {
@@ -67,7 +67,7 @@ func (s search) finds(row found) bool {
 	return s.each(row, func(t searchTerm, lower string) bool { return strings.Contains(lower, t.text) })
 }
 
-// guesses is less strict: ctwor finds ct-app-worker-1, see startsOf. It is only for a search
+// guesses is less strict: k8swor finds k8s-app-worker-1, see startsOf. It is only for a search
 // that finds nothing otherwise, or a few letters would show half of all hosts.
 func (s search) guesses(row found) bool {
 	return s.each(row, func(t searchTerm, lower string) bool {
@@ -136,6 +136,8 @@ func plainColumns(t tab) []int {
 		return []int{0}
 	case tabShared:
 		return []int{0, 3}
+	case tabMessages:
+		return []int{0, 1, 2}
 	case tabKeys: // without the fingerprint, see findVisible
 		return []int{0, 1, 2, 4}
 	case tabPatterns:

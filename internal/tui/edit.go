@@ -444,13 +444,9 @@ func (m *model) changeTunnel(h sshconfig.Host, remove bool) tea.Cmd {
 	return nil
 }
 
-// fixProblem solves the selected problem, if ssc can do that.
-func (m *model) fixProblem() tea.Cmd {
-	i, ok := m.selected()
-	if !ok {
-		return nil
-	}
-	switch p := m.survey.Problems[i]; p.Kind {
+// fixProblem solves a problem, if ssc can do that.
+func (m *model) fixProblem(p sshconfig.Problem) tea.Cmd {
+	switch p.Kind {
 	case sshconfig.ShortNamesDiffer:
 		m.askShortNames()
 	case sshconfig.BracketPattern:

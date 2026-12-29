@@ -109,7 +109,8 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 		return nil, err
 	}
 	for _, name := range s.jumpLoops(ctx, r, s.Settings) {
-		s.Problems = append(s.Problems, Problem{Kind: JumpLoop, Severity: Error, File: path, Subject: name})
+		file, line := s.whereJump(name)
+		s.Problems = append(s.Problems, Problem{Kind: JumpLoop, Severity: Error, File: cmp.Or(file, path), Line: line, Subject: name})
 	}
 	if s.ShortNames = short; short != nil {
 		p := Problem{Kind: ShortNamesDiffer, Severity: Warning, File: path, Suggestions: short.Loops}
@@ -124,6 +125,21 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	s.Problems = append(s.Problems, s.aliasProblems(ctx, second)...)
 	slices.SortStableFunc(s.Problems, func(a, b Problem) int { return cmp.Compare(b.Severity, a.Severity) })
 	return s, nil
+}
+
+// whereJump returns the entry of a jump host, or else what sends connections through it.
+func (s *Survey) whereJump(name string) (file string, line int) {
+	for _, h := range s.Hosts {
+		if slices.ContainsFunc(h.Names(), func(n string) bool { return strings.EqualFold(n, name) }) {
+			return h.File, h.Line
+		}
+	}
+	for _, b := range s.Config.Blocks {
+		if jump, ok := b.Option("ProxyJump"); ok && slices.ContainsFunc(JumpHosts(jump), func(n string) bool { return strings.EqualFold(n, name) }) {
+			return b.File, b.Line
+		}
+	}
+	return "", 0
 }
 
 // findBastions collects the first hop of every ProxyJump, from the hosts and

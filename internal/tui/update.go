@@ -96,32 +96,16 @@ func (m *model) updateMenu() *menu {
 	}
 	note := func(text string) { d.items = append(d.items, menuItem{label: text, heading: true}) }
 	note("")
-	note(i18n.Tf("Here: %s", m.updates.build.Version))
-	for _, r := range m.updates.newer {
-		note(i18n.Tf("New: %s", releaseName(r)+", "+i18n.Date(r.Date)))
-		note("  " + r.URL())
+	for _, l := range m.updateNotes() {
+		note(l)
 	}
 	return d
 }
 
-// updatePieces is the notice at the right end of the line with the views, a short
-// one if there is not enough room.
-func (m *model) updatePieces(room int) []piece {
-	if len(m.updates.newer) == 0 {
-		return nil
-	}
-	out := []piece{{text: " U ", style: accent, key: char('U')}, {text: i18n.Tf("New: %s", m.updateTitle()) + " ", style: good, key: char('U')}}
-	if piecesWidth(out) > room {
-		out[1].text = "↑ "
+func (m *model) updateNotes() []string {
+	out := []string{i18n.Tf("Here: %s", m.updates.build.Version)}
+	for _, r := range m.updates.newer {
+		out = append(out, i18n.Tf("New: %s", releaseName(r)+", "+i18n.Date(r.Date)), "  "+r.URL())
 	}
 	return out
-}
-
-// updateRoom is what the views leave free for the notice.
-func (m *model) updateRoom() int { return piecesWidth(m.updatePieces(0)) }
-
-// withUpdate fills a line up to the width, with the notice at its end.
-func (m *model) withUpdate(line []piece, width int) []piece {
-	update := m.updatePieces(width - piecesWidth(line))
-	return append(padPieces(line, width-piecesWidth(update)), update...)
 }

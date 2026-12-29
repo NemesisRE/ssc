@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -106,6 +107,17 @@ func TestJumpHostOnce(t *testing.T) {
 		slices.Sort(got)
 		if strings.Join(got, " ") != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestWhereJump(t *testing.T) {
+	s := &Survey{Hosts: []Host{{Name: "gate", File: "a", Line: 3}}, Config: &Config{Blocks: []Block{
+		{File: "b", Line: 9, Options: []Option{{Key: "ProxyJump", Value: "me@bastion.example.com,next"}}},
+	}}}
+	for name, want := range map[string]string{"GATE": "a:3", "bastion.example.com": "b:9", "other": ":0"} {
+		if file, line := s.whereJump(name); file+":"+strconv.Itoa(line) != want {
+			t.Errorf("%s: %s:%d, want %s", name, file, line, want)
 		}
 	}
 }
