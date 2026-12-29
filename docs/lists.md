@@ -113,6 +113,9 @@ command in full, and ssc asks before each start. Whoever may change the list can
 commands to everybody who uses it, so choose well who that is, or let changes go through a
 review.
 
+`L` in the snippets view (`5`) puts one of your own snippets into a list. A list can also have
+nothing but snippets.
+
 ### Several lists in one repository
 
 One Git repository can have a file for each topic or customer, such as `infra.yaml`,
@@ -226,6 +229,9 @@ For a list, the view shows what the list lacks, including hosts of your own conf
 need. The preview also offers to write the users that differ from your local one. Hosts
 behind several jump hosts are not offered, because a list cannot describe them, and neither
 are tunnels with several ports.
+
+Your own snippets are not in the export. `L` writes [one at a time](#snippets) to a list, so that
+no command gets to others only because it was selected with everything else.
 
 For a file, the view shows all hosts, also those from lists. The file is a list in YAML
 that you can put on a jump host, for example with `scp`. Only you can read it at first, so
