@@ -39,7 +39,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `L` | Write the selected host to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import and the export |
-| `Space`, `a`, `i` | In the import and the export: select, reachable or all or none, Ansible inventory |
+| `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
+| `i` | In the import and the export: read an Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
 | `K` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
@@ -97,6 +98,28 @@ The view for host keys only finds what you typed and never guesses by the beginn
 words, because `D` there can remove everything that a search has found.
 
 Numbers in names count as numbers when ssc sorts them: `web2` comes before `web10`.
+
+## Several hosts at once
+
+`Space` selects the host under the cursor, and `a` all that search and filter show. From then
+on, every host has a box that you can also click. `Enter` lists what can be done with the
+selection, and these keys do it at once:
+
+| Key | What it does with all selected hosts |
+| :--- | :--- |
+| `e` | Change the jump host, user, port, key file and the switches |
+| `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
+| `D` | Delete them, with their tags |
+| `p` | Check the connection |
+
+In the form, only the fields that you fill in are changed. `Backspace` in an empty field
+removes the value, so that your patterns provide it again. Before anything is saved, ssc shows
+all changes. Either all of them are made, with one backup, or none.
+
+Hosts that search or filter hide stay as they are, even if they are selected: ssc says how
+many. The question also names the hosts that ssc has to leave out, such as those from a shared
+list or in a file that chezmoi manages. Tags work for them, too. `Esc` clears first the
+search and then the selection.
 
 ## Windows and messages
 

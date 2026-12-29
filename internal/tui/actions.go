@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,6 +23,7 @@ type action struct {
 	row   bool // it works on the selected row
 	quiet bool // not in the last line, which has little room
 	every bool // the same in every view
+	many  bool // with a selection, it works on all hosts in it
 }
 
 func (m *model) actions() []action {
@@ -48,6 +50,10 @@ func (m *model) actions() []action {
 		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
 		tabTeam: i18n.T("edit"),
 	}[m.tab]
+	marked, _ := m.markedHosts()
+	if len(marked) > 0 {
+		enter = i18n.T("continue with the selection")
+	}
 	if t := m.target(); m.tab == tabExport && t != fileTarget {
 		enter = i18n.Tf("write selected to %s", t)
 	}
@@ -85,12 +91,13 @@ func (m *model) actions() []action {
 		}
 	}
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
-	if m.tab.picks() && selected {
+	if (hosts || m.tab.picks()) && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
 	letter(selected, 'd', false, i18n.T("details"))
 	letter(m.tab.picks(), 'P', false, i18n.T("check all"))
 	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
+	letter(hosts, 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
 	letter(hosts || m.tab.picks(), 'p', true, i18n.T("check connection"))
@@ -121,6 +128,11 @@ func (m *model) actions() []action {
 	out[len(out)-1].row = selected && (hosts || m.tab == tabBastions) // it compares the key of the host as well
 	if !m.control.Children {                                          // Windows has none
 		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
+	}
+	for i := range out {
+		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "p"}, a.name) {
+			a.many, a.text = true, a.text+" ("+strconv.Itoa(len(marked))+")"
+		}
 	}
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
@@ -82,8 +83,9 @@ type model struct {
 	// sort is the key of the column that sorts the hosts, empty for the name.
 	sort       string
 	descending bool
-	applies    [][]int // hosts of each pattern
-	repeats    []bool  // which hosts only repeat another one, for a tunnel
+	applies    [][]int         // hosts of each pattern
+	marked     map[string]bool // names of the selected hosts
+	repeats    []bool          // which hosts only repeat another one, for a tunnel
 	imports    imports
 	// exporting and exportTarget say what the selected hosts are for, see target.
 	exporting    bool
@@ -400,6 +402,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	keep, had := m.selectedHost()
 	m.survey = msg.survey
 	m.findRepeats()
+	m.keepMarks()
 	if had {
 		m.selectHost(keep.Name)
 	}
@@ -489,6 +492,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		if !m.searching && m.query == "" && !m.tab.permanent() {
 			return m.show(m.back)
 		}
+		if !m.searching && m.query == "" && m.marking() {
+			m.marked = nil
+			return nil
+		}
 		m.searching = false
 		m.keepRow(func() { m.setQuery("") })
 	default:
@@ -557,6 +564,8 @@ func (m *model) command(name string) tea.Cmd {
 	case "a":
 		switch {
 		case m.survey == nil:
+		case m.tab == tabHosts:
+			m.markAll()
 		case m.tab.picks():
 			return m.importCommand(name)
 		}
@@ -642,11 +651,18 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "b":
 		return m.toggleHostBastion()
 	case "p":
+		if rows, _ := m.markedHosts(); len(rows) > 0 {
+			return m.checkReach(m.hostTargets(rows...))
+		}
 		if i, ok := m.selected(); ok {
 			return m.checkReach(m.hostTargets(i))
 		}
 	case "P":
 		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
+	case "space":
+		if i, ok := m.selected(); ok {
+			m.markHost(i)
+		}
 	case "t":
 		m.tagMenu()
 	case "T":
@@ -674,6 +690,10 @@ func (m *model) enter() tea.Cmd {
 	}
 	switch m.tab {
 	case tabHosts:
+		if rows, _ := m.markedHosts(); len(rows) > 0 {
+			m.openMenu(m.markedMenu(rows))
+			return nil
+		}
 		return m.connect(m.survey.Hosts[i].Name)
 	case tabBastions:
 		return m.toggleBastion(m.survey.Bastions[i])
@@ -727,6 +747,11 @@ func (m *model) click(x, y int) tea.Cmd {
 	m.lastClickRow, m.lastClick = row, m.now()
 	if m.tab.picks() { // a click selects, but never creates
 		return m.importCommand("space")
+	}
+	if from := m.layout().left + len(hostMarker); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
+		m.lastClickRow = -1
+		m.markHost(m.visible(tabHosts)[row])
+		return nil
 	}
 	if again {
 		m.lastClickRow = -1

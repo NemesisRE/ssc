@@ -17,7 +17,7 @@ import (
 // meanings are the texts that a key may have. A key means the same everywhere, only
 // the words fit the view. Do not add a second meaning: take another key.
 var meanings = map[string][]string{
-	"a": {"reachable, all or none"},
+	"a": {"reachable, all or none", "select all or none"},
 	"A": {"log in"},
 	"b": {"jump host on or off"},
 	"B": {"restore a backup"},

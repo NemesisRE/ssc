@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -178,21 +179,31 @@ func (s *Store) Get(names []string) []string {
 // so that they survive a new short name. It writes the file at once, and keeps
 // what another window has saved there since.
 func (s *Store) Set(names, list []string) error {
-	if len(names) == 0 {
+	return s.SetAll([]Entry{{Names: names, Tags: list}})
+}
+
+// Entry is a host with its new tags.
+type Entry struct{ Names, Tags []string }
+
+// SetAll does the same for several hosts at once.
+func (s *Store) SetAll(entries []Entry) error {
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool { return len(e.Names) == 0 })
+	if len(entries) == 0 {
 		return nil
 	}
 	saved, err := Open(s.path)
 	if err != nil {
 		return err
 	}
-	next := make(map[string][]string, len(saved.hosts)+1)
-	for name, l := range saved.hosts {
-		if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
-			next[name] = l
+	next := make(map[string][]string, len(saved.hosts)+len(entries))
+	maps.Copy(next, saved.hosts)
+	for _, e := range entries {
+		for _, n := range e.Names {
+			delete(next, strings.ToLower(n))
 		}
-	}
-	if len(list) > 0 {
-		next[strings.ToLower(names[len(names)-1])] = list
+		if len(e.Tags) > 0 {
+			next[strings.ToLower(e.Names[len(e.Names)-1])] = e.Tags
+		}
 	}
 	if err := write(s.path, next); err != nil {
 		return err

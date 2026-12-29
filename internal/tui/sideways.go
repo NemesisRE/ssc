@@ -20,10 +20,7 @@ type table struct {
 // table fits the columns of the current view into the list.
 func (m *model) table() table {
 	head, rows := m.header(m.tab), m.cells(m.tab)
-	t := table{room: m.listInner() - len(noMarker), from: -1}
-	if m.hasDots() {
-		t.room = m.listInner() - len(hostMarker)
-	}
+	t := table{room: m.listInner() - ansi.StringWidth(m.beforeRow()), from: -1}
 	t.room -= ansi.StringWidth(cursorEnd())
 	t.widths = columnWidths(head, rows, t.room)
 
