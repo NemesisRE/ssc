@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -22,8 +23,10 @@ func zellij(t *testing.T, dir string) (env []string, config string) {
 		}
 		t.Skip("needs zellij")
 	}
+	if v, _ := exec.Command("zellij", "--version").Output(); strings.Contains(string(v), " 0.46.0") || strings.Contains(string(v), " 0.46.1") {
+		t.Skip("needs Zellij 0.46.2: the setup of this version cannot be switched off, and Enter would install it")
+	}
 	config = filepath.Join(dir, "zellij.kdl")
-	// Without the last line, an Enter of the test can install Zellij on this computer.
 	writeFile(t, config, "show_startup_tips false\nshow_release_notes false\nsession_serialization false\nshow_setup_screen false\n")
 	env = []string{"ZELLIJ_SOCKET_DIR=" + filepath.Join(dir, "z"), "ZELLIJ_CONFIG_DIR=" + dir}
 	t.Cleanup(func() {
