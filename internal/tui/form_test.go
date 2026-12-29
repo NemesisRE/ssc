@@ -222,8 +222,17 @@ func TestOtherForms(t *testing.T) {
 	if m.tab != tabTunnels || !strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
+	typed(m, "e", "up", "ctrl+u", "shop", "enter")
+	if h, ok := m.selected(); !ok || m.survey.Hosts[m.tunnels()[h]].Name != "shop" || strings.Contains(hostNames(m), "db01-8080") {
+		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
+	}
+	typed(m, "e", "up", "ctrl+u", "db01", "enter")
+	if m.form == nil || !strings.Contains(m.form.err, "exists already") {
+		t.Errorf("a name that is taken, status %q", m.status)
+	}
+	typed(m, "esc")
 	typed(m, "D", "down", "enter")
-	if strings.Contains(hostNames(m), "db01-8080") {
+	if strings.Contains(hostNames(m), "shop") {
 		t.Errorf("status %q", m.status)
 	}
 	// The check offers to correct the pattern: as hosts, after a preview.

@@ -30,7 +30,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
-| `T` | Create a tunnel through the selected host |
+| `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the check view |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
 | `f`, `F` | Filter, clear the filter. It ends with ssc |

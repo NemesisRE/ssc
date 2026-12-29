@@ -352,6 +352,22 @@ func TestTunnel(t *testing.T) {
 	if len(s.Forwards) != 1 || s.Forwards[0].Listen != "8081" {
 		t.Errorf("%+v", s.Forwards)
 	}
+	// A new name keeps the way to the host, even if other patterns know it.
+	list, blocks = e.ReadTunnels(h)
+	change := list[0]
+	for _, bad := range []string{"db01", "a b", "-x", "web*"} {
+		change.Name = bad
+		if _, err := e.EditTunnel(ctx, h, blocks[0], list[0], &change); err == nil {
+			t.Errorf("accepted the name %q", bad)
+		}
+	}
+	name, change.Name = "shop.example.org", " shop.example.org "
+	p, err = e.EditTunnel(ctx, h, blocks[0], list[0], &change)
+	e, _ = e.must(t, p, err)
+	h, s = e.host(t, name)
+	if p.Names[0] != name || s.User != "admin" || s.HostName != "web01.example.com" || s.ProxyJump != "gate" || len(e.Survey.Hosts) != 6 {
+		t.Errorf("%q, %d hosts: %+v", p.Names, len(e.Survey.Hosts), s)
+	}
 	list, blocks = e.ReadTunnels(h)
 	p, err = e.EditTunnel(ctx, h, blocks[0], list[0], nil)
 	e, _ = e.must(t, p, err)
@@ -366,7 +382,7 @@ func TestTunnel(t *testing.T) {
 	if got := get(t, file); got != strings.Replace(work, "  LocalForward 5432 localhost:5432\n", "", 1) {
 		t.Errorf("got\n%s", got)
 	}
-	for _, v := range []Tunnel{{Host: "x", Listen: "1", Target: "a:1"}, {Host: "db01", Listen: "0", Target: "a:1"}, {Host: "db01", Listen: "80", Target: "a"}} {
+	for _, v := range []Tunnel{{Host: "x", Listen: "1", Target: "a:1"}, {Host: "db01", Listen: "0", Target: "a:1"}, {Host: "db01", Listen: "80", Target: "a"}, {Host: "db01", Listen: "80", Target: "a:1", Name: "gate"}} {
 		if _, _, err := e.NewTunnel(ctx, v); err == nil {
 			t.Errorf("%+v must be refused", v)
 		}

@@ -32,6 +32,7 @@ type Entry struct {
 
 // Tunnel is a forward with an entry of its own.
 type Tunnel struct {
+	Name   string // of the entry, empty for a suggestion or to keep it
 	Host   string // the host it goes through, only for a new one
 	Kind   sshconfig.ForwardKind
 	Listen string
@@ -625,9 +626,12 @@ func (e Editor) NewTunnel(ctx context.Context, v Tunnel) (*Plan, string, error) 
 	if v.Kind == sshconfig.DynamicForward {
 		suffix = "proxy"
 	}
-	name := e.Survey.Hosts[at].Name + "-" + suffix
-	for n := 2; e.taken(name, nil); n++ {
+	name := cmp.Or(v.Name, e.Survey.Hosts[at].Name+"-"+suffix)
+	for n := 2; v.Name == "" && e.taken(name, nil); n++ {
 		name = e.Survey.Hosts[at].Name + "-" + suffix + "-" + strconv.Itoa(n)
+	}
+	if err := e.checkName(name, nil); err != nil {
+		return nil, "", err
 	}
 	want := e.Survey.Settings[at]
 	if want.Err != nil {
@@ -692,6 +696,12 @@ func (e Editor) EditTunnel(ctx context.Context, h sshconfig.Host, b sshconfig.Bl
 			return nil, err
 		}
 	}
+	rename := v != nil && v.Name != "" && v.Name != h.Name && OwnTunnel(b)
+	if rename {
+		if err := e.checkName(v.Name, h.Names()); err != nil {
+			return nil, err
+		}
+	}
 	p, err := e.change(ctx, b, func(t *text, s span) (span, error) {
 		for i := s.start + 1; i < s.end; i++ {
 			key, args := sshconfig.SplitLine(t.lines[i])
@@ -705,7 +715,18 @@ func (e Editor) EditTunnel(ctx context.Context, h sshconfig.Host, b sshconfig.Bl
 				l := t.lines[i]
 				t.lines[i] = l[:len(l)-len(strings.TrimLeft(l, " \t"))] + v.option()
 			}
-			return s, nil
+			if !rename {
+				return s, nil
+			}
+			if strings.EqualFold(v.Name, h.Name) {
+				t.setPatterns(s.start, []string{v.Name})
+				return s, nil
+			}
+			// The patterns may know the new name, or no longer know it.
+			t.setPatterns(s.start, []string{h.Name, v.Name})
+			s, err := e.complete(ctx, t, s, []string{v.Name}, h.Name, nil)
+			t.setPatterns(s.start, []string{v.Name})
+			return s, err
 		}
 		return s, e.changed(b.File)
 	})
@@ -713,7 +734,16 @@ func (e Editor) EditTunnel(ctx context.Context, h sshconfig.Host, b sshconfig.Bl
 		return nil, err
 	}
 	p.Names = namesOf(b)
+	if rename {
+		p.Names = append([]string{v.Name}, p.Names...)
+	}
 	return p, nil
+}
+
+// OwnTunnel reports whether a block is there only for a tunnel. The name then belongs to
+// the tunnel and not to a host.
+func OwnTunnel(b sshconfig.Block) bool {
+	return filepath.Base(b.File) == TunnelFile && len(b.Patterns) == 1
 }
 
 func (v Tunnel) option() string {
@@ -721,7 +751,7 @@ func (v Tunnel) option() string {
 }
 
 func (v Tunnel) trim() Tunnel {
-	v.Host, v.Listen, v.Target = strings.TrimSpace(v.Host), strings.TrimSpace(v.Listen), strings.TrimSpace(v.Target)
+	v.Name, v.Host, v.Listen, v.Target = strings.TrimSpace(v.Name), strings.TrimSpace(v.Host), strings.TrimSpace(v.Listen), strings.TrimSpace(v.Target)
 	if v.Kind == sshconfig.DynamicForward {
 		v.Target = ""
 	}
@@ -778,20 +808,32 @@ func (v Entry) trim() Entry {
 	return v
 }
 
-func (e Editor) checkEntry(v Entry, own []string) error {
-	valid := func(s string) bool { return address.MatchString(s) && s[0] != '-' && sshconfig.IsName(s) }
+func validName(s string) bool {
+	return address.MatchString(s) && s[0] != '-' && sshconfig.IsName(s)
+}
+
+func (e Editor) checkName(name string, own []string) error {
 	switch {
-	case !valid(strings.ReplaceAll(v.Address, "%h", "h")):
-		return fail(i18n.T("The address must be a name or an IP address, without spaces."))
-	case !valid(v.Name):
+	case !validName(name):
 		return fail(i18n.T("A name can contain letters, digits, dots, hyphens and underscores."))
-	case e.taken(v.Name, own):
-		return errors.New(i18n.Tf("The name %s exists already.", v.Name))
-	case own == nil && e.taken(v.Address, own):
+	case e.taken(name, own):
+		return errors.New(i18n.Tf("The name %s exists already.", name))
+	}
+	return nil
+}
+
+func (e Editor) checkEntry(v Entry, own []string) error {
+	if !validName(strings.ReplaceAll(v.Address, "%h", "h")) {
+		return fail(i18n.T("The address must be a name or an IP address, without spaces."))
+	}
+	if err := e.checkName(v.Name, own); err != nil {
+		return err
+	}
+	if own == nil && e.taken(v.Address, own) {
 		return errors.New(i18n.Tf("The name %s exists already.", v.Address))
 	}
 	for _, a := range v.aliases() {
-		if !valid(a) {
+		if !validName(a) {
 			return errors.New(i18n.Tf("The alias %q must be a name or an IP address.", a))
 		}
 		if containsFold(own, a) {
