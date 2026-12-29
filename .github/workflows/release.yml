@@ -1,6 +1,6 @@
 name: Release
 
-# Publishing the draft from Release Drafter creates a tag such as v0.1.0. This
+# Publishing the draft from Release Drafter creates a tag such as v1.0.0. This
 # builds all platforms for it and adds the files to the release.
 on:
   push:

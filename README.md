@@ -21,7 +21,7 @@ hosts in one shared list, and your team or all your computers have them at hand,
 their own.
 
 > [!NOTE]
-> This is an early version. Editing has not been tried by hand on Windows and macOS yet.
+> ssc is used by hand on Linux and macOS. On Windows, only automatic tests have run so far.
 
 ## Shared lists
 
@@ -36,6 +36,11 @@ hosts:
   - name: web01.example.com
     jump: bastion
     tags: [ENV::prod, SVC:web]
+tunnels:
+  - name: grafana            # ssh -N grafana
+    host: web01.example.com
+    local_port: 3000
+    target: localhost:3000
 ```
 
 - **Where you want it:** in a Git repository, on a jump host, or in a local file. Use
@@ -57,7 +62,7 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
 
 - **Jump hosts:** log in once, even with a one-time code, and keep the connection open.
   This also works on Windows.
-- **Tunnels:** create, start and stop port forwards.
+- **Tunnels:** create, start and stop port forwards, your own and those of a list.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
   [find out why](docs/connections.md#why-does-it-not-connect) one does not.
 - **Host keys:** compare fingerprints before you trust a server, see what has changed, and
@@ -73,7 +78,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
 ## Install
 
 Download the file for your system from the
-[preview release](https://github.com/NemesisRE/ssc/releases/tag/preview), or build it:
+[releases](https://github.com/NemesisRE/ssc/releases), or build it. `Preview` there is
+always the newest commit.
 
 ```bash
 git clone https://github.com/NemesisRE/ssc
