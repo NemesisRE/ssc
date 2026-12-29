@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"net"
-	"os"
 
 	winio "github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
@@ -36,11 +35,4 @@ func dial(ctx context.Context, name string) (net.Conn, error) {
 // reach the process any more.
 func Detach() {
 	_, _, _ = windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole").Call()
-}
-
-func agentSocket() string {
-	if s := os.Getenv("SSH_AUTH_SOCK"); s != "" {
-		return s
-	}
-	return `\\.\pipe\openssh-ssh-agent`
 }

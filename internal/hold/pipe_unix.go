@@ -33,5 +33,3 @@ func dial(ctx context.Context, name string) (net.Conn, error) {
 
 // Detach lets the process live on without its terminal.
 func Detach() { signal.Ignore(syscall.SIGHUP, syscall.SIGINT) }
-
-func agentSocket() string { return os.Getenv("SSH_AUTH_SOCK") }

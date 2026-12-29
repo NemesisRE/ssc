@@ -64,6 +64,10 @@ func Kind(key ssh.PublicKey) string {
 		return "RSA"
 	case ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521:
 		return "ECDSA"
+	case ssh.KeyAlgoSKED25519:
+		return "ED25519-SK"
+	case ssh.KeyAlgoSKECDSA256:
+		return "ECDSA-SK"
 	}
 	return strings.TrimSuffix(strings.TrimPrefix(name, "ssh-"), "@openssh.com")
 }

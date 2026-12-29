@@ -40,6 +40,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Space`, `a`, `i` | In the import and the export: select, reachable or all or none, Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
+| `S` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
 | `H` | [Compare the host key](connections.md#host-keys) of the selected host or jump host |
 | `K` | [All host keys](connections.md#host-keys) that `ssh` knows, `Esc` leads back |
 | `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
