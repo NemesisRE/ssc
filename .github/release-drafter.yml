@@ -16,10 +16,9 @@ categories:
     when:
       conventional:
         types: [ci, test, docs]
-  # Until 1.0, a breaking change raises the second number. Then: major.
   - title: Breaking changes
     exclusive: true
-    semver-increment: minor
+    semver-increment: major
     when:
       conventional:
         breaking: true

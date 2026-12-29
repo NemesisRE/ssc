@@ -93,9 +93,13 @@ backups are in `~/.ssh`.
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org). The titles of the merged
-pull requests decide the next one: `feat` and `!` raise the second number, everything
-else the third. From 1.0 on, `!` raises the first number; change this in
-`.github/release-drafter.yml` with that release.
+pull requests decide the next one: `!` raises the first number, `feat` the second, and
+everything else the third. The first release is 1.0.0.
+
+A breaking change is one that stops something from working that people already have:
+their settings, their shared lists, a command in a script, or the files that ssc has
+written for `ssh`. A list with something new is refused by an older ssc, so a new field in
+the format is a `feat`, and the notes say from which version on it works.
 
 After each merge, once CI is green on `main`:
 
@@ -106,5 +110,5 @@ After each merge, once CI is green on `main`:
 To release, open the draft on GitHub, read the notes and publish it. This creates
 the tag. CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and
 adds the files a few minutes later. To see the files before others do, push the tag
-of the draft first (`git tag v0.1.0 && git push origin v0.1.0`), and publish the
+of the draft first (`git tag v1.0.0 && git push origin v1.0.0`), and publish the
 draft when the files are there.
