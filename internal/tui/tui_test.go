@@ -673,3 +673,18 @@ func TestButtonsWhileSearching(t *testing.T) {
 		m.menu, m.form, m.prompt, m.searching = nil, nil, nil, true
 	}
 }
+
+// How often a group may occur is a rule for editing and does not change how a tag looks.
+func TestGroupsLookTheSame(t *testing.T) {
+	start(t, 100, 30)
+	was := nerdFont
+	t.Cleanup(func() { nerdFont = was })
+	for _, nerdFont = range []bool{false, true} {
+		if one, two := renderTag("SVC:web"), renderTag("SVC::web"); one != two || strings.Contains(ansi.Strip(one), ":") {
+			t.Errorf("nerd font %v: %q and %q", nerdFont, one, two)
+		}
+		if plain := ansi.Strip(renderTag("important")); !strings.Contains(plain, "important") {
+			t.Errorf("got %q", plain)
+		}
+	}
+}

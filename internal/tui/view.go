@@ -1155,19 +1155,18 @@ func tagStyle(t tags.Tag) lipgloss.Style {
 	return colourOf(t.Group)
 }
 
-// renderTag shows a scoped tag as two parts.
+// renderTag shows a tag with a group as two parts. That a host can have only one value of a
+// scoped group matters while editing, and only there the tag is shown as it is written.
 func renderTag(text string) string {
 	t, look := tags.Parse(text), tagStyle(tags.Parse(text))
 	value, group := sshconfig.Clean(t.Value), sshconfig.Clean(t.Group)
 	switch {
-	case t.Scoped && nerdFont:
+	case t.Group != "" && nerdFont:
 		colour := look.GetForeground()
 		return look.Render(roundLeft) + base.Foreground(background).Background(colour).Render(group+" ") +
 			look.Background(raised).Render(" "+value) + base.Foreground(raised).Render(roundRight)
-	case t.Scoped:
-		return base.Foreground(background).Background(look.GetForeground()).Render(" "+group+" ") + look.Background(raised).Render(" "+value+" ")
 	case t.Group != "":
-		value = group + ":" + value
+		return base.Foreground(background).Background(look.GetForeground()).Render(" "+group+" ") + look.Background(raised).Render(" "+value+" ")
 	}
 	return pill(value, look.Background(raised))
 }
