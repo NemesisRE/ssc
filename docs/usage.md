@@ -201,7 +201,8 @@ ssc ssh "$(ssc list --format json | jq -r '.[].name' | fzf)"
 ## Tags
 
 A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A host can
-have several tags of a group, but only one value of a scoped group.
+have several tags of a group, but only one value of a scoped group. Both look the same in the
+details of a host. You see the colons where you type or change a tag.
 
 ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
 never sets a tag by itself. To suggest others, list them in the
