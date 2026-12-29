@@ -15,6 +15,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/team"
 )
@@ -128,7 +129,9 @@ func (m *model) collect(target string, old imports) func() imports {
 			r.picked, r.decided = was.picked, was.decided
 			out.rows = append(out.rows, r)
 		}
-		slices.SortStableFunc(out.rows, func(a, b importRow) int { return cmp.Compare(rank(a), rank(b)) })
+		slices.SortStableFunc(out.rows, func(a, b importRow) int {
+			return cmp.Or(cmp.Compare(rank(a), rank(b)), natural.Compare(a.Address, b.Address))
+		})
 		out.done = true
 		return out
 	}

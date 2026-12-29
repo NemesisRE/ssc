@@ -42,8 +42,8 @@ func (m *model) blocksOf(row int) []sshconfig.Block {
 	case tabTunnels:
 		return m.editor().Blocks(m.survey.Hosts[m.tunnels()[row]])
 	case tabBastions:
-		name := m.survey.Bastions[row].Name
-		if at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return containsFold(h.Names(), name) }); at >= 0 {
+		b := m.survey.Bastions[row]
+		if at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return slices.ContainsFunc(h.Names(), b.Is) }); at >= 0 {
 			return m.editor().Blocks(m.survey.Hosts[at])
 		}
 	case tabPatterns:

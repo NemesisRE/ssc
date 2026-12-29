@@ -126,7 +126,7 @@ Host *
 		t.Errorf("the session ended with %v, want code 3", err)
 	}
 	term.send("first" + enter)
-	term.sees("Connection to gate closed.", "2 of 2")
+	term.sees("Connection to gate closed.", "1 of 2")
 	term.esc()
 
 	term.send("1", "sweb")

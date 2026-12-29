@@ -72,16 +72,16 @@ func TestRemoveHostKeys(t *testing.T) {
 	if n := len(m.keys.rows); n != 5 {
 		t.Fatalf("%d rows", n)
 	}
-	if r := m.keys.rows[1]; r.title() != "web01" || len(r.hosts) != 1 {
+	if r := m.keys.rows[4]; r.title() != "web01" || len(r.hosts) != 1 {
 		t.Errorf("%q used by %q", r.title(), r.hosts)
 	}
-	for _, row := range []int{3, 4} { // the rule and the file of the system
+	for _, row := range []int{0, 1} { // the rule and the file of the system
 		m.cursor[tabKeys] = row
 		if typed(m, "D"); m.menu != nil || !m.statusBad {
 			t.Errorf("row %d can be removed", row)
 		}
 	}
-	m.cursor[tabKeys] = 0
+	m.cursor[tabKeys] = 2
 	if typed(m, "D"); len(m.menu.items) < 3 || strings.Contains(screen(m), "Remove all") {
 		t.Error("without a search, only one key may go away")
 	}

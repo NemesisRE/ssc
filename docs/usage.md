@@ -21,7 +21,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
-| `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
+| `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, check. The title of the check is only there if it has found something |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
@@ -58,18 +58,54 @@ ssc help list   # explain a command, the same as ssc list --help
 | `q` | Close an open menu, otherwise quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
-disconnected, ssc asks. Their titles count what is open: `Tunnels (1/3)` means one of three.
-Everything also works with the mouse.
+disconnected, ssc asks. Everything also works with the mouse.
 
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.
+
+## Search
+
+The search looks at names, aliases and addresses, for tunnels also at the port and the
+service. A row fits if it has all words that you type, in any order. Everything else needs
+the name of its column, such as `tag=prod`. Otherwise, a search for a jump host would also
+show every host behind it. The views for patterns, host keys and the check search all columns.
+
+| Search | Finds |
+| :--- | :--- |
+| `web prod` | Rows with both words |
+| `ct*worker` | `*` stands for any text within a column, `?` for one character |
+| `ctwor` | `ct-app-worker-1`: the beginnings of words in a name, if nothing has the text itself |
+| `/prod-[12]$` | A [regular expression](https://github.com/google/re2/wiki/Syntax) after a slash, for each column |
+| `tag=prod host=web*` | Both, each only in its column, which can also be `host=/^web[12]` |
+
+These names can stand before `=`, with everything from the table behind it. `tag=prod` also
+finds `ENV::prod` and `production`. In a view without such a column, the text is searched as
+it is.
+
+| Name | Where |
+| :--- | :--- |
+| `host` | The name and the aliases, in every view except the check |
+| `state` | Jump hosts, tunnels and sockets |
+| `address` | Hosts, jump hosts, import, export and shared lists |
+| `jump` | Hosts, tunnels, import, export and shared lists, `jump=none` for a direct connection |
+| `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and `port` of tunnels |
+| `tag` | Hosts and shared lists |
+| `source` | Hosts, import, export, patterns, host keys and the check |
+| `target` | Tunnels and sockets |
+
+The view for host keys only finds what you typed and never guesses by the beginnings of
+words, because `D` there can remove everything that a search has found.
+
+Numbers in names count as numbers when ssc sorts them: `web2` comes before `web10`.
+
+## Windows and messages
 
 Menus and lists to choose from open at the bottom left, always in the same size. Forms,
 questions and information open in the middle. Every question starts with `Cancel`, so
 pressing `Enter` once too often changes nothing.
 
-The number `(1/3)` beside the jump hosts says that one of three is connected. Messages
-appear behind the keys in the last line. They disappear after some seconds, errors after
+The number `(1/3)` beside the jump hosts and the tunnels says that one of three is open.
+Messages appear behind the keys in the last line. They disappear after some seconds, errors after
 twenty.
 
 ## Keyboards without Latin letters

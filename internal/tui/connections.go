@@ -164,7 +164,7 @@ func (m *model) toggleHostBastion() tea.Cmd {
 func (m *model) toggleBastionOf(t reachTarget) tea.Cmd {
 	dest := sshconfig.FirstHop(t.settings.ProxyJump)
 	for _, b := range m.survey.Bastions {
-		if strings.EqualFold(b.Dest, dest) {
+		if b.Is(dest) {
 			return m.toggleBastion(b)
 		}
 	}
