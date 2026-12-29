@@ -365,9 +365,17 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 	if old.Kind != sshconfig.DynamicForward {
 		f.fields = append(f.fields, target)
 	}
+	called := newExample(i18n.T("Name"), "", "")
+	if h != nil {
+		called = newInput(i18n.T("Name"), h.Name, h.Name)
+	}
+	if h == nil || edit.OwnTunnel(*block) { // otherwise the name is the one of the host
+		called.note = i18n.T("The tunnel is also ssh -N with this name.")
+		f.fields = append(f.fields, called)
+	}
 	name := ""
 	f.read = func() func() (*edit.Plan, error) {
-		n := edit.Tunnel{Host: host.value(), Kind: old.Kind, Listen: listenAt.value(), Target: target.value()}
+		n := edit.Tunnel{Name: called.value(), Host: host.value(), Kind: old.Kind, Listen: listenAt.value(), Target: target.value()}
 		if h == nil {
 			return func() (*edit.Plan, error) { p, _, err := e.NewTunnel(m.ctx, n); return p, err }
 		}
@@ -376,9 +384,15 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 	f.show = func(p *edit.Plan) {
 		if p != nil {
 			name = p.Names[0]
+			if h == nil && called.value() == "" {
+				called.hint = name
+			}
 		}
 	}
 	f.saved = func() string {
+		if h != nil {
+			m.moveTags(h.Names(), name)
+		}
 		m.show(tabTunnels)
 		for pos, i := range m.visible(tabTunnels) {
 			if m.survey.Hosts[m.tunnels()[i]].Name == name {
