@@ -98,7 +98,9 @@ func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
 		p, _, err := m.planLists(-1, nil)
 		m.team.lists[at].ports = before
 		if err == nil {
-			p.Preview = "Host " + t.Name + "\n  LocalForward localhost:" + strconv.Itoa(cmp.Or(n, t.LocalPort)) + " " + t.Target
+			mine := t
+			mine.LocalPort = cmp.Or(n, t.LocalPort)
+			p.Preview = "Host " + t.Name + "\n  " + mine.Forward()
 		}
 		return func() (*edit.Plan, error) { return p, err }
 	}
@@ -112,12 +114,9 @@ func (m *model) portForm(at int, t team.Tunnel) tea.Cmd {
 	return m.openForm(f)
 }
 
-// draftTunnel asks for a tunnel of the list in the view.
-func (m *model) draftTunnel(old *team.Tunnel) tea.Cmd {
-	l, v := m.edited(), team.Tunnel{}
-	if old != nil {
-		v = *old
-	}
+// draftTunnel asks for a tunnel of the list in the view, starting with v.
+func (m *model) draftTunnel(old *team.Tunnel, v team.Tunnel) tea.Cmd {
+	l := m.edited()
 	return m.teamTunnelForm(*l, l.work, old, v, func(e team.Edit) {
 		m.addEdit(e)
 		switch e := e.(type) {
@@ -147,7 +146,13 @@ func (m *model) teamTunnelForm(l teamList, now team.List, old *team.Tunnel, v te
 		portIn = newInput(i18n.T("Local port"), "3000", port)
 		target = newInput(i18n.T("Service, seen from the target"), "localhost:3000", v.Target)
 	)
-	f.fields = []*input{name, host, portIn, target}
+	f.fields = []*input{name, host, portIn}
+	if v.IsSocks() {
+		f.info = i18n.T("Programs that use this proxy reach everything that the host can reach. Only your own computer can use its port.")
+		name.hint, portIn.hint = "proxy", "1080"
+	} else {
+		f.fields = append(f.fields, target)
+	}
 	var change team.Edit
 	f.read = func() func() (*edit.Plan, error) {
 		t := team.Tunnel{Name: strings.TrimSpace(name.value()), Host: strings.TrimSpace(host.value()), Target: strings.TrimSpace(target.value())}
@@ -249,13 +254,15 @@ func (m *model) shareTunnel(i int) tea.Cmd {
 func (m *model) sharedTunnel(i int) (t team.Tunnel, to team.Host, ofTeam bool, err error) {
 	s := m.survey.Settings[i]
 	t = team.Tunnel{Name: m.survey.Hosts[i].Name, Host: s.HostName}
-	if len(s.Forwards) == 1 && s.Forwards[0].Kind == sshconfig.LocalForward {
+	if len(s.Forwards) == 1 && s.Forwards[0].Kind != sshconfig.RemoteForward {
 		f := s.Forwards[0]
-		t.Target = f.Target
+		if t.Target = f.Target; f.Kind == sshconfig.DynamicForward {
+			t.Target = team.Socks
+		}
 		t.LocalPort, _ = strconv.Atoi(f.Listen[strings.LastIndexByte(f.Listen, ':')+1:])
 	}
 	if t.LocalPort == 0 || len(t.Check()) > 0 {
-		return t, to, false, errors.New(i18n.T("A list can only have tunnels that open one service of the target here (-L)."))
+		return t, to, false, errors.New(i18n.T("A list can only have tunnels that open one port on your own computer (-L or -D)."))
 	}
 	to = team.Host{Name: s.HostName, User: otherUser(s)}
 	err = setRoute(&to, s)

@@ -110,7 +110,11 @@ func (r teamRow) cells() []string {
 		return []string{j.Name, i18n.T("jump host"), j.Address, "", "", "", port(j.Port), strings.Join(j.Domains, ", ")}
 	}
 	if t := r.tunnel; t != nil {
-		return []string{t.Name, i18n.T("tunnel"), t.Target, t.Host, "", "", port(t.LocalPort), ""}
+		target := t.Target
+		if t.IsSocks() {
+			target = "SOCKS"
+		}
+		return []string{t.Name, i18n.T("tunnel"), target, t.Host, "", "", port(t.LocalPort), ""}
 	}
 	h := r.host
 	return []string{h.Name, i18n.T("host"), h.Address, h.Jump, strings.Join(h.Tags, ", "), h.User, port(h.Port), strings.Join(h.Aliases, ", ")}
@@ -154,7 +158,8 @@ func (m *model) teamCommand(name string) tea.Cmd {
 		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), items: []menuItem{
 			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, team.Host{}) }},
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
-			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil) }},
+			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil, team.Tunnel{}) }},
+			{label: i18n.T("SOCKS proxy"), run: func() tea.Cmd { return m.draftTunnel(nil, team.Tunnel{Target: team.Socks}) }},
 		}})
 	case "e", "enter":
 		if !selected {
@@ -164,7 +169,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 			return m.draftJump(j)
 		}
 		if t := m.teamRow(i).tunnel; t != nil {
-			return m.draftTunnel(t)
+			return m.draftTunnel(t, *t)
 		}
 		h := m.teamRow(i).host
 		return m.draftHost(h, *h)

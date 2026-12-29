@@ -304,6 +304,16 @@ func TestTunnelValues(t *testing.T) {
 	if text := all.RenderTunnels("a", nobody, noMachine); !regexp.MustCompile(`(?m)^  LocalForward localhost:8080 localhost:80$`).MatchString(text) {
 		t.Errorf("not only for this computer:\n%s", text)
 	}
+
+	proxy := good
+	if proxy.Target = "SOCKS"; len(proxy.Check()) > 0 {
+		t.Fatal(proxy.Check())
+	}
+	all.Tunnels[0] = proxy
+	got := resolve(t, config(t, "Host *\n  GatewayPorts yes\n", all.RenderTunnels("a", nobody, noMachine)), "web")
+	if got["dynamicforward"] != "[localhost]:8080" || got["localforward"] != "" || got["controlmaster"] != "false" {
+		t.Errorf("SOCKS proxy: %q, %q, %q", got["dynamicforward"], got["localforward"], got["controlmaster"])
+	}
 }
 
 func TestCheckTunnels(t *testing.T) {
