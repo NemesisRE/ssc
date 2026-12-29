@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Only the newest commit counts, but never cancel a release (workflow_call from a tag).
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   # renovate: datasource=github-releases depName=golangci/golangci-lint
