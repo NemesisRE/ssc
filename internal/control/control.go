@@ -253,7 +253,7 @@ func (m *Manager) SpawnTunnel(host string, s sshconfig.Settings) error {
 	options := append(m.Via(context.Background(), s), "-N", "-T",
 		"-o", "BatchMode=yes",
 		"-o", "ControlMaster=no",
-		"-o",
+		"-o", "ControlPath=none",
 		"-o", "ExitOnForwardFailure=yes")
 	c.cmd = m.command(context.Background(), host, options...)
 	c.cmd.Stderr = &c.stderr
