@@ -238,7 +238,7 @@ func (m *model) filterMenu() *menu {
 	for _, f := range m.fields() {
 		counts := map[string]int{}
 		var values []string
-		for i := range m.survey.Hosts {
+		for _, i := range m.hosts() {
 			for _, v := range f.values(i) {
 				if !containsFold(values, v) {
 					values = append(values, v)

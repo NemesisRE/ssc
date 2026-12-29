@@ -83,6 +83,7 @@ type model struct {
 	sort       string
 	descending bool
 	applies    [][]int // hosts of each pattern
+	repeats    []bool  // which hosts only repeat another one, for a tunnel
 	imports    imports
 	// exporting and exportTarget say what the selected hosts are for, see target.
 	exporting    bool
@@ -397,6 +398,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	// Keep the selected host selected, even if the list has changed.
 	keep, had := m.selectedHost()
 	m.survey = msg.survey
+	m.findRepeats()
 	if had {
 		m.selectHost(keep.Name)
 	}
@@ -846,7 +848,7 @@ func (m *model) findVisible(t tab) []int {
 		}
 		text := strings.ToLower(strings.Join(cells, "\n"))
 		if t == tabHosts {
-			if !m.passesFilter(i, fields) {
+			if m.repeats[i] || !m.passesFilter(i, fields) {
 				continue
 			}
 			more := slices.Concat(m.tagsOf(i), m.survey.Hosts[i].Aliases)

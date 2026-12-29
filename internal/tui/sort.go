@@ -84,7 +84,7 @@ func (m *model) pruneFilter() {
 	for key, wanted := range m.filter {
 		var values []string
 		if i := slices.IndexFunc(fields, func(f field) bool { return f.key == key }); i >= 0 {
-			for host := range m.survey.Hosts {
+			for _, host := range m.hosts() {
 				values = append(values, fields[i].values(host)...)
 			}
 		}
