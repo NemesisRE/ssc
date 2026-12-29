@@ -24,7 +24,7 @@ env:
   # renovate: datasource=go depName=golang.org/x/vuln
   GOVULNCHECK_VERSION: v1.11.0
   # renovate: datasource=github-releases depName=zellij-org/zellij
-  ZELLIJ_VERSION: v0.46.0
+  ZELLIJ_VERSION: v0.46.2
 
 jobs:
   lint:
