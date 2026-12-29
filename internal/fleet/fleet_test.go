@@ -296,11 +296,12 @@ func TestOutput(t *testing.T) {
 
 func TestReason(t *testing.T) {
 	for log, want := range map[string]string{
-		"packet.c:sshpkt_vfatal():1914 (pid=4048): Connection closed by 192.0.2.1 port 22\r\n":   "the host has closed the connection",
-		"ssh: connect to host 192.0.2.1 port 22: Connection timed out\n":                         "no answer",
-		"ssh: connect to host web01 port 22: No route to host\n":                                 "No route to host",
-		"Connection timed out during banner exchange\nConnection to 192.0.2.1 port 22 timed out": "no answer",
-		"@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.\n":  "the host key is not the known one, H compares them",
+		"packet.c:sshpkt_vfatal():1914 (pid=4048): Connection closed by 192.0.2.1 port 22\r\n":                  "the host has closed the connection",
+		"packet.c:sshpkt_vfatal():2085 (bin=/usr/bin/ssh, pid=2187): Connection reset by 192.0.2.1 port 22\r\n": "the host has closed the connection",
+		"ssh: connect to host 192.0.2.1 port 22: Connection timed out\n":                                        "no answer",
+		"ssh: connect to host web01 port 22: No route to host\n":                                                "No route to host",
+		"Connection timed out during banner exchange\nConnection to 192.0.2.1 port 22 timed out":                "no answer",
+		"@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.\n":                 "the host key is not the known one, H compares them",
 	} {
 		if got := reason(log); got != want {
 			t.Errorf("%q: %q", log, got)

@@ -270,7 +270,7 @@ func noWay(t Target, log, output string) bool {
 // the same text.
 var (
 	where  = regexp.MustCompile(`^ssh: connect to host \S+ port \d+: `)
-	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \(pid=\d+\): `)
+	prefix = regexp.MustCompile(`^\S*sshpkt_vfatal\S* \((?:bin=.*, )?pid=\d+\): `) // newer versions of ssh name the program
 	closed = regexp.MustCompile(`^(?:ssh_dispatch_run_fatal: )?Connection (?:closed|reset) by |^kex_exchange_identification: |closed by remote host`)
 	silent = regexp.MustCompile(`^Connection (?:to|with) .* timed out|^Connection timed out|Operation timed out$`)
 )
