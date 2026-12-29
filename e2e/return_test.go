@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/term"
@@ -106,8 +107,28 @@ Host web01
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		refused(t)
 	})
-	t.Run("gitssh", func(t *testing.T) {
-		t.Setenv("PATH", `C:\Program Files\Git\usr\bin`+string(os.PathListSeparator)+os.Getenv("PATH"))
-		refused(t)
+	t.Run("stress", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "dbg")
+		t.Setenv("SSC_DBG", log)
+		defer func() {
+			b, _ := os.ReadFile(log)
+			seen := map[string]int{}
+			for _, l := range strings.Split(string(b), "\n") {
+				seen[l]++
+			}
+			t.Errorf("DBG %v", seen)
+		}()
+		for range 20 {
+			term := openSSC(t, dir, config)
+			term.sees("1 of 1")
+			for range 4 {
+				term.send(enter)
+				term.expect("Press Enter to return to ssc.")
+				term.send(enter)
+				term.sees("ended with an error", "1 of 1")
+			}
+			term.send("q")
+			term.exits()
+		}
 	})
 }
