@@ -44,7 +44,9 @@ func (s *session) Run() error {
 	if s.ready != nil {
 		run = s.untilReady
 	}
+	dbg(s.out, "before")
 	err := run()
+	dbg(s.out, "after")
 	var exit *exec.ExitError
 	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
 		return nil
@@ -54,6 +56,7 @@ func (s *session) Run() error {
 	}
 	_, _ = fmt.Fprintf(s.out, "\n%s", i18n.T("Press Enter to return to ssc."))
 	_, _ = bufio.NewReader(s.cmd.Stdin).ReadString('\n')
+	dbg(s.out, "read")
 	return err
 }
 
