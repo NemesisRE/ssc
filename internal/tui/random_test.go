@@ -65,6 +65,9 @@ Host web[1-3].example.com *.example.net
 	for _, w := range english.FindAllString(string(texts), -1) {
 		words[strings.ToLower(w)] = true
 	}
+	for _, w := range english.FindAllString(own.path, -1) { // Windows has Users and Local in it
+		delete(words, strings.ToLower(w))
+	}
 	t.Cleanup(func() { i18n.Pseudo(false) })
 	for seed := range uint64(rounds) {
 		r := rand.New(rand.NewPCG(seed, 1))
