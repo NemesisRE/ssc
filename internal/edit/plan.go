@@ -455,47 +455,48 @@ func splitMore(more string) ([]string, error) {
 
 // DeleteHost plans to remove a host from all blocks that name it.
 func (e Editor) DeleteHost(ctx context.Context, h sshconfig.Host) (*Plan, error) {
+	if users := e.usersOf(h, nil); len(users) > 0 {
+		return nil, errors.New(i18n.Tf("%s is the jump host of %s", h.Name, strings.Join(users, ", ")))
+	}
+	return e.deleteHosts(ctx, []sshconfig.Host{h})
+}
+
+// usersOf lists the hosts behind a jump host, without those in gone.
+func (e Editor) usersOf(h sshconfig.Host, gone []sshconfig.Host) []string {
 	var users []string
 	for i, set := range e.Survey.Settings {
-		if o := e.Survey.Hosts[i]; o.Name != h.Name && slices.ContainsFunc(sshconfig.JumpHosts(set.ProxyJump), func(j string) bool { return containsFold(h.Names(), j) }) {
+		o := e.Survey.Hosts[i]
+		if o.Name == h.Name || slices.ContainsFunc(gone, func(g sshconfig.Host) bool { return g.Name == o.Name }) {
+			continue
+		}
+		if slices.ContainsFunc(sshconfig.JumpHosts(set.ProxyJump), func(j string) bool { return containsFold(h.Names(), j) }) {
 			users = append(users, o.Name)
 		}
 	}
-	if len(users) > 0 {
-		return nil, errors.New(i18n.Tf("%s is the jump host of %s", h.Name, strings.Join(users, ", ")))
-	}
-	p := &Plan{Names: h.Names()}
-	files := map[string][]sshconfig.Block{}
-	var order []string
-	for _, b := range e.Blocks(h) {
-		if files[b.File] == nil {
-			order = append(order, b.File)
-		}
-		files[b.File] = append(files[b.File], b)
-	}
-	for _, file := range order {
-		c, t, err := e.open(ctx, file)
-		if err != nil {
-			return nil, err
-		}
-		blocks := files[file]
-		slices.SortFunc(blocks, func(a, b sshconfig.Block) int { return b.Line - a.Line }) // from the end
-		for _, b := range blocks {
-			s, err := t.block(b.Line, b.Patterns)
-			if err != nil {
-				return nil, e.changed(file)
-			}
-			rest := slices.DeleteFunc(slices.Clone(b.Patterns), func(w string) bool { return sshconfig.IsName(w) && containsFold(h.Names(), w) })
-			if slices.ContainsFunc(rest, func(w string) bool { return !strings.HasPrefix(w, "!") }) {
-				t.setPatterns(s.start, rest)
-			} else {
-				t.deleteBlock(s)
+	return users
+}
+
+func (e Editor) deleteHosts(ctx context.Context, hosts []sshconfig.Host) (*Plan, error) {
+	p := &Plan{}
+	var blocks []sshconfig.Block
+	for _, h := range hosts {
+		p.Names = append(p.Names, h.Names()...)
+		for _, b := range e.Blocks(h) {
+			if !slices.ContainsFunc(blocks, func(o sshconfig.Block) bool { return o.File == b.File && o.Line == b.Line }) {
+				blocks = append(blocks, b)
 			}
 		}
-		c.after = t.bytes()
-		p.Changes = append(p.Changes, c)
 	}
-	return p, nil
+	err := e.changeBlocks(ctx, p, blocks, func(t *text, s span) {
+		_, words := sshconfig.SplitLine(t.lines[s.start])
+		rest := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return sshconfig.IsName(w) && containsFold(p.Names, w) })
+		if slices.ContainsFunc(rest, func(w string) bool { return !strings.HasPrefix(w, "!") }) {
+			t.setPatterns(s.start, rest)
+		} else {
+			t.deleteBlock(s)
+		}
+	})
+	return p, err
 }
 
 // NewPattern plans a new pattern.

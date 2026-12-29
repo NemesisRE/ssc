@@ -102,7 +102,12 @@ func (f *input) choose(msg tea.KeyPressMsg, name string) bool {
 // choiceText names a value, with a mark that also works without colours.
 func (f *input) choiceText(c int) string {
 	text := f.choices[c]
-	if text == "" {
+	switch {
+	case f.keeps && c == 0:
+		text = unchanged(f.hint)
+	case f.keeps && text == "":
+		text = i18n.T("not set")
+	case text == "":
 		if text = i18n.T("not set"); f.hint != "" {
 			text += " (" + f.hint + ")"
 		}

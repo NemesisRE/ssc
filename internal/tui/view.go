@@ -325,7 +325,7 @@ func (m *model) searchPieces() []piece {
 		if m.searchFor(m.tab).wrong {
 			count = i18n.T("expression not complete")
 		}
-		out = append(out, piece{text: "   " + count, style: dim})
+		out = append(out, piece{text: "   " + m.markedText() + count, style: dim})
 	}
 	return out
 }
@@ -434,10 +434,7 @@ func (m *model) headerZones() []zone {
 	}
 	var out []zone
 	l, t := m.layout(), m.table()
-	x := l.left + len(noMarker)
-	if m.hasDots() {
-		x = l.left + len(hostMarker)
-	}
+	x := l.left + ansi.StringWidth(m.beforeRow())
 	arrow := func(at, delta int) {
 		out = append(out, zone{y: l.head, from: x + at, to: x + at + 1, click: func() tea.Cmd { m.sideways(delta); return nil }})
 	}
@@ -580,14 +577,22 @@ func (m *model) readCells(t tab) [][]string {
 	return out
 }
 
+// beforeRow is the room in front of the columns, for the cursor, the dot and the box.
+func (m *model) beforeRow() string {
+	switch {
+	case m.marking():
+		return hostMarker + strings.Repeat(" ", lipgloss.Width(pickMark(true)))
+	case m.hasDots():
+		return hostMarker
+	}
+	return noMarker
+}
+
 func (m *model) renderList() []string {
 	width, height := m.listInner(), m.rowsHeight()
 	lines := make([]string, 0, height+1)
 	all, rows := m.cells(m.tab), m.visible(m.tab)
-	blank := noMarker
-	if m.hasDots() {
-		blank = hostMarker
-	}
+	blank := m.beforeRow()
 	t := m.table()
 	join := func(cells []string) string { return t.line(joinAll(cells, t.widths)) }
 	title := t.arrows(m.side[m.tab], join(m.header(m.tab)))
@@ -649,7 +654,7 @@ func (m *model) renderList() []string {
 func (m *model) renderRow(row int, cells []string, t table, current bool) string {
 	broken := m.tab == tabHosts && m.survey.Settings[row].Err != nil ||
 		m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error
-	picked := m.tab.picks() && m.imports.rows[row].picked
+	picked := m.tab.picks() && m.imports.rows[row].picked || m.marking() && m.marked[m.survey.Hosts[row].Name]
 
 	var columns strings.Builder
 	for i, c := range cells {
@@ -693,6 +698,14 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 		if current {
 			front = accent.Background(side.GetBackground()).Render(strings.TrimSpace(marker())) + look.Render(mark)
 		}
+	}
+	if m.marking() {
+		on := m.marked[m.survey.Hosts[row].Name]
+		look := pickLook(on)
+		if current {
+			look = onCursor(look)
+		}
+		front += look.Render(pickMark(on))
 	}
 	width := m.listInner() - ansi.StringWidth(end)
 	out := ansi.Truncate(front+t.line(columns.String()), width, "") // half of a wide letter may be too much
@@ -989,6 +1002,10 @@ func (m *model) buttons() strip {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	switch m.tab {
 	case tabHosts:
+		if rows, _ := m.markedHosts(); len(rows) > 0 { // the keys act on all of them
+			add(enter, i18n.Count(len(rows), "%d host selected", "%d hosts selected", len(rows)))
+			return s
+		}
 		add(enter, i18n.T("Connect"))
 	case tabBastions:
 		add(enter, map[bool]string{false: i18n.T("Connect"), true: i18n.T("Disconnect")}[m.isOpen(i)])

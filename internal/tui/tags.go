@@ -80,6 +80,10 @@ func (m *model) tagMenu() {
 		m.say(m.tagsErr, true)
 		return
 	}
+	if rows, hidden := m.markedHosts(); len(rows) > 0 {
+		m.openMenu(m.manyTags(rows, hidden))
+		return
+	}
 	names, list := m.survey.Hosts[host].Names(), m.ownTags(host)
 	create := func() { m.askTagText(names, "") }
 	d := &menu{title: i18n.Tf("Tags of %s", names[0])}

@@ -1,0 +1,410 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
+)
+
+// markedHosts returns the rows of the selected hosts that are on the screen, and the
+// number of those that search or filter hide. Nothing changes a host that is hidden.
+func (m *model) markedHosts() (rows []int, hidden int) {
+	if m.survey == nil || m.tab != tabHosts || len(m.marked) == 0 {
+		return nil, 0
+	}
+	for _, i := range m.visible(tabHosts) {
+		if m.marked[m.survey.Hosts[i].Name] {
+			rows = append(rows, i)
+		}
+	}
+	return rows, len(m.marked) - len(rows)
+}
+
+// marking reports whether the list of hosts has boxes. It has none before the first
+// selection, because most of the time only one host matters.
+func (m *model) marking() bool { return m.tab == tabHosts && len(m.marked) > 0 }
+
+func (m *model) markHost(row int) {
+	name := m.survey.Hosts[row].Name
+	if m.marked[name] {
+		delete(m.marked, name)
+		return
+	}
+	if m.marked == nil {
+		m.marked = map[string]bool{}
+	}
+	m.marked[name] = true
+}
+
+// markAll selects all hosts on the screen, or none of them if they all are.
+func (m *model) markAll() {
+	rows := m.visible(tabHosts)
+	marked, _ := m.markedHosts()
+	for _, i := range rows {
+		if len(marked) == len(rows) || !m.marked[m.survey.Hosts[i].Name] {
+			m.markHost(i)
+		}
+	}
+}
+
+// keepMarks forgets the selected hosts that are gone.
+func (m *model) keepMarks() {
+	if len(m.marked) == 0 {
+		return
+	}
+	left := map[string]bool{}
+	for _, i := range m.hosts() {
+		if name := m.survey.Hosts[i].Name; m.marked[name] {
+			left[name] = true
+		}
+	}
+	m.marked = left
+}
+
+// markedText is the number of selected hosts, for the line of the search.
+func (m *model) markedText() string {
+	if !m.marking() {
+		return ""
+	}
+	rows, hidden := m.markedHosts()
+	text := i18n.Tf("%d selected", len(rows)+hidden)
+	if hidden > 0 {
+		text += ", " + i18n.Tf("%d of them hidden", hidden)
+	}
+	return text + "   "
+}
+
+// markedMenu is what Enter offers for the selected hosts.
+func (m *model) markedMenu(rows []int) *menu {
+	d := &menu{title: i18n.Count(len(rows), "%d host selected", "%d hosts selected", len(rows)), enter: i18n.T("run")}
+	for _, a := range m.actions() {
+		if a.many {
+			d.items = append(d.items, m.actionItem(a))
+		}
+	}
+	d.items = append(d.items, menuItem{label: i18n.T("clear the selection"), run: func() tea.Cmd { m.marked = nil; return nil }})
+	return d
+}
+
+func (m *model) hostsAt(rows []int) (out []sshconfig.Host) {
+	for _, i := range rows {
+		out = append(out, m.survey.Hosts[i])
+	}
+	return out
+}
+
+// common returns the value that all hosts have, or says that they differ.
+func common(rows []int, value func(row int) string) string {
+	first := value(rows[0])
+	for _, i := range rows[1:] {
+		if value(i) != first {
+			return i18n.T("different")
+		}
+	}
+	return first
+}
+
+// unchanged is the hint of a field for several hosts.
+func unchanged(value string) string {
+	if value == "" {
+		return i18n.T("unchanged")
+	}
+	return i18n.Tf("unchanged (%s)", value)
+}
+
+// manyForm changes the settings of several hosts that can sensibly be the same.
+func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
+	hosts, e := m.hostsAt(rows), m.editor()
+	info := i18n.T("Only the fields that you fill in are changed. Backspace in an empty field removes the value, so that your patterns provide it.")
+	if hidden > 0 {
+		info += " " + stayText(hidden)
+	}
+	f := &form{title: i18n.Count(len(rows), "Edit %d host", "Edit %d hosts", len(rows)), info: info, step: true}
+	add := func(label, value string) {
+		in := newInput(label, unchanged(value), "")
+		in.removes = true
+		f.fields = append(f.fields, in)
+	}
+	settings := func(i int) sshconfig.Settings { return m.survey.Settings[i] }
+	keys := []string{"ProxyJump", "User", "Port", "IdentityFile"}
+	add(i18n.T("Jump host"), common(rows, func(i int) string { return jumpLabel(settings(i)) }))
+	add(i18n.T("User"), common(rows, func(i int) string { return settings(i).User }))
+	add(i18n.T("Port"), common(rows, func(i int) string { return settings(i).Port }))
+	add(i18n.T("Key file"), common(rows, func(i int) string {
+		for _, b := range e.Blocks(m.survey.Hosts[i])[:min(1, len(e.Blocks(m.survey.Hosts[i])))] {
+			for _, o := range b.Options {
+				if strings.EqualFold(o.Key, "IdentityFile") {
+					return o.Value
+				}
+			}
+		}
+		return "" // the names that ssh tries by itself say nothing
+	}))
+	for _, in := range newSwitches("", nil).inputs {
+		in.hint = common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
+		in.choices, in.keeps = append([]string{""}, in.choices...), true
+		keys, f.fields = append(keys, in.label), append(f.fields, in)
+	}
+
+	read := func() []edit.Setting {
+		var changes []edit.Setting
+		for i, in := range f.fields {
+			value := strings.TrimSpace(in.value())
+			if in.choices != nil {
+				value = in.choices[in.chosen]
+			}
+			if in.removed || value != "" || in.choices != nil && in.chosen > 0 {
+				changes = append(changes, edit.Setting{Key: keys[i], Value: value})
+			}
+		}
+		return changes
+	}
+	f.read = func() func() (*edit.Plan, error) {
+		changes := read()
+		return func() (*edit.Plan, error) {
+			if len(changes) == 0 {
+				return nil, errNothing
+			}
+			p, skipped, err := e.EditHosts(m.ctx, hosts, changes)
+			if err == nil {
+				err = whyNothing(p, skipped)
+			}
+			return p, err
+		}
+	}
+	here := &menu{title: f.title, open: func() tea.Cmd { return m.openForm(f) }}
+	f.then = func() tea.Cmd {
+		p, skipped, err := e.EditHosts(m.ctx, hosts, read())
+		n := len(hosts) - len(skipped)
+		cmd := m.confirmMany(i18n.Count(n, "Change %d host?", "Change %d hosts?", n), i18n.T("Save"), p, skipped, hidden, err, func() string {
+			return i18n.Count(n, "%d host saved", "%d hosts saved", n)
+		})
+		if m.menu != nil {
+			m.menu.back = here
+		}
+		return cmd
+	}
+	return m.openForm(f)
+}
+
+var errNothing = i18n.Error("There is nothing to change yet.")
+
+// stayText says what happens to selected hosts that are not on the screen.
+func stayText(hidden int) string {
+	return i18n.Count(hidden, "%d selected host is hidden by search or filter and stays as it is.", "%d selected hosts are hidden by search or filter and stay as they are.", hidden)
+}
+
+// confirmMany is the question before a change of several hosts, with everything that it
+// leaves out.
+func (m *model) confirmMany(title, yes string, p *edit.Plan, skipped []edit.Skipped, hidden int, err error, saved func() string) tea.Cmd {
+	if err == nil {
+		err = whyNothing(p, skipped)
+	}
+	cmd := m.confirm(title, yes, p, err, saved)
+	if err != nil {
+		return cmd
+	}
+	var notes []menuItem
+	if hidden > 0 {
+		notes = append(notes, menuItem{label: stayText(hidden), heading: true})
+	}
+	if len(skipped) > 0 {
+		notes = append(notes, menuItem{label: i18n.T("These stay as they are:"), heading: true})
+		for _, line := range skippedLines(skipped) {
+			notes = append(notes, menuItem{label: "  " + sshconfig.Clean(line), heading: true})
+		}
+	}
+	if len(notes) > 0 {
+		m.menu.items = slices.Insert(m.menu.items, 3, append(notes, menuItem{heading: true})...)
+	}
+	return cmd
+}
+
+// whyNothing explains a plan without a change.
+func whyNothing(p *edit.Plan, skipped []edit.Skipped) error {
+	switch {
+	case len(p.Changes) > 0:
+		return nil
+	case len(skipped) > 0:
+		return errors.New(skipped[0].Name + ": " + skipped[0].Why)
+	}
+	return errNothing
+}
+
+// skippedLines groups the hosts by the reason, which is often the same for many.
+func skippedLines(skipped []edit.Skipped) []string {
+	const width = 56 // fits into a question
+	var reasons, out []string
+	for _, s := range skipped {
+		if !slices.Contains(reasons, s.Why) {
+			reasons = append(reasons, s.Why)
+		}
+	}
+	for _, why := range reasons {
+		out = append(out, oneLine(why))
+		line := ""
+		for _, s := range skipped {
+			switch {
+			case s.Why != why:
+				continue
+			case line != "" && len(line)+len(s.Name) > width:
+				out, line = append(out, "  "+line+","), s.Name
+			case line != "":
+				line += ", " + s.Name
+			default:
+				line = s.Name
+			}
+		}
+		out = append(out, "  "+line)
+	}
+	return out
+}
+
+func (m *model) askDeleteHosts(rows []int, hidden int) tea.Cmd {
+	hosts := m.hostsAt(rows)
+	p, skipped, err := m.editor().DeleteHosts(m.ctx, hosts)
+	n := len(hosts) - len(skipped)
+	return m.confirmMany(i18n.Count(n, "Really delete %d host?", "Really delete %d hosts?", n), i18n.T("Delete"), p, skipped, hidden, err, func() string {
+		var gone []tags.Entry
+		for _, h := range hosts {
+			left := slices.ContainsFunc(skipped, func(s edit.Skipped) bool { return s.Name == h.Name })
+			if !left && m.tags != nil && len(m.tags.Get(h.Names())) > 0 {
+				gone = append(gone, tags.Entry{Names: h.Names()})
+			}
+		}
+		if len(gone) > 0 {
+			if err := m.tags.SetAll(gone); err != nil {
+				return i18n.Tf("The tags could not be saved: %v", err)
+			}
+		}
+		return i18n.Count(n, "%d host deleted", "%d hosts deleted", n)
+	})
+}
+
+// manyTags lists the tags of several hosts, with the number of those that have it. Enter
+// gives a tag to all of them.
+func (m *model) manyTags(rows []int, hidden int) *menu {
+	hosts := m.hostsAt(rows)
+	var list []string
+	have := map[string]int{}
+	for _, i := range rows {
+		for _, t := range m.ownTags(i) {
+			if !containsFold(list, t) {
+				list = append(list, t)
+			}
+			have[strings.ToLower(t)]++
+		}
+	}
+	slices.SortFunc(list, natural.Compare)
+	d := &menu{title: i18n.Count(len(rows), "Tags of %d host", "Tags of %d hosts", len(rows)), enter: i18n.T("set for all")}
+	create := func() {
+		var all []string // those that nobody needs any more
+		for _, t := range list {
+			if have[strings.ToLower(t)] == len(rows) {
+				all = append(all, t)
+			}
+		}
+		m.prompt = newPrompt(i18n.Count(len(rows), "Tag for %d host:", "Tag for %d hosts:", len(rows)), "", m.suggestTags(all), func(text string) tea.Cmd {
+			m.tagHosts(hosts, strings.TrimSpace(text), false)
+			return nil
+		})
+	}
+	d.keys = []menuKey{{key: 'n', text: i18n.T("new tag"), run: func(int) { create() }}}
+	if len(list) == 0 {
+		d.items = []menuItem{{label: i18n.T("No tags yet"), run: func() tea.Cmd { create(); return nil }}}
+		d.same = 'n'
+	} else {
+		d.keys = append(d.keys, menuKey{key: 'D', text: i18n.T("delete"), can: func(i int) bool { return i < len(list) }, run: func(i int) {
+			var entries []tags.Entry
+			for _, h := range hosts {
+				entries = append(entries, tags.Entry{Names: h.Names(), Tags: tags.Remove(m.tags.Get(h.Names()), list[i])})
+			}
+			m.saveAllTags(hosts, entries, i18n.Tf("Tag %s removed", list[i]))
+		}})
+	}
+	for _, t := range list {
+		label := t + " (" + i18n.Tf("%d of %d", have[strings.ToLower(t)], len(rows)) + ")"
+		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { m.tagHosts(hosts, t, false); return nil }})
+	}
+	if hidden > 0 {
+		d.items = append(d.items, menuItem{label: stayText(hidden), heading: true})
+	}
+	return d
+}
+
+// tagHosts gives a tag to several hosts. It asks once before it replaces others that
+// exclude the new one.
+func (m *model) tagHosts(hosts []sshconfig.Host, text string, replace bool) {
+	var entries []tags.Entry
+	var fixed, others []string
+	conflicts := 0
+	for _, h := range hosts {
+		if m.teamConflict(h.Names(), text) != "" {
+			fixed = append(fixed, h.Name)
+			continue
+		}
+		list, err := tags.Add(m.tags.Get(h.Names()), text, replace)
+		var conflict *tags.ConflictError
+		switch {
+		case errors.As(err, &conflict):
+			conflicts++
+			if !containsFold(others, conflict.Old) {
+				others = append(others, conflict.Old)
+			}
+		case err != nil: // the same for every host
+			m.prompt.err = i18n.T("A tag is Name, Group:Name or Group::Value, without a comma")
+			return
+		}
+		entries = append(entries, tags.Entry{Names: h.Names(), Tags: list})
+	}
+	m.prompt = nil
+	if conflicts > 0 {
+		old := strings.Join(others, ", ")
+		m.openMenu(&menu{
+			title: i18n.Tf("Conflict: %s and %s exclude each other", text, old), dialog: true,
+			items: []menuItem{
+				cancelItem(),
+				{label: i18n.Count(conflicts, "Replace %[2]s with %[3]s for %[1]d host", "Replace %[2]s with %[3]s for %[1]d hosts", conflicts, old, text), run: func() tea.Cmd {
+					m.tagHosts(hosts, text, true)
+					return nil
+				}},
+			},
+		})
+		return
+	}
+	done := i18n.Tf("Tag %s set", text)
+	if len(fixed) > 0 {
+		done += ", " + i18n.Tf("a list decides for %s", strings.Join(fixed, ", "))
+	}
+	m.saveAllTags(hosts, entries, done)
+}
+
+func (m *model) saveAllTags(hosts []sshconfig.Host, entries []tags.Entry, done string) {
+	keep, had := m.selectedHost()
+	at := 0
+	if m.menu != nil {
+		at = m.menu.cursor
+	}
+	if err := m.tags.SetAll(entries); err != nil {
+		m.say(i18n.Tf("The tags could not be saved: %v", err), true)
+		return
+	}
+	if had {
+		m.selectHost(keep.Name)
+	}
+	m.clamp()
+	// The filter may hide some of them now. A menu for the others would mislead.
+	if rows, hidden := m.markedHosts(); len(rows) == len(hosts) {
+		m.openMenu(m.manyTags(rows, hidden))
+		m.menu.cursor = min(at, len(m.menu.items)-1)
+	}
+	m.say(done, false)
+}

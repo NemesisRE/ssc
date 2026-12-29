@@ -35,6 +35,12 @@ func (m *model) editCommand(name string) tea.Cmd {
 			m.askTunnelKind("")
 		}
 	case "e", "D":
+		if rows, hidden := m.markedHosts(); len(rows) > 0 {
+			if name == "D" {
+				return m.askDeleteHosts(rows, hidden)
+			}
+			return m.manyForm(rows, hidden)
+		}
 		i, ok := m.selected()
 		if !ok {
 			return nil

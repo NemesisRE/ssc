@@ -52,6 +52,11 @@ type input struct {
 	choices []string // fixed values instead of a text, the first is "not set"
 	chosen  int
 	note    string // explains the field while it is selected
+
+	// In a form for several hosts an empty field changes nothing.
+	removes bool // Backspace in the empty field removes the value from all of them
+	removed bool
+	keeps   bool // the first of the choices is "unchanged"
 }
 
 func newInput(label, hint, value string) *input {
@@ -78,6 +83,7 @@ func (f *input) insert(s string) {
 		return
 	}
 	r := []rune(s)
+	f.removed = f.removed && len(r) == 0
 	f.text = slices.Insert(f.text, f.pos, r...)
 	f.pos += len(r)
 }
@@ -96,6 +102,10 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 		name = "backspace"
 	case msg.Code == tea.KeyDelete:
 		name = "delete"
+	}
+	if f.removes && len(f.text) == 0 && (name == "backspace" || name == "delete") {
+		f.removed = !f.removed
+		return true
 	}
 	switch name {
 	case "left":
@@ -360,6 +370,13 @@ func (m *model) formLines() (lines []string, at []int) {
 }
 
 func (f *input) render(focus bool, width int) string {
+	if f.removed {
+		text := " "
+		if !focus {
+			text = ""
+		}
+		return selected.Render(text) + strong.Render(ansi.Truncate(i18n.T("remove the value"), width-1, "…"))
+	}
 	if !focus {
 		if len(f.text) == 0 {
 			return faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
