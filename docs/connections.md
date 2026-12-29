@@ -25,6 +25,8 @@ sessions on the jump host itself at the same time. Some things are different:
 - Keys work from a file or from the SSH agent. Certificates and keys on a security
   token work only through the agent, and Kerberos does not work.
 - The jump host has to be reached directly, not through another one.
+- Leave `ControlPath` out of your config on Windows: `ssh` then hangs as soon as it
+  connects. ssc switches it off for its own sessions.
 - The jump host limits how many sessions one login can have, usually to 10
   (`MaxSessions`). Sessions on hosts behind it do not count. If there is no room, `ssh`
   logs in again.

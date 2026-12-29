@@ -74,6 +74,12 @@ func options(ctx context.Context, program, self string, args []string) (extra, v
 	if !call.proxy {
 		extra = append(m.Via(ctx, sshconfig.Settings{ProxyJump: o.First("proxyjump")}), m.Share(ctx, o)...)
 	}
+	path := o.First("controlpath")
+	if m.Children && path != "" && path != "none" {
+		// The ssh of Windows takes any ControlPath for a shared connection, without looking,
+		// and then waits forever.
+		extra = append(extra, "-o", "ControlPath=none")
+	}
 	if o.First("permitlocalcommand") == "yes" && o.First("localcommand") != "" && o.First("localcommand") != "none" {
 		return extra, nil // the user's own command matters more
 	}
@@ -86,7 +92,7 @@ func options(ctx context.Context, program, self string, args []string) (extra, v
 		return extra, nil
 	}
 	host := hostOf(call.host)
-	if path := o.First("controlpath"); path != "" && path != "none" && m.Alive(ctx, call.host, path) {
+	if path != "" && path != "none" && m.Alive(ctx, call.host, path) {
 		// Over a connection that is open already, ssh runs no LocalCommand.
 		record(config, host)
 		return extra, nil

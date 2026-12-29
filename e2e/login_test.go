@@ -5,14 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
-
-	"github.com/charmbracelet/x/ansi"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -90,9 +86,6 @@ Host service
   Port %d
   ProxyJump gate
   LocalForward %d %s
-Host plain
-  Port %d
-  ControlPath "%s/cm-%%C"
 Host web01
   Port %d
   ProxyJump gate
@@ -103,12 +96,10 @@ Host *
   IdentitiesOnly yes
   UserKnownHostsFile "%s"
   StrictHostKeyChecking yes
-`, gate, filepath.ToSlash(dir), target, local, service.Addr(), target, filepath.ToSlash(dir), target, filepath.ToSlash(id), filepath.ToSlash(known)))
+`, gate, filepath.ToSlash(dir), target, local, service.Addr(), target, filepath.ToSlash(id), filepath.ToSlash(known)))
 
-	dbgFile := filepath.Join(dir, "dbg")
-	t.Setenv("SSC_DBG", dbgFile)
 	term := openSSC(t, dir, config)
-	term.sees("4 of 4")
+	term.sees("3 of 3")
 	term.send("2")
 	term.sees("○ disconnected")
 	term.send(enter)
@@ -116,25 +107,25 @@ Host *
 	term.send("123456" + enter)
 	term.sees("gate connected, further connections need no new login")
 
-	for _, extra := range [][]string{{"gate"}, {"-T", "gate"}, {"gate", "command"}, {"plain"}, {"-o", "ControlPath=none", "plain"}, {"-o", "ControlPath=C:/none/x", "plain"}} {
-		_ = os.Remove(dbgFile)
-		cmd := ssc(t, dir, config)
-		cmd.Args = append(append(cmd.Args[:1], "ssh", "-v", "-F", config), extra...)
-		x := open(t, cmd)
-		ok := false
-		for i := 0; i < 60 && !ok; i++ {
-			time.Sleep(100 * time.Millisecond)
-			x.mu.Lock()
-			ok = strings.Contains(ansi.Strip(x.out.String()), "[target-reached]")
-			x.mu.Unlock()
-		}
-		x.mu.Lock()
-		out := ansi.Strip(x.out.String())
-		x.mu.Unlock()
-		b, _ := os.ReadFile(dbgFile)
-		t.Logf("VARIANT %q %v\n%s\nOUT %s", extra, ok, b, out[max(0, len(out)-900):])
+	// Two sessions on the jump host itself at the same time, one of them without the
+	// interface.
+	term.send("1", "sgate")
+	term.sees("s gate")
+	term.send(enter, enter)
+	term.expect("[target-reached]")
+	cmd := ssc(t, dir, config)
+	cmd.Args = append(cmd.Args[:1], "ssh", "-F", config, "gate")
+	second := open(t, cmd)
+	second.expect("[target-reached]")
+	second.send("second" + enter)
+	second.expect("[got second]")
+	if err := second.ends(); err == nil || !strings.Contains(err.Error(), "3") {
+		t.Errorf("the session ended with %v, want code 3", err)
 	}
-	t.Fatal("done")
+	term.send("first" + enter)
+	term.sees("Connection to gate closed.", "3 of 3")
+	term.esc()
+
 	term.send("1", "sweb")
 	term.sees("1 of 3")
 	term.send(enter, enter)
