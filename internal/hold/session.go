@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -85,7 +87,10 @@ func (s *Server) room() error {
 
 // serve is the server for one ssh.
 func (s *Server) serve(conn net.Conn) {
+	dbg("serve")
 	down, channels, requests, err := ssh.NewServerConn(conn, s.config)
+	dbg("conn %v", err)
+	defer dbg("served")
 	if err != nil {
 		return
 	}
@@ -134,6 +139,14 @@ func (s *Server) lendAgents(channels <-chan ssh.NewChannel) {
 	}
 }
 
+func dbg(f string, a ...any) {
+	if p := os.Getenv("SSC_DBG"); p != "" {
+		w, _ := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		_, _ = fmt.Fprintf(w, time.Now().Format("05.000 ")+f+"\n", a...)
+		_ = w.Close()
+	}
+}
+
 type opener interface {
 	OpenChannel(name string, data []byte) (ssh.Channel, <-chan *ssh.Request, error)
 }
@@ -141,6 +154,7 @@ type opener interface {
 // handOn opens the same channel on the other side and connects both. lends is called
 // when a session wants to lend its agent.
 func handOn(c ssh.NewChannel, other opener, lends func()) {
+	dbg("open %s", c.ChannelType())
 	to, answers, err := other.OpenChannel(c.ChannelType(), c.ExtraData())
 	if err != nil {
 		reason, text := ssh.ConnectionFailed, err.Error()
@@ -150,7 +164,9 @@ func handOn(c ssh.NewChannel, other opener, lends func()) {
 		_ = c.Reject(reason, text)
 		return
 	}
+	dbg("opened")
 	from, requests, err := c.Accept()
+	dbg("accepted %v", err)
 	if err != nil {
 		_ = to.Close()
 		return
@@ -187,7 +203,9 @@ func pass(to, from ssh.Channel, requests <-chan *ssh.Request, started chan struc
 		if r.Type == "auth-agent-req@openssh.com" {
 			lends()
 		}
+		dbg("request %s", r.Type)
 		ok, err := to.SendRequest(r.Type, r.WantReply, r.Payload)
+		dbg("reply %v %v", ok, err)
 		if r.WantReply {
 			_ = r.Reply(ok && err == nil, nil)
 		}
