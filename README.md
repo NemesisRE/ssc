@@ -70,6 +70,8 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   takes the change back if `ssh` reports an error or other hosts change unexpectedly.
 - **Import and export:** from `known_hosts`, the hosts file and Ansible inventories, to a
   file or a shared list.
+- **Zellij and tmux:** use ssc in a pane of Zellij, also with the mouse, or run either of
+  them on your servers. Automatic tests cover both.
 - **Keyboard or mouse:** search, tags, filters, Vim keys and themes, in English and German.
 
 ## Install
