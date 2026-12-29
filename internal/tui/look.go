@@ -26,7 +26,7 @@ type layout struct {
 func (m *model) layout() layout {
 	l := layout{below: 1}
 	roomy := m.height >= 26 // a low window needs its lines for the list
-	filtered := len(m.filter) > 0 && m.survey != nil
+	filtered := m.filtered()
 	switch {
 	case draw.Style == theme.Frames && m.height >= 14:
 		// A low window has no room for frames everywhere.
@@ -155,7 +155,7 @@ func (m *model) searchButtons() [][]draw.Piece {
 			{Text: string(key), Style: draw.Accent, Key: char(key)}, {Text: " " + draw.Icon(symbol) + text, Style: draw.Base, Key: char(key)},
 		})
 	}
-	if m.tab == tabHosts {
+	if m.tab.marks() {
 		button('f', draw.IconFilter, i18n.T("Filter"))
 	}
 	if m.editable() {

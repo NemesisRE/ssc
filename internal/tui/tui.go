@@ -17,6 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/archive"
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
@@ -51,6 +52,8 @@ const (
 	tabExport
 	tabList
 	tabKeys
+	tabCleanup
+	tabArchive
 	tabMessages
 	tabCount
 )
@@ -86,10 +89,13 @@ type model struct {
 	// sort is the key of the column that sorts the hosts, empty for the name.
 	sort       string
 	descending bool
-	applies    [][]int         // hosts of each pattern
-	marked     map[string]bool // names of the selected hosts
-	repeats    []bool          // which hosts only repeat another one, for a tunnel
-	imports    imports
+	// filters, orders and marks are the same for the other views that have them.
+	filters map[tab]map[string][]string
+	orders  map[tab]state.Order
+	marks   map[tab]map[string]bool
+	applies [][]int // hosts of each pattern
+	repeats []bool  // which hosts only repeat another one, for a tunnel
+	imports imports
 	// exporting and exportTarget say what the selected hosts are for, see target.
 	exporting    bool
 	exportTarget string
@@ -97,6 +103,8 @@ type model struct {
 	reach        reachState
 	keys         keyState
 	lists        listState
+	cleanup      cleanup
+	archive      archived
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
@@ -167,6 +175,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	defer m.control.Close()
 	if file, err := tags.DefaultPath(); err == nil {
 		m.openTags(file)
+	}
+	if file, err := archive.DefaultPath(); err == nil {
+		m.archive.path = file
 	}
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
@@ -287,6 +298,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case keysMsg:
 		m.gotKeys(msg)
+	case sameKeysMsg:
+		m.gotSameKeys(msg)
 	case identitiesMsg:
 		m.gotIdentities(msg)
 	case whyMsg:
@@ -387,8 +400,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	defer func() {
-		if m.tab == tabKeys {
+		switch m.tab {
+		case tabKeys:
 			cmd = tea.Batch(cmd, m.readAllKeys())
+		case tabCleanup:
+			cmd = tea.Batch(cmd, m.readSameKeys())
 		}
 	}()
 	if msg.err != nil {
@@ -404,21 +420,27 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	}
 	// Keep the selected host selected, even if the list has changed.
 	keep, had := m.selectedHost()
-	m.survey = msg.survey
+	suspect := m.suspectKey()
+	m.survey, m.cleanup.rows = msg.survey, nil // the rows are places in the old one
 	m.findRepeats()
-	m.keepMarks()
+	m.keepMarks(tabHosts, m.hosts())
 	if had {
 		m.selectHost(keep.Name)
 	}
 	m.combineLists()
 	m.findApplies()
 	m.readConnections()
+	m.openArchive()
+	m.readRecords()
+	m.keepOn(tabCleanup, suspect)
 	m.clamp()
 	switch n := len(m.survey.Problems); {
 	case m.tagsErr != "":
 		m.say(m.tagsErr, true)
 	case m.settingsErr != "":
 		m.say(m.settingsErr, true)
+	case m.archive.err != "":
+		m.say(m.archive.err, true)
 	case n > 0:
 		m.say(i18n.Count(n, "%d problem in your SSH config, details with 0", "%d problems in your SSH config, details with 0", n), true)
 	case msg.reload:
@@ -493,12 +515,12 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.enter()
 	case "esc":
+		if !m.searching && m.query == "" && m.marking() {
+			m.clearMarks()
+			return nil
+		}
 		if !m.searching && m.query == "" && !m.tab.permanent() {
 			return m.show(m.back)
-		}
-		if !m.searching && m.query == "" && m.marking() {
-			m.marked = nil
-			return nil
 		}
 		m.searching = false
 		m.keepRow(func() { m.setQuery("") })
@@ -525,6 +547,10 @@ func (m *model) command(name string) tea.Cmd {
 		cmd := m.show(tabExport)
 		m.askTarget()
 		return cmd
+	case "Z":
+		return m.show(tabCleanup)
+	case "R":
+		return m.show(tabArchive)
 	case "k":
 		m.move(-1)
 	case "j":
@@ -568,7 +594,7 @@ func (m *model) command(name string) tea.Cmd {
 	case "a":
 		switch {
 		case m.survey == nil:
-		case m.tab == tabHosts:
+		case m.tab.marks():
 			m.markAll()
 		case m.tab.picks():
 			return m.importCommand(name)
@@ -635,6 +661,10 @@ func (m *model) command(name string) tea.Cmd {
 			return m.listCommand(name)
 		case m.tab == tabKeys && name == "D":
 			return m.askRemoveKeys()
+		case m.tab == tabCleanup, m.tab == tabArchive:
+			if name == "D" {
+				return m.cleanupCommand(name)
+			}
 		default:
 			return m.editCommand(name)
 		}
@@ -643,6 +673,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
+		case m.tab == tabCleanup, m.tab == tabArchive:
+			return m.cleanupCommand(name)
 		case m.tab.picks():
 			return m.importCommand(name)
 		case m.tab == tabList:
@@ -666,8 +698,13 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "P":
 		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
 	case "space":
+		m.markSelected()
+	case "x":
+		if rows, hidden := m.markedHosts(); len(rows) > 0 {
+			return m.askArchive(rows, hidden)
+		}
 		if i, ok := m.selected(); ok {
-			m.markHost(i)
+			return m.askArchive([]int{i}, 0)
 		}
 	case "t":
 		m.tagMenu()
@@ -681,7 +718,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "f":
 		m.openMenu(m.filterMenu())
 	case "F":
-		m.keepRow(func() { m.filter = map[string][]string{} })
+		m.clearFilter()
 	case "o":
 		m.openMenu(m.sortMenu())
 	}
@@ -711,6 +748,8 @@ func (m *model) enter() tea.Cmd {
 		return m.endConnection()
 	case tabList:
 		return m.listCommand("enter")
+	case tabCleanup, tabArchive:
+		return m.cleanupCommand("enter")
 	case tabMessages:
 		return m.messages()[i].run()
 	}
@@ -754,9 +793,9 @@ func (m *model) click(x, y int) tea.Cmd {
 	if m.tab.picks() { // a click selects, but never creates
 		return m.importCommand("space")
 	}
-	if from := m.layout().left + len(hostMarker); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
+	if from := m.layout().left + len(m.beforeRow()) - lipgloss.Width(pickMark(true)); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
 		m.lastClickRow = -1
-		m.markHost(m.visible(tabHosts)[row])
+		m.markRow(m.visible(m.tab)[row])
 		return nil
 	}
 	if again {
@@ -790,7 +829,10 @@ func (m *model) rightClick(x, y int) {
 }
 
 // permanent reports whether a view is more than a short visit, which Esc ends.
-func (t tab) permanent() bool { return !t.picks() && t != tabList && t != tabKeys && t != tabShared }
+func (t tab) permanent() bool { return t < tabShared || t == tabMessages }
+
+// marks reports whether several rows of a view can be selected for a change.
+func (t tab) marks() bool { return t == tabHosts || t == tabCleanup || t == tabArchive }
 
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }
@@ -826,8 +868,11 @@ func (m *model) show(t tab) tea.Cmd {
 	if t.picks() {
 		return m.pickFor(t == tabExport, m.exportTarget)
 	}
-	if t == tabKeys {
+	switch t {
+	case tabKeys:
 		return m.readAllKeys()
+	case tabCleanup:
+		return m.readSameKeys()
 	}
 	return nil
 }
@@ -877,12 +922,13 @@ func (m *model) findVisible(t tab) []int {
 	var texts []search.Row // of the others
 	find := m.searchFor(t)
 	var fields []field
-	if len(m.filter) > 0 {
-		fields = m.fields()
+	wanted := m.filterOf(t)
+	if len(wanted) > 0 {
+		fields = m.fieldsOf(t)
 	}
 	all := m.cells(t)
 	for i, cells := range all {
-		if t == tabHosts && (m.repeats[i] || !m.passesFilter(i, fields)) {
+		if t.marks() && (m.isHidden(t, i) || !passesFilter(i, wanted, fields)) {
 			continue
 		}
 		text := m.searched(t, i, cells)
@@ -902,8 +948,8 @@ func (m *model) findVisible(t tab) []int {
 			}
 		}
 	}
-	if t == tabHosts {
-		m.sortHosts(out, all)
+	if t.marks() {
+		m.sortRows(t, out, all)
 	}
 	return out
 }

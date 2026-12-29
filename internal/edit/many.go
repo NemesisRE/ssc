@@ -80,7 +80,7 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 			blocks = append(blocks, b)
 		}
 	}
-	err := e.changeBlocks(ctx, p, blocks, func(t *text, s span) {
+	err := e.changeBlocks(ctx, p, blocks, func(_ string, t *text, s span) {
 		for _, o := range settings {
 			s = t.set(s, o.Key, o.Value)
 		}
@@ -91,6 +91,13 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 
 // DeleteHosts plans to remove several hosts.
 func (e Editor) DeleteHosts(ctx context.Context, hosts []sshconfig.Host) (*Plan, []Skipped, error) {
+	hosts, skipped := e.removable(ctx, hosts)
+	p, err := e.deleteHosts(ctx, hosts, nil)
+	return p, skipped, err
+}
+
+// removable leaves out the hosts that have to stay.
+func (e Editor) removable(ctx context.Context, hosts []sshconfig.Host) ([]sshconfig.Host, []Skipped) {
 	hosts, skipped := e.editable(ctx, hosts, e.Blocks)
 	for {
 		n := len(hosts)
@@ -105,8 +112,7 @@ func (e Editor) DeleteHosts(ctx context.Context, hosts []sshconfig.Host) (*Plan,
 			break
 		}
 	}
-	p, err := e.deleteHosts(ctx, hosts)
-	return p, skipped, err
+	return hosts, skipped
 }
 
 // editable leaves out the hosts with a block that ssc must not change.
@@ -139,7 +145,7 @@ func (e Editor) editable(ctx context.Context, hosts []sshconfig.Host, blocks fun
 
 // changeBlocks runs do for each block, the last one in a file first, so that the lines of the
 // others stay where they are. Only files that are different afterwards become part of the plan.
-func (e Editor) changeBlocks(ctx context.Context, p *Plan, blocks []sshconfig.Block, do func(*text, span)) error {
+func (e Editor) changeBlocks(ctx context.Context, p *Plan, blocks []sshconfig.Block, do func(string, *text, span)) error {
 	files := map[string][]sshconfig.Block{}
 	var order []string
 	for _, b := range blocks {
@@ -161,7 +167,7 @@ func (e Editor) changeBlocks(ctx context.Context, p *Plan, blocks []sshconfig.Bl
 			if err != nil {
 				return e.changed(file)
 			}
-			do(t, s)
+			do(file, t, s)
 		}
 		if c.after = t.bytes(); string(c.after) != string(c.before) {
 			p.Changes = append([]FileChange{c}, p.Changes...)

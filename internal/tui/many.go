@@ -14,67 +14,102 @@ import (
 	"github.com/NemesisRE/ssc/internal/tags"
 )
 
-// markedHosts returns the rows of the selected hosts that are on the screen, and the
-// number of those that search or filter hide. Nothing changes a host that is hidden.
+// markedHosts returns the rows of the selected hosts in the list of hosts, as markedRows.
 func (m *model) markedHosts() (rows []int, hidden int) {
-	if m.survey == nil || m.tab != tabHosts || len(m.marked) == 0 {
+	if m.tab != tabHosts {
 		return nil, 0
 	}
-	for _, i := range m.visible(tabHosts) {
-		if m.marked[m.survey.Hosts[i].Name] {
+	return m.markedRows()
+}
+
+// markedRows returns the selected rows that are on the screen, and the number of those
+// that search or filter hide. Nothing changes a host that is hidden.
+func (m *model) markedRows() (rows []int, hidden int) {
+	if m.survey == nil || !m.marking() {
+		return nil, 0
+	}
+	for _, i := range m.visible(m.tab) {
+		if m.isMarked(i) {
 			rows = append(rows, i)
 		}
 	}
-	return rows, len(m.marked) - len(rows)
+	return rows, len(m.marked()) - len(rows)
 }
 
-// marking reports whether the list of hosts has boxes. It has none before the first
-// selection, because most of the time only one host matters.
-func (m *model) marking() bool { return m.tab == tabHosts && len(m.marked) > 0 }
+// marked has the selected rows of the current view, by markKey.
+func (m *model) marked() map[string]bool { return m.marks[m.tab] }
 
-func (m *model) markHost(row int) {
-	name := m.survey.Hosts[row].Name
-	if m.marked[name] {
-		delete(m.marked, name)
+// markKey names a row, also after others have come or gone.
+func (m *model) markKey(t tab, row int) string {
+	switch t {
+	case tabCleanup:
+		return m.cleanup.rows[row].key()
+	case tabArchive:
+		return m.archive.hosts[row].ID()
+	}
+	return m.survey.Hosts[row].Name
+}
+
+func (m *model) isMarked(row int) bool { return m.marking() && m.marked()[m.markKey(m.tab, row)] }
+
+// marking reports whether the list has boxes. It has none before the first selection,
+// because most of the time only one host matters.
+func (m *model) marking() bool { return m.tab.marks() && len(m.marked()) > 0 }
+
+func (m *model) markRow(row int) {
+	key := m.markKey(m.tab, row)
+	if m.marked()[key] {
+		delete(m.marked(), key)
 		return
 	}
-	if m.marked == nil {
-		m.marked = map[string]bool{}
+	if m.marks == nil {
+		m.marks = map[tab]map[string]bool{}
 	}
-	m.marked[name] = true
+	if m.marked() == nil {
+		m.marks[m.tab] = map[string]bool{}
+	}
+	m.marked()[key] = true
 }
 
-// markAll selects all hosts on the screen, or none of them if they all are.
+func (m *model) markSelected() {
+	if i, ok := m.selected(); ok {
+		m.markRow(i)
+	}
+}
+
+func (m *model) clearMarks() { delete(m.marks, m.tab) }
+
+// markAll selects all rows on the screen, or none of them if they all are.
 func (m *model) markAll() {
-	rows := m.visible(tabHosts)
-	marked, _ := m.markedHosts()
+	rows := m.visible(m.tab)
+	marked, _ := m.markedRows()
 	for _, i := range rows {
-		if len(marked) == len(rows) || !m.marked[m.survey.Hosts[i].Name] {
-			m.markHost(i)
+		if len(marked) == len(rows) || !m.isMarked(i) {
+			m.markRow(i)
 		}
 	}
 }
 
-// keepMarks forgets the selected hosts that are gone.
-func (m *model) keepMarks() {
-	if len(m.marked) == 0 {
+// keepMarks forgets the selected rows that are gone. rows are all of the view.
+func (m *model) keepMarks(t tab, rows []int) {
+	if len(m.marks[t]) == 0 {
 		return
 	}
 	left := map[string]bool{}
-	for _, i := range m.hosts() {
-		if name := m.survey.Hosts[i].Name; m.marked[name] {
-			left[name] = true
+	for _, i := range rows {
+		if key := m.markKey(t, i); m.marks[t][key] {
+			left[key] = true
 		}
 	}
-	m.marked = left
+	m.marks[t] = left
 }
 
-// markedText is the number of selected hosts, for the line of the search.
+// markedText is the number of selected rows, for the line of the search.
 func (m *model) markedText() string {
 	if !m.marking() {
 		return ""
 	}
-	rows, hidden := m.markedHosts()
+	rows, hidden := m.markedRows()
 	text := i18n.Tf("%d selected", len(rows)+hidden)
 	if hidden > 0 {
 		text += ", " + i18n.Tf("%d of them hidden", hidden)
@@ -90,7 +125,7 @@ func (m *model) markedMenu(rows []int) *menu {
 			d.items = append(d.items, m.actionItem(a))
 		}
 	}
-	d.items = append(d.items, menuItem{label: i18n.T("clear the selection"), run: func() tea.Cmd { m.marked = nil; return nil }})
+	d.items = append(d.items, menuItem{label: i18n.T("clear the selection"), run: func() tea.Cmd { m.clearMarks(); return nil }})
 	return d
 }
 
@@ -212,20 +247,30 @@ func (m *model) confirmMany(title, yes string, p *edit.Plan, skipped []edit.Skip
 	if err != nil {
 		return cmd
 	}
-	var notes []menuItem
+	var notes []string
 	if hidden > 0 {
-		notes = append(notes, menuItem{label: stayText(hidden), heading: true})
+		notes = append(notes, stayText(hidden))
 	}
 	if len(skipped) > 0 {
-		notes = append(notes, menuItem{label: i18n.T("These stay as they are:"), heading: true})
+		notes = append(notes, i18n.T("These stay as they are:"))
 		for _, line := range skippedLines(skipped) {
-			notes = append(notes, menuItem{label: "  " + sshconfig.Clean(line), heading: true})
+			notes = append(notes, "  "+line)
 		}
 	}
-	if len(notes) > 0 {
-		m.menu.items = slices.Insert(m.menu.items, 3, append(notes, menuItem{heading: true})...)
-	}
+	m.addNotes(notes)
 	return cmd
+}
+
+// addNotes writes lines between the answers of an open question and what it is about.
+func (m *model) addNotes(lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	notes := make([]menuItem, 0, len(lines)+1)
+	for _, l := range lines {
+		notes = append(notes, menuItem{label: sshconfig.Clean(l), heading: true})
+	}
+	m.menu.items = slices.Insert(m.menu.items, 3, append(notes, menuItem{heading: true})...)
 }
 
 // whyNothing explains a plan without a change.

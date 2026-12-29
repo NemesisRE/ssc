@@ -85,10 +85,10 @@ func TestEditMany(t *testing.T) {
 
 	// One step at a time: the search first, then the selection.
 	typed(m, "esc")
-	if m.query != "" || len(m.marked) != 2 {
-		t.Errorf("query %q, %d selected", m.query, len(m.marked))
+	if m.query != "" || len(m.marked()) != 2 {
+		t.Errorf("query %q, %d selected", m.query, len(m.marked()))
 	}
-	if typed(m, "esc"); len(m.marked) != 0 {
+	if typed(m, "esc"); len(m.marked()) != 0 {
 		t.Error("still selected")
 	}
 }
@@ -123,8 +123,8 @@ func TestDeleteMany(t *testing.T) {
 		}
 	}
 	typed(m, "s", "web", "enter", "a", "D", "down", "enter")
-	if s := file(); strings.Contains(s, "web") || !strings.Contains(s, "db1") || len(m.marked) != 0 {
-		t.Errorf("status %q, %d selected\n%s", m.status, len(m.marked), s)
+	if s := file(); strings.Contains(s, "web") || !strings.Contains(s, "db1") || len(m.marked()) != 0 {
+		t.Errorf("status %q, %d selected\n%s", m.status, len(m.marked()), s)
 	}
 	if len(m.tags.Get([]string{"web1"})) != 0 || len(m.tags.Get([]string{"db1"})) != 1 {
 		t.Error("only the tags of deleted hosts go away")
@@ -179,16 +179,16 @@ func TestMarkWithTheMouse(t *testing.T) {
 	row := m.layout().rows
 	x := m.layout().left + len(hostMarker)
 	m.Update(tea.MouseClickMsg{X: x, Y: row, Button: tea.MouseLeft})
-	if len(m.marked) != 0 {
+	if len(m.marked()) != 0 {
 		t.Error("there is no box yet")
 	}
 	typed(m, " ")
 	m.Update(tea.MouseClickMsg{X: x, Y: row + 1, Button: tea.MouseLeft})
-	if len(m.marked) != 2 {
-		t.Errorf("%d selected", len(m.marked))
+	if len(m.marked()) != 2 {
+		t.Errorf("%d selected", len(m.marked()))
 	}
 	m.Update(tea.MouseClickMsg{X: x + 5, Y: row + 2, Button: tea.MouseLeft})
-	if len(m.marked) != 2 || m.cursor[tabHosts] != 2 {
+	if len(m.marked()) != 2 || m.cursor[tabHosts] != 2 {
 		t.Error("a click on the name only moves the cursor")
 	}
 	typed(m, "enter")

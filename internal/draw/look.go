@@ -98,6 +98,8 @@ const (
 	IconExport  = "\U000f0207"
 	IconShared  = "\U000f0318"
 	IconKey     = "\U000f0306"
+	IconCleanup = "\U000f00e2"
+	IconArchive = "\U000f003c"
 	IconFile    = "\U000f0219"
 	IconHistory = "\U000f02da"
 	IconPicked  = "\U000f0132"

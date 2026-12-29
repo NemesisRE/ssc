@@ -14,6 +14,15 @@ type View struct {
 	Sort       string `json:"sort,omitempty"` // column, empty for the default
 	Descending bool   `json:"descending,omitempty"`
 	NoDetails  bool   `json:"no_details,omitempty"`
+
+	Cleanup Order `json:"cleanup,omitzero"`
+	Archive Order `json:"archive,omitzero"`
+}
+
+// Order is how a view is sorted.
+type Order struct {
+	Sort       string `json:"sort,omitempty"`
+	Descending bool   `json:"descending,omitempty"`
 }
 
 type file struct {

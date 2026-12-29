@@ -129,7 +129,7 @@ func (m *model) combineLists() {
 			add(t.Name)
 		}
 	}
-	m.pruneFilter()
+	m.pruneFilter(tabHosts)
 	p, _, err := m.planLists(-1, nil)
 	m.lists.outdated = err == nil && len(p.Changes) > 0
 }

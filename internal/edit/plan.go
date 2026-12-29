@@ -459,7 +459,7 @@ func (e Editor) DeleteHost(ctx context.Context, h sshconfig.Host) (*Plan, error)
 	if users := e.usersOf(h, nil); len(users) > 0 {
 		return nil, errors.New(i18n.Tf("%s is the jump host of %s", h.Name, strings.Join(users, ", ")))
 	}
-	return e.deleteHosts(ctx, []sshconfig.Host{h})
+	return e.deleteHosts(ctx, []sshconfig.Host{h}, nil)
 }
 
 // usersOf lists the hosts behind a jump host, without those in gone.
@@ -477,7 +477,9 @@ func (e Editor) usersOf(h sshconfig.Host, gone []sshconfig.Host) []string {
 	return users
 }
 
-func (e Editor) deleteHosts(ctx context.Context, hosts []sshconfig.Host) (*Plan, error) {
+// deleteHosts plans to remove hosts from all blocks that name them. taken sees each block
+// before that, and then the comment above a block that goes away goes with it.
+func (e Editor) deleteHosts(ctx context.Context, hosts []sshconfig.Host, taken func(file string, t *text, s span)) (*Plan, error) {
 	p := &Plan{}
 	var blocks []sshconfig.Block
 	for _, h := range hosts {
@@ -488,14 +490,20 @@ func (e Editor) deleteHosts(ctx context.Context, hosts []sshconfig.Host) (*Plan,
 			}
 		}
 	}
-	err := e.changeBlocks(ctx, p, blocks, func(t *text, s span) {
+	err := e.changeBlocks(ctx, p, blocks, func(file string, t *text, s span) {
+		if taken != nil {
+			taken(file, t, s)
+		}
 		_, words := sshconfig.SplitLine(t.lines[s.start])
 		rest := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return sshconfig.IsName(w) && containsFold(p.Names, w) })
 		if slices.ContainsFunc(rest, func(w string) bool { return !strings.HasPrefix(w, "!") }) {
 			t.setPatterns(s.start, rest)
-		} else {
-			t.deleteBlock(s)
+			return
 		}
+		if taken != nil {
+			s.start = t.withComment(s.start)
+		}
+		t.deleteBlock(s)
 	})
 	return p, err
 }

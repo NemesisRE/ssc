@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
@@ -51,6 +53,14 @@ func (m *model) settingsMenu() *menu {
 	group(i18n.T("Ask GitHub once a day for a new version"))
 	add(!m.own.ChecksUpdates(), i18n.T("off"), "check_updates", false)
 	add(m.own.ChecksUpdates(), i18n.T("on"), "check_updates", true)
+	group(i18n.T("Suggest hosts to clean up without an answer or a connection for"))
+	days := []int{30, 90, 180, 365}
+	if now := m.own.UnusedAfter(); !slices.Contains(days, now) {
+		days = append(days, now)
+	}
+	for _, n := range days {
+		add(n == m.own.UnusedAfter(), i18n.Count(n, "%d day", "%d days", n), "unused_after_days", n)
+	}
 	for _, light := range []bool{false, true} {
 		group(map[bool]string{false: i18n.T("Dark colors"), true: i18n.T("Light colors")}[light])
 		for _, s := range theme.Schemes() {
@@ -86,6 +96,7 @@ func (m *model) set(key string, value any) {
 	i18n.Use(own.Language)
 	i18n.UseFormats(own.DateFormat, own.TimeFormat)
 	m.keyboard = keyboard.New(own.Keyboard)
+	m.findSuspects()
 	m.clamp()
 	switch {
 	case err != nil: // something else in the file

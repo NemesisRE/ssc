@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -48,6 +49,9 @@ type Config struct {
 	// CheckUpdates is nil if it is not set, which means yes.
 	CheckUpdates *bool `yaml:"check_updates"`
 
+	// UnusedAfterDays is 0 if it is not set.
+	UnusedAfterDays int `yaml:"unused_after_days"`
+
 	Lists []List `yaml:"lists"` // the first one wins
 }
 
@@ -58,6 +62,10 @@ func (c Config) ChecksReachability() bool {
 
 // ChecksUpdates reports whether ssc looks for new versions by itself.
 func (c Config) ChecksUpdates() bool { return c.CheckUpdates == nil || *c.CheckUpdates }
+
+// UnusedAfter is the number of days without an answer or a connection after which ssc
+// suggests to clean up a host.
+func (c Config) UnusedAfter() int { return cmp.Or(c.UnusedAfterDays, 90) }
 
 // List is where a list of hosts comes from, one of Git, SSH and File.
 type List struct {
@@ -137,6 +145,10 @@ func Load(path string) (Config, error) {
 		err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, "suggested_tags"))
 		return true
 	})
+	if c.UnusedAfterDays < 0 {
+		err = errors.New(i18n.Tf("%s: %s must be a number of days", path, "unused_after_days"))
+		c.UnusedAfterDays = 0
+	}
 	names := map[string]bool{}
 	c.Lists = slices.DeleteFunc(c.Lists, func(t List) bool {
 		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
@@ -169,10 +181,11 @@ var comments = map[string]string{
 	"ansible_inventory":  "# Ansible inventory for the import, a file or a folder.\n",
 	"check_reachability": "# Check by itself whether hosts answer, if that needs no login.\n",
 	"check_updates":      "# Ask GitHub once a day whether there is a new version of ssc.\n",
+	"unused_after_days":  "# Suggest to clean up hosts after so many days without an answer or a connection.\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 
-// Set changes a setting in the file, to a string or a bool. It leaves everything
+// Set changes a setting in the file, to a string, a bool or a number. It leaves everything
 // else in the file as it is, including comments.
 func Set(path, key string, value any) error {
 	data, err := xdg.ReadFile(path)

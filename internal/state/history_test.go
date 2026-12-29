@@ -99,3 +99,22 @@ func TestLongConnections(t *testing.T) {
 		t.Errorf("%d connections in %d bytes", len(kept), size)
 	}
 }
+
+func TestRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reachability.jsonl")
+	at := func(day int) time.Time { return time.Unix(1_800_000_000, 0).UTC().AddDate(0, 0, day) }
+	if err := appendLines(path,
+		answer{At: at(1), Target: "a", Up: true}, answer{At: at(3), Target: "a"}, answer{At: at(2), Target: "a"}, answer{At: at(9), Target: "a"},
+		answer{At: at(1), Target: "b"}, answer{At: at(2), Target: "b", Up: true}, answer{At: at(5), Target: "new"}, answer{At: at(3), Target: "shy", Reason: "hung up"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Record{
+		"a": {First: at(1), Answered: at(1), Since: at(2), Until: at(9)}, "new": {First: at(5), Since: at(5), Until: at(5)},
+		"b": {First: at(1), Answered: at(2)}, "shy": {First: at(3), Answered: at(3)},
+	}
+	alive := func(reason string) bool { return reason == "hung up" }
+	if got := Records(path, alive); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+}

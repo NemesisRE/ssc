@@ -90,6 +90,13 @@ func (m *model) messages() []message {
 			out = append(out, failed)
 		}
 	}
+	if n := m.toCleanUp(); n > 0 {
+		out = append(out, message{
+			level: levelInfo, text: i18n.Count(n, "%d host does not answer any more or is there twice", "%d hosts do not answer any more or are there twice", n),
+			detail: func() []string { return []string{i18n.T("Nothing changes until you decide.")} },
+			enter:  i18n.T("show"), button: i18n.T("Show"), run: func() tea.Cmd { return m.show(tabCleanup) },
+		})
+	}
 	if len(m.updates.newer) > 0 {
 		out = append(out, message{
 			level: levelInfo, text: i18n.T("New version of ssc") + ": " + m.updateTitle(), detail: m.updateNotes,

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NemesisRE/ssc/internal/archive"
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/reach"
@@ -205,5 +206,30 @@ func TestImportAndExportAreApart(t *testing.T) {
 	m.Update(next())
 	if !m.imports.done || m.rowCount() != 2 {
 		t.Errorf("%d rows after the second scan", m.rowCount())
+	}
+}
+
+// Who has archived a host does not want it back with the next import.
+func TestImportShowsArchivedHosts(t *testing.T) {
+	m := startImport(t)
+	m.archive.path = filepath.Join(t.TempDir(), "archive.yaml")
+	text := fmt.Sprintf("version: 1\nhosts:\n  - name: a\n    aliases: [a.example.com]\n    archived: 2026-05-01T10:00:00Z\n    config: %q\n    address: 192.0.2.50\n    entries: []\n", archive.Key(m.path))
+	if err := os.WriteFile(m.archive.path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "r")
+	answers(m, reach.Up, "a.example.com", "b.example.com")
+	if got := chosenNames(m); got != "b.example.com" {
+		t.Errorf("selected %q", got)
+	}
+	if typed(m, "end"); !strings.HasPrefix(m.imports.rows[4].Address, "a.") || !strings.Contains(screen(m), "archived, known_hosts") {
+		t.Errorf("status %q\n%s", m.status, screen(m))
+	}
+	typed(m, "a", "a", "a")
+	if m.imports.rows[4].picked {
+		t.Error("a must not select it")
+	}
+	if typed(m, " "); !m.imports.rows[4].picked {
+		t.Error("the user can still select it")
 	}
 }

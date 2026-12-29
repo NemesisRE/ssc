@@ -192,6 +192,8 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 // with their tunnels.
 func rank(r importRow) int {
 	switch {
+	case r.archived: // the user has taken it out
+		return 4
 	case r.tunnel != nil:
 		return 1
 	case r.own != nil:
