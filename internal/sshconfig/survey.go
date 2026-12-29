@@ -135,7 +135,7 @@ func (s *Survey) whereJump(name string) (file string, line int) {
 		}
 	}
 	for _, b := range s.Config.Blocks {
-		if jump, ok := b.Option("ProxyJump"); ok && strings.EqualFold(FirstHop(jump), name) {
+		if jump, ok := b.Option("ProxyJump"); ok && slices.ContainsFunc(JumpHosts(jump), func(n string) bool { return strings.EqualFold(n, name) }) {
 			return b.File, b.Line
 		}
 	}
