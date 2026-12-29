@@ -80,10 +80,12 @@ func keepTerminal(in io.Reader) (restore func()) {
 // waitForEnter leaves the output of a program on the screen until Enter.
 func waitForEnter(in io.Reader, out io.Writer) {
 	_, _ = fmt.Fprintf(out, "\n%s", i18n.T("Press Enter to return to ssc."))
+	defer dbgWatch()()
 	buf := make([]byte, 4096) // a whole line, so that nothing is left for the next time
 	for {
 		// Without line input, Enter is only a \r, and Ctrl+C comes as a key as well.
 		n, err := in.Read(buf)
+		dbg(out, fmt.Sprintf("got %q %v", buf[:n], err))
 		if err != nil || bytes.ContainsAny(buf[:n], "\r\n\x03") {
 			return
 		}

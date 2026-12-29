@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/term"
 
@@ -112,19 +113,30 @@ Host web01
 		t.Setenv("SSC_DBG", log)
 		defer func() {
 			b, _ := os.ReadFile(log)
-			seen := map[string]int{}
-			for _, l := range strings.Split(string(b), "\n") {
-				seen[l]++
+			parts := strings.SplitAfter(string(b), "before")
+			for i, part := range parts {
+				if strings.Contains(part, "HANG") {
+					t.Errorf("DBG run %d of %d\n%s", i, len(parts), part)
+				}
 			}
-			t.Errorf("DBG %v", seen)
+			t.Errorf("DBG %d runs", len(parts))
 		}()
-		for range 20 {
+		for range 40 {
 			term := openSSC(t, dir, config)
 			term.sees("1 of 1")
 			for range 4 {
 				term.send(enter)
 				term.expect("Press Enter to return to ssc.")
-				term.send(enter)
+				for range 8 {
+					term.send(enter)
+					back := false
+					for end := time.Now().Add(2 * time.Second); !back && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+						back = strings.Contains(term.screen(), "ended with an error")
+					}
+					if back {
+						break
+					}
+				}
 				term.sees("ended with an error", "1 of 1")
 			}
 			term.send("q")
