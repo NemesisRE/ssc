@@ -93,13 +93,18 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		}
 		return check(stdout, s)
 	case control.HoldCommand:
-		if err := holdLogin(ctx, resolver, flags.Arg(1), flags.Arg(2)); err != nil {
+		if err := holdLogin(ctx, resolver, flags.Arg(1), flags.Arg(2), flags.Arg(3)); err != nil {
 			return fail(stderr, errors.New(cleanLines(err.Error())))
 		}
 		return exitOK
 	case control.ProxyCommand:
-		address := net.JoinHostPort(flags.Arg(2), flags.Arg(3))
-		if err := hold.Proxy(ctx, flags.Arg(1), address, os.Stdin, stdout); err != nil {
+		var err error
+		if name := flags.Arg(1); flags.Arg(2) == "" {
+			err = hold.ProxySession(ctx, name, os.Stdin, stdout)
+		} else {
+			err = hold.Proxy(ctx, name, net.JoinHostPort(flags.Arg(2), flags.Arg(3)), os.Stdin, stdout)
+		}
+		if err != nil {
 			return fail(stderr, errors.New(clean(err.Error())))
 		}
 		return exitOK

@@ -154,6 +154,7 @@ function ssh { ssc ssh @args }         # PowerShell: in $PROFILE
 runs after a successful login. Failed attempts therefore do not count. Your own
 `LocalCommand` has priority, ssc does not remember connections to such hosts. An alias
 only works in your shell: `scp`, `git`, Ansible and scripts still start `ssh` directly. On
-Windows, `ssc ssh` also uses the login to the jump host that ssc keeps open.
+Windows, `ssc ssh` also uses the login to the jump host that ssc keeps open, for hosts
+behind it and for the jump host itself.
 
 The names and times are in [a file of their own](settings.md#files). Delete it whenever you like.

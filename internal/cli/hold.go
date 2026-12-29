@@ -10,14 +10,15 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
 // holdLogin logs in to a jump host and then keeps the login in the background.
-func holdLogin(ctx context.Context, r sshconfig.Resolver, dest, name string) error {
-	if dest == "" || name == "" {
+func holdLogin(ctx context.Context, r sshconfig.Resolver, dest, name, file string) error {
+	if dest == "" || name == "" || file == "" {
 		return i18n.Error("internal command") // only ssc itself uses it
 	}
 	options, err := r.Options(ctx, dest)
@@ -32,8 +33,13 @@ func holdLogin(ctx context.Context, r sshconfig.Resolver, dest, name string) err
 	if err != nil {
 		return errors.Join(err, client.Close())
 	}
+	server, err := hold.NewServer(client, file, control.Target(options))
+	if err != nil {
+		return errors.Join(err, l.Close(), client.Close())
+	}
+	defer func() { _ = os.Remove(file) }()
 	hold.Detach()
-	hold.Serve(ctx, client, l)
+	hold.Serve(ctx, server, l)
 	return nil
 }
 

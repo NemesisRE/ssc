@@ -1,0 +1,194 @@
+//go:build unix
+
+package e2e
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+
+	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/sshtest"
+)
+
+// TestSharedLogin opens sessions on a jump host through a login that ssc holds, as on
+// Windows, but with a real server and a real terminal.
+func TestSharedLogin(t *testing.T) {
+	dir := shortDir(t)
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keygen(t, dir, "id", "")
+	// A connection of its own has no agent here, and MaxSessions counts for each one.
+	port := sshd(t, dir, "gate", key+".pub", "MaxSessions 3", "AcceptEnv LC_TEST")
+	config := filepath.Join(dir, "config")
+	writeFile(t, config, fmt.Sprintf(`
+Host gate bastion.example.com
+  HostName 127.0.0.1
+  Port %d
+  ForwardAgent yes
+Host web01
+  ProxyJump gate
+Host *
+  User %s
+  IdentityFile %s
+  IdentitiesOnly yes
+  UserKnownHostsFile %s
+  StrictHostKeyChecking accept-new
+`, port, me.Username, key, filepath.Join(dir, "known_hosts")))
+	if out, err := exec.Command("ssh", "-F", config, "gate", "true").CombinedOutput(); err != nil { // saves the host key
+		t.Fatalf("%v\n%s", err, out)
+	}
+	_, private := sshtest.Key(t, "")
+	agent := filepath.Join(dir, "agent")
+	sshtest.Agent(t, agent, map[string][]byte{"lent key": private}, "lent key")
+	t.Setenv("SSH_AUTH_SOCK", agent)
+
+	ctx := t.Context()
+	r := sshconfig.Resolver{Config: config}
+	m := control.New(r)
+	m.Dir, m.Children, m.Self = filepath.Join(dir, "a b%h"), true, program(t)
+	gate := sshconfig.Bastion{Name: "gate", Dest: "gate", Settings: r.Resolve(ctx, "gate")}
+	options, err := r.Options(ctx, "bastion.example.com") // by another name
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := m.Share(ctx, options); o != nil {
+		t.Fatalf("there is no login yet: %q", o)
+	}
+	login := m.OpenBastion(ctx, gate)
+	login.Stderr = os.Stderr
+	if err := login.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = login.Process.Kill(); _ = login.Wait() })
+	var share []string
+	for range 100 {
+		if share = m.Share(ctx, options); share != nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if share == nil {
+		t.Fatal("the login is not shared")
+	}
+	// Every connection of its own would fail.
+	if err := os.Rename(key, key+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	ssh := func(ctx context.Context, args ...string) *exec.Cmd {
+		call := append([]string{"-F", config, "-o", "BatchMode=yes"}, share...)
+		cmd := exec.CommandContext(ctx, "ssh", append(call, args...)...)
+		cmd.Env = append(os.Environ(), "TERM=xterm-256color", "LC_TEST=from here", "TMUX_TMPDIR="+dir)
+		return cmd
+	}
+
+	t.Run("commands", func(t *testing.T) {
+		cmd := ssh(ctx, "-o", "SendEnv=LC_TEST", "gate", `cat; echo "$LC_TEST"; ssh-add -l; echo wrong >&2; exit 7`)
+		cmd.Stdin = strings.NewReader(strings.Repeat("a long text\n", 50000))
+		var errOut strings.Builder
+		cmd.Stderr = &errOut
+		out, _ := cmd.Output()
+		text, end, _ := strings.Cut(string(out), "from here\n")
+		if text != strings.Repeat("a long text\n", 50000) || !strings.Contains(end, "lent key") {
+			t.Errorf("%d bytes and then %q", len(text), end)
+		}
+		if code := cmd.ProcessState.ExitCode(); code != 7 || errOut.String() != "wrong\n" {
+			t.Errorf("exit code %d, %q", code, errOut.String())
+		}
+	})
+
+	t.Run("terminals", func(t *testing.T) {
+		var terms []*terminal
+		for i := range 3 {
+			term := open(t, ssh(ctx, "gate"))
+			term.send("PS1='$ '; echo $((40+2)) $(stty size)\r")
+			term.sees(fmt.Sprintf("42 %d %d", windowHeight, windowWidth))
+			terms = append(terms, term)
+			if i == 1 { // one more is allowed
+				if m.Share(ctx, options) == nil {
+					t.Error("the login takes one more session")
+				}
+			}
+		}
+		if o := m.Share(ctx, options); o != nil {
+			t.Error("the login takes no more sessions, so ssh has to log in itself")
+		}
+		terms[0].resize(90, 20)
+		terms[0].send("clear; stty size\r")
+		terms[0].sees("20 90")
+		terms[1].send("clear; echo wait; sleep 100\r")
+		terms[1].sees("wait")
+		terms[1].send(ctrlC)
+		terms[1].sees("^C")
+		terms[1].send("echo $((50+3)); exit 5\r")
+		terms[1].sees("53")
+		if err := terms[1].ends(); err == nil || !strings.Contains(err.Error(), "5") {
+			t.Errorf("the session ended with %v", err)
+		}
+		for _, term := range []*terminal{terms[0], terms[2]} {
+			term.send("exit\r")
+			term.exits()
+		}
+	})
+
+	t.Run("tmux", func(t *testing.T) {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("needs tmux")
+		}
+		tmux := "TMUX_TMPDIR=" + dir + " tmux -f /dev/null "
+		t.Cleanup(func() { _ = ssh(context.Background(), "gate", tmux+"kill-server").Run() })
+		one := open(t, ssh(ctx, "-t", "gate", tmux+`new -s work "PS1='$ ' sh"`))
+		one.sees("[work]")
+		one.send("echo $((40+2))\r")
+		one.sees("42")
+		one.send("\x02%") // two panes next to each other
+		one.sees("│")
+		one.send("PS1='$ '; clear; stty size\r")
+		one.sees(fmt.Sprintf("%d %d", windowHeight-1, windowWidth/2-1))
+		one.resize(100, 20)
+		time.Sleep(500 * time.Millisecond)
+		one.send("clear; stty size\r")
+		one.sees("19 49")
+		// A second window of the user shows the same.
+		two := open(t, ssh(ctx, "-t", "gate", tmux+"attach -t work"))
+		two.sees("│", "[work]")
+		two.send("clear; echo $((70+7))\r")
+		two.sees("77")
+		one.sees("77")
+		one.send("\x02d")
+		one.expect("[detached (from session work)]")
+		one.exits()
+		two.send("clear; echo $((80+8))\r")
+		two.sees("88")
+		two.send("\x02d")
+		two.exits()
+	})
+
+	if err := m.CloseBastion(ctx, gate); err != nil {
+		t.Error(err)
+	}
+	if o := m.Share(ctx, options); o != nil {
+		t.Error("the login has ended")
+	}
+}
+
+func (s *terminal) resize(width, height int) {
+	s.t.Helper()
+	s.mu.Lock()
+	s.emu.Resize(width, height)
+	s.mu.Unlock()
+	if err := pty.Setsize(s.pty.(*os.File), &pty.Winsize{Rows: uint16(height), Cols: uint16(width)}); err != nil {
+		s.t.Fatal(err)
+	}
+}
