@@ -12,7 +12,7 @@
 ![macOS](https://img.shields.io/badge/macOS-supported-999999?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4)
 
-<img src="docs/images/demo.gif" alt="Recording of ssc with the pressed keys: take over a new version of a shared list, find the new host, connect through its jump host, start a tunnel" width="850">
+<img src="docs/images/demo.gif" alt="Recording of ssc with the pressed keys: take over a new version of a shared list, find the new host, connect through its jump host, start a tunnel, change theme and colors" width="850">
 
 </div>
 
