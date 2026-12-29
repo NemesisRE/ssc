@@ -46,6 +46,16 @@ func TestContrast(t *testing.T) {
 	}
 }
 
+// An example in an empty field must be readable, but must not look like a value.
+func TestFaint(t *testing.T) {
+	for _, s := range Schemes() {
+		got, value := contrast(t, s.Faint(), s.Panel), contrast(t, s.Bright, s.Panel)
+		if got < 3 || got > value/2 {
+			t.Errorf("%s: an example has the contrast %.2f, a value %.2f", s.ID, got, value)
+		}
+	}
+}
+
 func TestFind(t *testing.T) {
 	if Find("").ID != "one-dark-pro" || Find("nord").ID != "nord" || len(SchemeIDs()) != len(Schemes()) {
 		t.Error("Find must know all schemes and fall back to the default")

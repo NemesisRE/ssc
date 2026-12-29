@@ -264,8 +264,8 @@ func (m *model) askAccess(w *listWizard) tea.Cmd {
 	f := &form{step: true, info: i18n.T("ssc only looks whether it can read and write there. It changes nothing yet.")}
 	var fields []*input
 	var keep []*string
-	field := func(label, hint, note string, value *string) {
-		in := newInput(label, hint, *value)
+	field := func(label, example, note string, value *string) {
+		in := newExample(label, example, *value)
 		in.note = note
 		fields, keep = append(fields, in), append(keep, value)
 	}
@@ -578,7 +578,7 @@ func (m *model) askNewFile(w *listWizard, back *menu) tea.Cmd {
 	if w.inRepo == "" && len(have) == 0 {
 		w.inRepo = team.DefaultPath
 	}
-	file := newInput(i18n.T("File"), "infra.yaml", w.inRepo)
+	file := newExample(i18n.T("File"), "infra.yaml", w.inRepo)
 	file.note = i18n.T("One file for each topic or customer, such as infra.yaml or customer1.yaml. Its name is also that of the list.")
 	if len(have) > 0 {
 		file.note += " " + i18n.Tf("There are already: %s", strings.Join(have, ", "))

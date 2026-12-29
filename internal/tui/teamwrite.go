@@ -196,13 +196,13 @@ func (m *model) teamHostForm(l teamList, now team.List, old *team.Host, v team.H
 		port = strconv.Itoa(v.Port)
 	}
 	var (
-		name    = newInput(i18n.T("Full name"), "web03.example.com", v.Name)
+		name    = newExample(i18n.T("Full name"), "web03.example.com", v.Name)
 		address = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
-		alias   = newInput(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
+		alias   = newExample(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
 		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("as its domain says"), v.Jump)
 		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
-		portIn  = newInput(i18n.T("Port"), "22", port)
-		tagsIn  = newInput(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
+		portIn  = newExample(i18n.T("Port"), "22", port)
+		tagsIn  = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
 	)
 	jumpTo.note = i18n.T("Empty leaves it to the domain of a jump host. \"none\" always goes directly.")
 	who := func() string { return strings.TrimSpace(user.value()) }

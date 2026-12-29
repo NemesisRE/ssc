@@ -158,10 +158,53 @@ func TestFormMouse(t *testing.T) {
 	if got := m.form.fields[m.form.cursor].label; got != "Key file" {
 		t.Errorf("clicked field: %s", got)
 	}
-	x := strings.Index(lines[33], "Esc")
+	before, _, _ := strings.Cut(lines[33], "Esc")
+	x := ansi.StringWidth(before)
 	m.Update(tea.MouseClickMsg{X: x, Y: 33, Button: tea.MouseLeft})
 	if m.form != nil {
 		t.Error("a click on Esc must close the form")
+	}
+}
+
+func TestExamples(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	typed(m, "n")
+	field := func() *input { return m.form.fields[m.form.cursor] }
+	last := func() string { lines := strings.Split(screen(m), "\n"); return lines[len(lines)-1] }
+	if !strings.Contains(last(), "→  take over") {
+		t.Errorf("no key for the example: %s", last())
+	}
+	typed(m, "right")
+	if got := field().value(); got != "web03.example.com" || field().pos != len(got) || m.form.preview == nil {
+		t.Errorf("→ took %q, preview %v", got, m.form.preview)
+	}
+	if strings.Contains(last(), "→") {
+		t.Errorf("a filled field offers nothing: %s", last())
+	}
+	typed(m, "left", "right")
+	if got := field().value(); got != "web03.example.com" {
+		t.Errorf("→ in a text only moves: %q", got)
+	}
+	typed(m, "tab") // the suggested short name is a value too
+	if typed(m, "right"); field().value() != "web03" {
+		t.Errorf("short name: %q", field().value())
+	}
+	for field().label != "Key file" {
+		typed(m, "tab")
+	}
+	if typed(m, "right"); field().value() != "" || strings.Contains(last(), "→") {
+		t.Errorf("an explanation is not a value: %q, %s", field().value(), last())
+	}
+
+	// The same with the mouse.
+	for field().label != "Port" {
+		typed(m, "tab")
+	}
+	before, _, _ := strings.Cut(last(), "→")
+	x := ansi.StringWidth(before)
+	m.Update(tea.MouseClickMsg{X: x, Y: m.height - 1, Button: tea.MouseLeft})
+	if field().value() != "22" {
+		t.Errorf("a click on the key took %q", field().value())
 	}
 }
 

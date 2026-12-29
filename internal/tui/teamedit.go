@@ -290,10 +290,10 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 		}
 	}
 	var (
-		name    = newInput(i18n.T("Name"), "bastion", v.Name)
-		address = newInput(i18n.T("Address"), "bastion.example.com", v.Address)
-		portIn  = newInput(i18n.T("Port"), "22", port)
-		domains = newInput(i18n.T("Domains behind it"), "example.com root@example.net:2222", strings.Join(v.Domains, " "))
+		name    = newExample(i18n.T("Name"), "bastion", v.Name)
+		address = newExample(i18n.T("Address"), "bastion.example.com", v.Address)
+		portIn  = newExample(i18n.T("Port"), "22", port)
+		domains = newExample(i18n.T("Domains behind it"), "example.com root@example.net:2222", strings.Join(v.Domains, " "))
 	)
 	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have. A user before the @ and a port behind the colon count for the whole domain.")
 	f.fields = []*input{name, address, portIn, domains}

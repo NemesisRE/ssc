@@ -152,15 +152,15 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	}
 	extra := newSwitches(v.More, now)
 	var (
-		addr    = newInput(i18n.T("Full name or IP"), "web03.example.com", v.Address)
+		addr    = newExample(i18n.T("Full name or IP"), "web03.example.com", v.Address)
 		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
-		alias   = newInput(i18n.T("Aliases"), "test_example 192.0.2.7", v.Aliases)
+		alias   = newExample(i18n.T("Aliases"), "test_example 192.0.2.7", v.Aliases)
 		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("from your patterns, or direct"), v.Jump)
 		user    = newInput(i18n.T("User"), i18n.T("from your patterns, or your local user"), v.User)
-		port    = newInput(i18n.T("Port"), "22", v.Port)
+		port    = newExample(i18n.T("Port"), "22", v.Port)
 		key     = newInput(i18n.T("Key file"), i18n.T("default of ssh"), v.Key)
-		domains = newInput(i18n.T("Domains behind it"), "*.example.com", "")
-		more    = newInput(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
+		domains = newExample(i18n.T("Domains behind it"), "*.example.com", "")
+		more    = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	if !several {
 		f.fields = append(f.fields, addr, short, alias)
@@ -191,9 +191,10 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		if h != nil || p == nil {
 			return
 		}
-		short.hint = p.Names[0]
+		short.hint, short.example = p.Names[0], true
 		if s := p.Inherited; s.Err == nil {
 			user.hint, port.hint, jumpTo.hint = s.User, s.Port, jumpLabel(s)
+			user.example, jumpTo.example = true, s.ProxyJump != "" && s.ProxyJump != noJump
 			for _, in := range extra.inputs {
 				in.hint = s.Options[strings.ToLower(in.label)]
 			}
@@ -288,12 +289,12 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 	}
 	extra := newSwitches(v.More, nil)
 	var (
-		words  = newInput(i18n.T("Pattern"), "*.example.com", v.Name)
+		words  = newExample(i18n.T("Pattern"), "*.example.com", v.Name)
 		jumpTo = newInput(i18n.T("Jump host"), "", v.Jump)
 		user   = newInput(i18n.T("User"), "", v.User)
 		port   = newInput(i18n.T("Port"), "", v.Port)
 		key    = newInput(i18n.T("Key file"), "", v.Key)
-		more   = newInput(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
+		more   = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	if !global {
 		f.fields = append(f.fields, words)
@@ -347,9 +348,9 @@ func tunnelTitle(k sshconfig.ForwardKind) string {
 func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.Tunnel) tea.Cmd {
 	e := m.editor()
 	f := &form{title: tunnelTitle(old.Kind), info: i18n.T("ssc makes a backup before it saves.")}
-	host := newInput(i18n.T("Host"), "web01", old.Host)
-	listenAt := newInput(i18n.T("Port on your computer"), "8080", old.Listen)
-	target := newInput(i18n.T("Service, seen from the target"), "localhost:8080", old.Target)
+	host := newExample(i18n.T("Host"), "web01", old.Host)
+	listenAt := newExample(i18n.T("Port on your computer"), "8080", old.Listen)
+	target := newExample(i18n.T("Service, seen from the target"), "localhost:8080", old.Target)
 	if old.Kind == sshconfig.RemoteForward {
 		listenAt.label, target.label = i18n.T("Port on the target"), i18n.T("Service, seen from your computer")
 	}
