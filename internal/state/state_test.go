@@ -12,7 +12,7 @@ func TestSaveAndLoad(t *testing.T) {
 	if v := Load(path, "/a"); !reflect.DeepEqual(v, View{}) {
 		t.Errorf("without a file: %+v", v)
 	}
-	a := View{Filter: map[string][]string{"jump": {"gate"}}, Sort: "address", Descending: true}
+	a := View{Sort: "address", Descending: true}
 	b := View{Sort: "user"}
 	for config, v := range map[string]View{"/a": a, "/b": b} {
 		if err := Save(path, config, v); err != nil {

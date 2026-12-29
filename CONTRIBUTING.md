@@ -35,7 +35,8 @@ most of these rules, also after every step of a test with random keys and clicks
    what the question is about.
 5. **`Enter` says what it does.** Keys are named only in the last line, which fits what is
    open. Menus repeat them only if they do not fit there.
-6. **ssc remembers the view.** Filter, sorting and details are as they were at the last start.
+6. **ssc remembers the view.** Sorting and details are as they were at the last start. A
+   filter or search is not, because hidden hosts would look like missing ones.
 
 ## Set up
 

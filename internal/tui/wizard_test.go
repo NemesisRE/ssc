@@ -117,11 +117,13 @@ func TestWizardCreatesList(t *testing.T) {
 	}
 
 	// The same file cannot be included twice, and an empty list opens at once.
-	typed(m, "esc", "g", "n", "enter", "down", "down", "enter", file, "enter")
+	typed(m, "esc", "g", "n", "enter", "down", "down", "enter")
+	wantTitle(t, m, "Which folder?")
+	typed(m, "enter", "team.yaml", "enter")
 	if m.form == nil || !strings.Contains(m.form.err, "as team") {
 		t.Errorf("used twice:\n%s", screen(m))
 	}
-	typed(m, "esc", "esc", "esc", "esc", "g", "n", "down", "enter", "down", "down", "enter", filepath.Join(filepath.Dir(file), "empty.yaml"), "enter", "down", "enter", "down", "enter")
+	typed(m, "esc", "esc", "esc", "esc", "esc", "g", "n", "down", "enter", "down", "down", "enter", "enter", "empty.yaml", "enter", "down", "enter", "down", "enter")
 	if m.tab != tabTeam || !strings.Contains(m.status, "List empty created") || m.team.lists[1].since.IsZero() {
 		t.Errorf("status %q, screen:\n%s", m.status, screen(m))
 	}
@@ -241,7 +243,21 @@ func TestWizardRepository(t *testing.T) {
 	}
 
 	// A new list in the same place. The jump host is there already.
-	typed(m, "esc", "g", "n", "down", "enter", "enter", repo, "enter")
+	typed(m, "esc", "g", "n", "down", "enter", "enter")
+	wantTitle(t, m, "Which repository?")
+	if s := screen(m); m.menu.items[0].label != repo || strings.Count(s, "In use:") != 1 || !strings.Contains(s, "In use: customer1, customer2") || !strings.Contains(s, "Another repository") {
+		t.Fatalf("the known repositories:\n%s", s)
+	}
+	checkPlaces(t, m, nil)
+	typed(m, "end", "enter")
+	if wantTitle(t, m, "Address and access"); m.form.fields[0].value() != "" {
+		t.Errorf("another repository has another address: %q", m.form.fields[0].value())
+	}
+	typed(m, "esc")
+	wantTitle(t, m, "Which repository?")
+	typed(m, "esc")
+	wantTitle(t, m, "step 2 of 5: Where")
+	typed(m, "enter", "home", "enter") // the address is known, so the check starts at once
 	wantTitle(t, m, "Name of the list")
 	typed(m, "infra.yaml", "enter")
 	if m.form == nil || !strings.Contains(m.form.err, "exists already") {
@@ -261,5 +277,96 @@ func TestWizardRepository(t *testing.T) {
 	typed(m, "esc")
 	wantTitle(t, m, "Name of the list")
 	typed(m, "esc")
-	wantTitle(t, m, "Address and access")
+	wantTitle(t, m, "Which repository?")
+
+	// The same for a list that exists. Only the unused one can be selected.
+	typed(m, "esc", "esc", "home", "enter", "enter", "home", "enter")
+	wantTitle(t, m, "Which lists?")
+	if s := screen(m); !strings.Contains(s, "customer1.yaml: in use already, as customer1") || !strings.Contains(s, "■ infra.yaml") {
+		t.Fatalf("the lists:\n%s", s)
+	}
+	typed(m, "esc")
+	wantTitle(t, m, "Which repository?")
+}
+
+func TestWizardKnownFolderOnHost(t *testing.T) {
+	m, _ := wizardModel(t)
+	for _, l := range []config.TeamList{
+		{Name: "infra", SSH: "gate", Path: "/srv/ssc/infra.yaml"},
+		{Name: "mgmt", SSH: "gate", Path: "/srv/ssc/mgmt.yaml"},
+		{Name: "home", SSH: "gate", Path: "home.yaml"},
+	} {
+		if err := config.AddTeamList(m.settings, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.reloadTeam()
+	typed(m, "g", "n", "enter", "down", "enter")
+	wantTitle(t, m, "Which computer and folder?")
+	if s := screen(m); strings.Count(s, "gate:/srv/ssc/") != 1 || !strings.Contains(s, "In use: infra, mgmt") {
+		t.Fatalf("the known folders:\n%s", s)
+	}
+	typed(m, "enter", "enter")
+	if m.form == nil || !m.form.failed {
+		t.Fatalf("a folder is no list:\n%s", screen(m))
+	}
+	typed(m, "mgmt.yaml", "enter")
+	if m.form == nil || !strings.Contains(m.form.err, "as mgmt") {
+		t.Errorf("only the name of the file is needed:\n%s", screen(m))
+	}
+	typed(m, "esc", "end", "enter")
+	if f := m.form; f == nil || f.cursor != 0 || f.fields[1].value() != "/srv/ssc/mgmt.yaml" {
+		t.Errorf("what was entered stays:\n%s", screen(m))
+	}
+}
+
+func TestShowHostsOfList(t *testing.T) {
+	m, dir := wizardModel(t)
+	write := func(name, text string) string {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	// web01 is also in the own config, and mail also in the first list.
+	addList(t, m, write("infra.yaml", "version: 1\nhosts: [{name: mail.example.org}, {name: ns1.example.org}]\n"))
+	typed(m, "g", "enter", "down", "enter")
+	shop := write("shop.yaml", "version: 1\nhosts: [{name: mail.example.org}, {name: web01.example.com}]\n")
+	addList(t, m, shop)
+	typed(m, "g", "end", "enter") // not in use yet, so it comes first
+	wantTitle(t, m, "Use the new version of shop?")
+	typed(m, "down", "enter")
+
+	m.toggleFilter("jump", "gate")
+	m.setQuery("db")
+	m.show(tabBastions)
+	typed(m, "g", "end", "enter")
+	if s := screen(m); m.tab != tabHosts || m.menu != nil || names(m) != "mail web01" || !strings.Contains(s, "Source: list shop") {
+		t.Fatalf("hosts %q:\n%s", names(m), s)
+	}
+	typed(m, "g", "home", "enter")
+	if names(m) != "mail ns1" {
+		t.Errorf("the other list: %q", names(m))
+	}
+
+	// With a new version, Enter still shows the hosts, and V what changes.
+	write("shop.yaml", "version: 1\nhosts: [{name: mail.example.org}]\n")
+	typed(m, "g", "r")
+	typed(m, "g", "end", "enter")
+	if names(m) != "mail web01" {
+		t.Errorf("with a new version: %q", names(m))
+	}
+	typed(m, "g", "end", "V")
+	wantTitle(t, m, "Use the new version of shop?")
+	typed(m, "esc", "esc", "g", "home", "V")
+	if m.menu == nil || m.menu.title != teamTitle() {
+		t.Errorf("infra has no new version:\n%s", screen(m))
+	}
+
+	// The filter goes away with its list, and everything is visible again.
+	typed(m, "home", "enter", "g", "home", "D", "down", "enter")
+	if len(m.filter) != 0 || !strings.Contains(names(m), "db01") {
+		t.Errorf("filter %v, hosts %q", m.filter, names(m))
+	}
 }

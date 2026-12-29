@@ -538,7 +538,6 @@ func TestSortAndRemember(t *testing.T) {
 		t.Errorf("header %q", head)
 	}
 	m.toggleFilter("jump", "gate")
-	m.toggleFilter("jump", "removed")
 
 	i18n.SetLanguage("de") // the state does not depend on the language
 	t.Cleanup(func() { i18n.SetLanguage("en") })
@@ -547,15 +546,15 @@ func TestSortAndRemember(t *testing.T) {
 	next.loadView(file)
 	next.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
 	next.Update(surveyMsg{survey: survey()})
-	if names(next) != "web01_example db01" {
+	if names(next) != "web01_example db01 gate" {
 		t.Errorf("after a restart: %q", names(next))
 	}
-	if got := next.filterText(); got != "Jumphost: gate" {
-		t.Errorf("filter %q", got)
+	if got := next.filterText(); got != "" {
+		t.Errorf("a filter would hide hosts at the next start: %q", got)
 	}
 	i18n.SetLanguage("en")
 	next.Update(tea.MouseClickMsg{X: 4, Y: next.layout().head, Button: tea.MouseLeft})
-	if names(next) != "db01 web01_example" {
+	if names(next) != "db01 gate web01_example" {
 		t.Errorf("a click on NAME: %q", names(next))
 	}
 }

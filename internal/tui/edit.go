@@ -247,7 +247,6 @@ func (m *model) reveal(name string) {
 			break
 		}
 		m.filter = map[string][]string{}
-		m.saveView()
 		m.selectHost(h.Name)
 	}
 	m.clamp()

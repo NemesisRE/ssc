@@ -64,9 +64,9 @@ func (m *model) saveView() {
 	if m.stateFile == "" {
 		return
 	}
-	v := state.View{Filter: m.filter, Sort: m.sort, Descending: m.descending, NoDetails: m.noDetails}
+	v := state.View{Sort: m.sort, Descending: m.descending, NoDetails: m.noDetails}
 	if err := state.Save(m.stateFile, m.path, v); err != nil {
-		m.say(i18n.Tf("Filter and sorting could not be saved: %v", err), true)
+		m.say(i18n.Tf("The view could not be saved: %v", err), true)
 	}
 }
 
@@ -74,13 +74,10 @@ func (m *model) saveView() {
 func (m *model) loadView(file string) {
 	m.stateFile = file
 	v := state.Load(file, m.path)
-	if v.Filter != nil {
-		m.filter = v.Filter
-	}
 	m.sort, m.descending, m.noDetails = v.Sort, v.Descending, v.NoDetails
 }
 
-// pruneFilter drops saved values that no host has any more. They would hide
+// pruneFilter drops values that no host has any more, for example of a removed list. They would hide
 // every host and be missing in the menu.
 func (m *model) pruneFilter() {
 	fields := m.fields()

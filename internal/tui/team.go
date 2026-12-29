@@ -30,6 +30,7 @@ type teamState struct {
 	fetching bool
 	combined team.Combined
 	hosts    map[string]team.Host // by name in lower case
+	in       map[string][]string  // the lists that have a host or jump host, by name in lower case
 	outdated bool                 // the files for ssh do not fit the lists
 }
 
@@ -97,6 +98,20 @@ func (m *model) combineTeam() {
 	for _, h := range m.team.combined.Hosts {
 		m.team.hosts[strings.ToLower(h.Name)] = h
 	}
+	m.team.in = map[string][]string{}
+	for _, l := range m.team.lists {
+		add := func(name string) {
+			name = strings.ToLower(name)
+			m.team.in[name] = append(m.team.in[name], l.source.Name)
+		}
+		for _, h := range l.used.Hosts {
+			add(h.Name)
+		}
+		for _, j := range l.used.JumpHosts {
+			add(j.Name)
+		}
+	}
+	m.pruneFilter()
 	p, _, err := m.planLists(-1, nil)
 	m.team.outdated = err == nil && len(p.Changes) > 0
 }
@@ -187,8 +202,49 @@ func (m *model) sourceName(host int) string {
 		if h, ok := m.teamHost(host); ok {
 			return i18n.Tf("list %s", m.team.combined.From[strings.ToLower(h.Name)])
 		}
+		for _, n := range m.survey.Hosts[host].Names() { // a jump host
+			if in := m.team.in[strings.ToLower(n)]; len(in) > 0 {
+				return i18n.Tf("list %s", in[0])
+			}
+		}
 	}
 	return baseName(file)
+}
+
+// sources are the file or list of a host, and every other list that has it too. An
+// own entry or an earlier list wins, but a filter for a list shows all its hosts.
+func (m *model) sources(host int) []string {
+	out := []string{m.sourceName(host)}
+	for _, n := range m.survey.Hosts[host].Names() {
+		for _, list := range m.team.in[strings.ToLower(n)] {
+			if name := i18n.Tf("list %s", list); !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// showList shows the hosts of a list and nothing else. A list that is not in
+// use yet has no hosts, so its content comes first.
+func (m *model) showList(i int) tea.Cmd {
+	l := m.team.lists[i]
+	if l.since.IsZero() {
+		return m.takeOver(i)
+	}
+	name, some := i18n.Tf("list %s", l.source.Name), false
+	for host := range m.survey.Hosts {
+		some = some || containsFold(m.sources(host), name)
+	}
+	if !some {
+		m.say(i18n.Tf("The list %s has no hosts to show, g and e open it.", l.source.Name), false)
+		return nil
+	}
+	m.filter = map[string][]string{"source": {name}}
+	m.searching = false
+	m.setQuery("")
+	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
+	return m.show(tabHosts)
 }
 
 func (m *model) addTeamTags(d *menu, host int) {
@@ -364,7 +420,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 	}
 	switch {
 	case len(fresh) > 0:
-		m.say(i18n.Tf("New version of the lists: %s. g shows what changes.", strings.Join(fresh, ", ")), false)
+		m.say(i18n.Tf("New version of the lists: %s. g and V show what changes.", strings.Join(fresh, ", ")), false)
 	case len(failed) > 0:
 		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
 	case created >= 0:
@@ -407,12 +463,17 @@ func (m *model) teamMenu() *menu {
 		return d
 	}
 	for i, l := range m.team.lists {
-		state, enter := i18n.T("up to date"), noEnter
+		state, enter := i18n.T("up to date"), i18n.T("show its hosts")
+		if l.since.IsZero() {
+			if enter = noEnter; l.next != nil {
+				enter = i18n.T("show changes")
+			}
+		}
 		switch {
 		case m.team.fetching:
 			state = i18n.T("is being fetched")
 		case l.next != nil:
-			state, enter = i18n.T("new version"), i18n.T("show changes")
+			state = i18n.T("new version")
 		case l.missing:
 			state = i18n.T("does not exist yet")
 		case l.err != "":
@@ -424,12 +485,13 @@ func (m *model) teamMenu() *menu {
 		if n := len(l.edits); n > 0 {
 			state += " " + i18n.Tf("(%d not saved)", n)
 		}
-		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.takeOver(i) }})
+		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.showList(i) }})
 	}
 	onList := func(i int) bool { return i < len(m.team.lists) } // not on the row about the files
 	d.keys = []menuKey{
 		add,
 		{key: 'e', text: i18n.T("edit"), start: m.editTeamList, can: onList},
+		{key: 'V', text: i18n.T("new version"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.team.lists[i].next != nil }},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
 		{key: 'A', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
 		{key: 'D', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},
