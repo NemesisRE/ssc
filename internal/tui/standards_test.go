@@ -30,7 +30,7 @@ var meanings = map[string][]string{
 	"f": {"filter"},
 	"F": {"clear filter"},
 	"g": {"view: Shared lists"},
-	"H": {"host keys"},
+	"H": {"view: Host keys"},
 	"K": {"SSH keys for the login"},
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},

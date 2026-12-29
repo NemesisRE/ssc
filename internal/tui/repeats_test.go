@@ -113,6 +113,15 @@ func TestDisconnectAsks(t *testing.T) {
 // TestHostKeysMenu compares the selected host first. Without one, there is only the list.
 func TestHostKeysMenu(t *testing.T) {
 	m := start(t, 130, 30)
+	for _, view := range []string{"1", "2", "3"} { // it is a view everywhere, and in the menu of a host
+		press(m, view)
+		list := m.actions()
+		i := slices.IndexFunc(list, func(a action) bool { return a.name == "H" })
+		if a := list[i]; a.text != "view: Host keys" || !a.every || a.row != (view != "3") {
+			t.Errorf("view %s: %+v", view, a)
+		}
+	}
+	press(m, "1")
 	if press(m, "H"); m.menu == nil || !strings.Contains(m.menu.items[0].label, "Compare the host key of "+current(m)) {
 		t.Fatalf("menu %+v", m.menu)
 	}

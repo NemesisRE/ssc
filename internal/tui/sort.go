@@ -26,6 +26,12 @@ func (m *model) sortHosts(rows []int, cells [][]string) {
 		switch {
 		case x == "" || y == "":
 			return strings.Compare(y, x) // the empty one is last
+		case sortKeys[column] == "last": // its text does not sort by itself
+			c := m.lastTime(a).Compare(m.lastTime(b))
+			if m.descending {
+				c = -c
+			}
+			return c
 		case m.descending:
 			return natural.Compare(y, x)
 		}

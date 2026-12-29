@@ -14,6 +14,8 @@ theme: frames             # see Themes and colors
 color_theme: one-dark-pro # see Themes and colors
 nerd_font: false          # icons, arrows and round ends
 keyboard: ""              # layout without Latin letters, see below
+date_format: ""           # empty follows the language, see below
+time_format: ""
 ansible_inventory: ""     # file or folder for the import
 check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
@@ -34,6 +36,11 @@ A change made in ssc shows at once and keeps your comments. The first previews u
 
 - **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
+
+- **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
+  German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
+  `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)
+  in `time_format`. The quotes are necessary: `date_format: "%m/%d/%Y"`.
 
 `SSC_LANG=en ssc` uses another language for a single call.
 

@@ -167,6 +167,7 @@ func settings() tui.Settings {
 		}
 		own.Path = file
 		i18n.Use(own.Language)
+		i18n.UseFormats(own.DateFormat, own.TimeFormat)
 	}
 	return own
 }
