@@ -17,14 +17,14 @@ import (
 )
 
 // through is what the ssh of the user is for a held login: a client of its server.
-func through(t *testing.T, name string) *ssh.Client {
+func through(t *testing.T, login held) *ssh.Client {
 	t.Helper()
 	near, far := tcp(t)
 	go func() {
-		_ = ProxySession(t.Context(), name, far, far)
+		_ = ProxySession(t.Context(), login.name, far, far)
 		_ = far.Close()
 	}()
-	check, err := knownhosts.New(filepath.Join(filepath.Dir(name), "known"))
+	check, err := knownhosts.New(login.known)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,16 +38,16 @@ func through(t *testing.T, name string) *ssh.Client {
 }
 
 func TestSession(t *testing.T) {
-	name, _ := heldLogin(t, func(command string, in io.Reader, out io.Writer) uint32 {
+	login := heldLogin(t, func(command string, in io.Reader, out io.Writer) uint32 {
 		text, _ := io.ReadAll(in)
 		_, _ = io.WriteString(out, command+": "+string(text))
 		return 3
 	})
-	if !Room(t.Context(), name) {
+	if !Room(t.Context(), login.name) {
 		t.Error("the jump host allows more sessions")
 	}
 	for _, command := range []string{"first", "second"} {
-		s, err := through(t, name).NewSession()
+		s, err := through(t, login).NewSession()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestSession(t *testing.T) {
 			t.Errorf("got %q", out)
 		}
 	}
-	if !Alive(t.Context(), name) {
+	if !Alive(t.Context(), login.name) {
 		t.Error("the end of a session must not end the login")
 	}
 }
@@ -70,18 +70,20 @@ func TestSession(t *testing.T) {
 func TestInputWaits(t *testing.T) {
 	a, b := tcp(t)
 	client, _, channels := jumpHost(t, a, b)
-	name, _ := holding(t, client)
+	login := holding(t, client)
 	type side struct {
 		ssh.Channel
 		requests <-chan *ssh.Request
 	}
 	accepted := make(chan side, 1)
 	go func() {
-		if ch, requests, err := (<-channels).Accept(); err == nil {
-			accepted <- side{ch, requests}
+		for c := range channels {
+			if ch, requests, err := c.Accept(); err == nil {
+				accepted <- side{ch, requests}
+			}
 		}
 	}()
-	c, requests, err := through(t, name).OpenChannel("session", nil)
+	c, requests, err := through(t, login).OpenChannel("session", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,16 +121,16 @@ func TestInputWaits(t *testing.T) {
 func TestNoRoom(t *testing.T) {
 	a, b := tcp(t)
 	client, _, channels := jumpHost(t, a, b)
-	name, _ := holding(t, client)
+	login := holding(t, client)
 	go func() {
 		for c := range channels {
 			_ = c.Reject(ssh.ResourceShortage, "too many sessions")
 		}
 	}()
-	if Room(t.Context(), name) {
+	if Room(t.Context(), login.name) {
 		t.Error("the jump host refuses more sessions")
 	}
-	_, err := through(t, name).NewSession()
+	_, err := through(t, login).NewSession()
 	if e, ok := errors.AsType[*ssh.OpenChannelError](err); !ok || e.Reason != ssh.ResourceShortage || e.Message != "too many sessions" {
 		t.Errorf("got %v", err)
 	}
@@ -139,7 +141,7 @@ func TestNoRoom(t *testing.T) {
 func TestLendAgent(t *testing.T) {
 	a, b := tcp(t)
 	client, server, channels := jumpHost(t, a, b)
-	name, _ := holding(t, client)
+	login := holding(t, client)
 	go func() {
 		for c := range channels {
 			ch, requests, err := c.Accept()
@@ -177,7 +179,7 @@ func TestLendAgent(t *testing.T) {
 		if err := ring.Add(agent.AddedKey{PrivateKey: key, Comment: comment}); err != nil {
 			t.Fatal(err)
 		}
-		c := through(t, name)
+		c := through(t, login)
 		if err := agent.ForwardToAgent(c, ring); err != nil {
 			t.Fatal(err)
 		}

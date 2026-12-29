@@ -71,22 +71,30 @@ func tcp(t *testing.T) (a, b net.Conn) {
 	return a, b
 }
 
-// holding serves a login and returns its name, and a channel that closes at the end.
-func holding(t *testing.T, client *ssh.Client) (name string, ended <-chan struct{}) {
+// held is a login that is served.
+type held struct {
+	name  string
+	known string          // the file with the host key of its server
+	ended <-chan struct{} // closed at the end
+}
+
+func holding(t *testing.T, client *ssh.Client) held {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "ssc") // a socket needs a short path
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if name, err = Name(dir, []byte(dir)); err != nil {
+	name, err := Name(dir, []byte(filepath.Base(dir)))
+	if err != nil {
 		t.Fatal(err)
 	}
 	l, err := Listen(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := NewServer(client, filepath.Join(dir, "known"), "me@gate:22")
+	known := filepath.Join(dir, "known")
+	s, err := NewServer(client, known, "me@gate:22")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +102,7 @@ func holding(t *testing.T, client *ssh.Client) (name string, ended <-chan struct
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() { Serve(ctx, s, l); close(done) }()
 	t.Cleanup(func() { cancel(); wait(t, done, "the end of the login") })
-	return name, done
+	return held{name, known, done}
 }
 
 func wait[T any](t *testing.T, c <-chan T, what string) T {
@@ -109,7 +117,7 @@ func wait[T any](t *testing.T, c <-chan T, what string) T {
 }
 
 // heldLogin is a login to a jump host that forwards and runs commands.
-func heldLogin(t *testing.T, session sshtest.Session) (name string, ended <-chan struct{}) {
+func heldLogin(t *testing.T, session sshtest.Session) held {
 	t.Helper()
 	user, _ := sshtest.Key(t, "")
 	host, _ := sshtest.Key(t, "")
@@ -124,7 +132,8 @@ func heldLogin(t *testing.T, session sshtest.Session) (name string, ended <-chan
 }
 
 func TestConnect(t *testing.T) {
-	name, ended := heldLogin(t, nil)
+	login := heldLogin(t, nil)
+	name, ended := login.name, login.ended
 	if !Alive(t.Context(), name) {
 		t.Fatal("the login is there")
 	}
@@ -169,7 +178,7 @@ func TestConnect(t *testing.T) {
 
 // What is no request gets no answer, and does not disturb the others.
 func TestNoRequest(t *testing.T) {
-	name, _ := heldLogin(t, nil)
+	name := heldLogin(t, nil).name
 	for _, text := range []string{"hello\n", "\n", strings.Repeat("x", 2*maxLine)} {
 		conn, err := dial(t.Context(), name)
 		if err != nil {
@@ -207,7 +216,8 @@ func TestReadLine(t *testing.T) {
 func TestLostConnection(t *testing.T) {
 	a, b := tcp(t)
 	client, server, _ := jumpHost(t, a, b)
-	name, ended := holding(t, client)
+	login := holding(t, client)
+	name, ended := login.name, login.ended
 	_ = server.Close()
 	wait(t, ended, "the end of the login")
 	if Alive(t.Context(), name) {
