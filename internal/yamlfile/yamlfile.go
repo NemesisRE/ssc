@@ -4,12 +4,13 @@ package yamlfile
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
@@ -39,10 +40,10 @@ func (p Problems) Error() string {
 }
 
 var (
-	inLine       = regexp.MustCompile(`^line (\d+): (.*)$`)
+	inLine       = regexp.MustCompile(`(?s)^line (\d+): (.*)$`)
 	unknownField = regexp.MustCompile(`^field (.*) not found in type \S+$`)
 	twice        = regexp.MustCompile(`^mapping key "(.*)" already defined at line (\d+)$`)
-	wrongType    = regexp.MustCompile("^cannot unmarshal !!\\w+(?: `(.*)`)? into ")
+	wrongType    = regexp.MustCompile("(?s)^cannot construct !!\\w+(?: `(.*)`)? into ")
 )
 
 // problem reads a message of the YAML library.
@@ -66,6 +67,12 @@ func problem(text string) Problem {
 	return p
 }
 
+// Encode writes v with an indent of two spaces. It never breaks a long line: the
+// functions that change one entry of a file count on it.
+func Encode(v any) ([]byte, error) {
+	return yaml.Dump(v, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
+}
+
 // Decode reads a file into v, a pointer to a struct. Unknown names are errors,
 // so that a typo does not go unnoticed. An empty file leaves v as it is. partial
 // tells that the rest of the file is in v despite the error, which is of the type
@@ -74,14 +81,14 @@ func Decode(data []byte, v any) (partial bool, err error) {
 	d := yaml.NewDecoder(bytes.NewReader(data))
 	d.KnownFields(true)
 	err = d.Decode(v)
-	var wrong *yaml.TypeError
+	var wrong *yaml.LoadErrors
 	switch {
 	case errors.Is(err, io.EOF):
 		return true, nil
 	case errors.As(err, &wrong):
 		all := make(Problems, len(wrong.Errors))
-		for i, text := range wrong.Errors {
-			all[i] = problem(text)
+		for i, e := range wrong.Errors {
+			all[i] = problem(fmt.Sprintf("line %d: %s", e.Mark.Line, e.Message))
 		}
 		return true, all
 	case err != nil:

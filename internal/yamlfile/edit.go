@@ -1,12 +1,11 @@
 package yamlfile
 
 import (
-	"bytes"
 	"errors"
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
@@ -88,15 +87,12 @@ func byHand(key string) error {
 }
 
 func itemText(indent int, items ...*yaml.Node) (string, error) {
-	var b bytes.Buffer
-	e := yaml.NewEncoder(&b)
-	e.SetIndent(2)
-	list := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: items}
-	if err := errors.Join(e.Encode(&list), e.Close()); err != nil {
+	text, err := Encode(&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: items})
+	if err != nil {
 		return "", err
 	}
 	var out strings.Builder
-	for l := range strings.Lines(b.String()) {
+	for l := range strings.Lines(string(text)) {
 		out.WriteString(strings.Repeat(" ", indent) + l)
 	}
 	return out.String(), nil
