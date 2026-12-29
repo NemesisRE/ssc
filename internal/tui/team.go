@@ -579,7 +579,7 @@ func (m *model) removeTeamList(i int) tea.Cmd {
 	}
 	p, _, err := m.planLists(i, nil)
 	if err == nil {
-		p.Preview = i18n.Tf("Its %d hosts go away. The list itself stays as it is.", len(l.used.Hosts))
+		p.Preview = i18n.Count(len(l.used.Hosts), "Its %d host goes away. The list itself stays as it is.", "Its %d hosts go away. The list itself stays as it is.", len(l.used.Hosts))
 	}
 	return m.confirm(i18n.Tf("Stop using the list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
 }

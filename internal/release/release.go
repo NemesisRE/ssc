@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -213,7 +214,7 @@ func (s Source) get(ctx context.Context, path string) (*Release, error) {
 		r.Commit = found.Commit
 	}
 	if !r.valid() {
-		return nil, errors.New("unexpected answer from " + req.URL.Host)
+		return nil, errors.New(i18n.Tf("unexpected answer from %s", req.URL.Host))
 	}
 	return r, nil
 }

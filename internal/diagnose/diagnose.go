@@ -444,5 +444,5 @@ func explain(p problem, s sshconfig.Settings, from string) (text, advice string)
 // line is the last line of an error, which says most.
 func line(text string) string {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
-	return sshconfig.Clean(strings.TrimSpace(lines[len(lines)-1]))
+	return sshconfig.Clean(i18n.System(strings.TrimSpace(lines[len(lines)-1])))
 }

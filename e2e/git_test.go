@@ -80,7 +80,7 @@ Host git.example.com
 		term.send(enter)
 		term.sees("New host in the list hosts")
 		term.send(host, enter)
-		term.sees("1 changes, w saves them.")
+		term.sees("1 change, w saves it.")
 		term.send("w")
 		term.sees("Change the list hosts?")
 	}

@@ -158,9 +158,9 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	switch t := m.target(); t {
 	case "":
 	case fileTarget:
-		text = i18n.Tf("%d hosts can go to a file", len(m.imports.rows))
+		text = i18n.Count(len(m.imports.rows), "%d host can go to a file", "%d hosts can go to a file", len(m.imports.rows))
 	default:
-		text = i18n.Tf("%d hosts are missing in the list %s", len(m.imports.rows), t)
+		text = i18n.Count(len(m.imports.rows), "%d host is missing in the list %s", "%d hosts are missing in the list %s", len(m.imports.rows), t)
 	}
 	if m.imports.skipped > 0 {
 		text += ", " + i18n.Tf("%d hashed or unusable", m.imports.skipped)
@@ -225,7 +225,7 @@ func (m *model) planImport() tea.Cmd {
 	if m.survey.Config.IncludedFile(edit.HostFile) == "" {
 		return m.askSetup()
 	}
-	m.say(i18n.Tf("Preparing %d hosts …", len(list)), false)
+	m.say(i18n.Count(len(list), "Preparing %d host …", "Preparing %d hosts …", len(list)), false)
 	editor := m.editor()
 	return func() tea.Msg {
 		p, err := editor.NewHosts(m.ctx, list)
@@ -235,12 +235,12 @@ func (m *model) planImport() tea.Cmd {
 
 func (m *model) confirmImport(msg importPlanMsg) tea.Cmd {
 	m.status = ""
-	title := i18n.Tf("Create %d hosts?", msg.count)
+	title := i18n.Count(msg.count, "Create %d host?", "Create %d hosts?", msg.count)
 	if n := m.pickedUnchecked(); n > 0 {
 		title += " " + i18n.Tf("%d of them did not answer or were not checked.", n)
 	}
 	return m.confirm(title, i18n.T("Create"), msg.plan, msg.err, func() string {
-		return i18n.Tf("%d hosts created", msg.count)
+		return i18n.Count(msg.count, "%d host created", "%d hosts created", msg.count)
 	})
 }
 

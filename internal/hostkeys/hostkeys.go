@@ -178,7 +178,7 @@ type Place struct {
 }
 
 // ErrCommand means that a program knows the host keys.
-var ErrCommand = errors.New("the host keys come from a KnownHostsCommand")
+var ErrCommand = i18n.Error("the host keys come from a KnownHostsCommand")
 
 // PlaceOf returns the place for the settings of a host.
 func PlaceOf(s sshconfig.Settings) (Place, error) {

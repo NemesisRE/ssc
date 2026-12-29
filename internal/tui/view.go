@@ -55,6 +55,11 @@ func (m *model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "ssc"
+	// Which key was it, if the letter is not Latin? Terminals with the protocol of kitty
+	// tell, but for letters only if every key comes that way. So ssc asks for that only
+	// if somebody needs it, and never while letters are text.
+	all := (m.foreign || m.keyboard.Expected) && !m.typing()
+	v.KeyboardEnhancements = tea.KeyboardEnhancements{ReportAlternateKeys: true, ReportAllKeysAsEscapeCodes: all, ReportAssociatedText: all}
 	v.BackgroundColor = background
 	v.ForegroundColor = foreground
 	return v
@@ -324,12 +329,12 @@ func (m *model) hints(room int) (line, rest []hint) {
 		if m.form.step {
 			enter, esc = i18n.T("continue"), i18n.T("back")
 		}
-		add(true, enterKey, "Enter", enter)
-		add(len(m.form.fields) > 1, tabKey, "Tab", i18n.T("next field"))
+		add(true, enterKey, i18n.T("Enter"), enter)
+		add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
 		if m.form.fields[m.form.cursor].choices != nil {
 			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
 		}
-		add(true, escKey, "Esc", esc)
+		add(true, escKey, i18n.T("Esc"), esc)
 	case m.menu != nil:
 		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:
@@ -337,18 +342,18 @@ func (m *model) hints(room int) (line, rest []hint) {
 		if enter == "" {
 			enter = i18n.T("save")
 		}
-		add(true, enterKey, "Enter", enter)
+		add(true, enterKey, i18n.T("Enter"), enter)
 		some := len(m.prompt.matches()) > 0
-		add(some, tabKey, "Tab", i18n.T("take over"))
-		add(true, escKey, "Esc", i18n.T("cancel"))
+		add(some, tabKey, i18n.T("Tab"), i18n.T("take over"))
+		add(true, escKey, i18n.T("Esc"), i18n.T("cancel"))
 		add(some, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 		return splitHints(hints, room)
 	default:
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
 		if m.searching {
-			add(true, enterKey, "Enter", i18n.T("to the list"))
-			add(true, escKey, "Esc", i18n.T("clear"))
+			add(true, enterKey, i18n.T("Enter"), i18n.T("to the list"))
+			add(true, escKey, i18n.T("Esc"), i18n.T("clear"))
 		}
 		for _, a := range m.actions() {
 			switch {
@@ -356,11 +361,11 @@ func (m *model) hints(room int) (line, rest []hint) {
 			default:
 				add(true, a.key, a.name, a.text)
 			}
-			if a.name == "Enter" {
-				add(!m.searching && m.query != "", escKey, "Esc", i18n.T("clear"))
+			if a.key.Code == tea.KeyEnter {
+				add(!m.searching && m.query != "", escKey, i18n.T("Esc"), i18n.T("clear"))
 			}
 		}
-		add(m.searching, tabKey, "Tab", i18n.T("view"))
+		add(m.searching, tabKey, i18n.T("Tab"), i18n.T("view"))
 		if !m.searching {
 			last = &hint{char('?'), "?", i18n.T("keys")}
 		}
@@ -1133,7 +1138,8 @@ func optionSummary(b sshconfig.Block) string {
 	return strings.Join(parts, ", ")
 }
 
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+// oneLine prepares an error for a single line.
+func oneLine(s string) string { return i18n.System(strings.Join(strings.Fields(s), " ")) }
 
 func baseName(path string) string {
 	return path[strings.LastIndexAny(path, `/\`)+1:]

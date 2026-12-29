@@ -392,7 +392,7 @@ func TestExportToFile(t *testing.T) {
 	}
 	typed(m, "a")
 	export(path)
-	if !strings.Contains(m.status, "1 hosts written to "+path) || !strings.Contains(m.status, "gate:") {
+	if !strings.Contains(m.status, "1 host written to "+path) || !strings.Contains(m.status, "gate:") {
 		t.Errorf("status %q", m.status)
 	}
 	data, err := os.ReadFile(path)

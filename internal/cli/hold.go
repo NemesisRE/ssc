@@ -18,7 +18,7 @@ import (
 // holdLogin logs in to a jump host and then keeps the login in the background.
 func holdLogin(ctx context.Context, r sshconfig.Resolver, dest, name string) error {
 	if dest == "" || name == "" {
-		return errors.New("internal command") // only ssc itself uses it
+		return i18n.Error("internal command") // only ssc itself uses it
 	}
 	options, err := r.Options(ctx, dest)
 	if err != nil {

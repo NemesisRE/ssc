@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
@@ -27,6 +28,10 @@ type Config struct {
 	Theme      string `yaml:"theme"`       // how the interface is drawn
 	ColorTheme string `yaml:"color_theme"` // its colours
 	NerdFont   bool   `yaml:"nerd_font"`   // the terminal's font has the icons
+
+	// Keyboard is the language of a keyboard without Latin letters. Empty follows the
+	// system.
+	Keyboard string `yaml:"keyboard"`
 
 	// SuggestedTags replaces the standard ones. It is nil if it is not set.
 	SuggestedTags []string `yaml:"suggested_tags"`
@@ -126,7 +131,7 @@ func Load(path string) (Config, error) {
 		key   string
 		value *string
 		known []string
-	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}} {
+	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}} {
 		if *o.value != "" && !slices.Contains(o.known, *o.value) {
 			err = errors.New(i18n.Tf("%s: there is no %s %q, only %s", path, o.key, *o.value, strings.Join(o.known, ", ")))
 			*o.value = ""

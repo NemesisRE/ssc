@@ -13,6 +13,7 @@ language: de              # en, de or "" for the language of your system
 theme: frames             # frames, p10k or plain
 color_theme: one-dark-pro # see below
 nerd_font: false          # icons, arrows and round ends
+keyboard: ""              # layout without Latin letters, see below
 ansible_inventory: ""     # file or folder for the import
 check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
@@ -37,6 +38,8 @@ A change made in ssc shows at once and keeps your comments. The first previews u
   `tokyo-night` and `gruvbox-light`.
 - **Icons:** ssc cannot find out which font your terminal uses. Turn `nerd_font` on if
   it is one from [Nerd Fonts](https://www.nerdfonts.com), version 3 or newer.
+
+- **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
 
 `SSC_LANG=en ssc` uses another language for a single call.
 

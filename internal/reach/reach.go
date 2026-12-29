@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/detach"
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -42,17 +43,17 @@ type Result struct {
 
 var (
 	// ErrNoAnswer means that a host kept silent.
-	ErrNoAnswer = errors.New("no answer")
+	ErrNoAnswer = i18n.Error("no answer")
 	// ErrNotFromJump means that the jump host cannot connect to a host. A shared
 	// connection does not tell why.
-	ErrNotFromJump = errors.New("the jump host cannot connect to it")
+	ErrNotFromJump = i18n.Error("the jump host cannot connect to it")
 	// ErrHungUp means that something has answered and closed the connection, but not as
 	// an SSH server does.
-	ErrHungUp = errors.New("the connection was closed at once")
+	ErrHungUp = i18n.Error("the connection was closed at once")
 	// ErrForbidden means that the jump host refuses to connect to a host.
-	ErrForbidden = errors.New("the jump host does not allow it")
+	ErrForbidden = i18n.Error("the jump host does not allow it")
 	// ErrProxyCommand means that ssc does not know the way to a host.
-	ErrProxyCommand = errors.New("the host uses a ProxyCommand")
+	ErrProxyCommand = i18n.Error("the host uses a ProxyCommand")
 )
 
 // Checker checks hosts.

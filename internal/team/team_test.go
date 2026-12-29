@@ -80,7 +80,7 @@ func TestParseRefuses(t *testing.T) {
 		"version: 1\nhost: []\n":        `line 2: unknown name "host"`,
 		"version: 1\n---\nversion: 1\n": "more than one document",
 		"version: 1\nhosts: [{name: web, proxycommand: x}]\n":                     "unknown name",
-		"version: 1\nhosts: [{name: web, port: abc}]\n":                           "cannot unmarshal",
+		"version: 1\nhosts: [{name: web, port: abc}]\n":                           "does not fit here",
 		"version: 1\nhosts: [{name: web}, {name: WEB}]\n":                         "twice",
 		"version: 1\nhosts: [{name: '-oProxyCommand=x'}]\n":                       "name",
 		"version: 1\nhosts: [{name: '*'}]\n":                                      "name",

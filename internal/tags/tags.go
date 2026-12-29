@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -26,12 +27,12 @@ type Tag struct {
 }
 
 // ErrInvalid is returned for text that is not a tag.
-var ErrInvalid = errors.New("invalid tag")
+var ErrInvalid = i18n.Error("invalid tag")
 
 // ConflictError reports a scoped tag whose group already has another value.
 type ConflictError struct{ New, Old string }
 
-func (e *ConflictError) Error() string { return fmt.Sprintf("%q excludes %q", e.New, e.Old) }
+func (e *ConflictError) Error() string { return i18n.Tf("%q excludes %q", e.New, e.Old) }
 
 // Parse splits a tag. With several "::" the last one separates, so
 // "Customer::A::Prod" has the group "Customer::A".
@@ -156,7 +157,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if f.Version != version {
-		return nil, fmt.Errorf("%s: version %d is not supported", path, f.Version)
+		return nil, errors.New(i18n.Tf("%s: version %d is not supported", path, f.Version))
 	}
 	for name, list := range f.Hosts {
 		s.hosts[strings.ToLower(name)] = list

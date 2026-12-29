@@ -24,7 +24,7 @@ func TestEditTeamList(t *testing.T) {
 		t.Errorf("no hint:\n%s", s)
 	}
 	typed(m, "n", "down", "enter", "gate", "tab", "gate.example.com", "tab", "2222", "tab", "*.example.com", "enter")
-	if s := screen(m); !strings.Contains(s, "1 changes, w saves them") || !strings.Contains(s, "+ gate: gate.example.com:2222 ") || !strings.Contains(s, "Save (1)") {
+	if s := screen(m); !strings.Contains(s, "1 change, w saves it") || !strings.Contains(s, "+ gate: gate.example.com:2222 ") || !strings.Contains(s, "Save (1)") {
 		t.Fatalf("the draft is missing:\n%s", s)
 	}
 	typed(m, "n", "enter", "db01.example.com", "tab", "tab", "tab", "gate", "enter")

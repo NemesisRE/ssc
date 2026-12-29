@@ -23,6 +23,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
+	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
@@ -63,6 +64,8 @@ type model struct {
 	resolver sshconfig.Resolver
 	control  *control.Manager
 	writing  writeLock
+	keyboard keyboard.Keyboard
+	foreign  bool // the keyboard has typed something that is not Latin
 
 	survey  *sshconfig.Survey
 	loadErr error
@@ -149,6 +152,7 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	m := newModel(ctx, path, r)
 	m.settings, m.own, m.after = own.Path, own.Config, later
 	useLook(own.Theme, own.ColorTheme, own.NerdFont)
+	m.keyboard = keyboard.New(own.Keyboard)
 	if own.Err != nil {
 		m.settingsErr = oneLine(own.Err.Error())
 	}
@@ -195,7 +199,7 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 
 func newModel(ctx context.Context, path string, r sshconfig.Resolver) *model {
 	return &model{
-		ctx: ctx, path: path, resolver: r, control: control.New(r),
+		ctx: ctx, path: path, resolver: r, control: control.New(r), keyboard: keyboard.New(""),
 		filter: map[string][]string{}, now: time.Now, lastClickRow: -1,
 	}
 }
@@ -401,10 +405,8 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		m.say(m.tagsErr, true)
 	case m.settingsErr != "":
 		m.say(m.settingsErr, true)
-	case n == 1:
-		m.say(i18n.T("1 problem in your SSH config, details with 0"), true)
-	case n > 1:
-		m.say(i18n.Tf("%d problems in your SSH config, details with 0", n), true)
+	case n > 0:
+		m.say(i18n.Count(n, "%d problem in your SSH config, details with 0", "%d problems in your SSH config, details with 0", n), true)
 	case msg.reload:
 		m.say(i18n.T("Config reloaded."), false)
 	}
@@ -422,7 +424,26 @@ func (m *model) selectHost(name string) {
 	}
 }
 
+// typing reports whether letters are text now, not commands.
+func (m *model) typing() bool {
+	switch {
+	case m.menu != nil:
+		return m.menu.typing
+	case m.form != nil, m.prompt != nil:
+		return true
+	}
+	return m.searching
+}
+
 func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.Code == tea.KeyCapsLock || msg.Code >= tea.KeyLeftShift && msg.Code <= tea.KeyIsoLevel5Shift {
+		return nil // only some terminals report these
+	}
+	if !m.typing() || msg.Text == "" {
+		var foreign bool
+		msg, foreign = m.keyboard.Command(msg)
+		m.foreign = m.foreign || foreign
+	}
 	name := msg.String()
 	switch {
 	case name == "ctrl+c":

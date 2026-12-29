@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -361,7 +362,7 @@ func (m *Manager) Disconnect(ctx context.Context, c Connection) error {
 // Remove deletes the file of a dead connection, unless it is alive again.
 func (m *Manager) Remove(ctx context.Context, c Connection) error {
 	if !refused(ctx, c.Socket) {
-		return errors.New("the connection is in use again")
+		return i18n.Error("the connection is in use again")
 	}
 	return os.Remove(c.Socket)
 }

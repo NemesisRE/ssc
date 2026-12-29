@@ -1,6 +1,6 @@
 # Without a User, ssh takes the local one. That is no problem to report.
 exec ssc -F config check
-stdout '2 hosts, 0 patterns, no problems found'
+stdout 'No problems found. Hosts: 2, patterns: 0'
 
 -- config --
 Host plain

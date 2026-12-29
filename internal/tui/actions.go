@@ -55,7 +55,7 @@ func (m *model) actions() []action {
 		enter = i18n.T("correct")
 	}
 	if enter != "" {
-		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: "Enter", text: enter, row: selected})
+		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
 	}
 	letter(hosts, 'f', false, i18n.T("filter"))
 	letter(hosts, 'o', false, i18n.T("sort"))
@@ -108,7 +108,7 @@ func (m *model) actions() []action {
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
 	if !m.tab.permanent() {
-		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: "Esc", text: i18n.T("back")})
+		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: i18n.T("Esc"), text: i18n.T("back")})
 	}
 	every('B', true, i18n.T("restore a backup"))
 	every(',', false, i18n.T("settings"))
@@ -167,12 +167,12 @@ func (m *model) keysMenu() *menu {
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
 		{name: "gg G", text: i18n.T("first or last row")},
-		{name: "Ctrl+U/D", text: i18n.T("half a page up or down")},
-		{name: "Ctrl+B/F", text: i18n.T("one page up or down")},
-		{name: "Ctrl+P/N", text: i18n.T("up or down, also while typing")},
-		{name: "Tab", text: i18n.T("next view, with Shift the one before")},
+		{name: i18n.T("Ctrl") + "+U/D", text: i18n.T("half a page up or down")},
+		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
+		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
+		{name: i18n.T("Tab"), text: i18n.T("next view, with Shift the one before")},
 		{name: "1-" + string(tabKey(tabPatterns)) + ", 0", text: i18n.T("open a view")},
-		{name: "Esc", text: i18n.T("clear the search")},
+		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
 	nameWidth := 0
 	for _, a := range slices.Concat(here, every, moves) {

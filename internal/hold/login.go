@@ -31,7 +31,7 @@ const (
 // Asker asks the user. An empty answer cancels.
 type Asker func(question string, visible bool) (string, error)
 
-var errCanceled = errors.New("canceled")
+var errCanceled = i18n.Error("canceled")
 
 // Supported reports whether ssc can log in to a jump host itself.
 func Supported(s sshconfig.Settings) bool {
@@ -223,7 +223,7 @@ type noKey struct{}
 
 func (noKey) Type() string                        { return "none" }
 func (noKey) Marshal() []byte                     { return []byte("none") }
-func (noKey) Verify([]byte, *ssh.Signature) error { return errors.New("not a key") }
+func (noKey) Verify([]byte, *ssh.Signature) error { return i18n.Error("not a key") }
 
 // signers returns the keys in the order in which ssh tries them: the ones of the
 // config, preferably from the agent, then the others of the agent.

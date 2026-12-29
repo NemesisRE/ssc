@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
 // The last line of the screen has the keys and, behind them, the last message. A
@@ -23,7 +25,7 @@ const (
 type forgetMsg struct{ said int }
 
 func (m *model) say(text string, bad bool) {
-	m.status, m.statusBad = text, bad
+	m.status, m.statusBad = i18n.System(text), bad
 	m.said++
 }
 

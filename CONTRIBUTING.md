@@ -61,7 +61,20 @@ CI always runs them.
 Texts are written in English in the code and wrapped in `i18n.T`. Translations are
 in `internal/i18n/locales`, one JSON file per language with the English text as the
 key. To add a language, copy `de.json` to, for example, `fr.json` and translate the
-values. A test finds missing and unused texts.
+values. Tests find missing and unused texts, errors that are not translated, and English
+words that are left on the screen.
+
+- **Errors** that are created once use `i18n.Error`, all others `i18n.Tf`.
+- **Numbers** that change the words around them use `i18n.Count`. A language with more
+  than two forms writes an object instead of the text, with the
+  [categories of Unicode](https://cldr.unicode.org/index/cldr-spec/plural-rules):
+  `{"one": "…", "few": "…", "many": "…", "other": "…"}`.
+- **Keys** are the same letters in every language, only names such as `Space` are texts.
+- **Dates** are always written like `2026-12-29 13:37`.
+- **Not translated:** what `ssh`, `git` and the system say, comments that ssc writes into
+  files, and the messages of its commits in shared lists.
+- **Right to left:** ssc writes such texts in the order of reading and leaves the rest to
+  the terminal. Nobody has checked how that looks in the columns.
 
 ## Files
 

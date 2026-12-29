@@ -3,18 +3,28 @@ package tui
 import (
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
+
+// fixedNames are the same in every language: from the config of the test, options of ssh, themes.
+var fixedNames = strings.Fields("Host Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
+	"admin config conf example gate hosts infra known localhost English Deutsch PATH Light Dark ERROR root work yaml")
+
+var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
 // TestRandomInput presses keys and clicks at random in windows of all sizes. ssc
 // must never crash, and never draw more than fits.
@@ -31,6 +41,10 @@ Host db01 db02
 Host web[1-3].example.com *.example.net
   ProxyJump gate
 `)
+	texts, err := os.ReadFile("../i18n/locales/de.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
@@ -47,6 +61,14 @@ Host web[1-3].example.com *.example.net
 	if testing.Short() {
 		rounds = 10
 	}
+	missed, words := map[string]string{}, map[string]bool{}
+	for _, w := range english.FindAllString(string(texts), -1) {
+		words[strings.ToLower(w)] = true
+	}
+	for _, w := range english.FindAllString(own.path, -1) { // Windows has Users and Local in it
+		delete(words, strings.ToLower(w))
+	}
+	t.Cleanup(func() { i18n.Pseudo(false) })
 	for seed := range uint64(rounds) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		m := start(t, 40+r.IntN(120), 8+r.IntN(40))
@@ -55,6 +77,7 @@ Host web[1-3].example.com *.example.net
 			m.Update(surveyMsg{survey: own.survey})
 		}
 		i18n.SetLanguage([]string{"en", "de"}[seed%2])
+		i18n.Pseudo(seed%3 == 2) // wide letters, as in Chinese
 		useLook(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
 		m.team.dir = t.TempDir()
 		m.settings = filepath.Join(t.TempDir(), "config.yaml")
@@ -116,6 +139,14 @@ Host web[1-3].example.com *.example.net
 				if m.width >= minWidth && m.height >= minHeight && len(lines) != m.height {
 					t.Fatalf("seed %d: %d lines in a window of %d after %s", seed, len(lines), m.height, strings.Join(log[max(0, len(log)-15):], " "))
 				}
+				if seed%3 == 2 {
+					for _, w := range english.FindAllString(ansi.Strip(strings.Join(lines, "\n")), -1) {
+						if !words[strings.ToLower(w)] || slices.Contains(fixedNames, w) {
+							continue
+						}
+						missed[w] = strings.Join(log[max(0, len(log)-6):], " ")
+					}
+				}
 				for _, l := range lines {
 					if !nerdFont && strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) {
 						t.Fatalf("seed %d: needs a Nerd Font without being asked to: %q", seed, l)
@@ -126,5 +157,8 @@ Host web[1-3].example.com *.example.net
 				}
 			}
 		}()
+	}
+	for w, where := range missed {
+		t.Errorf("%q is not translated, after %s", w, where)
 	}
 }

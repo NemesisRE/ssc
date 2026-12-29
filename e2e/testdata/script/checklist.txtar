@@ -1,9 +1,9 @@
 # A pipeline checks lists by the exit code.
 exec ssc check-list good.yaml
-stdout '^good.yaml: 1 jump hosts, 1 hosts, no problems found\.$'
+stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1$'
 stdin good.yaml
 exec ssc check-list -
-stdout 'no problems found'
+stdout 'No problems found'
 
 ! exec ssc check-list bad.yaml
 cmp stdout bad.txt
