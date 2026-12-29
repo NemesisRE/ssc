@@ -4,13 +4,13 @@
 
 **Your SSH hosts in one shared list, for your team or all your computers, used with plain `ssh`.**
 
-[![CI](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/NemesisRE/ssc?label=Release&logo=github)](https://github.com/NemesisRE/ssc/releases)
-[![Go](https://img.shields.io/github/go-mod/go-version/NemesisRE/ssc?label=Go&logo=go&logoColor=white&color=00ADD8)](go.mod)
-[![License](https://img.shields.io/github/license/NemesisRE/ssc?label=License&logo=gnu&logoColor=white&color=A42E2B)](LICENSE)
-![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS-supported-999999?logo=apple&logoColor=white)
-![Windows](https://img.shields.io/badge/Windows-supported-0078D4)
+[![CI](https://img.shields.io/github/actions/workflow/status/NemesisRE/ssc/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square)](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/NemesisRE/ssc?label=Release&logo=github&style=flat-square)](https://github.com/NemesisRE/ssc/releases)
+[![Go](https://img.shields.io/github/go-mod/go-version/NemesisRE/ssc?label=Go&logo=go&logoColor=white&color=00ADD8&style=flat-square)](go.mod)
+[![License](https://img.shields.io/github/license/NemesisRE/ssc?label=License&logo=gnu&logoColor=white&color=A42E2B&style=flat-square)](LICENSE)
+![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=white&style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-supported-999999?logo=apple&logoColor=white&style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-supported-0078D4?style=flat-square)
 
 <img src="docs/images/demo.gif" alt="Recording of ssc with the pressed keys: take over a new version of a shared list, find the new host, connect through its jump host, start a tunnel, change theme and colors" width="850">
 
