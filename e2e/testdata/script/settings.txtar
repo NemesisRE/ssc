@@ -1,5 +1,4 @@
-# The settings file sets the language, and SSC_LANG wins over it. The one of the
-# first previews is taken over once.
+# The settings file sets the language, and SSC_LANG wins over it.
 env XDG_CONFIG_HOME=$WORK/xdg
 exec ssc -F config check
 stdout 'No problems found'
@@ -7,9 +6,6 @@ env SSC_LANG=
 exec ssc -F config check
 stdout 'Keine Probleme gefunden'
 ! stderr .
-grep '^language: "de" # mine$' xdg/ssc/config.yaml
-exists xdg/ssc/config.toml.old
-! exists xdg/ssc/config.toml
 
 # A mistake in it is reported, but stops nothing.
 env XDG_CONFIG_HOME=$WORK/wrong
@@ -19,7 +15,7 @@ stderr 'there is no language "xx", only de, en'
 
 -- config --
 Host web
--- xdg/ssc/config.toml --
-language = "de" # mine
+-- xdg/ssc/config.yaml --
+language: de
 -- wrong/ssc/config.yaml --
 language: xx

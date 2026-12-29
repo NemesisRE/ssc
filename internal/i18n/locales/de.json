@@ -44,7 +44,6 @@
   "%s and %s are the same host, but ssh uses different values: %s": "%s und %s sind derselbe Host, ssh verwendet aber andere Werte: %s",
   "%s answers neither with HTTP nor with HTTPS, so ssc does not open the browser": "%s antwortet weder mit HTTP noch mit HTTPS, deshalb öffnet ssc den Browser nicht",
   "%s answers, but is not connected": "%s antwortet, ist aber nicht verbunden",
-  "%s cannot be taken over, please write %s by hand: %v": "%s lässt sich nicht übernehmen, bitte %s von Hand schreiben: %v",
   "%s cannot connect to %s": "%s kann %s nicht erreichen",
   "%s connected, further connections need no new login": "%s verbunden, weitere Verbindungen brauchen keine neue Anmeldung",
   "%s contains no hosts": "%s enthält keine Hosts",

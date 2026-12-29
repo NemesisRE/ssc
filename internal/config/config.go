@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -84,33 +83,6 @@ func DefaultPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "config.yaml"), nil
-}
-
-// tomlLine is a setting in the format of the first previews.
-var tomlLine = regexp.MustCompile(`(?m)^[ \t]*(\w+)[ \t]*=[ \t]*`)
-
-// Migrate turns the config.toml of the first previews into path, once. Every
-// value it could have is written the same way in YAML.
-func Migrate(path string) error {
-	old := filepath.Join(filepath.Dir(path), "config.toml")
-	if _, err := os.Lstat(path); err == nil {
-		return nil
-	}
-	data, err := xdg.ReadFile(old)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	text := tomlLine.ReplaceAllString(string(data), "$1: ")
-	if _, err := yamlfile.Decode([]byte(text), &Config{}); err != nil {
-		return errors.New(i18n.Tf("%s cannot be taken over, please write %s by hand: %v", old, path, err))
-	}
-	if err := xdg.WriteFile(path, []byte(text)); err != nil {
-		return err
-	}
-	return os.Rename(old, old+".old")
 }
 
 // Load reads the file. A missing file means default settings. With an error, the

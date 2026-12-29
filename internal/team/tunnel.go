@@ -14,8 +14,9 @@ import (
 const Socks = "socks"
 
 // Tunnel opens a service that a host can reach on the computer of whoever starts
-// it, or with a SOCKS proxy everything that the host can reach. A list can only describe tunnels in this direction, no other computer can use
-// them, and ssc never starts one by itself.
+// it, or with a SOCKS proxy everything that the host can reach. A list
+// can only describe tunnels in this direction, no other computer can use them, and ssc
+// never starts one by itself.
 type Tunnel struct {
 	Name      string `yaml:"name"` // for ssh -N
 	Host      string `yaml:"host"` // a host or jump host, or one in a domain

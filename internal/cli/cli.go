@@ -160,11 +160,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 func settings() tui.Settings {
 	var own tui.Settings
 	if file, err := config.DefaultPath(); err == nil {
-		moved := config.Migrate(file)
 		own.Config, own.Err = config.Load(file)
-		if moved != nil {
-			own.Err = moved
-		}
 		own.Path = file
 		i18n.Use(own.Language)
 		i18n.UseFormats(own.DateFormat, own.TimeFormat)

@@ -105,15 +105,6 @@ func (s Source) Check() error {
 	return nil
 }
 
-// IsGit tells the address of a repository from the path of a list.
-func IsGit(address string) bool {
-	switch strings.ToLower(filepath.Ext(address)) {
-	case ".yaml", ".yml":
-		return strings.Contains(address, "://")
-	}
-	return true
-}
-
 // NameFor suggests a name for a source, from the last part of its address.
 func NameFor(address string, taken func(string) bool) string {
 	base := path.Base(strings.ReplaceAll(strings.TrimRight(address, `/\`), `\`, "/"))

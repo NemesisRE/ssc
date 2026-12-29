@@ -103,7 +103,7 @@ type model struct {
 	connections string
 	last        map[string]time.Time
 
-	stateFile string // remembers filter and sorting, empty if there is no place
+	stateFile string // remembers sorting and details, empty if there is no place
 
 	width, height int
 	tab           tab
