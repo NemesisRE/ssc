@@ -59,7 +59,10 @@ func TestHold(t *testing.T) {
 	id := write("id", string(private))
 
 	bastionKey, _ := sshtest.Key(t, "")
-	bastion := sshtest.Serve(t, sshtest.Only(user.PublicKey(), func(code string) bool { return code == "123456" }), bastionKey, nil)
+	bastion := sshtest.Serve(t, sshtest.Only(user.PublicKey(), func(code string) bool { return code == "123456" }), bastionKey, func(_ string, _ io.Reader, out io.Writer) uint32 {
+		_, _ = io.WriteString(out, "hello from the jump host")
+		return 0
+	})
 	targetKey, _ := sshtest.Key(t, "")
 	target := sshtest.Serve(t, &ssh.ServerConfig{NoClientAuth: true}, targetKey, func(_ string, _ io.Reader, out io.Writer) uint32 {
 		_, _ = io.WriteString(out, "hello from the target")
@@ -132,6 +135,17 @@ func TestHold(t *testing.T) {
 	args := r.Args("web01", append(m.Via(ctx, web), "-o", "BatchMode=yes")...)
 	out, err := exec.Command("ssh", append(args, "a command")...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "hello from the target") {
+		t.Errorf("ssh %q: %v\n%s", args, err, out)
+	}
+	options, err := r.Options(ctx, "gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	args = r.Args("gate", append(m.Share(ctx, options), "-vvv", "-o", "BatchMode=yes")...)
+	out, err = exec.CommandContext(limited, "ssh", append(args, "a command")...).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "hello from the jump host") {
 		t.Errorf("ssh %q: %v\n%s", args, err, out)
 	}
 	// The same call by ssc remembers the connection.
