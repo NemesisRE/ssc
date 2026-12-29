@@ -145,7 +145,11 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 			return nil
 		}
 		if port := control.BusyPort(settings.Forwards); port != "" {
-			m.say(i18n.Tf("Port %s is already in use on this computer", port), true)
+			text := i18n.Tf("Port %s is already in use on this computer", strings.TrimPrefix(port, "localhost:"))
+			if m.listTunnel(i) != nil {
+				text += ". " + i18n.T("e sets another one.")
+			}
+			m.say(text, true)
 			return nil
 		}
 	}

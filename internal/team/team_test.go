@@ -265,14 +265,15 @@ hosts:
 func TestDiff(t *testing.T) {
 	old := parse(t, example)
 	next := parse(t, strings.NewReplacer("bastion.example.com", "gate.example.com", "2222", "22").Replace(example)+"  - name: new.example.com\n")
-	jumps, hosts := next.Diff(old)
+	change := next.Diff(old)
+	jumps, hosts := change.Jumps, change.Hosts
 	if len(jumps) != 1 || !strings.Contains(jumps[0], "bastion.example.com") || !strings.Contains(jumps[0], "→ gate.example.com") {
 		t.Errorf("jump hosts: %q", jumps)
 	}
 	if len(hosts) != 2 || !strings.HasPrefix(hosts[0], "~ web01") || hosts[1] != "+ new.example.com" {
 		t.Errorf("hosts: %q", hosts)
 	}
-	if _, hosts = old.Diff(next); hosts[len(hosts)-1] != "- new.example.com" {
+	if hosts = old.Diff(next).Hosts; hosts[len(hosts)-1] != "- new.example.com" {
 		t.Errorf("back: %q", hosts)
 	}
 }

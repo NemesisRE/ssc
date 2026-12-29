@@ -76,6 +76,9 @@ func (m *model) changeRow(i int, remove bool) tea.Cmd {
 		}
 		return m.hostForm(&m.survey.Hosts[at], true, "")
 	case tabTunnels:
+		if at := m.tunnels()[i]; m.listTunnel(at) != nil {
+			return m.changeListTunnel(at, remove)
+		}
 		return m.changeTunnel(m.survey.Hosts[m.tunnels()[i]], remove)
 	}
 	return nil

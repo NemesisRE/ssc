@@ -22,7 +22,7 @@ type Finding struct {
 
 // problem is a finding at an entry of a list, whose line is not known yet.
 type problem struct {
-	key     string // jump_hosts or hosts, empty for the list itself
+	key     string // jump_hosts, hosts or tunnels, empty for the list itself
 	at      int    // number of the entry
 	field   string
 	warning bool
@@ -30,8 +30,9 @@ type problem struct {
 }
 
 const (
-	keyJumps = "jump_hosts"
-	keyHosts = "hosts"
+	keyJumps   = "jump_hosts"
+	keyHosts   = "hosts"
+	keyTunnels = "tunnels"
 )
 
 // validate finds what makes a list invalid. It also cleans the domains.
@@ -40,7 +41,7 @@ func (l *List) validate() []problem {
 	seen := map[string]bool{}
 	for i, j := range l.JumpHosts {
 		for n, d := range j.Domains {
-			j.Domains[n] = strings.TrimPrefix(d, "*.")
+			j.Domains[n] = ParseDomain(d).String()
 		}
 		out = append(append(out, once(seen, keyJumps, i, "name", j.Name)...), entry(keyJumps, i, j.check())...)
 	}
@@ -50,6 +51,9 @@ func (l *List) validate() []problem {
 			out = append(out, once(seen, keyHosts, i, "aliases", a)...)
 		}
 		out = append(out, entry(keyHosts, i, h.Check())...)
+	}
+	for i, t := range l.Tunnels {
+		out = append(append(out, once(seen, keyTunnels, i, "name", t.Name)...), entry(keyTunnels, i, t.Check())...)
 	}
 	return out
 }
@@ -74,21 +78,22 @@ func entry(key string, at int, wrong []error) []problem {
 	return out
 }
 
-// lint finds what is allowed but hardly intended. jumps are the jump hosts of
-// other lists that are used together with this one, in lower case.
-func (l *List) lint(jumps map[string]bool) []problem {
+// lint finds what is allowed but hardly intended. together are other lists that are
+// used with this one.
+func (l *List) lint(together []List) []problem {
 	var out []problem
 	warn := func(key string, at int, field, text string) {
 		out = append(out, problem{key: key, at: at, field: field, warning: true, text: text})
 	}
-	if len(l.JumpHosts)+len(l.Hosts) == 0 {
+	if len(l.JumpHosts)+len(l.Hosts)+len(l.Tunnels) == 0 {
 		warn("", 0, "", i18n.T("The list has no hosts."))
 	}
 	known, addresses, domains := map[string]bool{}, map[string]string{}, map[string]string{}
 	for i, j := range l.JumpHosts {
 		known[strings.ToLower(j.Name)] = true
 		addresses[strings.ToLower(j.Address)] = j.Name
-		for _, d := range j.Domains {
+		for _, text := range j.Domains {
+			d := ParseDomain(text).Name
 			low := strings.ToLower(d)
 			if other, taken := domains[low]; taken {
 				warn(keyJumps, i, "domains", i18n.Tf("%s: the domain %s already belongs to %s", j.Name, d, other))
@@ -104,7 +109,7 @@ func (l *List) lint(jumps map[string]bool) []problem {
 	places := map[place]string{}
 	for i, h := range l.Hosts {
 		jump := strings.ToLower(h.Jump)
-		if jump != "" && !known[jump] && !jumps[jump] {
+		if jump != "" && !h.direct() && !known[jump] && !slices.ContainsFunc(together, func(t List) bool { return t.HasJump(jump) }) {
 			warn(keyHosts, i, "jump", i18n.Tf("%s: the list has no jump host %s, so the host is missing for everybody without one of that name", h.Name, h.Jump))
 		}
 		for _, a := range h.Aliases {
@@ -120,6 +125,17 @@ func (l *List) lint(jumps map[string]bool) []problem {
 		}
 		if _, lost := JoinTags(nil, slices.DeleteFunc(slices.Clone(h.Tags), func(t string) bool { return !tags.Valid(t) })); len(lost) > 0 {
 			warn(keyHosts, i, "tags", i18n.Tf("%s: the tag %s excludes another one of the same host", h.Name, strings.Join(lost, ", ")))
+		}
+	}
+	ports := map[int]string{}
+	for i, t := range l.Tunnels {
+		if !l.Reaches(t.Host) && !slices.ContainsFunc(together, func(o List) bool { return o.Reaches(t.Host) }) {
+			warn(keyTunnels, i, "host", i18n.Tf("%s: the list has no host %s, so the tunnel is missing for everybody without one of that name", t.Name, t.Host))
+		}
+		if other, taken := ports[t.LocalPort]; taken {
+			warn(keyTunnels, i, "local_port", i18n.Tf("%s has the same local port as %s, so only one of them can run at a time", t.Name, other))
+		} else {
+			ports[t.LocalPort] = t.Name
 		}
 	}
 	return out
@@ -138,17 +154,11 @@ func Check(data []byte, together ...List) (List, []Finding) {
 		}
 		return List{}, out
 	}
-	jumps := map[string]bool{}
-	for _, t := range together {
-		for _, j := range t.JumpHosts {
-			jumps[strings.ToLower(j.Name)] = true
-		}
-	}
 	var found []problem
 	if l.Version != version {
 		found = []problem{{field: "version", text: i18n.Tf("ssc does not know version %d of the list", l.Version)}}
 	} else {
-		found = append(l.validate(), l.lint(jumps)...)
+		found = append(l.validate(), l.lint(together)...)
 	}
 	var doc yaml.Node
 	_ = yaml.Unmarshal(data, &doc) // has worked above

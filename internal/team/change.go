@@ -21,10 +21,11 @@ var slug = regexp.MustCompile(`[^a-z0-9]+`)
 type Edit interface {
 	Title() string // for the commit
 	Apply(data []byte) ([]byte, error)
-	Diff() (jumps, hosts []string)
+	Diff() Changes
 }
 
-// Change is a new, changed or deleted host in a list.
+// Change is a new, changed or deleted host in a list. If the name changes, its
+// tunnels follow.
 type Change struct {
 	Old  *Host     // nil for a new one
 	New  *Host     // nil to delete it
@@ -43,7 +44,7 @@ func (c Change) Title() string {
 }
 
 // Diff describes the change like List.Diff.
-func (c Change) Diff() (jumps, hosts []string) {
+func (c Change) Diff() Changes {
 	var before, after List
 	if c.Old != nil {
 		before.Hosts = []Host{*c.Old}
@@ -64,12 +65,12 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	want := List{Version: before.Version, JumpHosts: before.JumpHosts, Hosts: slices.Clone(before.Hosts)}
+	want := before.clone()
 	if c.Jump != nil && !slices.ContainsFunc(before.JumpHosts, func(j JumpHost) bool { return strings.EqualFold(j.Name, c.Jump.Name) }) {
 		if data, err = yamlfile.AddItem(data, keyJumps, "", *c.Jump); err != nil {
 			return nil, err
 		}
-		want.JumpHosts = append(slices.Clone(before.JumpHosts), *c.Jump)
+		want.JumpHosts = append(want.JumpHosts, *c.Jump)
 	}
 	at := -1
 	if c.Old != nil {
@@ -77,6 +78,9 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 		if at < 0 || !reflect.DeepEqual(before.Hosts[at], *c.Old) {
 			return nil, errors.New(i18n.Tf("Somebody else has changed %s in the meantime.", c.Old.Name))
 		}
+	}
+	if data, err = followTunnels(data, &want, c.Old, c.New); err != nil {
+		return nil, err
 	}
 	switch {
 	case c.Old == nil:
@@ -99,7 +103,7 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 }
 
 // JumpChange is a new, changed or deleted jump host in a list. If the name
-// changes, its hosts follow.
+// changes, its hosts and tunnels follow.
 type JumpChange struct {
 	Old *JumpHost // nil for a new one
 	New *JumpHost // nil to delete it
@@ -117,7 +121,7 @@ func (c JumpChange) Title() string {
 }
 
 // Diff describes the change like List.Diff.
-func (c JumpChange) Diff() (jumps, hosts []string) {
+func (c JumpChange) Diff() Changes {
 	var before, after List
 	if c.Old != nil {
 		before.JumpHosts = []JumpHost{*c.Old}
@@ -134,7 +138,7 @@ func (c JumpChange) Apply(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	want := List{JumpHosts: slices.Clone(before.JumpHosts), Hosts: slices.Clone(before.Hosts)}
+	want := before.clone()
 	if c.Old == nil {
 		if data, err = yamlfile.AddItem(data, keyJumps, "", *c.New); err != nil {
 			return nil, err
@@ -167,10 +171,99 @@ func (c JumpChange) Apply(data []byte) ([]byte, error) {
 		}
 		want.Hosts[i] = h
 	}
+	was, is := &Host{Name: c.Old.Name}, (*Host)(nil)
+	if c.New != nil {
+		is = &Host{Name: c.New.Name}
+	}
+	if data, err = followTunnels(data, &want, was, is); err != nil {
+		return nil, err
+	}
 	if data, err = yamlfile.ChangeItem(data, keyJumps, named(c.Old.Name), change); err != nil {
 		return nil, err
 	}
 	return data, says(data, want, c.Old.Name)
+}
+
+// followTunnels gives the tunnels of a host its new name. A host that a tunnel needs
+// cannot be deleted.
+func followTunnels(data []byte, want *List, old, now *Host) ([]byte, error) {
+	if old == nil || now != nil && now.Name == old.Name {
+		return data, nil
+	}
+	for i := range want.Tunnels {
+		t := &want.Tunnels[i]
+		if now == nil && old.called(t.Host) {
+			return nil, errors.New(i18n.Tf("The tunnel %s still needs %s.", t.Name, old.Name))
+		}
+		if !strings.EqualFold(t.Host, old.Name) {
+			continue
+		}
+		before := *t
+		t.Host = now.Name
+		var err error
+		if data, err = yamlfile.ChangeItem(data, keyTunnels, named(t.Name), func(item *yaml.Node) error { return t.set(item, before) }); err != nil {
+			return nil, err
+		}
+	}
+	return data, nil
+}
+
+// TunnelChange is a new, changed or deleted tunnel in a list.
+type TunnelChange struct {
+	Old *Tunnel // nil for a new one
+	New *Tunnel // nil to delete it
+}
+
+// Title describes the change.
+func (c TunnelChange) Title() string {
+	switch {
+	case c.Old == nil:
+		return "Add tunnel " + c.New.Name
+	case c.New == nil:
+		return "Remove tunnel " + c.Old.Name
+	}
+	return "Change tunnel " + c.Old.Name
+}
+
+// Diff describes the change like List.Diff.
+func (c TunnelChange) Diff() Changes {
+	var before, after List
+	if c.Old != nil {
+		before.Tunnels = []Tunnel{*c.Old}
+	}
+	if c.New != nil {
+		after.Tunnels = []Tunnel{*c.New}
+	}
+	return after.Diff(before)
+}
+
+// Apply works like that of Change.
+func (c TunnelChange) Apply(data []byte) ([]byte, error) {
+	before, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	want, at := before.clone(), -1
+	if c.Old != nil {
+		if at = slices.Index(before.Tunnels, *c.Old); at < 0 {
+			return nil, errors.New(i18n.Tf("Somebody else has changed %s in the meantime.", c.Old.Name))
+		}
+	}
+	switch {
+	case c.Old == nil:
+		data, err = yamlfile.AddItem(data, keyTunnels, "", *c.New)
+		want.Tunnels = append(want.Tunnels, *c.New)
+	case c.New == nil:
+		data, err = yamlfile.ChangeItem(data, keyTunnels, named(c.Old.Name), nil)
+		want.Tunnels = slices.Delete(want.Tunnels, at, at+1)
+	default:
+		data, err = yamlfile.ChangeItem(data, keyTunnels, named(c.Old.Name), func(item *yaml.Node) error { return c.New.set(item, *c.Old) })
+		want.Tunnels[at] = *c.New
+	}
+	if err != nil {
+		return nil, err
+	}
+	return data, says(data, want, cmp.Or(c.Old, c.New).Name)
 }
 
 func named(name string) func(*yaml.Node) bool {
@@ -223,10 +316,10 @@ func (d Draft) Title() string {
 }
 
 // Diff describes the sum of the changes like List.Diff.
-func (d Draft) Diff() (jumps, hosts []string) {
+func (d Draft) Diff() Changes {
 	now, err := d.List()
 	if err != nil {
-		return nil, nil
+		return Changes{}
 	}
 	return now.Diff(d.Base)
 }
@@ -285,19 +378,38 @@ func (j JumpHost) set(item *yaml.Node, old JumpHost) error {
 	})
 }
 
-// Additions are several new hosts, with the jump hosts that they need.
+func (t Tunnel) set(item *yaml.Node, old Tunnel) error {
+	return setFields(item, []field{
+		{"name", old.Name, t.Name, false},
+		{"host", old.Host, t.Host, false},
+		{"local_port", old.LocalPort, t.LocalPort, false},
+		{"target", old.Target, t.Target, false},
+	})
+}
+
+// clone copies the entries, but not what is known of other files.
+func (l List) clone() List {
+	return List{Version: l.Version, JumpHosts: slices.Clone(l.JumpHosts), Hosts: slices.Clone(l.Hosts), Tunnels: slices.Clone(l.Tunnels)}
+}
+
+// Additions are several new hosts and tunnels, with the jump hosts that they need.
 type Additions List
 
 // Title describes the additions.
 func (a Additions) Title() string {
-	if len(a.Hosts) == 1 {
+	switch {
+	case len(a.Tunnels) == 1 && len(a.Hosts) < 2:
+		return "Add tunnel " + a.Tunnels[0].Name
+	case len(a.Tunnels) > 0:
+		return "Add " + strconv.Itoa(len(a.Hosts)+len(a.Tunnels)) + " hosts and tunnels"
+	case len(a.Hosts) == 1:
 		return "Add " + a.Hosts[0].Name
 	}
 	return "Add " + strconv.Itoa(len(a.Hosts)) + " hosts"
 }
 
 // Diff describes the additions like List.Diff.
-func (a Additions) Diff() (jumps, hosts []string) { return List(a).Diff(List{}) }
+func (a Additions) Diff() Changes { return List(a).Diff(List{}) }
 
 // Apply adds everything that the list does not have in the meantime. Entries
 // that are there already stay as they are.
@@ -316,8 +428,11 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 			have[strings.ToLower(a)] = true
 		}
 	}
-	var jumps, hosts []any
-	want := List{JumpHosts: slices.Clone(before.JumpHosts), Hosts: slices.Clone(before.Hosts)}
+	for _, t := range before.Tunnels {
+		have[strings.ToLower(t.Name)] = true
+	}
+	var jumps, hosts, tunnels []any
+	want := before.clone()
 	for _, j := range a.JumpHosts {
 		if !have[strings.ToLower(j.Name)] {
 			jumps, want.JumpHosts = append(jumps, j), append(want.JumpHosts, j)
@@ -328,16 +443,24 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 			hosts, want.Hosts = append(hosts, h), append(want.Hosts, h)
 		}
 	}
-	if len(hosts) == 0 {
-		return nil, errors.New(i18n.T("The list has these hosts already."))
-	}
-	if len(jumps) > 0 {
-		if data, err = yamlfile.AddItem(data, keyJumps, "", jumps...); err != nil {
-			return nil, err
+	for _, t := range a.Tunnels {
+		if !have[strings.ToLower(t.Name)] {
+			tunnels, want.Tunnels = append(tunnels, t), append(want.Tunnels, t)
 		}
 	}
-	if data, err = yamlfile.AddItem(data, keyHosts, "", hosts...); err != nil {
-		return nil, err
+	if len(hosts)+len(tunnels) == 0 {
+		return nil, errors.New(i18n.T("The list has these entries already."))
+	}
+	for _, add := range []struct {
+		key   string
+		items []any
+	}{{keyJumps, jumps}, {keyHosts, hosts}, {keyTunnels, tunnels}} {
+		if len(add.items) == 0 {
+			continue
+		}
+		if data, err = yamlfile.AddItem(data, add.key, "", add.items...); err != nil {
+			return nil, err
+		}
 	}
 	if err := says(data, want, "hosts"); err != nil {
 		return nil, err
@@ -356,12 +479,12 @@ type Create struct {
 func (c Create) Title() string { return "Create the list " + c.Name }
 
 // Diff describes the list like List.Diff.
-func (c Create) Diff() (jumps, hosts []string) { return c.List.Diff(List{}) }
+func (c Create) Diff() Changes { return c.List.Diff(List{}) }
 
 // Apply only works as long as nobody else has created the list.
 func (c Create) Apply(data []byte) ([]byte, error) {
 	before, err := Parse(data)
-	if err != nil || len(before.JumpHosts)+len(before.Hosts) > 0 {
+	if err != nil || len(before.JumpHosts)+len(before.Hosts)+len(before.Tunnels) > 0 {
 		return nil, errors.New(i18n.T("The file exists already."))
 	}
 	if data, err = c.List.Encode(); err != nil {
@@ -378,7 +501,7 @@ func says(data []byte, want List, what string) error {
 		return err
 	}
 	want.Borrowed = nil // never in the text
-	if a, b := after.Diff(want); len(a)+len(b) > 0 || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) {
+	if !after.Diff(want).None() || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) || len(after.Tunnels) != len(want.Tunnels) {
 		return errors.New(i18n.Tf("Please change %s in the file by hand.", what))
 	}
 	return nil

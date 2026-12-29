@@ -821,6 +821,9 @@ func (m *model) detail() []string {
 		}
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
+		if t := m.listTunnel(at); t != nil {
+			lines = append(lines, dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.team.combined.TunnelFrom[strings.ToLower(t.Name)]))))
+		}
 		title(iconApp, i18n.T("Without ssc"))
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab.picks():
@@ -858,6 +861,9 @@ func (m *model) detail() []string {
 		names := []string{"", "", i18n.T("Address"), i18n.T("Jump host"), i18n.T("Tags"), i18n.T("User"), i18n.T("Port"), i18n.T("Aliases")}
 		if r.jump != nil {
 			names[7] = i18n.T("Domains")
+		}
+		if r.tunnel != nil {
+			names[2], names[3], names[6] = i18n.T("Target"), i18n.T("Host"), i18n.T("Local port")
 		}
 		lines = append(lines, strong.Render(sshconfig.Clean(c[0])), dim.Render(c[1]), "")
 		for at := 2; at < len(c); at++ {

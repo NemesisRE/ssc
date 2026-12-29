@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -137,11 +138,30 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 	for _, j := range list.JumpHosts {
 		add(j.Name, j.Address)
 	}
+	for _, t := range list.Tunnels {
+		add(t.Name)
+	}
 	for _, b := range m.survey.Bastions { // they come along with their hosts
 		add(b.Name, b.Settings.HostName)
 	}
 	for i, h := range m.survey.Hosts {
-		if filepath.Base(h.File) == edit.TunnelFile || m.survey.Settings[i].Err != nil {
+		if m.survey.Settings[i].Err != nil {
+			continue
+		}
+		if shared := m.listTunnel(i); shared != nil || filepath.Base(h.File) == edit.TunnelFile {
+			t, to, ofTeam, err := m.sharedTunnel(i)
+			source := i18n.Tf("your tunnel to %s", t.Host)
+			if shared != nil {
+				_, of := m.listWith(shared.Name)
+				t.LocalPort, source = of.LocalPort, i18n.Tf("list %s", m.team.combined.TunnelFrom[strings.ToLower(t.Name)])
+			}
+			if err == nil && !have[strings.ToLower(t.Name)] && (shared == nil || file) {
+				add(t.Name)
+				own = append(own, importRow{
+					Address: t.Name, Sources: []string{source},
+					own: &to, tunnel: &t, ofTeam: ofTeam, settings: m.survey.Settings[i],
+				})
+			}
 			continue
 		}
 		var err error
@@ -168,15 +188,18 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 	return have, own
 }
 
-// rank puts hosts with a full name before bare addresses, and own ones first.
+// rank puts hosts with a full name before bare addresses, and own ones first,
+// with their tunnels.
 func rank(r importRow) int {
 	switch {
+	case r.tunnel != nil:
+		return 1
 	case r.own != nil:
 		return 0
 	case r.IsIP():
-		return 2
+		return 3
 	}
-	return 1
+	return 2
 }
 
 // targetHosts is what a target has already.
@@ -197,9 +220,17 @@ func (m *model) targetHosts(target string) team.List {
 func (m *model) chosen(rows []importRow, target string, users bool) (add team.Additions, notes []string, others bool) {
 	list := m.targetHosts(target)
 	leave := func(err error) { notes = append(notes, "× "+oneLine(err.Error())) }
-	for _, r := range rows {
+	tunnels := func(r importRow) int { return map[bool]int{true: 1}[r.tunnel != nil] }
+	rows = slices.SortedStableFunc(slices.Values(rows), func(a, b importRow) int { return cmp.Compare(tunnels(a), tunnels(b)) })
+	for _, r := range rows { // tunnels last, whose hosts may be there by then
 		if !r.picked {
 			continue
+		}
+		if r.tunnel != nil {
+			add.Tunnels = append(add.Tunnels, *r.tunnel)
+			if list.Reaches(r.tunnel.Host) || team.List(add).Reaches(r.tunnel.Host) {
+				continue
+			}
 		}
 		h := team.Host{Name: r.Address, User: otherUser(r.settings)}
 		if r.own != nil {
@@ -207,6 +238,9 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 		} else if err := setRoute(&h, r.settings); err != nil {
 			leave(err)
 			continue
+		}
+		if h.Jump == "" && list.Covers(h) {
+			h.Jump = team.NoJump // otherwise the list would send it through a jump host
 		}
 		if h.User != "" && !r.ofTeam {
 			if others = true; !users {
@@ -227,6 +261,7 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 		}
 		add.Hosts = append(add.Hosts, h)
 	}
+	add.Tunnels = slices.DeleteFunc(add.Tunnels, func(t team.Tunnel) bool { return !list.Reaches(t.Host) && !team.List(add).Reaches(t.Host) })
 	if len(notes) > 0 {
 		notes = append([]string{"", i18n.T("Left out:")}, notes...)
 	}
@@ -236,7 +271,7 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 // publishImport writes the selected hosts to the target, after a yes.
 func (m *model) publishImport(users bool) {
 	add, notes, others := m.chosen(m.imports.rows, m.target(), users)
-	if len(add.Hosts) == 0 {
+	if len(add.Hosts)+len(add.Tunnels) == 0 {
 		m.say(strings.TrimPrefix(notes[2], "× "), true)
 		return
 	}
@@ -261,7 +296,8 @@ func (m *model) publishImport(users bool) {
 
 // askExport shows what goes into the file.
 func (m *model) askExport(l team.List, notes []string) {
-	d := &menu{title: i18n.Count(len(l.Hosts), "Write %d host to a file?", "Write %d hosts to a file?", len(l.Hosts)), dialog: true, items: []menuItem{
+	entries := len(l.Hosts) + len(l.Tunnels)
+	d := &menu{title: i18n.Count(entries, "Write %d entry to a file?", "Write %d entries to a file?", entries), dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: i18n.T("Choose the file"), run: func() tea.Cmd {
 			m.askExportPath(l)
@@ -269,8 +305,7 @@ func (m *model) askExport(l team.List, notes []string) {
 		}},
 		{heading: true},
 	}}
-	jumps, hosts := l.Diff(team.List{})
-	for _, line := range slices.Concat(jumps, hosts, notes) {
+	for _, line := range slices.Concat(l.Diff(team.List{}).All(), notes) {
 		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
 	}
 	m.openMenu(d)
@@ -295,7 +330,8 @@ func (m *model) askExportPath(l team.List) {
 			return nil
 		}
 		m.prompt = nil
-		said := i18n.Count(len(l.Hosts), "%d host written to %s", "%d hosts written to %s", len(l.Hosts), typed)
+		entries := len(l.Hosts) + len(l.Tunnels)
+		said := i18n.Count(entries, "%d entry written to %s", "%d entries written to %s", entries, typed)
 		if len(l.JumpHosts) > 0 {
 			said += ". " + i18n.Tf("To copy it: %s", "scp "+typed+" "+l.JumpHosts[0].Name+":")
 		}

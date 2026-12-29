@@ -39,8 +39,9 @@ type importRow struct {
 	picked   bool
 	decided  bool // by the user, so a check changes nothing
 	settings sshconfig.Settings
-	own      *team.Host // from the user's config, for a list or a file
-	ofTeam   bool       // own comes from a list, so its user is meant for all
+	own      *team.Host // from the user's config, for a list or a file. For a tunnel, the host that it goes to.
+	tunnel   *team.Tunnel
+	ofTeam   bool // own comes from a list, so its user is meant for all
 }
 
 type (
@@ -158,9 +159,9 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 	switch t := m.target(); t {
 	case "":
 	case fileTarget:
-		text = i18n.Count(len(m.imports.rows), "%d host can go to a file", "%d hosts can go to a file", len(m.imports.rows))
+		text = i18n.Count(len(m.imports.rows), "%d entry can go to a file", "%d entries can go to a file", len(m.imports.rows))
 	default:
-		text = i18n.Count(len(m.imports.rows), "%d host is missing in the list %s", "%d hosts are missing in the list %s", len(m.imports.rows), t)
+		text = i18n.Count(len(m.imports.rows), "%d entry is missing in the list %s", "%d entries are missing in the list %s", len(m.imports.rows), t)
 	}
 	if m.imports.skipped > 0 {
 		text += ", " + i18n.Tf("%d hashed or unusable", m.imports.skipped)

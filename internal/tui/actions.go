@@ -99,7 +99,7 @@ func (m *model) actions() []action {
 	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
-	letter(hosts && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
+	letter((hosts || m.tab == tabTunnels) && len(m.team.lists) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts, 'P', i18n.T("check all connections"))

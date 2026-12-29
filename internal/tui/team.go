@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,8 +39,9 @@ type teamState struct {
 // teamList is one source.
 type teamList struct {
 	source team.Source
-	used   team.List // what the user has taken over
-	since  time.Time // when, zero for never
+	ports  map[string]int // the user's own local ports for tunnels
+	used   team.List      // what the user has taken over
+	since  time.Time      // when, zero for never
 	next   *team.List
 	err    string
 	tried  bool // for a list on a jump host: fetched since that is connected
@@ -72,11 +75,22 @@ func (m *model) openTeam() {
 		if i := slices.IndexFunc(old, func(o teamList) bool { return o.source == l.source }); i >= 0 {
 			l = old[i]
 		}
+		l.ports = map[string]int{}
+		for tunnel, port := range t.TunnelPorts {
+			l.ports[strings.ToLower(tunnel)] = port
+		}
 		l.used, l.since = l.source.Accepted()
 		l.redo()
 		m.team.lists = append(m.team.lists, l)
 	}
 	m.combineTeam()
+}
+
+// named is a state of the list for this user.
+func (l teamList) named(list team.List) team.Named {
+	out := l.source.Named(list)
+	out.Ports = l.ports
+	return out
 }
 
 // tidyTeam removes what lists that are gone have left behind.
@@ -110,13 +124,32 @@ func (m *model) combineTeam() {
 		for _, j := range l.used.JumpHosts {
 			add(j.Name)
 		}
+		for _, t := range l.used.Tunnels {
+			add(t.Name)
+		}
 	}
 	m.pruneFilter()
 	p, _, err := m.planLists(-1, nil)
 	m.team.outdated = err == nil && len(p.Changes) > 0
 }
 
-// planLists plans one file for ssh per list in use, with another list in the place
+// ownMachine returns how the user's own config gets to a host.
+func (m *model) ownMachine(name string) (team.Host, bool) {
+	for i, h := range m.survey.Hosts {
+		s := m.survey.Settings[i]
+		if sshconfig.IsListFile(h.File) || !containsFold(h.Names(), name) || s.Err != nil {
+			continue
+		}
+		if s.ProxyJump == "" && s.ProxyCommand != "" && s.ProxyCommand != "none" {
+			break // the tunnel would try to go there directly
+		}
+		port, _ := strconv.Atoi(s.Port)
+		return team.Host{Name: h.Name, Address: s.HostName, Port: port, User: otherUser(s), Jump: cmp.Or(s.ProxyJump, team.NoJump)}, true
+	}
+	return team.Host{}, false
+}
+
+// planLists plans the files for ssh of the lists in use, with another list in the place
 // of at. A nil list leaves it out.
 func (m *model) planLists(at int, list *team.List) (*edit.Plan, team.Combined, error) {
 	own, all := m.editor().Own(), m.combineWith(at, list)
@@ -128,6 +161,9 @@ func (m *model) planLists(at int, list *team.List) (*edit.Plan, team.Combined, e
 		place++
 		if text := all.Render(l.source.Name, own); text != "" {
 			files[sshconfig.ListFile(place, l.source.Kind(), l.source.Name)] = text
+		}
+		if text := all.RenderTunnels(l.source.Name, own, m.ownMachine); text != "" {
+			files[sshconfig.ListTunnelFile(place, l.source.Kind(), l.source.Name)] = text
 		}
 	}
 	p, err := m.editor().Lists(files)
@@ -165,9 +201,9 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 	for i, l := range m.team.lists {
 		switch {
 		case i != at:
-			all = append(all, l.source.Named(l.used))
+			all = append(all, l.named(l.used))
 		case list != nil:
-			all = append(all, l.source.Named(*list))
+			all = append(all, l.named(*list))
 		}
 	}
 	out := team.Combine(all, m.editor().Own())
@@ -412,7 +448,7 @@ func (m *model) fetchedTeam(msg teamMsg) {
 			continue
 		}
 		l.next = nil
-		if jumps, hosts := f.list.Diff(l.used); l.since.IsZero() || len(jumps)+len(hosts) > 0 {
+		if l.since.IsZero() || !f.list.Diff(l.used).None() {
 			l.next = &f.list
 			fresh = append(fresh, l.source.Name)
 		}
@@ -538,18 +574,23 @@ func (m *model) takeOver(i int) tea.Cmd {
 }
 
 func teamPreview(next, old team.List, notes []string) string {
-	jumps, hosts := next.Diff(old)
+	change := next.Diff(old)
+	hosts := change.Hosts
 	var out []string
-	if len(jumps) > 0 {
+	if len(change.Jumps) > 0 {
 		out = append(out, i18n.T("Jump hosts. Your logins go through them, so only accept what you expect:"))
-		out = append(out, jumps...)
-		if slices.ContainsFunc(jumps, func(l string) bool { return strings.Contains(l, "(*.") }) {
+		out = append(out, change.Jumps...)
+		if slices.ContainsFunc(change.Jumps, func(l string) bool { return strings.Contains(l, "*.") }) {
 			out = append(out, i18n.T("Everything below the domains in brackets goes through them, also hosts that no list has."))
 		}
 		out = append(out, "")
 	}
 	if len(notes) > 0 {
 		out = append(append(append(out, i18n.T("Conflicts:")), notes...), "")
+	}
+	if len(change.Tunnels) > 0 {
+		out = append(out, i18n.T("Tunnels. Only this computer can use them, and only after you have started them:"))
+		out = append(append(out, change.Tunnels...), "")
 	}
 	out = append(out, i18n.Tf("Changed hosts: %d", len(hosts)))
 	more := len(hosts) - maxTeamHosts

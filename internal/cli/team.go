@@ -109,7 +109,7 @@ func checkTeam(files []string, set settable, in io.Reader, stdout, stderr io.Wri
 	}
 	if len(found) == 0 {
 		for _, l := range lists {
-			_, _ = fmt.Fprintf(stdout, "%s: %s\n", clean(l.Name), i18n.Tf("No problems found. Jump hosts: %d, hosts: %d", len(l.List.JumpHosts), len(l.List.Hosts)))
+			_, _ = fmt.Fprintf(stdout, "%s: %s\n", clean(l.Name), i18n.Tf("No problems found. Jump hosts: %d, hosts: %d, tunnels: %d", len(l.List.JumpHosts), len(l.List.Hosts), len(l.List.Tunnels)))
 		}
 	}
 	return code

@@ -86,6 +86,7 @@ Host web[1-3].example.com *.example.net
 		m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{
 			JumpHosts: []team.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
 			Hosts:     []team.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
+			Tunnels:   []team.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
 		}}}})
 		m.imports = imports{done: true, rows: []importRow{
 			{Address: "new01.example.com", Sources: []string{"known_hosts"}, picked: true},

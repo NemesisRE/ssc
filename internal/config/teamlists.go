@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
+	"reflect"
 	"slices"
 
 	"go.yaml.in/yaml/v3"
@@ -26,7 +28,7 @@ func AddTeamList(path string, t TeamList) error {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
 	return write(path, string(data), listsKey, func(all Config) bool {
-		return len(all.TeamLists) > 0 && all.TeamLists[len(all.TeamLists)-1] == t
+		return len(all.TeamLists) > 0 && reflect.DeepEqual(all.TeamLists[len(all.TeamLists)-1], t)
 	})
 }
 
@@ -36,14 +38,38 @@ func RemoveTeamList(path, name string) error {
 	if err != nil {
 		return err
 	}
-	data, err = yamlfile.ChangeItem(data, listsKey, func(item *yaml.Node) bool {
-		var t TeamList
-		return item.Decode(&t) == nil && t.Name == name
-	}, nil)
+	data, err = yamlfile.ChangeItem(data, listsKey, called(name), nil)
 	if err != nil {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
 	return write(path, string(data), listsKey, func(all Config) bool {
 		return !slices.ContainsFunc(all.TeamLists, func(t TeamList) bool { return t.Name == name })
+	})
+}
+
+func called(name string) func(*yaml.Node) bool {
+	return func(item *yaml.Node) bool {
+		var t TeamList
+		return item.Decode(&t) == nil && t.Name == name
+	}
+}
+
+// SetTunnelPorts writes the user's own local ports for the tunnels of a list.
+func SetTunnelPorts(path, name string, ports map[string]int) error {
+	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	if err != nil {
+		return err
+	}
+	data, err = yamlfile.ChangeItem(data, listsKey, called(name), func(item *yaml.Node) error {
+		if len(ports) == 0 {
+			return yamlfile.SetField(item, "tunnel_ports", nil)
+		}
+		return yamlfile.SetField(item, "tunnel_ports", ports)
+	})
+	if err != nil {
+		return errors.New(i18n.Tf("%s: %v", path, err))
+	}
+	return write(path, string(data), listsKey, func(all Config) bool {
+		return slices.ContainsFunc(all.TeamLists, func(t TeamList) bool { return t.Name == name && maps.Equal(t.TunnelPorts, ports) })
 	})
 }

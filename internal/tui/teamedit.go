@@ -23,15 +23,19 @@ import (
 // maxDraftLines limits the changes in the details.
 const maxDraftLines = 12
 
-// teamRow is an entry of a list: a jump host or a host.
+// teamRow is an entry of a list: a jump host, a host or a tunnel.
 type teamRow struct {
-	jump *team.JumpHost
-	host *team.Host
+	jump   *team.JumpHost
+	host   *team.Host
+	tunnel *team.Tunnel
 }
 
 func (r teamRow) name() string {
-	if r.jump != nil {
+	switch {
+	case r.jump != nil:
 		return r.jump.Name
+	case r.tunnel != nil:
+		return r.tunnel.Name
 	}
 	return r.host.Name
 }
@@ -77,15 +81,22 @@ func (m *model) teamRows() []teamRow {
 	for i := range l.work.Hosts {
 		out = append(out, teamRow{host: &l.work.Hosts[i]})
 	}
+	for i := range l.work.Tunnels {
+		out = append(out, teamRow{tunnel: &l.work.Tunnels[i]})
+	}
 	return out
 }
 
 func (m *model) teamRow(i int) teamRow {
 	l := m.edited()
-	if n := len(l.work.JumpHosts); i >= n {
-		return teamRow{host: &l.work.Hosts[i-n]}
+	jumps, hosts := len(l.work.JumpHosts), len(l.work.Hosts)
+	switch {
+	case i < jumps:
+		return teamRow{jump: &l.work.JumpHosts[i]}
+	case i < jumps+hosts:
+		return teamRow{host: &l.work.Hosts[i-jumps]}
 	}
-	return teamRow{jump: &l.work.JumpHosts[i]}
+	return teamRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
 }
 
 func (r teamRow) cells() []string {
@@ -98,6 +109,9 @@ func (r teamRow) cells() []string {
 	if j := r.jump; j != nil {
 		return []string{j.Name, i18n.T("jump host"), j.Address, "", "", "", port(j.Port), strings.Join(j.Domains, ", ")}
 	}
+	if t := r.tunnel; t != nil {
+		return []string{t.Name, i18n.T("tunnel"), t.Target, t.Host, "", "", port(t.LocalPort), ""}
+	}
 	h := r.host
 	return []string{h.Name, i18n.T("host"), h.Address, h.Jump, strings.Join(h.Tags, ", "), h.User, port(h.Port), strings.Join(h.Aliases, ", ")}
 }
@@ -108,7 +122,7 @@ func (r teamRow) style(column int) lipgloss.Style {
 		return accent
 	case column == 1:
 		return dim
-	case column == 3 && r.host != nil && r.host.Jump != "":
+	case column == 3 && r.host != nil && r.host.Jump != "" && r.host.Jump != team.NoJump:
 		return colourOf(r.host.Jump)
 	}
 	return base
@@ -140,6 +154,7 @@ func (m *model) teamCommand(name string) tea.Cmd {
 		m.openMenu(&menu{title: i18n.Tf("New in the list %s", l.source.Name), items: []menuItem{
 			{label: i18n.T("Host"), run: func() tea.Cmd { return m.draftHost(nil, team.Host{}) }},
 			{label: i18n.T("Jump host"), run: func() tea.Cmd { return m.draftJump(nil) }},
+			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil) }},
 		}})
 	case "e", "enter":
 		if !selected {
@@ -147,6 +162,9 @@ func (m *model) teamCommand(name string) tea.Cmd {
 		}
 		if j := m.teamRow(i).jump; j != nil {
 			return m.draftJump(j)
+		}
+		if t := m.teamRow(i).tunnel; t != nil {
+			return m.draftTunnel(t)
 		}
 		h := m.teamRow(i).host
 		return m.draftHost(h, *h)
@@ -156,8 +174,11 @@ func (m *model) teamCommand(name string) tea.Cmd {
 		}
 		r := m.teamRow(i)
 		var e team.Edit = team.JumpChange{Old: r.jump}
-		if r.host != nil {
+		switch {
+		case r.host != nil:
 			e = team.Change{Old: r.host}
+		case r.tunnel != nil:
+			e = team.TunnelChange{Old: r.tunnel}
 		}
 		m.addEdit(e)
 	case "w":
@@ -207,7 +228,7 @@ func (m *model) addEdit(e team.Edit) {
 		m.say(oneLine(err.Error()), true)
 		return
 	}
-	if jumps, hosts := e.Diff(); len(jumps)+len(hosts) == 0 {
+	if e.Diff().None() {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
@@ -267,15 +288,15 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 		name    = newInput(i18n.T("Name"), "bastion", v.Name)
 		address = newInput(i18n.T("Address"), "bastion.example.com", v.Address)
 		portIn  = newInput(i18n.T("Port"), "22", port)
-		domains = newInput(i18n.T("Domains behind it"), "example.com", strings.Join(v.Domains, " "))
+		domains = newInput(i18n.T("Domains behind it"), "example.com root@example.net:2222", strings.Join(v.Domains, " "))
 	)
-	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have.")
+	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have. A user before the @ and a port behind the colon count for the whole domain.")
 	f.fields = []*input{name, address, portIn, domains}
 	var change team.JumpChange
 	f.read = func() func() (*edit.Plan, error) {
 		now := team.JumpHost{Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()), Domains: edit.SplitNames(domains.value())}
 		for i, d := range now.Domains {
-			now.Domains[i] = strings.TrimPrefix(d, "*.")
+			now.Domains[i] = team.ParseDomain(d).String()
 		}
 		var err error
 		if now.Name == "" || now.Address == "" {
@@ -297,7 +318,7 @@ func (m *model) draftJump(old *team.JumpHost) tea.Cmd {
 }
 
 func editPreview(e team.Edit) *edit.Plan {
-	return &edit.Plan{Preview: strings.Join(slices.Concat(e.Diff()), "\n")}
+	return &edit.Plan{Preview: strings.Join(e.Diff().All(), "\n")}
 }
 
 func readPort(text string) (int, error) {
@@ -346,7 +367,7 @@ func (m *model) draftDetail(title func(symbol, text string), add func(string)) {
 		add(bad.Render(sshconfig.Clean(l.conflict)))
 		return
 	}
-	lines := slices.Concat(l.draft().Diff())
+	lines := l.draft().Diff().All()
 	for _, line := range lines[:min(len(lines), maxDraftLines)] {
 		add(good.Render(sshconfig.Clean(line)))
 	}
