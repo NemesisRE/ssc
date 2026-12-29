@@ -261,14 +261,15 @@ func (r *Run) network(ctx context.Context) {
 var plain = regexp.MustCompile(`^[A-Za-z0-9_:][A-Za-z0-9_.:-]*$`)
 
 // askJump finds out on the jump host why it cannot connect. A shared connection does
-// not tell. The commands only look: getent asks for the name, and bash opens the port.
+// not tell. The commands only look: getent asks for the name, and bash opens the port. macOS
+// has neither getent nor timeout.
 func (r *Run) askJump(ctx context.Context) problem {
 	host, number := r.Settings.HostName, r.Settings.Port
 	if !plain.MatchString(host) || !plain.MatchString(number) {
 		return unknown
 	}
 	script := "LC_ALL=C; export LC_ALL; getent ahosts " + host + " >/dev/null 2>&1; echo name $?; " +
-		"timeout 5 bash -c \"exec 3<>/dev/tcp/" + host + "/" + number + "\" 2>&1; echo port $?"
+		"t=; command -v timeout >/dev/null 2>&1 && t=\"timeout 5\"; $t bash -c \"exec 3<>/dev/tcp/" + host + "/" + number + "\" 2>&1; echo port $?"
 	ctx, cancel := context.WithTimeout(ctx, r.Checker.Timeout)
 	defer cancel()
 	ssh := r.Checker.SSH
