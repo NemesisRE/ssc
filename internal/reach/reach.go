@@ -46,6 +46,11 @@ var (
 	// ErrNotFromJump means that the jump host cannot connect to a host. A shared
 	// connection does not tell why.
 	ErrNotFromJump = errors.New("the jump host cannot connect to it")
+	// ErrHungUp means that something has answered and closed the connection, but not as
+	// an SSH server does.
+	ErrHungUp = errors.New("the connection was closed at once")
+	// ErrForbidden means that the jump host refuses to connect to a host.
+	ErrForbidden = errors.New("the jump host does not allow it")
 	// ErrProxyCommand means that ssc does not know the way to a host.
 	ErrProxyCommand = errors.New("the host uses a ProxyCommand")
 )
@@ -71,11 +76,13 @@ func (c Checker) Check(ctx context.Context, s sshconfig.Settings) Result {
 	if conn == nil {
 		return failed
 	}
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	}
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetDeadline(deadline)
 	server, err := banner(conn)
-	took, late := time.Since(start), ctx.Err() != nil
+	took, late := time.Since(start), !time.Now().Before(deadline)
+	if err != nil && !late {
+		err = ErrHungUp
+	}
 	_ = conn.Close()
 	switch through, ok := conn.(*process); {
 	case err == nil:
@@ -217,7 +224,7 @@ func failure(stderr string) Result {
 		// channel 0: open failed: connect failed: Connection refused
 		if _, text, ok := strings.Cut(line, "open failed: "); ok {
 			if strings.HasPrefix(text, "administratively prohibited") {
-				return Result{Err: errors.New("the jump host does not allow it")}
+				return Result{Err: ErrForbidden}
 			}
 			return Result{State: Down, Err: errors.New(strings.TrimPrefix(text, "connect failed: "))}
 		}

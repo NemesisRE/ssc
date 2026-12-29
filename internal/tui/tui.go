@@ -88,7 +88,8 @@ type model struct {
 	reach        reachState
 	keys         keyState
 	team         teamState
-	wizard       *listWizard // the shared list that is being set up
+	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
+	wizard       *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -253,15 +254,25 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionMsg:
 		m.readConnections()
 		if msg.err != nil {
-			m.say(i18n.Tf("%s to %s ended with an error: %v", cmp.Or(msg.program, "ssh"), msg.host, msg.err), true)
+			text := i18n.Tf("%s to %s ended with an error: %v", cmp.Or(msg.program, "ssh"), msg.host, msg.err)
+			if _, _, ok := m.keyTarget(); ok && msg.program == "ssh" {
+				text += ". " + i18n.T("W finds out why.")
+			}
+			m.say(text, true)
 		}
 		cmd := m.refresh(msg.done)
-		if msg.err != nil {
-			cmd = tea.Batch(cmd, m.afterFailure(msg.host))
+		goOn := m.why
+		if m.why = nil; msg.err != nil {
+			return m, tea.Batch(cmd, m.afterFailure(msg.host))
+		}
+		if goOn != nil {
+			return m, tea.Batch(cmd, goOn())
 		}
 		return m, cmd
 	case keysMsg:
 		m.gotKeys(msg)
+	case whyMsg:
+		return m, m.gotWhy(msg)
 	case hostKeyMsg:
 		m.gotHostKey(msg)
 	case copiedMsg:
@@ -529,6 +540,8 @@ func (m *model) command(name string) tea.Cmd {
 		}
 	case "H":
 		return m.askHostKey()
+	case "W":
+		return m.askWhy()
 	case "K":
 		return m.show(tabKeys)
 	case "B":

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/NemesisRE/ssc/internal/diagnose"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
@@ -146,22 +146,7 @@ func (m *model) fetchKey(name string, s sshconfig.Settings, quiet bool) tea.Cmd 
 	checker := reach.Checker{SSH: m.resolver, Dial: m.control.Dial, NoLogin: quiet}
 	return func() tea.Msg {
 		msg := hostKeyMsg{host: name, quiet: quiet}
-		if msg.place, msg.err = hostkeys.PlaceOf(s); msg.err != nil {
-			return msg
-		}
-		if msg.lines, msg.err = msg.place.Lines(hostkeys.Read); msg.err != nil {
-			return msg
-		}
-		ctx, cancel := context.WithTimeout(m.ctx, hostkeys.Timeout)
-		defer cancel()
-		conn, failed := checker.Connect(ctx, s)
-		if conn == nil {
-			msg.err = failed.Err
-			return msg
-		}
-		if msg.key, msg.err = hostkeys.Ask(ctx, conn, msg.lines); msg.err != nil {
-			msg.err = reach.Why(ctx, conn, msg.err)
-		}
+		msg.place, msg.lines, msg.key, msg.err = diagnose.AskKey(m.ctx, checker, s)
 		return msg
 	}
 }

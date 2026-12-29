@@ -230,6 +230,10 @@ func reachReason(err error) string {
 	switch {
 	case errors.Is(err, reach.ErrNoAnswer):
 		return i18n.T("no answer")
+	case errors.Is(err, reach.ErrHungUp):
+		return i18n.T("the connection was closed at once")
+	case errors.Is(err, reach.ErrForbidden):
+		return i18n.T("the jump host does not allow it")
 	case errors.Is(err, reach.ErrNotFromJump):
 		return i18n.T("the jump host cannot connect to it")
 	case errors.Is(err, reach.ErrProxyCommand):
