@@ -16,6 +16,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/diagnose"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -419,6 +420,17 @@ func allKeys(survey *sshconfig.Survey) ([]keyRow, error) {
 			out = append(out, r)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b keyRow) int { // hidden names say nothing, so they come last
+		switch x, y := a.name == "" && a.Hashed(), b.name == "" && b.Hashed(); {
+		case x && y:
+			return 0
+		case x:
+			return 1
+		case y:
+			return -1
+		}
+		return natural.Compare(a.title(), b.title())
+	})
 	return out, errors.Join(errs...)
 }
 
@@ -442,9 +454,6 @@ func (r keyRow) title() string {
 	}
 	return strings.ReplaceAll(r.Names, ",", ", ")
 }
-
-// keyFingerprint is the place of the fingerprint in the cells of a row.
-const keyFingerprint = 3
 
 func (r keyRow) cells() []string {
 	hosts := i18n.T("no host")

@@ -17,6 +17,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -81,7 +82,7 @@ func (m *model) lookUpShared() func(open openMsg) []control.Connection {
 			return m.guesses.find(m.ctx, survey, m.resolver, guessNames(last, file))
 		})
 		slices.SortStableFunc(list, func(a, b control.Connection) int {
-			return cmp.Or(cmp.Compare(strings.ToLower(connectionName(a)), strings.ToLower(connectionName(b))), cmp.Compare(a.Socket, b.Socket))
+			return cmp.Or(natural.Compare(connectionName(a), connectionName(b)), cmp.Compare(a.Socket, b.Socket))
 		})
 		return list
 	}

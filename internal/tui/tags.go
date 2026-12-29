@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/team"
 )
@@ -43,7 +44,7 @@ func (m *model) allTags() []string {
 			}
 		}
 	}
-	slices.SortFunc(out, compareFold)
+	slices.SortFunc(out, natural.Compare)
 	return out
 }
 
@@ -246,7 +247,7 @@ func (m *model) filterMenu() *menu {
 				counts[strings.ToLower(v)]++
 			}
 		}
-		slices.SortFunc(values, compareFold)
+		slices.SortFunc(values, natural.Compare)
 		d.items = append(d.items, menuItem{label: f.name, heading: true})
 		for _, v := range values {
 			label := valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")"
@@ -302,5 +303,3 @@ func valueLabel(key, value string) string {
 func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, s) })
 }
-
-func compareFold(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
