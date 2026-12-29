@@ -72,7 +72,7 @@ Host *
 	term.sees("2 hosts: ok", "one", "two")
 	term.esc()
 	term.esc()
-	term.send("N")
+	term.send("5")
 	term.sees("echo one↵echo two >&2")
 	term.send("q")
 	term.exits()

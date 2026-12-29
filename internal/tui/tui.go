@@ -47,6 +47,7 @@ const (
 	tabBastions
 	tabTunnels
 	tabPatterns
+	tabSnippets
 	// These are needed rarely, see shown.
 	tabShared
 	tabImport
@@ -55,7 +56,6 @@ const (
 	tabKeys
 	tabCleanup
 	tabArchive
-	tabSnippets
 	tabResults
 	tabMessages
 	tabCount
@@ -551,7 +551,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabMessages)
@@ -565,8 +565,6 @@ func (m *model) command(name string) tea.Cmd {
 		return m.show(tabCleanup)
 	case "R":
 		return m.show(tabArchive)
-	case "N":
-		return m.show(tabSnippets)
 	case "Y":
 		if m.runs.run == nil {
 			m.say(i18n.T("No snippet has run yet, J starts one."), false)
@@ -921,7 +919,7 @@ func (m *model) show(t tab) tea.Cmd {
 }
 
 // editable reports whether n, e and d work in the current view.
-func (m *model) editable() bool { return m.tab < tabImport && m.tab != tabShared }
+func (m *model) editable() bool { return m.tab <= tabPatterns }
 
 func (m *model) setQuery(q string) {
 	if q != m.query {

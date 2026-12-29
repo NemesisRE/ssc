@@ -36,7 +36,7 @@ among fifty.
 
 ## Create and share
 
-`N` shows all snippets, your own and those of your lists. `n`, `e` and `D` create, edit and
+`5` shows all snippets, your own and those of your lists. `n`, `e` and `D` create, edit and
 delete them. In the form, `Ctrl+J` begins a new line of the command, in many terminals also
 `Alt+Enter` or `Shift+Enter`. The colors only help to read. The shell of the host decides what a
 command means.

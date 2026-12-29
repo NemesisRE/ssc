@@ -158,7 +158,7 @@ func (m *model) searchButtons() [][]draw.Piece {
 	if m.tab.marks() {
 		button('f', draw.IconFilter, i18n.T("Filter"))
 	}
-	if m.editable() {
+	if m.editable() || m.tab == tabSnippets {
 		button('n', draw.IconNew, m.newTitle())
 	}
 	if m.tab == tabExport {
@@ -237,6 +237,8 @@ func (m *model) newTitle() string {
 		return i18n.T("New jump host")
 	case tabTunnels:
 		return i18n.T("New tunnel")
+	case tabSnippets:
+		return i18n.T("New snippet")
 	}
 	return i18n.T("New host")
 }

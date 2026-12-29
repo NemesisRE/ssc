@@ -46,7 +46,7 @@ func TestOwnSnippets(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
 	m.snippets.path = filepath.Join(dir, "snippets.yaml")
 	m.openSnippets()
-	typed(m, "N")
+	typed(m, "5")
 	if s := screen(m); !strings.Contains(s, "No snippet yet") {
 		t.Fatalf("empty view:\n%s", s)
 	}
@@ -101,7 +101,7 @@ func TestOwnSnippets(t *testing.T) {
 func TestAskBeforeRun(t *testing.T) {
 	m, _ := manyModel(t)
 	addSnippets(t, m)
-	typed(m, "N", "enter")
+	typed(m, "5", "enter")
 	if m.tab != tabHosts || !strings.Contains(m.status, "J runs reboot") {
 		t.Fatalf("without hosts, status %q", m.status)
 	}
@@ -189,7 +189,7 @@ func TestSharedSnippets(t *testing.T) {
 	if !strings.Contains(s, "Read every command") || !strings.Contains(s, "/evil") || !strings.Contains(s, "┆ ") {
 		t.Fatalf("preview:\n%s", s)
 	}
-	typed(m, "down", "enter", "esc", "N")
+	typed(m, "down", "enter", "esc", "5")
 	if s := screen(m); !strings.Contains(s, "list ops") {
 		t.Fatalf("status %q, view:\n%s", m.status, s)
 	}

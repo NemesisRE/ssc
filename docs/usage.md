@@ -22,13 +22,13 @@ ssc help list   # explain a command, the same as ssc list --help
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, [messages](#messages). The title of the messages is only there if there are any |
+| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
-| `N`, `Y` | [Snippets](snippets.md), and the results of the last one, `Esc` leads back |
+| `Y` | Results of the last [snippet](snippets.md#results), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |

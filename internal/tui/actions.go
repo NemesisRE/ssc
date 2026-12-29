@@ -136,7 +136,6 @@ func (m *model) actions() []action {
 	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
 	every('Z', true, i18n.Tf("view: %s", i18n.T("Clean up")))
 	every('R', true, i18n.Tf("view: %s", i18n.T("Archive")))
-	every('N', true, i18n.Tf("view: %s", i18n.T("Snippets")))
 	if m.runs.run != nil {
 		every('Y', true, i18n.Tf("view: %s", i18n.T("Results")))
 	}
@@ -203,7 +202,7 @@ func (m *model) keysMenu() *menu {
 		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
 		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
 		{name: i18n.T("Tab"), text: i18n.T("next view, with Shift the one before")},
-		{name: "1-" + string(tabKey(tabPatterns)) + ", 0", text: i18n.T("open a view")},
+		{name: "1-" + string(tabKey(tabSnippets)) + ", 0", text: i18n.T("open a view")},
 		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
 	nameWidth := 0

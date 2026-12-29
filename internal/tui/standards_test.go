@@ -59,7 +59,6 @@ var meanings = map[string][]string{
 	"x": {"archive"},
 	"R": {"view: Archive"},
 	"Z": {"view: Clean up"},
-	"N": {"view: Snippets"},
 	"Y": {"view: Results"},
 	",": {"settings"},
 	":": {"commands"},
@@ -210,7 +209,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"?"},
 		{"J"},
 		{"J", "n"},
-		{"N", "n"},
+		{"5", "n"},
 		{":"},
 	} {
 		m.show(tabHosts)
