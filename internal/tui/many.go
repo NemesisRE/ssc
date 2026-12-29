@@ -347,7 +347,7 @@ func (m *model) tagHosts(hosts []sshconfig.Host, text string, replace bool) {
 	var fixed, others []string
 	conflicts := 0
 	for _, h := range hosts {
-		if m.teamConflict(h.Names(), text) != "" {
+		if m.listConflict(h.Names(), text) != "" {
 			fixed = append(fixed, h.Name)
 			continue
 		}

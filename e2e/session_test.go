@@ -486,9 +486,9 @@ Host *
 	}
 }
 
-// TestTeamListOnBastion reads a list from the jump host: without a question if
+// TestListOnBastion reads a list from the jump host: without a question if
 // ssh can log in by itself, and otherwise as soon as there is a connection.
-func TestTeamListOnBastion(t *testing.T) {
+func TestListOnBastion(t *testing.T) {
 	for name, c := range map[string]struct{ passphrase, options string }{
 		"key only":       {},
 		"shared login":   {passphrase: "secret", options: "ControlPath @DIR@/cm-%C"},

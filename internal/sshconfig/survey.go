@@ -55,9 +55,9 @@ func IsListFile(path string) bool {
 		(strings.HasPrefix(name, listFilePrefix) || strings.HasPrefix(name, listTunnelPrefix))
 }
 
-// OfTeamHost reports whether a block holds the values of a single host from a
+// OfListHost reports whether a block holds the values of a single host from a
 // list. It is a Match block, but nothing that a user would call a pattern.
-func (b Block) OfTeamHost() bool {
+func (b Block) OfListHost() bool {
 	return b.Match && IsListFile(b.File) && slices.Contains(b.Patterns, "originalhost")
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/keyboard"
@@ -31,7 +32,6 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
@@ -49,7 +49,7 @@ const (
 	tabShared
 	tabImport
 	tabExport
-	tabTeam
+	tabList
 	tabKeys
 	tabMessages
 	tabCount
@@ -96,7 +96,7 @@ type model struct {
 	kept         map[string]imports // the views of other targets, with what was selected
 	reach        reachState
 	keys         keyState
-	team         teamState
+	lists        listState
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
@@ -185,11 +185,11 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	if file, err := release.DefaultPath(); err == nil {
 		m.updates.source.File = file
 	}
-	if dir, err := team.DefaultDir(); err == nil {
-		m.team.dir = dir
-		m.openTeam()
+	if dir, err := hostlist.DefaultDir(); err == nil {
+		m.lists.dir = dir
+		m.openLists()
 		if own.Err == nil {
-			m.tidyTeam()
+			m.tidyLists()
 		}
 	}
 	m.hostsFile = inventory.HostsPath()
@@ -228,7 +228,7 @@ func (m *model) openTags(file string) {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.load(false), tick(), m.fetchTeam(false), m.checkUpdates())
+	return tea.Batch(m.load(false), tick(), m.fetchAllLists(false), m.checkUpdates())
 }
 
 func (m *model) load(reload bool) tea.Cmd {
@@ -305,8 +305,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refresh(msg.done)
 	case reachMsg:
 		return m, m.reached(msg)
-	case teamMsg:
-		m.fetchedTeam(msg)
+	case listsMsg:
+		m.fetchedLists(msg)
 	case publishedMsg:
 		return m, m.published(msg)
 	case wizardFoundMsg:
@@ -410,7 +410,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	if had {
 		m.selectHost(keep.Name)
 	}
-	m.combineTeam()
+	m.combineLists()
 	m.findApplies()
 	m.readConnections()
 	m.clamp()
@@ -541,7 +541,7 @@ func (m *model) command(name string) tea.Cmd {
 		m.move(-m.rowsHeight())
 	case "ctrl+f":
 		m.move(m.rowsHeight())
-	case "home": // also gg, see teamMenu
+	case "home": // also gg, see listMenu
 		m.move(-m.rowCount())
 	case "end", "G":
 		m.move(m.rowCount())
@@ -559,7 +559,7 @@ func (m *model) command(name string) tea.Cmd {
 		}
 	case "g":
 		if m.survey != nil {
-			m.openMenu(m.teamMenu())
+			m.openMenu(m.listMenu())
 		}
 	case ",":
 		m.openMenu(m.settingsMenu())
@@ -631,8 +631,8 @@ func (m *model) command(name string) tea.Cmd {
 		}
 		switch {
 		case m.survey == nil:
-		case m.tab == tabTeam:
-			return m.teamCommand(name)
+		case m.tab == tabList:
+			return m.listCommand(name)
 		case m.tab == tabKeys && name == "D":
 			return m.askRemoveKeys()
 		default:
@@ -645,8 +645,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.hostCommand(name)
 		case m.tab.picks():
 			return m.importCommand(name)
-		case m.tab == tabTeam:
-			return m.teamCommand(name)
+		case m.tab == tabList:
+			return m.listCommand(name)
 		}
 	}
 	return nil
@@ -709,8 +709,8 @@ func (m *model) enter() tea.Cmd {
 		return m.planImport()
 	case tabShared:
 		return m.endConnection()
-	case tabTeam:
-		return m.teamCommand("enter")
+	case tabList:
+		return m.listCommand("enter")
 	case tabMessages:
 		return m.messages()[i].run()
 	}
@@ -790,7 +790,7 @@ func (m *model) rightClick(x, y int) {
 }
 
 // permanent reports whether a view is more than a short visit, which Esc ends.
-func (t tab) permanent() bool { return !t.picks() && t != tabTeam && t != tabKeys && t != tabShared }
+func (t tab) permanent() bool { return !t.picks() && t != tabList && t != tabKeys && t != tabShared }
 
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }
@@ -800,7 +800,7 @@ func (m *model) shown(t tab) bool {
 	switch t {
 	case m.tab:
 		return true
-	case tabTeam:
+	case tabList:
 		return len(m.unsaved()) > 0
 	case tabMessages: // 0 opens it anyway
 		return len(m.messages()) > 0

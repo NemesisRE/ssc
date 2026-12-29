@@ -27,7 +27,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/hostkeys` | Reads `known_hosts`, asks servers for their host keys, compares both |
 | `internal/identity` | Finds the keys that `ssh` offers to a host, and the agent |
 | `internal/hold` | Keeps the login to a jump host open on Windows, hands on connections and sessions |
-| `internal/team` | Shared lists of hosts: fetch, check, combine, change, save, write for `ssh` |
+| `internal/hostlist` | Shared lists of hosts: fetch, check, combine, change, save, write for `ssh` |
 | `internal/detach` | Runs programs that must not use the terminal |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |

@@ -1,4 +1,4 @@
-package team
+package hostlist
 
 import (
 	"os"

@@ -15,65 +15,65 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
-// maxTeamHosts limits the hosts in the preview. Jump hosts are always shown.
-const maxTeamHosts = 200
+// maxListHosts limits the hosts in the preview. Jump hosts are always shown.
+const maxListHosts = 200
 
-// teamState is what the interface knows of the lists.
-type teamState struct {
+// listState is what the interface knows of the lists.
+type listState struct {
 	edit     string // name of the list in the view for lists
 	dir      string // where ssc keeps them, empty if there is no place
-	lists    []teamList
+	all      []sharedList
 	fetching bool
-	combined team.Combined
-	hosts    map[string]team.Host // by name in lower case
-	in       map[string][]string  // the lists that have a host or jump host, by name in lower case
-	outdated bool                 // the files for ssh do not fit the lists
+	combined hostlist.Combined
+	hosts    map[string]hostlist.Host // by name in lower case
+	in       map[string][]string      // the lists that have a host or jump host, by name in lower case
+	outdated bool                     // the files for ssh do not fit the lists
 }
 
-// teamList is one source.
-type teamList struct {
-	source team.Source
+// sharedList is one source.
+type sharedList struct {
+	source hostlist.Source
 	ports  map[string]int // the user's own local ports for tunnels
-	used   team.List      // what the user has taken over
+	used   hostlist.List  // what the user has taken over
 	since  time.Time      // when, zero for never
-	next   *team.List
+	next   *hostlist.List
 	err    string
 	tried  bool // for a list on a jump host: fetched since that is connected
 
-	missing  bool        // the file does not exist yet
-	edits    []team.Edit // the draft, not saved yet
-	work     team.List   // the newest state with the draft
-	conflict string      // why the draft does not work any more
+	missing  bool            // the file does not exist yet
+	edits    []hostlist.Edit // the draft, not saved yet
+	work     hostlist.List   // the newest state with the draft
+	conflict string          // why the draft does not work any more
 }
 
-// teamMsg brings what was fetched, by the name of the source.
-type teamMsg struct {
+// listsMsg brings what was fetched, by the name of the source.
+type listsMsg struct {
 	found map[string]fetched
 	loud  bool // the user asked for it
 }
 
 type fetched struct {
-	list team.List
+	list hostlist.List
 	err  error
 }
 
-// openTeam follows the settings and keeps what is known already.
-func (m *model) openTeam() {
-	old := m.team.lists
-	m.team.lists = nil
-	for _, t := range m.own.TeamLists {
-		l := teamList{source: t.Source(m.team.dir)}
+// openLists follows the settings and keeps what is known already.
+func (m *model) openLists() {
+	old := m.lists.all
+	m.lists.all = nil
+	for _, t := range m.own.Lists {
+		l := sharedList{source: t.Source(m.lists.dir)}
 		if l.source.SSH != "" {
 			l.source.Resolver = m.resolver
 		}
-		if i := slices.IndexFunc(old, func(o teamList) bool { return o.source == l.source }); i >= 0 {
+		if i := slices.IndexFunc(old, func(o sharedList) bool { return o.source == l.source }); i >= 0 {
 			l = old[i]
 		}
 		l.ports = map[string]int{}
@@ -82,42 +82,42 @@ func (m *model) openTeam() {
 		}
 		l.used, l.since = l.source.Accepted()
 		l.redo()
-		m.team.lists = append(m.team.lists, l)
+		m.lists.all = append(m.lists.all, l)
 	}
-	m.combineTeam()
+	m.combineLists()
 }
 
 // named is a state of the list for this user.
-func (l teamList) named(list team.List) team.Named {
+func (l sharedList) named(list hostlist.List) hostlist.Named {
 	out := l.source.Named(list)
 	out.Ports = l.ports
 	return out
 }
 
-// tidyTeam removes what lists that are gone have left behind.
-func (m *model) tidyTeam() {
-	var used []team.Source
-	for _, l := range m.team.lists {
+// tidyLists removes what lists that are gone have left behind.
+func (m *model) tidyLists() {
+	var used []hostlist.Source
+	for _, l := range m.lists.all {
 		used = append(used, l.source)
 	}
-	team.Tidy(m.team.dir, used)
+	hostlist.Tidy(m.lists.dir, used)
 }
 
-// combineTeam works out the tags and sources of the hosts.
-func (m *model) combineTeam() {
+// combineLists works out the tags and sources of the hosts.
+func (m *model) combineLists() {
 	if m.survey == nil {
 		return
 	}
-	m.team.combined = m.combineWith(-1, nil)
-	m.team.hosts = map[string]team.Host{}
-	for _, h := range m.team.combined.Hosts {
-		m.team.hosts[strings.ToLower(h.Name)] = h
+	m.lists.combined = m.combineWith(-1, nil)
+	m.lists.hosts = map[string]hostlist.Host{}
+	for _, h := range m.lists.combined.Hosts {
+		m.lists.hosts[strings.ToLower(h.Name)] = h
 	}
-	m.team.in = map[string][]string{}
-	for _, l := range m.team.lists {
+	m.lists.in = map[string][]string{}
+	for _, l := range m.lists.all {
 		add := func(name string) {
 			name = strings.ToLower(name)
-			m.team.in[name] = append(m.team.in[name], l.source.Name)
+			m.lists.in[name] = append(m.lists.in[name], l.source.Name)
 		}
 		for _, h := range l.used.Hosts {
 			add(h.Name)
@@ -131,11 +131,11 @@ func (m *model) combineTeam() {
 	}
 	m.pruneFilter()
 	p, _, err := m.planLists(-1, nil)
-	m.team.outdated = err == nil && len(p.Changes) > 0
+	m.lists.outdated = err == nil && len(p.Changes) > 0
 }
 
 // ownMachine returns how the user's own config gets to a host.
-func (m *model) ownMachine(name string) (team.Host, bool) {
+func (m *model) ownMachine(name string) (hostlist.Host, bool) {
 	for i, h := range m.survey.Hosts {
 		s := m.survey.Settings[i]
 		if sshconfig.IsListFile(h.File) || !containsFold(h.Names(), name) || s.Err != nil {
@@ -145,17 +145,17 @@ func (m *model) ownMachine(name string) (team.Host, bool) {
 			break // the tunnel would try to go there directly
 		}
 		port, _ := strconv.Atoi(s.Port)
-		return team.Host{Name: h.Name, Address: s.HostName, Port: port, User: otherUser(s), Jump: cmp.Or(s.ProxyJump, team.NoJump)}, true
+		return hostlist.Host{Name: h.Name, Address: s.HostName, Port: port, User: otherUser(s), Jump: cmp.Or(s.ProxyJump, hostlist.NoJump)}, true
 	}
-	return team.Host{}, false
+	return hostlist.Host{}, false
 }
 
 // planLists plans the files for ssh of the lists in use, with another list in the place
 // of at. A nil list leaves it out.
-func (m *model) planLists(at int, list *team.List) (*edit.Plan, team.Combined, error) {
+func (m *model) planLists(at int, list *hostlist.List) (*edit.Plan, hostlist.Combined, error) {
 	own, all := m.editor().Own(), m.combineWith(at, list)
 	files, place := map[string]string{}, 0
-	for i, l := range m.team.lists {
+	for i, l := range m.lists.all {
 		if i == at && list == nil {
 			continue
 		}
@@ -181,14 +181,14 @@ func (m *model) updateListFiles() tea.Cmd {
 }
 
 func (m *model) newLists() bool {
-	return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return l.next != nil })
+	return slices.ContainsFunc(m.lists.all, func(l sharedList) bool { return l.next != nil })
 }
 
 // combineWith merges the lists in use, with another one in the place of at. A
 // nil list leaves it out.
-func (m *model) combineWith(at int, list *team.List) team.Combined {
-	var all []team.Named
-	for i, l := range m.team.lists {
+func (m *model) combineWith(at int, list *hostlist.List) hostlist.Combined {
+	var all []hostlist.Named
+	for i, l := range m.lists.all {
 		switch {
 		case i != at:
 			all = append(all, l.named(l.used))
@@ -196,10 +196,10 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 			all = append(all, l.named(*list))
 		}
 	}
-	out := team.Combine(all, m.editor().Own())
+	out := hostlist.Combine(all, m.editor().Own())
 	for _, jump := range out.Lacks {
-		for i, l := range m.team.lists {
-			if i != at && l.next != nil && slices.ContainsFunc(l.next.JumpHosts, func(j team.JumpHost) bool { return strings.EqualFold(j.Name, jump) }) {
+		for i, l := range m.lists.all {
+			if i != at && l.next != nil && slices.ContainsFunc(l.next.JumpHosts, func(j hostlist.JumpHost) bool { return strings.EqualFold(j.Name, jump) }) {
 				out.Notes = append(out.Notes, i18n.Tf("The new version of the list %s has the jump host %s, so take that over as well.", l.source.Name, jump))
 			}
 		}
@@ -207,17 +207,17 @@ func (m *model) combineWith(at int, list *team.List) team.Combined {
 	return out
 }
 
-func (m *model) teamHost(host int) (team.Host, bool) {
+func (m *model) listHost(host int) (hostlist.Host, bool) {
 	for _, n := range m.survey.Hosts[host].Names() {
-		if h, ok := m.team.hosts[strings.ToLower(n)]; ok {
+		if h, ok := m.lists.hosts[strings.ToLower(n)]; ok {
 			return h, true
 		}
 	}
-	return team.Host{}, false
+	return hostlist.Host{}, false
 }
 
-func (m *model) teamTags(host int) []string {
-	h, _ := m.teamHost(host)
+func (m *model) listTags(host int) []string {
+	h, _ := m.listHost(host)
 	return h.Tags
 }
 
@@ -225,11 +225,11 @@ func (m *model) teamTags(host int) []string {
 func (m *model) sourceName(host int) string {
 	file := m.survey.Hosts[host].File
 	if sshconfig.IsListFile(file) {
-		if h, ok := m.teamHost(host); ok {
-			return i18n.Tf("list %s", m.team.combined.From[strings.ToLower(h.Name)])
+		if h, ok := m.listHost(host); ok {
+			return i18n.Tf("list %s", m.lists.combined.From[strings.ToLower(h.Name)])
 		}
 		for _, n := range m.survey.Hosts[host].Names() { // a jump host
-			if in := m.team.in[strings.ToLower(n)]; len(in) > 0 {
+			if in := m.lists.in[strings.ToLower(n)]; len(in) > 0 {
 				return i18n.Tf("list %s", in[0])
 			}
 		}
@@ -242,7 +242,7 @@ func (m *model) sourceName(host int) string {
 func (m *model) sources(host int) []string {
 	out := []string{m.sourceName(host)}
 	for _, n := range m.survey.Hosts[host].Names() {
-		for _, list := range m.team.in[strings.ToLower(n)] {
+		for _, list := range m.lists.in[strings.ToLower(n)] {
 			if name := i18n.Tf("list %s", list); !slices.Contains(out, name) {
 				out = append(out, name)
 			}
@@ -254,7 +254,7 @@ func (m *model) sources(host int) []string {
 // showList shows the hosts of a list and nothing else. A list that is not in
 // use yet has no hosts, so its content comes first.
 func (m *model) showList(i int) tea.Cmd {
-	l := m.team.lists[i]
+	l := m.lists.all[i]
 	if l.since.IsZero() {
 		return m.takeOver(i)
 	}
@@ -273,8 +273,8 @@ func (m *model) showList(i int) tea.Cmd {
 	return m.show(tabHosts)
 }
 
-func (m *model) addTeamTags(d *menu, host int) {
-	list := m.teamTags(host)
+func (m *model) addListTags(d *menu, host int) {
+	list := m.listTags(host)
 	if len(list) == 0 {
 		return
 	}
@@ -284,30 +284,30 @@ func (m *model) addTeamTags(d *menu, host int) {
 	}
 }
 
-// teamConflict returns the tag of a list that excludes text.
-func (m *model) teamConflict(names []string, text string) string {
+// listConflict returns the tag of a list that excludes text.
+func (m *model) listConflict(names []string, text string) string {
 	for _, n := range names {
 		var conflict *tags.ConflictError
-		if _, err := tags.Add(m.team.hosts[strings.ToLower(n)].Tags, text, false); errors.As(err, &conflict) {
+		if _, err := tags.Add(m.lists.hosts[strings.ToLower(n)].Tags, text, false); errors.As(err, &conflict) {
 			return conflict.Old
 		}
 	}
 	return ""
 }
 
-// fetchTeam looks for new versions of all lists in the background, without
+// fetchAllLists looks for new versions of all lists in the background, without
 // asking for a login.
-func (m *model) fetchTeam(loud bool) tea.Cmd {
-	return m.fetchLists(loud, func(l *teamList) bool { return l.source.SSH == "" || loud })
+func (m *model) fetchAllLists(loud bool) tea.Cmd {
+	return m.fetchLists(loud, func(l *sharedList) bool { return l.source.SSH == "" || loud })
 }
 
 // fetchRemote does the same for lists on jump hosts, once as soon as there is a
 // connection.
 func (m *model) fetchRemote() tea.Cmd {
-	if m.team.fetching {
+	if m.lists.fetching {
 		return nil // the next look at the connections comes soon
 	}
-	return m.fetchLists(false, func(l *teamList) bool {
+	return m.fetchLists(false, func(l *sharedList) bool {
 		if l.source.SSH == "" {
 			return false
 		}
@@ -318,7 +318,7 @@ func (m *model) fetchRemote() tea.Cmd {
 }
 
 // remoteReady reports why ssh cannot read a list now without a question.
-func (m *model) remoteReady(s team.Source) error {
+func (m *model) remoteReady(s hostlist.Source) error {
 	if err := m.remoteBlocked(); err != nil {
 		return err
 	}
@@ -341,14 +341,14 @@ func (m *model) remoteBlocked() error {
 	return nil
 }
 
-func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
-	if m.team.fetching {
+func (m *model) fetchLists(loud bool, wanted func(*sharedList) bool) tea.Cmd {
+	if m.lists.fetching {
 		return nil
 	}
-	var sources []team.Source
-	msg := teamMsg{found: map[string]fetched{}, loud: loud}
-	for i := range m.team.lists {
-		l := &m.team.lists[i]
+	var sources []hostlist.Source
+	msg := listsMsg{found: map[string]fetched{}, loud: loud}
+	for i := range m.lists.all {
+		l := &m.lists.all[i]
 		if !wanted(l) {
 			continue
 		}
@@ -363,7 +363,7 @@ func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
 	if len(sources)+len(msg.found) == 0 {
 		return nil
 	}
-	m.team.fetching = true
+	m.lists.fetching = true
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -387,8 +387,8 @@ func (m *model) fetchLists(loud bool, wanted func(*teamList) bool) tea.Cmd {
 }
 
 // byRepository puts lists of the same repository together, which one fetch updates.
-func byRepository(sources []team.Source) [][]team.Source {
-	var out [][]team.Source
+func byRepository(sources []hostlist.Source) [][]hostlist.Source {
+	var out [][]hostlist.Source
 	at := map[string]int{}
 	for _, s := range sources {
 		if i, ok := at[s.Git]; ok && s.Git != "" {
@@ -396,15 +396,15 @@ func byRepository(sources []team.Source) [][]team.Source {
 			continue
 		}
 		at[s.Git] = len(out)
-		out = append(out, []team.Source{s})
+		out = append(out, []hostlist.Source{s})
 	}
 	return out
 }
 
 // sameRepository returns the lists that a fetch of s updates, with s first.
-func (m *model) sameRepository(s team.Source) []team.Source {
-	out := []team.Source{s}
-	for _, l := range m.team.lists {
+func (m *model) sameRepository(s hostlist.Source) []hostlist.Source {
+	out := []hostlist.Source{s}
+	for _, l := range m.lists.all {
 		if s.Git != "" && l.source.Git == s.Git && l.source.Name != s.Name {
 			out = append(out, l.source)
 		}
@@ -412,19 +412,19 @@ func (m *model) sameRepository(s team.Source) []team.Source {
 	return out
 }
 
-// fetchedTeam remembers what is new. Nothing is taken over yet.
-func (m *model) fetchedTeam(msg teamMsg) {
-	m.team.fetching = false
+// fetchedLists remembers what is new. Nothing is taken over yet.
+func (m *model) fetchedLists(msg listsMsg) {
+	m.lists.fetching = false
 	var fresh, failed []string
 	created := -1
-	for i := range m.team.lists {
-		l := &m.team.lists[i]
+	for i := range m.lists.all {
+		l := &m.lists.all[i]
 		f, ok := msg.found[l.source.Name]
 		if !ok {
 			continue
 		}
 		before := l.err
-		gone, missing := errors.AsType[*team.MissingError](f.err)
+		gone, missing := errors.AsType[*hostlist.MissingError](f.err)
 		if l.missing = missing; missing {
 			l.next, l.err = nil, oneLine(gone.Error())
 			l.redo()
@@ -454,24 +454,24 @@ func (m *model) fetchedTeam(msg teamMsg) {
 	case len(failed) > 0:
 		m.say(i18n.Tf("Not up to date, details with 0: %s", strings.Join(failed, ", ")), msg.loud)
 	case created >= 0:
-		m.say(i18n.Tf("%s n adds the first entry, w creates it.", m.team.lists[created].err), false)
+		m.say(i18n.Tf("%s n adds the first entry, w creates it.", m.lists.all[created].err), false)
 		if msg.loud && len(msg.found) == 1 { // the user has just added it
-			_ = m.editTeamList(created)
+			_ = m.editList(created)
 		}
 	case msg.loud:
 		m.say(i18n.T("The lists are up to date."), false)
 	}
-	if m.menu != nil && m.menu.title == teamTitle() { // shows the old state
+	if m.menu != nil && m.menu.title == listsTitle() { // shows the old state
 		cursor := m.menu.cursor
-		m.openMenu(m.teamMenu())
-		m.menu.cursor = min(cursor, max(0, len(m.team.lists)-1))
+		m.openMenu(m.listMenu())
+		m.menu.cursor = min(cursor, max(0, len(m.lists.all)-1))
 	}
 }
 
-func teamTitle() string { return i18n.T("Shared lists") }
+func listsTitle() string { return i18n.T("Shared lists") }
 
-func (m *model) teamMenu() *menu {
-	d := &menu{title: teamTitle()}
+func (m *model) listMenu() *menu {
+	d := &menu{title: listsTitle()}
 	// g opens this menu, so gg leads to the first row, as in Vim.
 	d.other = func(name string) (tea.Cmd, bool) {
 		if name != "g" {
@@ -482,17 +482,17 @@ func (m *model) teamMenu() *menu {
 		return nil, true
 	}
 	defer func() {
-		if m.team.outdated && !m.newLists() { // taking over a list updates all files
+		if m.lists.outdated && !m.newLists() { // taking over a list updates all files
 			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
 		}
 	}()
 	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.startWizard() }}
-	if len(m.team.lists) == 0 {
+	if len(m.lists.all) == 0 {
 		d.keys, d.same = []menuKey{add}, 'n'
 		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.startWizard(); return nil }}}
 		return d
 	}
-	for i, l := range m.team.lists {
+	for i, l := range m.lists.all {
 		state, enter := i18n.T("up to date"), i18n.T("show its hosts")
 		if l.since.IsZero() {
 			if enter = noEnter; l.next != nil {
@@ -500,7 +500,7 @@ func (m *model) teamMenu() *menu {
 			}
 		}
 		switch {
-		case m.team.fetching:
+		case m.lists.fetching:
 			state = i18n.T("is being fetched")
 		case l.next != nil:
 			state = i18n.T("new version")
@@ -517,21 +517,21 @@ func (m *model) teamMenu() *menu {
 		}
 		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.showList(i) }})
 	}
-	onList := func(i int) bool { return i < len(m.team.lists) } // not on the row about the files
+	onList := func(i int) bool { return i < len(m.lists.all) } // not on the row about the files
 	d.keys = []menuKey{
 		add,
-		{key: 'e', text: i18n.T("edit"), start: m.editTeamList, can: onList},
-		{key: 'V', text: i18n.T("show changes"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.team.lists[i].next != nil }},
-		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
-		{key: 'A', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
-		{key: 'D', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},
+		{key: 'e', text: i18n.T("edit"), start: m.editList, can: onList},
+		{key: 'V', text: i18n.T("show changes"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.lists.all[i].next != nil }},
+		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchAllLists(true) }},
+		{key: 'A', text: i18n.T("log in"), start: m.loginList, can: func(i int) bool { return onList(i) && m.lists.all[i].source.File == "" }},
+		{key: 'D', text: i18n.T("stop using"), start: m.removeList, can: onList},
 	}
-	for _, l := range m.team.lists {
+	for _, l := range m.lists.all {
 		if l.err != "" {
 			d.items = append(d.items, menuItem{label: l.source.Name + ": " + l.err, heading: true})
 		}
 	}
-	for _, n := range m.team.combined.Notes {
+	for _, n := range m.lists.combined.Notes {
 		d.items = append(d.items, menuItem{label: n, heading: true})
 	}
 	return d
@@ -539,7 +539,7 @@ func (m *model) teamMenu() *menu {
 
 // takeOver shows what a list would change, and uses it after a yes.
 func (m *model) takeOver(i int) tea.Cmd {
-	l := m.team.lists[i]
+	l := m.lists.all[i]
 	if l.next == nil {
 		if l.err != "" {
 			m.say(l.err, true)
@@ -554,20 +554,20 @@ func (m *model) takeOver(i int) tea.Cmd {
 	case errors.Is(err, edit.ErrNoInclude):
 		return m.askSetup()
 	case err == nil:
-		p.Preview = teamPreview(next, l.used, all.Notes)
+		p.Preview = listPreview(next, l.used, all.Notes)
 	}
 	return m.confirm(i18n.Tf("Use the new version of %s?", l.source.Name), i18n.T("Take over"), p, err, func() string {
 		if err := l.source.Accept(next); err != nil {
 			return oneLine(err.Error())
 		}
-		m.team.lists[i].next = nil
-		m.openTeam()
+		m.lists.all[i].next = nil
+		m.openLists()
 		m.clamp()
 		return i18n.Tf("List %s taken over", l.source.Name)
 	})
 }
 
-func teamPreview(next, old team.List, notes []string) string {
+func listPreview(next, old hostlist.List, notes []string) string {
 	change := next.Diff(old)
 	hosts := change.Hosts
 	var out []string
@@ -587,22 +587,22 @@ func teamPreview(next, old team.List, notes []string) string {
 		out = append(append(out, change.Tunnels...), "")
 	}
 	out = append(out, i18n.Tf("Changed hosts: %d", len(hosts)))
-	more := len(hosts) - maxTeamHosts
-	if out = append(out, hosts[:min(len(hosts), maxTeamHosts)]...); more > 0 {
+	more := len(hosts) - maxListHosts
+	if out = append(out, hosts[:min(len(hosts), maxListHosts)]...); more > 0 {
 		out = append(out, i18n.Tf("%d more", more))
 	}
 	return strings.Join(out, "\n")
 }
 
-// removeTeamList stops using a list. Its hosts go away with it.
-func (m *model) removeTeamList(i int) tea.Cmd {
-	l := m.team.lists[i]
+// removeList stops using a list. Its hosts go away with it.
+func (m *model) removeList(i int) tea.Cmd {
+	l := m.lists.all[i]
 	forget := func() string {
-		err := config.RemoveTeamList(m.settings, l.source.Name)
+		err := config.RemoveList(m.settings, l.source.Name)
 		if err == nil {
-			err = l.source.Forget(slices.ContainsFunc(m.team.lists, func(o teamList) bool { return o.source.Name != l.source.Name && o.source.Git == l.source.Git }))
+			err = l.source.Forget(slices.ContainsFunc(m.lists.all, func(o sharedList) bool { return o.source.Name != l.source.Name && o.source.Git == l.source.Git }))
 		}
-		m.reloadTeam()
+		m.reloadLists()
 		if err != nil {
 			return oneLine(err.Error())
 		}
@@ -619,24 +619,24 @@ func (m *model) removeTeamList(i int) tea.Cmd {
 	return m.confirm(i18n.Tf("Stop using the list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)
 }
 
-// reloadTeam reads the settings again after a change.
-func (m *model) reloadTeam() {
+// reloadLists reads the settings again after a change.
+func (m *model) reloadLists() {
 	own, err := config.Load(m.settings)
-	if m.own.TeamLists = own.TeamLists; err != nil {
+	if m.own.Lists = own.Lists; err != nil {
 		m.settingsErr = oneLine(err.Error())
 	}
-	m.openTeam()
+	m.openLists()
 	m.clamp()
 }
 
-// loginTeam fetches a list in the foreground, where Git can ask for a login.
-func (m *model) loginTeam(i int) tea.Cmd {
-	s := m.team.lists[i].source
+// loginList fetches a list in the foreground, where Git can ask for a login.
+func (m *model) loginList(i int) tea.Cmd {
+	s := m.lists.all[i].source
 	if s.SSH != "" {
 		return m.loginRemote(s)
 	}
 	if s.Git == "" {
-		return m.fetchTeam(true)
+		return m.fetchAllLists(true)
 	}
 	cmd, err := s.FetchCommand(m.ctx)
 	if err != nil {
@@ -651,7 +651,7 @@ func (m *model) loginTeam(i int) tea.Cmd {
 				err = errors.New(i18n.T("Git could not fetch the list."))
 			}
 		}
-		msg := teamMsg{found: map[string]fetched{}, loud: true}
+		msg := listsMsg{found: map[string]fetched{}, loud: true}
 		for _, s := range all {
 			f := fetched{err: err}
 			if err == nil {
@@ -665,14 +665,14 @@ func (m *model) loginTeam(i int) tea.Cmd {
 
 // loginRemote connects to the host of a list. If the connection can stay open,
 // the list follows by itself, see fetchRemote.
-func (m *model) loginRemote(s team.Source) tea.Cmd {
+func (m *model) loginRemote(s hostlist.Source) tea.Cmd {
 	if err := m.remoteBlocked(); err != nil {
 		m.say(oneLine(err.Error()), true)
 		return nil
 	}
 	if b, known := m.bastion(s.SSH); known && m.control.CanShare(b.Settings) && !m.control.Children {
 		if m.open.bastions[b.Dest] {
-			return m.fetchLists(true, func(l *teamList) bool { return l.source == s })
+			return m.fetchLists(true, func(l *sharedList) bool { return l.source == s })
 		}
 		return m.toggleBastion(b)
 	}
@@ -682,7 +682,7 @@ func (m *model) loginRemote(s team.Source) tea.Cmd {
 		return nil
 	}
 	m.status = ""
-	return tea.Exec(&terminal.Program{Cmd: cmd, Strict: true, Output: true, Quiet: team.ExitMissing}, func(err error) tea.Msg {
+	return tea.Exec(&terminal.Program{Cmd: cmd, Strict: true, Output: true, Quiet: hostlist.ExitMissing}, func(err error) tea.Msg {
 		f := fetched{err: s.Failed(err)}
 		if err == nil {
 			f.err = out.Save()
@@ -690,6 +690,6 @@ func (m *model) loginRemote(s team.Source) tea.Cmd {
 		if f.err == nil {
 			f.list, f.err = s.Read(context.WithoutCancel(m.ctx))
 		}
-		return teamMsg{found: map[string]fetched{s.Name: f}, loud: true}
+		return listsMsg{found: map[string]fetched{s.Name: f}, loud: true}
 	})
 }

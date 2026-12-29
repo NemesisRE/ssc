@@ -9,15 +9,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestEditTeamList(t *testing.T) {
+func TestEditList(t *testing.T) {
 	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", "Host web01\n  HostName web01.example.com\n")
-	m.settings, m.team.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "team")
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
 	list := filepath.Join(dir, "hosts.yaml")
 	read := func() string { data, _ := os.ReadFile(list); return string(data) }
 
 	// A list that does not exist yet.
 	addList(t, m, list)
-	if !strings.Contains(m.status, "There is no file "+list+" yet. n adds the first entry") || m.tab != tabTeam {
+	if !strings.Contains(m.status, "There is no file "+list+" yet. n adds the first entry") || m.tab != tabList {
 		t.Fatalf("status %q", m.status)
 	}
 	if s := screen(m); !strings.Contains(s, "This list does not exist yet") {

@@ -16,9 +16,9 @@ import (
 
 const listsKey = "lists"
 
-// AddTeamList writes a further list to the file, behind the others. The rest of
+// AddList writes a further list to the file, behind the others. The rest of
 // the file stays as it is.
-func AddTeamList(path string, t TeamList) error {
+func AddList(path string, t List) error {
 	data, err := xdg.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -28,12 +28,12 @@ func AddTeamList(path string, t TeamList) error {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
 	return write(path, string(data), listsKey, func(all Config) bool {
-		return len(all.TeamLists) > 0 && reflect.DeepEqual(all.TeamLists[len(all.TeamLists)-1], t)
+		return len(all.Lists) > 0 && reflect.DeepEqual(all.Lists[len(all.Lists)-1], t)
 	})
 }
 
-// RemoveTeamList deletes a list and leaves the rest of the file as it is.
-func RemoveTeamList(path, name string) error {
+// RemoveList deletes a list and leaves the rest of the file as it is.
+func RemoveList(path, name string) error {
 	data, err := xdg.ReadFile(path)
 	if err != nil {
 		return err
@@ -43,13 +43,13 @@ func RemoveTeamList(path, name string) error {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
 	return write(path, string(data), listsKey, func(all Config) bool {
-		return !slices.ContainsFunc(all.TeamLists, func(t TeamList) bool { return t.Name == name })
+		return !slices.ContainsFunc(all.Lists, func(t List) bool { return t.Name == name })
 	})
 }
 
 func called(name string) func(*yaml.Node) bool {
 	return func(item *yaml.Node) bool {
-		var t TeamList
+		var t List
 		return item.Decode(&t) == nil && t.Name == name
 	}
 }
@@ -70,6 +70,6 @@ func SetTunnelPorts(path, name string, ports map[string]int) error {
 		return errors.New(i18n.Tf("%s: %v", path, err))
 	}
 	return write(path, string(data), listsKey, func(all Config) bool {
-		return slices.ContainsFunc(all.TeamLists, func(t TeamList) bool { return t.Name == name && maps.Equal(t.TunnelPorts, ports) })
+		return slices.ContainsFunc(all.Lists, func(t List) bool { return t.Name == name && maps.Equal(t.TunnelPorts, ports) })
 	})
 }

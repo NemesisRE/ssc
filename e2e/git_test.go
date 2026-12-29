@@ -12,9 +12,9 @@ import (
 	"testing"
 )
 
-// TestTeamListInGit shares a list the way GitLab and GitHub do it: git over ssh, a
+// TestListInGit shares a list the way GitLab and GitHub do it: git over ssh, a
 // main branch that is protected at some point, and a branch for a review.
-func TestTeamListInGit(t *testing.T) {
+func TestListInGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("needs git")
 	}

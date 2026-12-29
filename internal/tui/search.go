@@ -23,7 +23,7 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "address": 0, jumpField: 1, "user": 2, "port": 3, "source": 4}
 	case tabShared:
 		return map[string]int{"host": 0, "state": 1, "target": 3}
-	case tabTeam:
+	case tabList:
 		return map[string]int{"host": 0, "address": 2, jumpField: 3, "tag": 4, "user": 5, "port": 6}
 	case tabKeys:
 		return map[string]int{"host": 0, "source": 4}
@@ -40,7 +40,7 @@ func plainColumns(t tab) []int {
 	switch t {
 	case tabHosts:
 		return []int{0, 1}
-	case tabBastions, tabTeam:
+	case tabBastions, tabList:
 		return []int{0, 2}
 	case tabTunnels: // the ports and services are their addresses
 		return []int{0, 3, 4}
@@ -93,7 +93,7 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 		fields["tag"] = strings.Join(m.tagsOf(i), "\n") // the column is only a summary
 		fields["port"] = m.survey.Settings[i].Port
 		fields[jumpField] += "\n" + jumpValue(m.survey.Settings[i]) // "none" in every language
-	case t == tabTeam:
+	case t == tabList:
 		names = append(names, cells[len(cells)-1])
 	case t == tabKeys && !m.keys.rows[i].Hashed(): // further names of the same line
 		names = append(names, m.keys.rows[i].Names)

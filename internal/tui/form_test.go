@@ -677,7 +677,7 @@ func TestAliases(t *testing.T) {
 
 	// The aliases can go along into a list.
 	list := filepath.Join(dir, "hosts.yaml")
-	m.team.dir = filepath.Join(dir, "team")
+	m.lists.dir = filepath.Join(dir, "lists")
 	m.settings = filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(list, []byte("version: 1\nhosts:\n  - name: old.example.com\n"), 0o600); err != nil {
 		t.Fatal(err)

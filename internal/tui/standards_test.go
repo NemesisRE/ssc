@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
-	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 )
 
 // The tests in this file hold the rules for the interface in CONTRIBUTING.md.
@@ -63,10 +63,10 @@ var meanings = map[string][]string{
 func TestOneKeyOneMeaning(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "T", "enter", "8080", "tab", "localhost:80", "enter")
-	m.team.dir = t.TempDir()
-	m.own.TeamLists = []config.TeamList{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}
-	m.openTeam()
-	m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{Hosts: []team.Host{{Name: "web01.example.com"}, {Name: "web02.example.com"}}}}}})
+	m.lists.dir = t.TempDir()
+	m.own.Lists = []config.List{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}
+	m.openLists()
+	m.Update(listsMsg{found: map[string]fetched{"infra": {list: hostlist.List{Hosts: []hostlist.Host{{Name: "web01.example.com"}, {Name: "web02.example.com"}}}}}})
 	m.imports = imports{done: true, rows: []importRow{{Address: "new01.example.com"}}}
 	m.filter = map[string][]string{"jump": {"none"}}
 

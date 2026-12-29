@@ -8,10 +8,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // field is something the filter can select by.
@@ -22,7 +22,7 @@ type field struct {
 }
 
 func (m *model) tagsOf(host int) []string {
-	list, _ := team.JoinTags(m.teamTags(host), m.ownTags(host))
+	list, _ := hostlist.JoinTags(m.listTags(host), m.ownTags(host))
 	return list
 }
 
@@ -91,7 +91,7 @@ func (m *model) tagMenu() {
 	if len(list) == 0 {
 		d.items = []menuItem{{label: i18n.T("No tags yet"), run: func() tea.Cmd { create(); return nil }}}
 		d.same = 'n'
-		m.addTeamTags(d, host)
+		m.addListTags(d, host)
 		m.openMenu(d)
 		return
 	}
@@ -104,7 +104,7 @@ func (m *model) tagMenu() {
 	for i, t := range list {
 		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd { change(i); return nil }})
 	}
-	m.addTeamTags(d, host)
+	m.addListTags(d, host)
 	m.openMenu(d)
 }
 
@@ -131,7 +131,7 @@ func (m *model) askTagText(names []string, old string) {
 
 // setTag adds a tag, or changes the tag old if there is one.
 func (m *model) setTag(names []string, old, text string, replace bool) {
-	if fixed := m.teamConflict(names, text); fixed != "" {
+	if fixed := m.listConflict(names, text); fixed != "" {
 		m.prompt.err = i18n.Tf("A list already sets %s.", fixed)
 		return
 	}

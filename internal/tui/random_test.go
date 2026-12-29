@@ -16,8 +16,8 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/draw"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -82,14 +82,14 @@ Host web[1-3].example.com *.example.net
 		i18n.SetLanguage([]string{"en", "de"}[seed%2])
 		i18n.Pseudo(seed%3 == 2) // wide letters, as in Chinese
 		draw.Use(theme.Styles()[r.IntN(len(theme.Styles()))], "", r.IntN(2) == 0)
-		m.team.dir = t.TempDir()
+		m.lists.dir = t.TempDir()
 		m.settings = filepath.Join(t.TempDir(), "config.yaml")
-		m.own.TeamLists = []config.TeamList{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
-		m.openTeam()
-		m.Update(teamMsg{found: map[string]fetched{"infra": {list: team.List{
-			JumpHosts: []team.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
-			Hosts:     []team.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
-			Tunnels:   []team.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
+		m.own.Lists = []config.List{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
+		m.openLists()
+		m.Update(listsMsg{found: map[string]fetched{"infra": {list: hostlist.List{
+			JumpHosts: []hostlist.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
+			Hosts:     []hostlist.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
+			Tunnels:   []hostlist.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
 		}}}})
 		m.imports = imports{done: true, rows: []importRow{
 			{Address: "new01.example.com", Sources: []string{"known_hosts"}, picked: true},

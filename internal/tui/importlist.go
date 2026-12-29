@@ -10,10 +10,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/team"
 )
 
 // The import shows what the user's config lacks. The export fills a list or a file.
@@ -67,14 +67,14 @@ func (m *model) targetName() string {
 }
 
 func (m *model) targetList() int {
-	return slices.IndexFunc(m.team.lists, func(l teamList) bool { return l.source.Name == m.exportTarget })
+	return slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == m.exportTarget })
 }
 
 // latest is the newest state of a list, even if it is not in use yet.
-func (l teamList) latest() team.List {
+func (l sharedList) latest() hostlist.List {
 	switch {
 	case l.missing:
-		return team.List{}
+		return hostlist.List{}
 	case l.next != nil:
 		return *l.next
 	}
@@ -93,7 +93,7 @@ func (m *model) askTarget() {
 		}))
 	}
 	add(fileTarget, i18n.T("a file, for example for a jump host"))
-	for _, l := range m.team.lists {
+	for _, l := range m.lists.all {
 		if l.known() { // otherwise nobody knows what it lacks
 			add(l.source.Name, i18n.Tf("list %s", l.source.Name))
 		}
@@ -149,31 +149,31 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 			continue
 		}
 		if shared := m.listTunnel(i); shared != nil || filepath.Base(h.File) == edit.TunnelFile {
-			t, to, ofTeam, err := m.sharedTunnel(i)
+			t, to, fromList, err := m.sharedTunnel(i)
 			source := i18n.Tf("your tunnel to %s", t.Host)
 			if shared != nil {
 				_, of := m.listWith(shared.Name)
-				t.LocalPort, source = of.LocalPort, i18n.Tf("list %s", m.team.combined.TunnelFrom[strings.ToLower(t.Name)])
+				t.LocalPort, source = of.LocalPort, i18n.Tf("list %s", m.lists.combined.TunnelFrom[strings.ToLower(t.Name)])
 			}
 			if err == nil && !have[strings.ToLower(t.Name)] && (shared == nil || file) {
 				add(t.Name)
 				own = append(own, importRow{
 					Address: t.Name, Sources: []string{source},
-					own: &to, tunnel: &t, ofTeam: ofTeam, settings: m.survey.Settings[i],
+					own: &to, tunnel: &t, fromList: fromList, settings: m.survey.Settings[i],
 				})
 			}
 			continue
 		}
 		var err error
 		source := i18n.T("your SSH config")
-		t, ofTeam := m.teamHost(i)
-		switch ofTeam = ofTeam && sshconfig.IsListFile(h.File); {
-		case !ofTeam:
+		t, fromList := m.listHost(i)
+		switch fromList = fromList && sshconfig.IsListFile(h.File); {
+		case !fromList:
 			t, err = m.shared(i)
 		case !file:
 			continue // from one list into another is not for ssc to decide
 		default:
-			source = i18n.Tf("list %s", m.team.combined.From[strings.ToLower(t.Name)])
+			source = i18n.Tf("list %s", m.lists.combined.From[strings.ToLower(t.Name)])
 		}
 		if err != nil || have[strings.ToLower(t.Name)] || t.Address != "" && have[strings.ToLower(t.Address)] {
 			continue
@@ -182,7 +182,7 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 		add(t.Name, s.HostName)
 		own = append(own, importRow{
 			Address: t.Name, Sources: []string{source},
-			own: &t, ofTeam: ofTeam, settings: s,
+			own: &t, fromList: fromList, settings: s,
 		})
 	}
 	return have, own
@@ -203,21 +203,21 @@ func rank(r importRow) int {
 }
 
 // targetHosts is what a target has already.
-func (m *model) targetHosts(target string) team.List {
+func (m *model) targetHosts(target string) hostlist.List {
 	if target == newTarget {
-		return team.List{}.Near(m.wizard.found.Files)
+		return hostlist.List{}.Near(m.wizard.found.Files)
 	}
 	if at := m.targetList(); at >= 0 {
-		return m.team.lists[at].latest()
+		return m.lists.all[at].latest()
 	}
-	return team.List{}
+	return hostlist.List{}
 }
 
 // chosen describes the selected hosts with the jump hosts that the target lacks.
 // notes are the hosts that had to be left out. others reports whether a host has
 // a user that is not the local one. Such a user can be personal, so it only goes
 // along if users says so.
-func (m *model) chosen(rows []importRow, target string, users bool) (add team.Additions, notes []string, others bool) {
+func (m *model) chosen(rows []importRow, target string, users bool) (add hostlist.Additions, notes []string, others bool) {
 	list := m.targetHosts(target)
 	leave := func(err error) { notes = append(notes, "× "+oneLine(err.Error())) }
 	tunnels := func(r importRow) int { return map[bool]int{true: 1}[r.tunnel != nil] }
@@ -228,11 +228,11 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 		}
 		if r.tunnel != nil {
 			add.Tunnels = append(add.Tunnels, *r.tunnel)
-			if list.Reaches(r.tunnel.Host) || team.List(add).Reaches(r.tunnel.Host) {
+			if list.Reaches(r.tunnel.Host) || hostlist.List(add).Reaches(r.tunnel.Host) {
 				continue
 			}
 		}
-		h := team.Host{Name: r.Address, User: otherUser(r.settings)}
+		h := hostlist.Host{Name: r.Address, User: otherUser(r.settings)}
 		if r.own != nil {
 			h = *r.own
 		} else if err := setRoute(&h, r.settings); err != nil {
@@ -240,9 +240,9 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 			continue
 		}
 		if h.Jump == "" && list.Covers(h) {
-			h.Jump = team.NoJump // otherwise the list would send it through a jump host
+			h.Jump = hostlist.NoJump // otherwise the list would send it through a jump host
 		}
-		if h.User != "" && !r.ofTeam {
+		if h.User != "" && !r.fromList {
 			if others = true; !users {
 				h.User = ""
 			}
@@ -251,7 +251,7 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 			leave(wrong[0])
 			continue
 		}
-		if h.Jump != "" && !list.HasJump(h.Jump) && !team.List(add).HasJump(h.Jump) {
+		if h.Jump != "" && !list.HasJump(h.Jump) && !hostlist.List(add).HasJump(h.Jump) {
 			j, err := m.jumpFor(h.Jump)
 			if err != nil {
 				leave(err)
@@ -261,7 +261,7 @@ func (m *model) chosen(rows []importRow, target string, users bool) (add team.Ad
 		}
 		add.Hosts = append(add.Hosts, h)
 	}
-	add.Tunnels = slices.DeleteFunc(add.Tunnels, func(t team.Tunnel) bool { return !list.Reaches(t.Host) && !team.List(add).Reaches(t.Host) })
+	add.Tunnels = slices.DeleteFunc(add.Tunnels, func(t hostlist.Tunnel) bool { return !list.Reaches(t.Host) && !hostlist.List(add).Reaches(t.Host) })
 	if len(notes) > 0 {
 		notes = append([]string{"", i18n.T("Left out:")}, notes...)
 	}
@@ -279,7 +279,7 @@ func (m *model) publishImport(users bool) {
 		notes = append(notes, "", i18n.Tf("%d of them did not answer or were not checked.", n))
 	}
 	if m.target() == fileTarget {
-		m.askExport(team.List(add), notes)
+		m.askExport(hostlist.List(add), notes)
 	} else {
 		m.askPublish(m.targetList(), add, notes...)
 	}
@@ -295,7 +295,7 @@ func (m *model) publishImport(users bool) {
 }
 
 // askExport shows what goes into the file.
-func (m *model) askExport(l team.List, notes []string) {
+func (m *model) askExport(l hostlist.List, notes []string) {
 	entries := len(l.Hosts) + len(l.Tunnels)
 	d := &menu{title: i18n.Count(entries, "Write %d entry to a file?", "Write %d entries to a file?", entries), dialog: true, items: []menuItem{
 		cancelItem(),
@@ -305,13 +305,13 @@ func (m *model) askExport(l team.List, notes []string) {
 		}},
 		{heading: true},
 	}}
-	for _, line := range slices.Concat(l.Diff(team.List{}).All(), notes) {
+	for _, line := range slices.Concat(l.Diff(hostlist.List{}).All(), notes) {
 		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
 	}
 	m.openMenu(d)
 }
 
-func (m *model) askExportPath(l team.List) {
+func (m *model) askExportPath(l hostlist.List) {
 	m.prompt = newPrompt(i18n.T("Write to this file:"), "~/ssc-hosts.yaml", nil, func(typed string) tea.Cmd {
 		typed = strings.TrimSpace(typed)
 		path, err := filepath.Abs(inventory.Expand(typed))

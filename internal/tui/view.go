@@ -11,11 +11,11 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/draw"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/team"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -117,14 +117,14 @@ func (m *model) tabTitles() []tabTitle {
 	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), 0}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
 		t := tab(i)
 		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab, hidden: !m.shown(t)}
-		if t == tabTeam { // its key opens the menu of all lists
-			out[i].click = func() tea.Cmd { return m.show(tabTeam) }
+		if t == tabList { // its key opens the menu of all lists
+			out[i].click = func() tea.Cmd { return m.show(tabList) }
 		}
 		if counts != nil {
 			if t.picks() && !m.imports.done || t == tabKeys && !m.keys.done {
@@ -245,7 +245,7 @@ func tabKey(t tab) rune {
 		return 'I'
 	case tabExport:
 		return 'X'
-	case tabTeam:
+	case tabList:
 		return 'g'
 	case tabKeys:
 		return 'H'
@@ -280,7 +280,7 @@ func searchHint(t tab) string {
 		return i18n.T("Search: pattern, option, file")
 	case tabImport, tabExport:
 		return i18n.T("Search: address or jump=gate")
-	case tabTeam:
+	case tabList:
 		return i18n.T("Search: name, address or tag=prod")
 	case tabKeys:
 		return i18n.T("Search: name, host, fingerprint, file")
@@ -472,7 +472,7 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("USER"), i18n.T("PORT"), i18n.T("FOUND IN")}
 	case tabShared:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("KIND"), i18n.T("TARGET"), i18n.T("SINCE"), i18n.T("PROCESS")}
-	case tabTeam:
+	case tabList:
 		return []string{i18n.T("NAME"), i18n.T("KIND"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("PORT"), i18n.T("ALIASES, DOMAINS")}
 	case tabKeys:
 		return []string{i18n.T("NAME"), i18n.T("USED BY"), i18n.T("KIND"), i18n.T("FINGERPRINT"), i18n.T("SOURCE")}
@@ -534,8 +534,8 @@ func (m *model) readCells(t tab) [][]string {
 		for _, c := range m.open.shared {
 			out = append(out, []string{connectionName(c), draw.StateMark(c.State == control.Open) + connectionState(c), connectionKind(c), connectionTarget(c), m.connectionAge(c), processID(c)})
 		}
-	case tabTeam:
-		for _, r := range m.teamRows() {
+	case tabList:
+		for _, r := range m.listRows() {
 			out = append(out, r.cells())
 		}
 	case tabKeys:
@@ -605,8 +605,8 @@ func (m *model) renderList() []string {
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
 		case m.tab == tabMessages && m.query == "":
 			text = i18n.T("Nothing to report.")
-		case m.tab == tabTeam && m.query == "":
-			text = m.emptyTeamText()
+		case m.tab == tabList && m.query == "":
+			text = m.emptyListText()
 		case m.tab == tabKeys && !m.keys.done:
 			text = i18n.T("reading host keys …")
 		case m.tab == tabKeys && m.query == "":
@@ -708,8 +708,8 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		}
 		return draw.Dim
 	}
-	if m.tab == tabTeam {
-		return m.teamRow(row).style(column)
+	if m.tab == tabList {
+		return m.listRow(row).style(column)
 	}
 	if m.tab == tabKeys && (column > 2 || column == 1 && len(m.keys.rows[row].hosts) == 0) {
 		return draw.Dim
@@ -761,7 +761,7 @@ func (m *model) describe() (name string, lines []string) {
 	}
 	i, ok := m.selected()
 	switch {
-	case !ok && m.tab == tabTeam && m.edited() != nil:
+	case !ok && m.tab == tabList && m.edited() != nil:
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case !ok:
 	case m.tab == tabHosts:
@@ -806,7 +806,7 @@ func (m *model) describe() (name string, lines []string) {
 			}
 			lines = append(lines, draw.Flow(parts, m.detailInner())...)
 		}
-		if _, lost := team.JoinTags(m.teamTags(i), m.ownTags(i)); len(lost) > 0 {
+		if _, lost := hostlist.JoinTags(m.listTags(i), m.ownTags(i)); len(lost) > 0 {
 			lines = append(lines, draw.Bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
 		if len(h.Aliases) > 0 {
@@ -868,7 +868,7 @@ func (m *model) describe() (name string, lines []string) {
 		title(draw.IconFile, i18n.T("Defined in"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		if t := m.listTunnel(at); t != nil {
-			lines = append(lines, draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.team.combined.TunnelFrom[strings.ToLower(t.Name)]))))
+			lines = append(lines, draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.lists.combined.TunnelFrom[strings.ToLower(t.Name)]))))
 		}
 		title(draw.IconApp, i18n.T("Without ssc"))
 		lines = append(lines, draw.Accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
@@ -903,8 +903,8 @@ func (m *model) describe() (name string, lines []string) {
 		name = sshconfig.Clean(connectionName(c))
 		lines = append(lines, m.renderState(c.State == control.Open, connectionState(c)))
 		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
-	case m.tab == tabTeam:
-		r := m.teamRow(i)
+	case m.tab == tabList:
+		r := m.listRow(i)
 		c := r.cells()
 		names := []string{"", "", i18n.T("Address"), i18n.T("Jump host"), i18n.T("Tags"), i18n.T("User"), i18n.T("Port"), i18n.T("Aliases")}
 		if r.jump != nil {
@@ -1004,7 +1004,7 @@ func (m *model) buttons() strip {
 			add(char('D'), i18n.T("Disconnect"))
 		}
 		return s
-	case tabTeam:
+	case tabList:
 		add(enter, i18n.T("Edit"))
 		add(char('D'), i18n.T("Delete"))
 		return s
