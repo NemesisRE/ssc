@@ -23,6 +23,8 @@ env:
   ACTIONLINT_VERSION: v1.7.12
   # renovate: datasource=go depName=golang.org/x/vuln
   GOVULNCHECK_VERSION: v1.11.0
+  # renovate: datasource=github-releases depName=zellij-org/zellij
+  ZELLIJ_VERSION: v0.46.0
 
 jobs:
   lint:
@@ -67,7 +69,22 @@ jobs:
           go-version-file: go.mod
       - name: Install the SSH server for the end-to-end tests
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -qy openssh-server
+        run: sudo apt-get update -q && sudo apt-get install -qy openssh-server tmux
+      - name: Install Zellij for the end-to-end tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ runner.os == 'Linux' && 'zellij-x86_64-unknown-linux-musl.tar.gz' || runner.os == 'macOS' && 'zellij-aarch64-apple-darwin.tar.gz' || 'zellij-x86_64-pc-windows-msvc.zip' }}
+        run: |
+          mkdir "$RUNNER_TEMP/zellij" && cd "$RUNNER_TEMP/zellij"
+          gh release download "$ZELLIJ_VERSION" --repo zellij-org/zellij --pattern "$ARCHIVE"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x "$ARCHIVE"
+            cygpath -w "$PWD" >> "$GITHUB_PATH"
+          else
+            tar -xzf "$ARCHIVE"
+            echo "$PWD" >> "$GITHUB_PATH"
+          fi
       - run: ssh -V
       - name: Unit and end-to-end tests
         run: go test -count=1 ./...

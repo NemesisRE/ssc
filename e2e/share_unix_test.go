@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,9 @@ Host *
 
 	t.Run("tmux", func(t *testing.T) {
 		if _, err := exec.LookPath("tmux"); err != nil {
+			if os.Getenv("CI") != "" && runtime.GOOS == "linux" {
+				t.Fatal("tmux is missing: CI must run this test")
+			}
 			t.Skip("needs tmux")
 		}
 		tmux := "TMUX_TMPDIR=" + dir + " tmux -f /dev/null "
@@ -172,6 +176,34 @@ Host *
 		two.send("clear; echo $((80+8))\r")
 		two.sees("88")
 		two.send("\x02d")
+		two.exits()
+	})
+
+	t.Run("zellij", func(t *testing.T) {
+		env, settings := zellij(t, dir)
+		// Two panes, and no bar, which depends on the version.
+		layout := filepath.Join(dir, "layout.kdl")
+		writeFile(t, layout, "layout {\n  pane split_direction=\"vertical\" {\n    pane command=\"sh\"\n    pane command=\"sh\" focus=true\n  }\n}\n")
+		call := "env PATH='" + os.Getenv("PATH") + "' " + strings.Join(env, " ") + " zellij --config " + settings
+		one := open(t, ssh(ctx, "-t", "gate", call+" --session work --new-session-with-layout "+layout))
+		one.sees("│")
+		one.send("clear; echo $((40+2)) $(stty size)\r")
+		one.sees(fmt.Sprintf("42 %d %d", windowHeight-1, windowWidth/2))
+		one.resize(100, 20)
+		time.Sleep(500 * time.Millisecond)
+		one.send("clear; echo $((50+3)) $(stty size)\r")
+		one.sees("53 19 50")
+		// A second window of the user shows the same.
+		two := open(t, ssh(ctx, "-t", "gate", call+" attach work"))
+		two.sees("53 19 50")
+		two.send("clear; echo $((70+7))\r")
+		two.sees("77")
+		one.sees("77")
+		one.send("\x0fd") // Ctrl+O and d detach
+		one.exits()
+		two.send("clear; echo $((80+8))\r")
+		two.sees("88")
+		two.send("\x0fd")
 		two.exits()
 	})
 

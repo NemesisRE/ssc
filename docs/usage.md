@@ -93,6 +93,15 @@ your system decides, or `keyboard: sr` in the [settings](settings.md#settings-fi
 `xsel` if ssc runs on your own computer. Over `ssh`, only the terminal can reach your
 clipboard. Not every terminal does that, and `tmux` needs `set -g set-clipboard on`.
 
+## Zellij and tmux
+
+`ssc` works in a pane of Zellij with all keys and the mouse. Zellij keeps some keys with
+`Ctrl` for itself, such as `Ctrl+P` and `Ctrl+N`. Use `↑` and `↓` instead, or lock Zellij
+with `Ctrl+G`.
+
+You can also run Zellij or tmux on a server. Detach there, and the next session finds
+everything as you left it.
+
 ## Completion
 
 `ssc completion` prints what your shell needs to complete commands, options and, after
