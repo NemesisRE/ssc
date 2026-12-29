@@ -20,9 +20,6 @@
 hosts in one shared list, and your team or all your computers have them at hand, next to
 their own.
 
-> [!NOTE]
-> ssc is used by hand on Linux and macOS. On Windows, only automatic tests have run so far.
-
 ## Shared lists
 
 ```yaml
