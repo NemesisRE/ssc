@@ -125,7 +125,7 @@ func (m *Manager) Share(ctx context.Context, o sshconfig.Options) []string {
 		// talks to ssc.
 		for _, option := range []string{
 			"HostKeyAlias=" + hold.ServerName, `UserKnownHostsFile="` + escape(filepath.ToSlash(file)) + `"`, "GlobalKnownHostsFile=none",
-			"StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519", "UpdateHostKeys=no",
+			"StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519", "UpdateHostKeys=no", "ControlPath=none",
 		} {
 			options = append(options, "-o", option)
 		}

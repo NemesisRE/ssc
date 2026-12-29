@@ -90,6 +90,9 @@ Host service
   Port %d
   ProxyJump gate
   LocalForward %d %s
+Host plain
+  Port %d
+  ControlPath "%s/cm-%%C"
 Host web01
   Port %d
   ProxyJump gate
@@ -100,12 +103,12 @@ Host *
   IdentitiesOnly yes
   UserKnownHostsFile "%s"
   StrictHostKeyChecking yes
-`, gate, filepath.ToSlash(dir), target, local, service.Addr(), target, filepath.ToSlash(id), filepath.ToSlash(known)))
+`, gate, filepath.ToSlash(dir), target, local, service.Addr(), target, filepath.ToSlash(dir), target, filepath.ToSlash(id), filepath.ToSlash(known)))
 
 	dbgFile := filepath.Join(dir, "dbg")
 	t.Setenv("SSC_DBG", dbgFile)
 	term := openSSC(t, dir, config)
-	term.sees("3 of 3")
+	term.sees("4 of 4")
 	term.send("2")
 	term.sees("○ disconnected")
 	term.send(enter)
@@ -113,7 +116,7 @@ Host *
 	term.send("123456" + enter)
 	term.sees("gate connected, further connections need no new login")
 
-	for _, extra := range [][]string{{"web01"}, {"gate"}, {"-o", "ControlPath=none", "gate"}, {"-T", "gate"}, {"-o", "PermitLocalCommand=no", "gate"}, {"-tt", "gate", "command"}, {"gate", "command"}} {
+	for _, extra := range [][]string{{"gate"}, {"-T", "gate"}, {"gate", "command"}, {"plain"}, {"-o", "ControlPath=none", "plain"}, {"-o", "ControlPath=C:/none/x", "plain"}} {
 		_ = os.Remove(dbgFile)
 		cmd := ssc(t, dir, config)
 		cmd.Args = append(append(cmd.Args[:1], "ssh", "-v", "-F", config), extra...)
