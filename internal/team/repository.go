@@ -137,10 +137,11 @@ func looksLikeList(text []byte) bool {
 	_, versioned := top["version"]
 	_, hosts := top[keyHosts]
 	_, jumps := top[keyJumps]
-	return versioned && (hosts || jumps || len(top) == 1)
+	_, tunnels := top[keyTunnels]
+	return versioned && (hosts || jumps || tunnels || len(top) == 1)
 }
 
-var listKey = regexp.MustCompile(`(?m)^(hosts|jump_hosts):`)
+var listKey = regexp.MustCompile(`(?m)^(hosts|jump_hosts|tunnels):`)
 
 // borrow finds the jump hosts that l needs from the other files of the repository.
 func (s Source) borrow(ctx context.Context, l *List) error {
