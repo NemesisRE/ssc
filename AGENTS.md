@@ -25,6 +25,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/diagnose` | Finds out step by step why a host does not connect |
 | `internal/connect` | `ssc ssh`: starts the real `ssh` and learns of successful logins |
 | `internal/hostkeys` | Reads `known_hosts`, asks servers for their host keys, compares both |
+| `internal/identity` | Finds the keys that `ssh` offers to a host, and the agent |
 | `internal/hold` | Keeps the login to a jump host open on Windows |
 | `internal/team` | Shared lists of hosts: fetch, check, combine, change, save, write for `ssh` |
 | `internal/detach` | Runs programs that must not use the terminal |

@@ -42,6 +42,7 @@ var meanings = map[string][]string{
 	"q": {"quit"},
 	"r": {"reload", "refresh"},
 	"s": {"search"},
+	"S": {"SSH keys for the login"},
 	"t": {"tags"},
 	"T": {"tunnel"},
 	"u": {"undo"},

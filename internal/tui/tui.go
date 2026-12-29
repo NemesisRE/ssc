@@ -271,6 +271,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case keysMsg:
 		m.gotKeys(msg)
+	case identitiesMsg:
+		m.gotIdentities(msg)
 	case whyMsg:
 		return m, m.gotWhy(msg)
 	case hostKeyMsg:
@@ -540,6 +542,8 @@ func (m *model) command(name string) tea.Cmd {
 		}
 	case "H":
 		return m.askHostKey()
+	case "S":
+		return m.askIdentities()
 	case "W":
 		return m.askWhy()
 	case "K":

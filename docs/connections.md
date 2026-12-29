@@ -105,6 +105,26 @@ helps:
   is off and a firewall that drops everything look the same from outside, and a server
   gives the same answer for a wrong user name and an unknown key. ssc then names both.
 
+## SSH keys
+
+`S` shows which keys `ssh` offers to the selected host or jump host, in the order in which
+it offers them. That needs no connection: ssc reads the config, the key files and the
+agent. For each key it shows the fingerprint, whether the agent has it and whether `ssh`
+will ask for its passphrase. Certificates also show how long they are valid.
+
+- **Offered is not accepted:** Only the host decides that. [`W`](#why-does-it-not-connect)
+  tries the login and tells what came of it.
+- **Too many keys:** `ssh` offers the keys of the agent before the files that are not in
+  it, and most servers hang up after six. `IdentityFile` together with `IdentitiesOnly`
+  offers only the key that fits.
+- **What does not work:** Files that are missing, that others may read, or of which only
+  the public part is here, and certificates that have ended. On Windows, ssc does not
+  check who may read a file.
+- **Private keys** stay where they are. ssc never shows one, asks for no passphrase here
+  and copies nothing to a host.
+
+On Windows, ssc asks the agent of OpenSSH, or the one in `SSH_AUTH_SOCK`.
+
 ## Reachability
 
 `p` checks the selected host and `P` all hosts in the list. ssc uses no ping, because many

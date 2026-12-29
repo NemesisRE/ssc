@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/identity"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -132,14 +132,7 @@ func cleanLines(s string) string {
 }
 
 // path expands what ssh allows in the names of keys and known_hosts files.
-func (l *login) path(s string) string {
-	s = strings.Trim(s, `"`)
-	if rest, ok := strings.CutPrefix(s, "~"); ok && (rest == "" || rest[0] == '/' || rest[0] == '\\') {
-		s = l.home + rest
-	}
-	return filepath.FromSlash(strings.NewReplacer("%%", "%", "%d", l.home,
-		"%h", l.options.First("hostname"), "%r", l.options.First("user"), "%p", l.options.First("port")).Replace(s))
-}
+func (l *login) path(s string) string { return identity.Path(l.options, l.home, s) }
 
 // hostKeys returns the check of the host key, and the kinds of keys that are
 // known, so that the server shows one of them. address is the name of the server
@@ -271,23 +264,9 @@ func (l *login) signers() ([]ssh.Signer, error) {
 func same(a, b ssh.PublicKey) bool { return bytes.Equal(a.Marshal(), b.Marshal()) }
 
 func (l *login) agentSigners() []ssh.Signer {
-	socket := l.options.First("identityagent")
-	switch {
-	case socket == "none":
-		return nil
-	case socket == "" || socket == "SSH_AUTH_SOCK":
-		socket = agentSocket()
-	case strings.HasPrefix(socket, "$"):
-		socket = os.Getenv(strings.Trim(socket, "${}"))
-	default:
-		socket = l.path(socket)
-	}
-	if socket == "" {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
-	conn, err := dial(ctx, socket)
+	conn, err := identity.DialAgent(ctx, l.options, l.home)
 	if err != nil {
 		return nil // no agent is running
 	}
