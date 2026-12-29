@@ -79,7 +79,7 @@ type Result struct {
 // open reads a file for a change and refuses those that ssc must not touch.
 func (e Editor) open(ctx context.Context, path string) (FileChange, *text, error) {
 	c := FileChange{Path: path}
-	data, err := os.ReadFile(path) //nolint:gosec // a file of the user's SSH config
+	data, err := xdg.ReadFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return c, &text{}, nil
@@ -138,7 +138,7 @@ func managed(ctx context.Context, path string) bool {
 // has nothing to do with it, all files get their old content back.
 func (e Editor) Apply(ctx context.Context, p *Plan) (*Result, error) {
 	for _, c := range p.Changes {
-		if data, err := os.ReadFile(c.Path); c.exists && (err != nil || !bytes.Equal(data, c.before)) ||
+		if data, err := xdg.ReadFile(c.Path); c.exists && (err != nil || !bytes.Equal(data, c.before)) ||
 			!c.exists && !errors.Is(err, fs.ErrNotExist) {
 			return nil, errors.New(i18n.Tf("%s has changed in the meantime, press r to read it again", c.Path))
 		}
@@ -263,7 +263,7 @@ func prune(folder, name string) {
 
 func (c FileChange) apply() error {
 	if c.remove {
-		return os.Remove(c.Path)
+		return xdg.Remove(c.Path)
 	}
 	return xdg.WriteFile(c.Path, c.after)
 }
@@ -273,7 +273,7 @@ func (c FileChange) apply() error {
 func undo(changes []FileChange) error {
 	var errs []error
 	for _, c := range changes {
-		now, err := os.ReadFile(c.Path)
+		now, err := xdg.ReadFile(c.Path)
 		gone := errors.Is(err, fs.ErrNotExist)
 		switch {
 		case err != nil && !gone:
@@ -283,7 +283,7 @@ func undo(changes []FileChange) error {
 		case c.exists:
 			errs = append(errs, xdg.WriteFile(c.Path, c.before))
 		default:
-			errs = append(errs, os.Remove(c.Path))
+			errs = append(errs, xdg.Remove(c.Path))
 		}
 	}
 	return errors.Join(errs...)
@@ -303,7 +303,7 @@ func (e Editor) Rewrite(ctx context.Context, path string, before, after []byte) 
 	if err := e.Unmanaged(ctx, path); err != nil {
 		return err
 	}
-	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, before) { //nolint:gosec // a file of the user's SSH folder
+	if now, err := xdg.ReadFile(path); err != nil || !bytes.Equal(now, before) {
 		return errors.New(i18n.Tf("%s has changed in the meantime, press r to read it again", path))
 	}
 	if rel, err := filepath.Rel(filepath.Dir(e.Path), path); err != nil || !filepath.IsLocal(rel) {

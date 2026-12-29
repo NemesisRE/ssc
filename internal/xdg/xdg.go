@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const app = "ssc"
@@ -93,8 +94,31 @@ func WriteFile(path string, data []byte) error {
 	if err := errors.Join(err, tmp.Sync(), tmp.Close(), os.Chmod(tmp.Name(), mode)); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return patiently(func() error { return os.Rename(tmp.Name(), path) })
 }
 
-// ReadFile is os.ReadFile.
-func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+// ReadFile is os.ReadFile, for files that somebody may be replacing right now.
+func ReadFile(path string) (data []byte, err error) {
+	err = patiently(func() error {
+		data, err = os.ReadFile(path) //nolint:gosec // the caller has chosen the file
+		return err
+	})
+	return data, err
+}
+
+// Remove is os.Remove, for files that somebody may be reading right now.
+func Remove(path string) error {
+	return patiently(func() error { return os.Remove(path) })
+}
+
+// patiently tries again for up to a second while another program uses the file. Only
+// Windows refuses access then, for example while a virus scanner reads the file.
+func patiently(do func() error) error {
+	for start, pause := time.Now(), time.Millisecond; ; pause = min(2*pause, 50*time.Millisecond) {
+		err := do()
+		if err == nil || !inUse(err) || time.Since(start) > time.Second {
+			return err
+		}
+		time.Sleep(pause)
+	}
+}

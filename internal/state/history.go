@@ -118,7 +118,7 @@ func changes(events []answer) []answer {
 // readLines returns the events of a history and the size of the file. A broken line
 // must not hide the others.
 func readLines[T any](path string) (events []T, size int) {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if err != nil {
 		return nil, 0
 	}

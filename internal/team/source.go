@@ -261,7 +261,7 @@ type accepted struct {
 // Accepted returns the list that the user has taken over last, and when. The time
 // is zero if there is none.
 func (s Source) Accepted() (List, time.Time) {
-	data, err := os.ReadFile(s.acceptedFile())
+	data, err := xdg.ReadFile(s.acceptedFile())
 	if err != nil {
 		return List{}, time.Time{}
 	}

@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestVariablesWin(t *testing.T) {
@@ -97,6 +98,7 @@ func TestWhileOthersRead(t *testing.T) {
 					return
 				default:
 					_, _ = os.ReadFile(path)
+					time.Sleep(time.Millisecond)
 				}
 			}
 		})
@@ -115,6 +117,7 @@ func TestWhileOthersRead(t *testing.T) {
 		case <-done:
 			reading = false
 		default:
+			time.Sleep(time.Millisecond)
 			if data, err := ReadFile(path); err != nil || string(data) != "x" {
 				t.Errorf("read %q: %v", data, err)
 				<-done

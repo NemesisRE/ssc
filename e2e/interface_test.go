@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // offline is a setting for tests with hosts that do not exist.
@@ -24,7 +26,7 @@ func ask(t *testing.T, config, host string) string {
 
 func read(t *testing.T, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := xdg.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

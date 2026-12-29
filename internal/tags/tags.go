@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -145,7 +144,7 @@ func DefaultPath() (string, error) {
 // Open reads the store. A missing file is an empty store.
 func Open(path string) (*Store, error) {
 	s := &Store{path: path, hosts: map[string][]string{}}
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
 	}

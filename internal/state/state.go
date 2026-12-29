@@ -4,7 +4,6 @@ package state
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 
 	"github.com/NemesisRE/ssc/internal/xdg"
@@ -32,7 +31,7 @@ func DefaultPath() (string, error) {
 
 func read(path string) file {
 	var f file
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &f) != nil { //nolint:gosec // ssc's own file
+	if data, err := xdg.ReadFile(path); err != nil || json.Unmarshal(data, &f) != nil {
 		f = file{}
 	}
 	if f.Views == nil {
