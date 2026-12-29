@@ -92,7 +92,7 @@ func Migrate(path string) error {
 	if _, err := os.Lstat(path); err == nil {
 		return nil
 	}
-	data, err := os.ReadFile(old) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(old)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -112,7 +112,7 @@ func Migrate(path string) error {
 // Load reads the file. A missing file means default settings. With an error, the
 // returned settings are still usable: they leave out what is wrong.
 func Load(path string) (Config, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{}, nil
 	}
@@ -186,7 +186,7 @@ var comments = map[string]string{
 // Set changes a setting in the file, to a string or a bool. It leaves everything
 // else in the file as it is, including comments.
 func Set(path, key string, value any) error {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

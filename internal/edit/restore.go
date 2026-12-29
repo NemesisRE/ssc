@@ -14,6 +14,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // stampFormat is the end of the name of a backup.
@@ -52,12 +53,12 @@ func (e Editor) Backups() ([]Backup, error) {
 		if sshconfig.IsListFile(b.Path) {
 			continue
 		}
-		old, err := os.ReadFile(b.File)
+		old, err := xdg.ReadFile(b.File)
 		if err != nil {
 			continue
 		}
 		if _, ok := now[b.Path]; !ok {
-			now[b.Path], _ = os.ReadFile(b.Path)
+			now[b.Path], _ = xdg.ReadFile(b.Path)
 		}
 		if !bytes.Equal(old, now[b.Path]) {
 			byTime[at] = append(byTime[at], b)
@@ -110,7 +111,7 @@ func flatName(rel string) string {
 func (e Editor) Restore(ctx context.Context, files []BackupFile) (*Plan, error) {
 	p := &Plan{Wide: true, Syntax: true}
 	for _, b := range files {
-		old, err := os.ReadFile(b.File)
+		old, err := xdg.ReadFile(b.File)
 		if err != nil {
 			return nil, err
 		}

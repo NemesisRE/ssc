@@ -16,6 +16,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // Manual is a change that the user makes in an editor.
@@ -41,7 +42,7 @@ func (e Editor) Manually(ctx context.Context, path string, line int) (*Manual, e
 	} else if m.Command, err = editorCommand(os.Getenv, exec.LookPath, path, line); err != nil {
 		return nil, err
 	}
-	if m.before, err = os.ReadFile(path); err != nil { //nolint:gosec // a file of the user's SSH config
+	if m.before, err = xdg.ReadFile(path); err != nil {
 		return nil, err
 	}
 	if m.backup, err = e.backup(FileChange{Path: path, before: m.before}, time.Now()); err != nil {
@@ -53,7 +54,7 @@ func (e Editor) Manually(ctx context.Context, path string, line int) (*Manual, e
 // Changed reports whether the file is another one than before. If not, the backup
 // goes away, so that looking at a file does not push real backups out.
 func (m *Manual) Changed() bool {
-	now, err := os.ReadFile(m.Path)
+	now, err := xdg.ReadFile(m.Path)
 	if err != nil || !bytes.Equal(now, m.before) {
 		return true
 	}
@@ -86,7 +87,7 @@ func (e Editor) Check(ctx context.Context, m *Manual) (*Result, error) {
 
 // Undo brings back what was there before the editor.
 func (m *Manual) Undo() error {
-	now, err := os.ReadFile(m.Path)
+	now, err := xdg.ReadFile(m.Path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

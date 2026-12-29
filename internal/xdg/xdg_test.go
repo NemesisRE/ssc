@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestVariablesWin(t *testing.T) {
@@ -77,4 +79,51 @@ func TestWriteFileKeepsPermissions(t *testing.T) {
 	if list, _ := filepath.Glob(filepath.Join(dir, ".ssc-*")); len(list) != 0 {
 		t.Errorf("left behind: %q", list)
 	}
+}
+
+// Windows refuses to replace a file while another program reads it, such as ssh or a
+// virus scanner, and to read it while it is replaced.
+func TestWhileOthersRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := WriteFile(path, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var others sync.WaitGroup
+	for range 2 {
+		others.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					_, _ = os.ReadFile(path)
+					time.Sleep(time.Millisecond)
+				}
+			}
+		})
+	}
+	others.Go(func() {
+		defer close(done)
+		for i := range 300 {
+			if err := WriteFile(path, []byte("x")); err != nil {
+				t.Errorf("write %d: %v", i, err)
+				return
+			}
+		}
+	})
+	for reading := true; reading; {
+		select {
+		case <-done:
+			reading = false
+		default:
+			time.Sleep(time.Millisecond)
+			if data, err := ReadFile(path); err != nil || string(data) != "x" {
+				t.Errorf("read %q: %v", data, err)
+				<-done
+				reading = false
+			}
+		}
+	}
+	others.Wait()
 }

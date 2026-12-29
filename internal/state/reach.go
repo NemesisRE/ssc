@@ -2,7 +2,6 @@ package state
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -33,7 +32,7 @@ func ChecksPath() (string, error) {
 // Checks returns the last checks, by the address and the way to it.
 func Checks(path string, now time.Time) map[string]Check {
 	all := map[string]Check{}
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &all) != nil || all == nil { //nolint:gosec // ssc's own file
+	if data, err := xdg.ReadFile(path); err != nil || json.Unmarshal(data, &all) != nil || all == nil {
 		return map[string]Check{}
 	}
 	for target, c := range all {

@@ -4,13 +4,13 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/xdg"
 	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
@@ -19,7 +19,7 @@ const listsKey = "lists"
 // AddTeamList writes a further list to the file, behind the others. The rest of
 // the file stays as it is.
 func AddTeamList(path string, t TeamList) error {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -34,7 +34,7 @@ func AddTeamList(path string, t TeamList) error {
 
 // RemoveTeamList deletes a list and leaves the rest of the file as it is.
 func RemoveTeamList(path, name string) error {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func called(name string) func(*yaml.Node) bool {
 
 // SetTunnelPorts writes the user's own local ports for the tunnels of a list.
 func SetTunnelPorts(path, name string, ports map[string]int) error {
-	data, err := os.ReadFile(path) //nolint:gosec // ssc's own file
+	data, err := xdg.ReadFile(path)
 	if err != nil {
 		return err
 	}

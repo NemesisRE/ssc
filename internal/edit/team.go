@@ -12,6 +12,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // Lists plans the files with the hosts from the shared lists, by name. All others
@@ -37,7 +38,7 @@ func (e Editor) Lists(files map[string]string) (*Plan, error) {
 	for _, name := range names {
 		text, wanted := files[name]
 		c := FileChange{Path: filepath.Join(folder, name), after: []byte(text), remove: !wanted}
-		c.before, err = os.ReadFile(c.Path)
+		c.before, err = xdg.ReadFile(c.Path)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
