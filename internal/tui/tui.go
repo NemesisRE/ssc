@@ -113,8 +113,9 @@ type model struct {
 	searching     bool
 	status        string
 	statusBad     bool
-	said          int      // counts the messages
-	drawing       *drawing // only while render runs
+	said          int                                 // counts the messages
+	showURL       func(context.Context, string) error // for tests, nil starts the browser
+	drawing       *drawing                            // only while render runs
 	menu          *menu
 	prompt        *prompt
 	form          *form
@@ -579,6 +580,10 @@ func (m *model) command(name string) tea.Cmd {
 			return nil
 		}
 		return m.show(tabShared)
+	case "O":
+		if m.survey != nil && m.tab == tabTunnels {
+			return m.openBrowser()
+		}
 	case "W":
 		return m.askWhy()
 	case "K":

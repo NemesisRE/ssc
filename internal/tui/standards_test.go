@@ -37,6 +37,7 @@ var meanings = map[string][]string{
 	"m": {"menu of the selected row"},
 	"n": {"new", "new tag", "new list"},
 	"o": {"sort"},
+	"O": {"open in the browser"},
 	"p": {"check connection"},
 	"P": {"check all", "check all connections"},
 	"q": {"quit"},
@@ -61,6 +62,7 @@ var meanings = map[string][]string{
 
 func TestOneKeyOneMeaning(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
+	typed(m, "T", "enter", "8080", "tab", "localhost:80", "enter")
 	m.team.dir = t.TempDir()
 	m.own.TeamLists = []config.TeamList{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}
 	m.openTeam()

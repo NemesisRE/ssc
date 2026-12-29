@@ -59,6 +59,7 @@ func (m *model) actions() []action {
 	}
 	letter(hosts, 'f', false, i18n.T("filter"))
 	letter(hosts, 'o', false, i18n.T("sort"))
+	letter(selected && m.tab == tabTunnels && len(webForwards(m.survey.Settings[m.tunnels()[i]])) > 0, 'O', true, i18n.T("open in the browser"))
 	letter(m.editable(), 'n', false, i18n.T("new"))
 	letter(m.editable(), 'e', true, i18n.T("edit"))
 	letter(m.editable(), 'D', true, i18n.T("delete"))

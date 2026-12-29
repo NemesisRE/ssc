@@ -43,6 +43,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
 | `K` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
+| `O` | Open the service behind a running tunnel (`-L`) in the browser. ssc finds out whether it is `http` or `https`, and says so if it is no web page |
 | `H` | [Host keys](connections.md#host-keys): `Space` compares the one of the selected host or jump host, `H` again lists all that `ssh` knows |
 | `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
 | `C` | Check whether your SSH config is set up for ssc |
