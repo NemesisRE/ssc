@@ -90,8 +90,9 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 > **How ssc is made**
 >
 > All code in this project was written by AI (Claude). What it does was decided by a
-> person: I planned ssc for my own daily work with jump hosts, made the design decisions,
-> and used and corrected it until it felt right.
+> person: I planned ssc for my own daily work with jump hosts, and to have the same SSH
+> config in the whole team and on every computer. I made the design decisions, and used
+> and corrected ssc until it felt right.
 >
 > Every change runs through automated tests on Linux, macOS and Windows. I have not
 > reviewed the code line by line myself. ssc works with your SSH config, so it shows you
