@@ -29,6 +29,7 @@ most of these rules, also after every step of a test with random keys and clicks
    details. A new action gets a key without a meaning so far, and a line in `meanings` in
    the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.
    `Space` selects, and `Enter` goes on with everything that is selected.
+   In a menu without anything to select, `Space` may stand for one entry, as in `H`.
    What can be selected has a box everywhere. If it is selected, the box is filled and
    both have the accent color. Only the row with the cursor has a background. Dots only
    show a status.

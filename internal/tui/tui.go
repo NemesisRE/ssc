@@ -40,9 +40,9 @@ const (
 	tabHosts tab = iota
 	tabBastions
 	tabTunnels
-	tabShared
 	tabPatterns
 	// These are needed rarely, see shown.
+	tabShared
 	tabImport
 	tabExport
 	tabTeam
@@ -503,7 +503,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // command runs a single-key command. Every action the mouse offers is here too.
 func (m *model) command(name string) tea.Cmd {
 	switch name {
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabCheck)
@@ -572,13 +572,17 @@ func (m *model) command(name string) tea.Cmd {
 			return m.shareHost()
 		}
 	case "H":
-		return m.askHostKey()
+		return m.askHostKeys()
 	case "S":
-		return m.askIdentities()
+		if m.control.Children {
+			m.say(i18n.T("Windows has no sockets. The jump hosts and tunnels show what is open."), false)
+			return nil
+		}
+		return m.show(tabShared)
 	case "W":
 		return m.askWhy()
 	case "K":
-		return m.show(tabKeys)
+		return m.askIdentities()
 	case "B":
 		if m.survey != nil {
 			m.askBackup()
@@ -750,7 +754,7 @@ func (m *model) rightClick(x, y int) {
 }
 
 // permanent reports whether a view is more than a short visit, which Esc ends.
-func (t tab) permanent() bool { return !t.picks() && t != tabTeam && t != tabKeys }
+func (t tab) permanent() bool { return !t.picks() && t != tabTeam && t != tabKeys && t != tabShared }
 
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }

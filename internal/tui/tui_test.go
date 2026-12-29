@@ -126,7 +126,7 @@ func TestSearch(t *testing.T) {
 
 func TestOnlyHostsConnect(t *testing.T) {
 	m := start(t, 120, 20)
-	press(m, "5")
+	press(m, "4")
 	if m.tab != tabPatterns || press(m, "enter") != nil {
 		t.Error("Enter must do nothing outside the host list")
 	}
@@ -159,7 +159,7 @@ func TestMouse(t *testing.T) {
 	if current(m) != "gate" {
 		t.Error("the wheel moves the selection")
 	}
-	x := strings.Index(ansi.Strip(strings.Split(m.render(), "\n")[0]), "5 Patterns")
+	x := strings.Index(ansi.Strip(strings.Split(m.render(), "\n")[0]), "4 Patterns")
 	click(x+3, 0)
 	if m.tab != tabPatterns {
 		t.Error("a click on a tab opens it")
@@ -452,7 +452,7 @@ func TestLooks(t *testing.T) {
 				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
 					t.Errorf("%s: an icon without a Nerd Font", name)
 				}
-				for _, keys := range []string{"", "1", "2", "3", "4", "5", "I", "X", "0", "1f", "n", ","} {
+				for _, keys := range []string{"", "1", "2", "3", "4", "S", "I", "X", "0", "1f", "n", ","} {
 					m.menu, m.form = nil, nil
 					press(m, keys)
 					lines := strings.Split(m.render(), "\n")

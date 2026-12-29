@@ -412,6 +412,8 @@ Host *
 	term.send("2")
 	term.sees("● connected")
 	term.send("\r")
+	term.sees("Really disconnect gate at once?", "web01")
+	term.send("\x1b[B\r")
 	term.sees("gate disconnected")
 	term.send("q")
 	term.exits()
@@ -737,7 +739,7 @@ Host *
 	in, done = use()
 	term := openSSC(t, dir, config)
 	term.sees("3 of 3")
-	term.send("4")
+	term.send("S")
 	term.sees("2 of 2", "shared")
 	term.send("\x1b[BD")
 	term.sees("Really disconnect gate at once?", "web01")
@@ -811,11 +813,11 @@ Host *
 	term.sees("2 of 2")
 	term.send("sweb01", enter)
 	term.sees("1 of 2")
-	term.send("H")
+	term.send("H", " ")
 	term.sees("Trust the host key of web01?", server, "Compare it with")
 	term.send(enter) // the first choice is to cancel
 	term.misses("Trust")
-	term.send("H")
+	term.send("H", enter)
 	term.sees("Trust the host key of web01?")
 	term.pick("Trust")
 	term.sees("New host key saved for web01")
@@ -823,7 +825,7 @@ Host *
 	if out, err := exec.Command("ssh-keygen", "-F", name, "-f", known).CombinedOutput(); err != nil {
 		t.Errorf("ssh does not find the key: %v\n%s", err, out)
 	}
-	term.send("H")
+	term.send("H", enter)
 	term.sees("The host key of web01 is the saved one", server)
 	term.esc()
 	term.misses("saved one")
@@ -833,7 +835,7 @@ Host *
 	term.expect("Press Enter to return to ssc.")
 	term.send(enter)
 	term.sees("ended with an error")
-	term.send("H")
+	term.send("H", enter)
 	term.sees("The host key of web01 has changed", "Somebody may be listening", server, old)
 	term.pick("Replace")
 	term.sees("New host key saved for web01")
@@ -845,7 +847,7 @@ Host *
 	}
 
 	term.esc()
-	term.send("K")
+	term.send("HH")
 	term.sees("Host keys (2)", name, "web01", "gate")
 	term.send("sweb01", enter)
 	term.sees("1 of 2")

@@ -164,6 +164,8 @@ Host *
 	term.send("2")
 	term.sees("● connected")
 	term.send(enter)
+	term.sees("Really disconnect gate at once?")
+	term.pick("Disconnect")
 	term.sees("gate disconnected")
 	term.send("q")
 	term.exits()

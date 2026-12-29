@@ -264,11 +264,26 @@ func (m *model) askDisconnectOrRemove(c control.Connection) tea.Cmd {
 
 // askDisconnect says what would be lost before it ends a connection.
 func (m *model) askDisconnect(c control.Connection) tea.Cmd {
+	return m.askEnd(c, func() error { return m.control.Disconnect(m.ctx, c) })
+}
+
+// askCloseBastion asks the same in the view of the jump hosts.
+func (m *model) askCloseBastion(b sshconfig.Bastion) tea.Cmd {
+	c := control.Connection{Names: []string{b.Name}, Known: control.Known{Name: b.Dest, Settings: b.Settings}}
+	if i := slices.IndexFunc(m.open.shared, func(o control.Connection) bool {
+		return !o.Tunnel && o.State == control.Open && strings.EqualFold(o.Known.Name, b.Dest)
+	}); i >= 0 {
+		c.Details = m.open.shared[i].Details
+	}
+	return m.askEnd(c, func() error { return m.control.CloseBastion(m.ctx, b) })
+}
+
+func (m *model) askEnd(c control.Connection, end func() error) tea.Cmd {
 	name := connectionName(c)
 	d := &menu{title: i18n.Tf("Really disconnect %s at once?", name), dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: i18n.T("Disconnect"), run: func() tea.Cmd {
-			return quietly(i18n.Tf("%s disconnected", name), func() error { return m.control.Disconnect(m.ctx, c) })
+			return quietly(i18n.Tf("%s disconnected", name), end)
 		}},
 		{label: "", heading: true},
 	}}

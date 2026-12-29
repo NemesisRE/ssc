@@ -21,8 +21,9 @@ import (
 )
 
 // fixedNames are the same in every language: from the config of the test, options of ssh, themes.
+// local is what a narrow field shows of localhost.
 var fixedNames = strings.Fields("Host Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
-	"admin config conf example gate hosts infra known localhost English Deutsch PATH Light Dark ERROR root work yaml")
+	"admin config conf example gate hosts infra known local localhost English Deutsch PATH Light Dark ERROR root work yaml")
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
@@ -48,7 +49,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 5 a A b c C d D e E f F g G h i j k l L m n o p P q r s t T u v w W x X I , : ? . ä - * @", " ")
+		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},

@@ -132,6 +132,20 @@ func keyKind(l hostkeys.Line) string {
 	return hostkeys.Kind(l.Key)
 }
 
+// askHostKeys offers the key of the selected host first, or all keys. Without such a host
+// only the list makes sense.
+func (m *model) askHostKeys() tea.Cmd {
+	name, _, ok := m.keyTarget()
+	if !ok {
+		return m.show(tabKeys)
+	}
+	m.openMenu(&menu{title: i18n.T("Host keys"), items: []menuItem{
+		{key: "space", label: i18n.Tf("Compare the host key of %s", name), run: m.askHostKey},
+		{key: "H", label: i18n.T("All host keys"), run: func() tea.Cmd { return m.show(tabKeys) }},
+	}})
+	return nil
+}
+
 // askHostKey asks the server of the selected host for its key.
 func (m *model) askHostKey() tea.Cmd {
 	name, s, ok := m.keyTarget()

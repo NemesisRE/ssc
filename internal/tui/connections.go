@@ -120,7 +120,7 @@ func quietly(done string, f func() error) tea.Cmd {
 
 func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 	if m.open.bastions[b.Dest] {
-		return quietly(i18n.Tf("%s disconnected", b.Name), func() error { return m.control.CloseBastion(m.ctx, b) })
+		return m.askCloseBastion(b)
 	}
 	if m.refuseLoop(b.Settings) {
 		return nil

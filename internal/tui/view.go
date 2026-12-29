@@ -128,11 +128,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Sockets"), i18n.T("Patterns"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Check")}
-	icons := []string{iconHost, iconBastion, iconTunnel, iconShared, iconPattern, iconImport, iconExport, iconFile, iconKey, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Check")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconPattern, iconShared, iconImport, iconExport, iconFile, iconKey, iconCheck}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.open.shared), len(m.survey.Patterns), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -241,6 +241,8 @@ func tabKey(t tab) rune {
 	switch t {
 	case tabCheck:
 		return '0'
+	case tabShared:
+		return 'S'
 	case tabImport:
 		return 'I'
 	case tabExport:
@@ -248,7 +250,7 @@ func tabKey(t tab) rune {
 	case tabTeam:
 		return 'g'
 	case tabKeys:
-		return 'K'
+		return 'H'
 	}
 	return rune("123456789"[t])
 }
