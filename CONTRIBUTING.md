@@ -43,6 +43,8 @@ most of these rules, also after every step of a test with random keys and clicks
    taken over (`newInput`).
 7. **ssc remembers the view.** Sorting and details are as they were at the last start. A
    filter or search is not, because hidden hosts would look like missing ones.
+8. **What waits for the user is a message** (`internal/tui/messages.go`), not a notice in a
+   corner. Each one is an error, a warning or an info, and `Enter` does something about it.
 
 ## Set up
 

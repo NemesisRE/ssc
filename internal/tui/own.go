@@ -184,9 +184,11 @@ func (m *model) place() (file string, line int) {
 		}
 	case tabKeys:
 		return m.keys.rows[row].File, m.keys.rows[row].Number
-	case tabCheck:
-		p := m.survey.Problems[row]
-		return p.File, p.Line
+	case tabMessages:
+		if p := m.messages()[row].problem; p != nil {
+			return p.File, p.Line
+		}
+		return "", 0
 	}
 	if blocks := m.blocksOf(row); len(blocks) > 0 {
 		return blocks[0].File, blocks[0].Line
@@ -201,6 +203,10 @@ func (m *model) openEditor() tea.Cmd {
 		return nil
 	}
 	file, line := m.place()
+	if file == "" && m.tab == tabMessages {
+		m.say(i18n.T("This message is not about a file"), false)
+		return nil
+	}
 	if file == "" {
 		m.say(i18n.Tf("%s has no entry of its own", m.cells(m.tab)[row][0]), false)
 		return nil
@@ -214,7 +220,7 @@ func (m *model) openEditor() tea.Cmd {
 }
 
 // hasPlaces reports whether the rows of the view are lines in the SSH config.
-func (m *model) hasPlaces() bool { return m.editable() || m.tab == tabCheck || m.tab == tabKeys }
+func (m *model) hasPlaces() bool { return m.editable() || m.tab == tabMessages || m.tab == tabKeys }
 
 func (m *model) runEditor(manual *edit.Manual) tea.Cmd {
 	m.status = ""

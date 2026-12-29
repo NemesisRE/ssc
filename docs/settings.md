@@ -48,8 +48,8 @@ A change made in ssc shows at once and keeps your comments. The first previews u
 
 Once a day, ssc asks GitHub in the background whether there is a newer version. A
 release only looks for newer releases, a preview for newer releases and previews. If
-there is one, `U` stands at the top right, and the key shows the versions and their
-pages. ssc does not download or replace anything.
+there is one, the [messages](usage.md#messages) say so, and `U` shows the versions and
+their pages. ssc does not download or replace anything.
 
 The request is the same for everybody: it does not contain your version, your hosts or
 anything else about you, but GitHub sees your IP address as with any request. Without a

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -123,15 +124,16 @@ type tabTitle struct {
 	key               tea.KeyPressMsg
 	active, bad, good bool // good and bad colour the number
 	hidden            bool
+	levels            []piece        // several numbers instead of count
 	click             func() tea.Cmd // instead of key
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Check")}
-	icons := []string{iconHost, iconBastion, iconTunnel, iconPattern, iconShared, iconImport, iconExport, iconFile, iconKey, iconCheck}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Messages")}
+	icons := []string{iconHost, iconBastion, iconTunnel, iconPattern, iconShared, iconImport, iconExport, iconFile, iconKey, iconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), len(m.survey.Problems)}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -152,8 +154,11 @@ func (m *model) tabTitles() []tabTitle {
 				}
 				out[i].count, out[i].good = " ("+strconv.Itoa(open)+"/"+strconv.Itoa(counts[i])+")", open > 0
 			}
-			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {
-				out[i].icon = iconProblem
+			if t == tabMessages {
+				if out[i].levels = m.levelCounts(); len(out[i].levels) > 0 {
+					out[i].count = ""
+				}
+				out[i].bad = slices.ContainsFunc(m.messages(), func(n message) bool { return n.level == levelError })
 			}
 		}
 	}
@@ -200,6 +205,13 @@ func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
 	if d >= tabCounts {
 		out = append(out, piece{text: t.count, style: count, key: t.key})
 	}
+	for _, l := range t.levels { // these matter also where there is no room for the others
+		look := count.Foreground(l.style.GetForeground())
+		if t.active || style == theme.Retro { // on a background that would hide the colours
+			look = count
+		}
+		out = append(out, piece{text: l.text, style: look, key: t.key})
+	}
 	for i := range out {
 		out[i].click = t.click
 	}
@@ -217,7 +229,7 @@ func fitTabs(width int, build func(tabDetail) []piece) []piece {
 }
 
 func (m *model) tabPieces() []piece {
-	room := m.width - m.updateRoom()
+	room := m.width
 	if m.layout().boxed {
 		room -= 4
 	}
@@ -241,7 +253,7 @@ func (m *model) tabPieces() []piece {
 // tabKey is the key of a view. The check stays on 0 when views are added.
 func tabKey(t tab) rune {
 	switch t {
-	case tabCheck:
+	case tabMessages:
 		return '0'
 	case tabShared:
 		return 'S'
@@ -301,8 +313,8 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name, address or tag=prod")
 	case tabKeys:
 		return i18n.T("Search: name, host, fingerprint, file")
-	case tabCheck:
-		return i18n.T("Search: problem, file")
+	case tabMessages:
+		return i18n.T("Search: message, file")
 	}
 	return ""
 }
@@ -493,8 +505,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("KIND"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("PORT"), i18n.T("ALIASES, DOMAINS")}
 	case tabKeys:
 		return []string{i18n.T("NAME"), i18n.T("USED BY"), i18n.T("KIND"), i18n.T("FINGERPRINT"), i18n.T("SOURCE")}
-	case tabCheck:
-		return []string{i18n.T("PROBLEM"), i18n.T("WHERE")}
+	case tabMessages:
+		return []string{i18n.T("KIND"), i18n.T("MESSAGE"), i18n.T("WHERE")}
 	}
 	head := []string{i18n.T("NAME"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("SOURCE"), i18n.T("LAST")}
 	head[m.sortColumn()] += map[bool]string{false: " ▲", true: " ▼"}[m.descending]
@@ -559,9 +571,9 @@ func (m *model) readCells(t tab) [][]string {
 		for _, r := range m.keys.rows {
 			out = append(out, r.cells())
 		}
-	case tabCheck:
-		for _, p := range m.survey.Problems {
-			out = append(out, []string{oneLine(p.Message()), baseName(p.File) + ":" + strconv.Itoa(max(1, p.Line))})
+	case tabMessages:
+		for _, n := range m.messages() {
+			out = append(out, []string{strings.TrimSpace(n.level.mark()) + " " + n.level.label(), oneLine(n.text), n.where()})
 		}
 	default:
 		for i, h := range m.survey.Hosts {
@@ -620,8 +632,8 @@ func (m *model) renderList() []string {
 			text = i18n.T("Nothing to export. i reads an Ansible inventory.")
 		case m.tab == tabImport && m.query == "":
 			text = i18n.T("Nothing new found. i reads an Ansible inventory.")
-		case m.tab == tabCheck && m.query == "":
-			text = i18n.T("No problems found.")
+		case m.tab == tabMessages && m.query == "":
+			text = i18n.T("Nothing to report.")
 		case m.tab == tabTeam && m.query == "":
 			text = m.emptyTeamText()
 		case m.tab == tabKeys && !m.keys.done:
@@ -652,8 +664,7 @@ func (m *model) renderList() []string {
 // renderRow draws a row of the list. Only the row with the cursor has a background, and
 // what is selected has a filled box and its name in the colour of the box.
 func (m *model) renderRow(row int, cells []string, t table, current bool) string {
-	broken := m.tab == tabHosts && m.survey.Settings[row].Err != nil ||
-		m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error
+	broken := m.tab == tabHosts && m.survey.Settings[row].Err != nil
 	picked := m.tab.picks() && m.imports.rows[row].picked || m.marking() && m.marked[m.survey.Hosts[row].Name]
 
 	var columns strings.Builder
@@ -714,6 +725,9 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 
 // cellStyle gives the columns their colours, so that the eye finds them.
 func (m *model) cellStyle(row, column int) lipgloss.Style {
+	if m.tab == tabMessages {
+		return []lipgloss.Style{m.messages()[row].level.look(), base, dim}[column]
+	}
 	if column == 0 {
 		return strong.Bold(false)
 	}
@@ -956,16 +970,7 @@ func (m *model) describe() (name string, lines []string) {
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
 	default:
-		p := m.survey.Problems[i]
-		lines = append(lines, bad.Render(p.Severity.Label()), base.Render(sshconfig.Clean(oneLine(p.Message()))))
-		if advice := p.Advice(); len(advice) > 0 {
-			title(iconCheck, i18n.T("Suggestion"))
-			for _, a := range advice {
-				lines = append(lines, good.Render(sshconfig.Clean(a)))
-			}
-		}
-		title(iconFile, i18n.T("Defined in"))
-		lines = append(lines, dim.Render(sshconfig.Clean(p.Where())))
+		m.messages()[i].describe(title, func(l string) { lines = append(lines, l) })
 	}
 	return name, lines
 }
@@ -1035,10 +1040,8 @@ func (m *model) buttons() strip {
 	case tabKeys:
 		add(char('D'), i18n.T("Delete"))
 		return s
-	case tabCheck:
-		if fixable(m.survey.Problems[i]) {
-			add(enter, i18n.T("Fix"))
-		}
+	case tabMessages:
+		add(enter, m.messages()[i].button)
 		return s
 	}
 	add(char('e'), i18n.T("Edit"))

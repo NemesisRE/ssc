@@ -186,13 +186,13 @@ Host *.example.com
   ProxyJump gate
 `)
 	term := openSSC(t, dir, config, offline)
-	term.sees("0 Check (2)")
+	term.sees("0 Messages ✗1 !1")
 	term.send("0", "c")
 	term.sees("Replace db[1-2].example.com by")
 	term.pick("Hosts: db1.example.com db2.example.com")
 	term.sees("Host db1.example.com db2.example.com")
 	term.pick("Save")
-	term.sees("db1.example.com db2.example.com saved", "0 Check (1)")
+	term.sees("db1.example.com db2.example.com saved", "0 Messages !1")
 	if got := ask(t, config, "db2.example.com"); !strings.Contains(got, "\nuser dba\n") {
 		t.Errorf("the pattern still does not match:%s", got)
 	}
@@ -203,7 +203,7 @@ Host *.example.com
 	term.send("c")
 	term.sees("Treat short names like full names", "web01: ProxyJump gate")
 	term.pick("Create ")
-	term.sees("0 Check (0)")
+	term.sees("0 Messages (0)")
 	term.send("q")
 	term.exits()
 	if got := ask(t, config, "web01"); !strings.Contains(got, "\nproxyjump gate\n") {

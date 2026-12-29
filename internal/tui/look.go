@@ -66,6 +66,10 @@ const (
 	iconTunnel  = "\U000f183d"
 	iconCheck   = "\U000f05e0"
 	iconProblem = "\U000f0026"
+	iconMessage = "\U000f009c"
+	iconError   = "\U000f015a"
+	iconWarning = "\U000f002a"
+	iconInfo    = "\U000f02fd"
 	iconSearch  = "\U000f0349"
 	iconFilter  = "\U000f0232"
 	iconNew     = "\U000f0415"
@@ -187,14 +191,14 @@ func (m *model) top() []strip {
 	case style == theme.Retro:
 		tabs, search = m.retroTabs(), m.searchLine(m.width)
 	case l.boxed:
-		out := m.box(0, [][]piece{m.withUpdate(m.tabPieces(), m.width-4)})
+		out := m.box(0, [][]piece{padPieces(m.tabPieces(), m.width-4)})
 		out = append(out, m.box(3, m.searchBoxes())...)
 		if l.filter >= 0 {
 			out = append(out, strip{y: l.filter, pieces: append([]piece{{text: "  "}}, filter...)})
 		}
 		return out
 	default:
-		tabs, search = m.withUpdate(m.tabPieces(), m.width), m.searchLine(m.width)
+		tabs, search = padPieces(m.tabPieces(), m.width), m.searchLine(m.width)
 	}
 	out := []strip{{y: l.tabs, pieces: tabs}, {y: l.search, pieces: search}}
 	if style == theme.P10k && l.search > l.tabs+1 { // the sides of the prompt go on
@@ -392,9 +396,6 @@ func powerline(segments []segment, toRight bool) []piece {
 func (m *model) p10kTabs() []piece {
 	end := []piece{{text: "─╮", style: line}}
 	width := m.width
-	if notice := m.updateRoom(); notice > 0 {
-		width -= notice + piecesWidth(end)
-	}
 	out := fitTabs(width, func(d tabDetail) []piece {
 		left := []segment{newSegment(when(d >= tabIcons, icon(iconApp))+"ssc", good.Background(raised).Bold(true))}
 		for _, t := range m.tabTitles() {
@@ -418,12 +419,9 @@ func (m *model) p10kTabs() []piece {
 		return append([]piece{{text: "╭─", style: line}}, powerline(left, true)...)
 	})
 	room := m.width - piecesWidth(out) - piecesWidth(end)
-	if room < m.updateRoom() {
+	if room < 0 {
 		return out
 	}
-	update := m.updatePieces(room)
-	end = append(update, end...)
-	room -= piecesWidth(update)
 	return append(append(out, piece{text: strings.Repeat("─", room), style: line}), end...)
 }
 

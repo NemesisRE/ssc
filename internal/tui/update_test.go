@@ -40,16 +40,24 @@ func TestUpdateNotice(t *testing.T) {
 		t.Fatal("no check")
 	}
 	m.Update(cmd())
-	if first := strings.Join(strings.Split(screen(m), "\n")[:3], "\n"); !strings.Contains(first, "U New: v0.2.0") {
-		t.Errorf("no notice:\n%s", first)
-	}
 	for _, look := range theme.Styles() {
-		useLook(look, "", true)
-		if lines := strings.Split(screen(m), "\n"); !strings.Contains(strings.Join(lines[:3], "\n"), "U New: v0.2.0") {
-			t.Errorf("%s: no notice:\n%s", look, strings.Join(lines, "\n"))
+		for _, font := range []bool{false, true} {
+			useLook(look, "", font)
+			want := "0 Messages ✗1 " + levelInfo.mark() + "1"
+			if font {
+				want = "0 Messages " + iconError + " 1 " + iconInfo + " 1"
+			}
+			if lines := strings.Split(screen(m), "\n"); !strings.Contains(strings.Join(lines[:3], "\n"), want) {
+				t.Errorf("%s: no %q:\n%s", look, want, strings.Join(lines, "\n"))
+			}
 		}
 	}
 	useLook("", "", false)
+	press(m, "0", "end", "enter")
+	if got := screen(m); !strings.Contains(got, "Here: v0.1.0") {
+		t.Errorf("Enter shows no details:\n%s", got)
+	}
+	press(m, "esc", "1")
 	if m.updates.newer = nil; m.checkUpdates() != nil || len(m.updates.newer) != 1 || requests != 2 {
 		t.Errorf("the answer must do for a day, %d requests", requests)
 	}
