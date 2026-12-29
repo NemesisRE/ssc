@@ -21,6 +21,7 @@ func open(t *testing.T, path string) *Store {
 func TestRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "archive.yaml")
 	at := time.Unix(1_800_000_000, 0).UTC()
+	config := Key("/c") // on Windows, it gets a drive
 	var hosts []Host
 	for i, text := range []string{
 		"# our web server\nHost web01 web01.example.com\n\tUser root # not me",
@@ -32,7 +33,7 @@ func TestRoundTrip(t *testing.T) {
 		"Host control\n  # \x01 \u2028 \u0085",
 	} {
 		hosts = append(hosts, Host{
-			Name: "h" + strings.Repeat("x", i), Aliases: []string{"yes", "010"}, Archived: at, Config: "/c", Address: "192.0.2.1", Port: "22",
+			Name: "h" + strings.Repeat("x", i), Aliases: []string{"yes", "010"}, Archived: at, Config: config, Address: "192.0.2.1", Port: "22",
 			Tags: []string{"ENV::prod"}, Entries: []Entry{{File: "/c.d/a", Text: text, Before: "Host *", After: "Match all"}},
 		})
 	}

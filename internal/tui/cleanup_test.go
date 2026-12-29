@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/NemesisRE/ssc/internal/archive"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/sshtest"
 	"github.com/NemesisRE/ssc/internal/state"
 )
 
@@ -337,5 +340,41 @@ func TestListHostsAreOnlyReported(t *testing.T) {
 	m.selectHost("db1")
 	if typed(m, "x"); m.menu != nil || !m.statusBad {
 		t.Errorf("status %q", m.status)
+	}
+}
+
+// The keys come from known_hosts. A CA is meant for several machines and says nothing.
+func TestSameHostKey(t *testing.T) {
+	m, dir := realConfig(t, "Host web1\nHost web2\nHost db1\nHost db2\nHost *\n  UserKnownHostsFile \"@DIR@/known_hosts\"\n  GlobalKnownHostsFile \"@DIR@/system\"\n", "")
+	key := func() string {
+		k, _ := sshtest.Key(t, "")
+		return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k.PublicKey())))
+	}
+	one, two := key(), key()
+	text := "web1 " + one + "\nweb2 " + one + "\n@cert-authority db1,db2 " + two + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "known_hosts"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "r", "Z")
+	settle(m, m.readSameKeys())
+	if got := rowsText(m); !strings.Contains(got, "web2|same host key as web1") || strings.Contains(got, "db") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestArchiveSaysWhatStays(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\nHost *.example.com\n  User me\n", `Host app.example.com
+
+Host app-db
+  HostName app.example.com
+  User me
+  LocalForward 5432 localhost:5432
+`)
+	m.archive.path = filepath.Join(dir, "archive.yaml")
+	typed(m, "r")
+	m.selectHost("app.example.com")
+	typed(m, "x")
+	if s := screen(m); !strings.Contains(s, "Tunnels to the same machine stay: app-db") || !strings.Contains(s, "A pattern still fits") {
+		t.Errorf("status %q\n%s", m.status, s)
 	}
 }
