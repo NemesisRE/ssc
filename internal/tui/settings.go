@@ -15,6 +15,14 @@ func styleName(id string) string {
 		return i18n.T("Frames")
 	case theme.P10k:
 		return i18n.T("Segments like p10k")
+	case theme.Titled:
+		return i18n.T("Titles in the frames")
+	case theme.Cards:
+		return i18n.T("Areas without lines")
+	case theme.Pills:
+		return i18n.T("Round capsules")
+	case theme.Retro:
+		return i18n.T("Like in DOS times")
 	}
 	return i18n.T("Plain")
 }
@@ -42,9 +50,13 @@ func (m *model) settingsMenu() *menu {
 	group(i18n.T("Ask GitHub once a day for a new version"))
 	add(!m.own.ChecksUpdates(), i18n.T("off"), "check_updates", false)
 	add(m.own.ChecksUpdates(), i18n.T("on"), "check_updates", true)
-	group(i18n.T("Colors"))
-	for _, s := range theme.Schemes() {
-		add(s.ID == theme.Find(m.own.ColorTheme).ID, s.Name, "color_theme", s.ID)
+	for _, light := range []bool{false, true} {
+		group(map[bool]string{false: i18n.T("Dark colors"), true: i18n.T("Light colors")}[light])
+		for _, s := range theme.Schemes() {
+			if s.Light == light {
+				add(s.ID == theme.Find(m.own.ColorTheme).ID, s.Name, "color_theme", s.ID)
+			}
+		}
 	}
 	group(i18n.T("Language"))
 	add(m.own.Language == "", i18n.T("Same as the system"), "language", "")

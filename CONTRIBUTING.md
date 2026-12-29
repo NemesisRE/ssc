@@ -29,8 +29,9 @@ most of these rules, also after every step of a test with random keys and clicks
    details. A new action gets a key without a meaning so far, and a line in `meanings` in
    the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.
    `Space` selects, and `Enter` goes on with everything that is selected.
-   What can be selected has a box everywhere, filled and with a background if it is
-   selected. Dots only show a status.
+   What can be selected has a box everywhere. If it is selected, the box is filled and
+   both have the accent color. Only the row with the cursor has a background. Dots only
+   show a status.
 4. **Questions look the same.** They start with `Cancel`, which is selected, then comes
    what the question is about.
 5. **`Enter` says what it does.** Keys are named only in the last line, which fits what is

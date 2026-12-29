@@ -244,7 +244,7 @@ tunnels:
 	term.send("\r")
 	term.sees("Port " + busyPort + " is already in use on this computer")
 	term.send("e")
-	term.sees("› Another local port, only for you")
+	term.sees("▌ Another local port, only for you")
 	term.send(enter)
 	term.send(fmt.Sprint(local))
 	term.sees(fmt.Sprintf("LocalForward localhost:%d", local))

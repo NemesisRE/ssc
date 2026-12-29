@@ -441,7 +441,6 @@ func (r keyRow) cells() []string {
 }
 
 func (m *model) keyRowDetail(r keyRow, title func(symbol, s string), add func(string)) {
-	add(strong.Render(sshconfig.Clean(r.title())))
 	if r.Hashed() {
 		add(dim.Render(i18n.T("The file only has a hash of the name. ssc finds it if a host of your config has it.")))
 	}

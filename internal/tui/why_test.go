@@ -23,7 +23,7 @@ func TestWhyWindow(t *testing.T) {
 		return &whyView{run: run, name: "web01", steps: run.Steps, running: -1, ctx: context.Background(), stop: func() { stopped = true }}
 	}
 	for offer, want := range map[diagnose.Offer]string{
-		diagnose.Nothing: "› Close", diagnose.Connect: "Connect gate and go on",
+		diagnose.Nothing: "▌ Close", diagnose.Connect: "Connect gate and go on",
 		diagnose.CompareKey: "Compare the host key", diagnose.Login: "Try to log in once",
 	} {
 		m.showWhy(view(offer))

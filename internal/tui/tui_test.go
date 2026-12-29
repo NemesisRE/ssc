@@ -235,7 +235,7 @@ func TestEscapeSequencesAreHarmless(t *testing.T) {
 func TestSelectionWithoutColours(t *testing.T) {
 	m := start(t, 120, 24)
 	press(m, "down")
-	if !strings.Contains(ansi.Strip(m.render()), "\n│›· gate ") {
+	if !strings.Contains(ansi.Strip(m.render()), "\n│▌· gate ") {
 		t.Error("the selected row has no marker")
 	}
 }

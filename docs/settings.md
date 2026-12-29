@@ -10,7 +10,7 @@ write it yourself:
 ```yaml
 # ~/.config/ssc/config.yaml
 language: de              # en, de or "" for the language of your system
-theme: frames             # frames, p10k or plain
+theme: frames             # see Themes and colors
 color_theme: one-dark-pro # see Themes and colors
 nerd_font: false          # icons, arrows and round ends
 keyboard: ""              # layout without Latin letters, see below

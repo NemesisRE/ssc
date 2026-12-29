@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/NemesisRE/ssc/internal/release"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 func TestUpdateNotice(t *testing.T) {
@@ -42,6 +43,13 @@ func TestUpdateNotice(t *testing.T) {
 	if first := strings.Join(strings.Split(screen(m), "\n")[:3], "\n"); !strings.Contains(first, "U New: v0.2.0") {
 		t.Errorf("no notice:\n%s", first)
 	}
+	for _, look := range theme.Styles() {
+		useLook(look, "", true)
+		if lines := strings.Split(screen(m), "\n"); !strings.Contains(strings.Join(lines[:3], "\n"), "U New: v0.2.0") {
+			t.Errorf("%s: no notice:\n%s", look, strings.Join(lines, "\n"))
+		}
+	}
+	useLook("", "", false)
 	if m.updates.newer = nil; m.checkUpdates() != nil || len(m.updates.newer) != 1 || requests != 2 {
 		t.Errorf("the answer must do for a day, %d requests", requests)
 	}

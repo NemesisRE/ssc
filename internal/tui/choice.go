@@ -132,8 +132,8 @@ func (m *model) choicePieces(i int) []piece {
 		text := in.choiceText(c)
 		look := dim
 		if c == in.chosen {
-			if look = strong.Background(pickedBack); i == m.form.cursor {
-				look = selected
+			if look = accent; i == m.form.cursor {
+				look = onCursor(accent.Bold(true))
 			}
 		}
 		click := func() tea.Cmd {
@@ -141,11 +141,7 @@ func (m *model) choicePieces(i int) []piece {
 			return m.replan()
 		}
 		box := pickMark(c == in.chosen)
-		mark := pickLook(c == in.chosen).Background(look.GetBackground())
-		if c == in.chosen && i == m.form.cursor {
-			mark = look
-		}
-		out = append(out, piece{text: box, style: mark, click: click}, piece{text: strings.TrimPrefix(text, box), style: look, click: click}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
+		out = append(out, piece{text: box, style: look, click: click}, piece{text: strings.TrimPrefix(text, box), style: look, click: click}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
 	}
 	return out
 }

@@ -14,7 +14,11 @@ func TestSearchLineHasButtons(t *testing.T) {
 		for _, size := range [][2]int{{160, 40}, {80, 24}} {
 			m := start(t, size[0], size[1])
 			useLook(s, "", true)
-			l := strings.Split(screen(m), "\n")[m.layout().search]
+			lines := strings.Split(screen(m), "\n")[m.layout().search:]
+			l := lines[0]
+			if s == theme.Titled { // the buttons are in the edge below
+				l += lines[1]
+			}
 			at := []int{strings.Index(l, "Search"), strings.Index(l, " of "), strings.Index(l, "Filter"), strings.Index(l, "New host")}
 			if at[0] < 0 || !slices.IsSorted(at) {
 				t.Errorf("%s %v: search, number and buttons are not in the line: %q", s, size, l)

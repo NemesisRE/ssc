@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 // A key looks the same wherever it is named: in the last line, in menus and in the
@@ -28,6 +29,14 @@ const hintGap = 2
 func (h hint) width() int { return ansi.StringWidth(h.name+h.text) + 3 }
 
 func (h hint) pieces() []piece {
+	switch style {
+	case theme.Titled, theme.Cards:
+		return []piece{{text: " " + h.name + " ", style: accent.Bold(true), key: h.key}, {text: " " + h.text, style: base, key: h.key}}
+	case theme.Pills:
+		return append(capsule([]piece{{text: h.name, style: keycap(), key: h.key}}, keycap()), piece{text: " " + h.text, style: base, key: h.key})
+	case theme.Retro:
+		return []piece{{text: " " + h.name, style: strong, key: h.key}, {text: " " + h.text + " ", style: selected, key: h.key}}
+	}
 	return []piece{{text: " " + h.name + " ", style: keycap(), key: h.key}, {text: " " + h.text, style: base, key: h.key}}
 }
 
