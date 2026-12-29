@@ -2,6 +2,8 @@ package tui
 
 import (
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/draw"
 )
 
 // table is where the columns of the list are on the screen.
@@ -21,7 +23,7 @@ type table struct {
 func (m *model) table() table {
 	head, rows := m.header(m.tab), m.cells(m.tab)
 	t := table{room: m.listInner() - ansi.StringWidth(m.beforeRow()), from: -1}
-	t.room -= ansi.StringWidth(cursorEnd())
+	t.room -= ansi.StringWidth(draw.CursorEnd())
 	t.widths = columnWidths(head, rows, t.room)
 
 	full := make([]int, len(head))
@@ -111,7 +113,7 @@ func (t table) arrows(at int, title string) string {
 		title = ansi.Cut(title, 0, gap) + "‹" + ansi.Cut(title, gap+1, t.room)
 	}
 	if at < t.steps {
-		title = pad(title, t.room-1) + "›"
+		title = draw.Pad(title, t.room-1) + "›"
 	}
 	return title
 }
@@ -137,12 +139,12 @@ func (m *model) window(s string, from, width int) string {
 	if from == 0 {
 		return m.fit(s, width)
 	}
-	return pad(ansi.Cut(s, from, from+width), width)
+	return draw.Pad(ansi.Cut(s, from, from+width), width)
 }
 
 // joinAll joins cells with all their gaps, also the last one.
 func joinAll(cells []string, widths []int) string {
-	return pad(joinCells(cells, widths), tableWidth(widths))
+	return draw.Pad(joinCells(cells, widths), tableWidth(widths))
 }
 
 func tableWidth(widths []int) int {

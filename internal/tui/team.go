@@ -19,6 +19,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 // maxTeamHosts limits the hosts in the preview. Jump hosts are always shown.
@@ -644,7 +645,7 @@ func (m *model) loginTeam(i int) tea.Cmd {
 	}
 	m.status = ""
 	all := m.sameRepository(s)
-	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg {
+	return tea.Exec(&terminal.Program{Cmd: cmd, Strict: true}, func(err error) tea.Msg {
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			if err = nil; !s.Empty(m.ctx, nil, nil) {
 				err = errors.New(i18n.T("Git could not fetch the list."))
@@ -681,7 +682,7 @@ func (m *model) loginRemote(s team.Source) tea.Cmd {
 		return nil
 	}
 	m.status = ""
-	return tea.Exec(&session{cmd: cmd, strict: true, output: true, quiet: team.ExitMissing}, func(err error) tea.Msg {
+	return tea.Exec(&terminal.Program{Cmd: cmd, Strict: true, Output: true, Quiet: team.ExitMissing}, func(err error) tea.Msg {
 		f := fetched{err: s.Failed(err)}
 		if err == nil {
 			f.err = out.Save()

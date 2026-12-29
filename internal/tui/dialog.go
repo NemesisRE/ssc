@@ -7,9 +7,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 // menu is a window above the current view. A list of choices opens at the bottom left
@@ -57,14 +57,14 @@ func (k menuKey) works(item int) bool { return k.can == nil || k.can(item) }
 
 type menuItem struct {
 	label   string
-	key     string  // runs the item at once, and stands in front of it
-	enter   string  // what Enter does here, if it differs from the menu
-	heading bool    // not selectable
-	cancel  bool    // the same as Esc
-	toggle  bool    // on or off, Space changes it
-	choice  bool    // it has a box, see choice
-	picked  bool    // selected
-	pieces  []piece // instead of the label, with a look of their own
+	key     string       // runs the item at once, and stands in front of it
+	enter   string       // what Enter does here, if it differs from the menu
+	heading bool         // not selectable
+	cancel  bool         // the same as Esc
+	toggle  bool         // on or off, Space changes it
+	choice  bool         // it has a box, see choice
+	picked  bool         // selected
+	pieces  []draw.Piece // instead of the label, with a look of their own
 	run     func() tea.Cmd
 }
 
@@ -358,9 +358,9 @@ func editText(text string, msg tea.KeyPressMsg, name string) string {
 type menuBox struct {
 	x, y, width int
 	rows, first int
-	caps        int       // width of the keys in front of the items
-	note        int       // 1 with a line that says how much is left
-	foot        [][]piece // keys, if the last line has no room for them
+	caps        int            // width of the keys in front of the items
+	note        int            // 1 with a line that says how much is left
+	foot        [][]draw.Piece // keys, if the last line has no room for them
 }
 
 // The size of a menu at the bottom left, if the window has enough room for it, and the
@@ -379,7 +379,7 @@ func (m *model) menuBox(d *menu) menuBox {
 		}
 	}
 	for _, it := range d.items {
-		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, piecesWidth(it.pieces))
+		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, draw.Width(it.pieces))
 	}
 	full := b.width
 	centered := d.dialog || d.info || d.wizard
@@ -400,7 +400,7 @@ func (m *model) menuBox(d *menu) menuBox {
 	b.foot = m.foot(min(max(b.width, 30), most))
 	for _, l := range b.foot {
 		if !list {
-			b.width = max(b.width, piecesWidth(l))
+			b.width = max(b.width, draw.Width(l))
 		}
 	}
 	b.width = max(1, min(b.width, most))
@@ -447,23 +447,23 @@ func (m *model) menuBox(d *menu) menuBox {
 
 func (m *model) renderMenu(d *menu, screen string) string {
 	b := m.menuBox(d)
-	lines := []string{heading.Background(panel).Render(m.fit(d.title, b.width))}
+	lines := []string{draw.Heading.Background(draw.Panel).Render(m.fit(d.title, b.width))}
 	// line shows pieces with a common background, or the part that fits.
-	line := func(pieces []piece, back lipgloss.Style, side int) string {
+	line := func(pieces []draw.Piece, back lipgloss.Style, side int) string {
 		var text strings.Builder
 		for _, p := range pieces {
-			if p.style.GetBackground() == (lipgloss.NoColor{}) {
-				p.style = p.style.Background(back.GetBackground())
+			if p.Style.GetBackground() == (lipgloss.NoColor{}) {
+				p.Style = p.Style.Background(back.GetBackground())
 			}
-			text.WriteString(p.style.Render(p.text))
+			text.WriteString(p.Style.Render(p.Text))
 		}
-		text.WriteString(back.Render(strings.Repeat(" ", max(0, side+b.width-piecesWidth(pieces)))))
+		text.WriteString(back.Render(strings.Repeat(" ", max(0, side+b.width-draw.Width(pieces)))))
 		if side == 0 {
 			return ansi.Truncate(text.String(), b.width, "…")
 		}
 		return ansi.Cut(text.String(), side, side+b.width)
 	}
-	plain := base.Background(panel)
+	plain := draw.Base.Background(draw.Panel)
 	for i := b.first; i < b.first+b.rows; i++ {
 		if i >= len(d.items) {
 			lines = append(lines, plain.Render(strings.Repeat(" ", b.width)))
@@ -476,21 +476,21 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			lines = append(lines, line(it.pieces, plain, d.side))
 			continue
 		case it.heading:
-			lines = append(lines, dim.Background(panel).Render(m.window(label, d.side, b.width)))
+			lines = append(lines, draw.Dim.Background(draw.Panel).Render(m.window(label, d.side, b.width)))
 			continue
 		}
 		look, mark, markLook := plain, noMarker, plain
 		if it.picked {
-			look = accent.Background(panel)
+			look = draw.Accent.Background(draw.Panel)
 		}
 		box, boxLook := pickMark(it.picked), pickLook(it.picked)
 		if i == d.cursor {
-			look, boxLook = onCursor(look.Bold(true)), onCursor(boxLook)
-			mark, markLook = marker(), onCursor(accent)
+			look, boxLook = draw.OnCursor(look.Bold(true)), draw.OnCursor(boxLook)
+			mark, markLook = draw.Marker(), draw.OnCursor(draw.Accent)
 		}
 		if it.choice {
-			lines = append(lines, line([]piece{
-				{text: mark, style: markLook}, {text: box, style: boxLook}, {text: strings.TrimPrefix(label, box), style: look},
+			lines = append(lines, line([]draw.Piece{
+				{Text: mark, Style: markLook}, {Text: box, Style: boxLook}, {Text: strings.TrimPrefix(label, box), Style: look},
 			}, look, d.side))
 			continue
 		}
@@ -499,14 +499,14 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			if d.side == 0 {
 				text = ansi.Truncate(text, b.width-len(noMarker), "…")
 			}
-			lines = append(lines, line([]piece{{text: mark, style: markLook}, {text: text, style: look}}, look, d.side))
+			lines = append(lines, line([]draw.Piece{{Text: mark, Style: markLook}, {Text: text, Style: look}}, look, d.side))
 			continue
 		}
 		chip := " " + it.cap() + " "
-		lines = append(lines, line([]piece{
-			{text: mark, style: markLook},
-			{text: chip, style: keycap()},
-			{text: strings.Repeat(" ", b.caps-ansi.StringWidth(chip)) + label, style: look},
+		lines = append(lines, line([]draw.Piece{
+			{Text: mark, Style: markLook},
+			{Text: chip, Style: keycap()},
+			{Text: strings.Repeat(" ", b.caps-ansi.StringWidth(chip)) + label, Style: look},
 		}, look, d.side))
 	}
 	if b.note > 0 {
@@ -514,34 +514,12 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		if more := len(d.items) - b.first - b.rows; more > 0 {
 			text = "↓ " + i18n.Tf("%d more", more)
 		}
-		lines = append(lines, dim.Background(panel).Render(m.fit(text, b.width)))
+		lines = append(lines, draw.Dim.Background(draw.Panel).Render(m.fit(text, b.width)))
 	}
 	for _, pieces := range b.foot {
 		lines = append(lines, line(pieces, plain, 0))
 	}
-	return overlay(screen, lines, b.x, b.y, m.width, m.height)
-}
-
-// overlay puts lines in a frame above the screen.
-func overlay(screen string, lines []string, x, y, width, height int) string {
-	border := lipgloss.RoundedBorder()
-	if style == theme.Retro {
-		border = lipgloss.DoubleBorder()
-	}
-	box := lipgloss.NewStyle().Border(border).BorderForeground(accent.GetForeground()).
-		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
-	canvas := lipgloss.NewCanvas(width, height)
-	canvas.Compose(lipgloss.NewCompositor(
-		lipgloss.NewLayer(screen),
-		lipgloss.NewLayer(box).X(x).Y(y).Z(1),
-	))
-	return canvas.Render()
-}
-
-// onPanel gives a line with colours the background of windows, wherever it has none.
-func onPanel(text string) string {
-	back, _, _ := strings.Cut(lipgloss.NewStyle().Background(panel).Render("x"), "x")
-	return back + strings.NewReplacer("\x1b[m", "\x1b[m"+back, "\x1b[0m", "\x1b[m"+back).Replace(text) + "\x1b[m"
+	return draw.Overlay(screen, lines, b.x, b.y, m.width, m.height)
 }
 
 // itemAt returns the item of an open menu at that place, or -1, and whether the

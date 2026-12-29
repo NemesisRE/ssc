@@ -20,16 +20,19 @@ import (
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/release"
+	"github.com/NemesisRE/ssc/internal/search"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/team"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 const doubleClick = 500 * time.Millisecond
@@ -156,7 +159,7 @@ type Settings struct {
 func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Settings) error {
 	m := newModel(ctx, path, r)
 	m.settings, m.own, m.after = own.Path, own.Config, later
-	useLook(own.Theme, own.ColorTheme, own.NerdFont)
+	draw.Use(own.Theme, own.ColorTheme, own.NerdFont)
 	m.keyboard = keyboard.New(own.Keyboard)
 	if own.Err != nil {
 		m.settingsErr = oneLine(own.Err.Error())
@@ -871,7 +874,7 @@ func (m *model) findVisible(t tab) []int {
 	if m.survey == nil {
 		return nil
 	}
-	var texts []found // of the others
+	var texts []search.Row // of the others
 	find := m.searchFor(t)
 	var fields []field
 	if len(m.filter) > 0 {
@@ -879,28 +882,22 @@ func (m *model) findVisible(t tab) []int {
 	}
 	all := m.cells(t)
 	for i, cells := range all {
-		fingerprint := ""
-		if t == tabKeys {
-			fingerprint = strings.ToLower(hostkeys.Fingerprint(m.keys.rows[i].Key))
-		}
 		if t == tabHosts && (m.repeats[i] || !m.passesFilter(i, fields)) {
 			continue
 		}
 		text := m.searched(t, i, cells)
-		// Hashes are random and contain any short word at some point. "Remove all" would then
-		// remove the key of a host that has nothing to do with the search.
-		plain := func(w searchTerm, lower string) bool {
-			return strings.Contains(lower, w.text) || w.field == "" && len(w.text) >= 6 && strings.Contains(fingerprint, w.text)
+		if t == tabKeys {
+			text.Hash = hostkeys.Fingerprint(m.keys.rows[i].Key)
 		}
-		if find.each(text, plain) {
+		if find.Finds(text) {
 			out = append(out, i)
-		} else if t != tabKeys { // for the same reason, a search there never guesses
+		} else if t != tabKeys { // "Remove all" must not take a key that was only guessed
 			others, texts = append(others, i), append(texts, text)
 		}
 	}
-	if len(out) == 0 && find.canGuess() {
+	if len(out) == 0 && find.CanGuess() {
 		for n, i := range others {
-			if find.guesses(texts[n]) {
+			if find.Guesses(texts[n]) {
 				out = append(out, i)
 			}
 		}
@@ -956,15 +953,15 @@ func (m *model) connect(host string) tea.Cmd {
 	}
 	cmd := exec.CommandContext(m.ctx, program, args...) //nolint:gosec // no shell, host follows "--"
 	cmd.Env = env
-	return m.foreground(&session{cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
+	return m.foreground(&terminal.Program{Cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
 }
 
 // foreground runs a command that needs the terminal.
-func (m *model) foreground(s *session, done, host string) tea.Cmd {
+func (m *model) foreground(s *terminal.Program, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
 		if err != nil {
-			program := strings.TrimSuffix(filepath.Base(s.cmd.Path), ".exe")
+			program := strings.TrimSuffix(filepath.Base(s.Cmd.Path), ".exe")
 			return sessionMsg{program: program, host: host, err: err}
 		}
 		return sessionMsg{done: done}

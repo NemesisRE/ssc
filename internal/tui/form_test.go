@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
@@ -308,11 +309,11 @@ func TestBackspace(t *testing.T) {
 func TestPromptInNarrowWindow(t *testing.T) {
 	m := start(t, 50, 20)
 	press(m, "t", "n", "a-rather-long-tag-name-that-does-not-fit-here")
-	if line := ansi.Strip(renderPieces(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
+	if line := ansi.Strip(draw.Render(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-here") || ansi.StringWidth(line) > 50 {
 		t.Errorf("the end must be visible: %q", line)
 	}
 	press(m, "backspace")
-	if line := ansi.Strip(renderPieces(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-her ") {
+	if line := ansi.Strip(draw.Render(m.bottom().pieces, m.width)); !strings.Contains(line, "fit-her ") {
 		t.Errorf("the change must be visible: %q", line)
 	}
 }
@@ -857,7 +858,7 @@ func TestChoicesAreInColumns(t *testing.T) {
 							t.Errorf("%s, %q: value %d of %s begins at %d, above at %d", language, more, c/3, in.label, x, columns[c/3])
 						}
 					}
-					x += ansi.StringWidth(p.text)
+					x += ansi.StringWidth(p.Text)
 				}
 			}
 		}

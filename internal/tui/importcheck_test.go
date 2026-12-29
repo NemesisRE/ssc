@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -91,12 +92,12 @@ func TestImportCheckAsksForJumpHost(t *testing.T) {
 // The dot is the result, the box and the colour of the name the selection. Both must
 // also be visible in the row with the cursor, and only that row has a background.
 func TestImportRow(t *testing.T) {
-	t.Cleanup(func() { useLook("", "", false) })
+	t.Cleanup(func() { draw.Use("", "", false) })
 	m := startImport(t)
 	answers(m, reach.Up, "a.example.com")
 	answers(m, reach.Down, "b.example.com")
 	for _, s := range theme.Styles() {
-		useLook(s, "", s != theme.Plain)
+		draw.Use(s, "", s != theme.Plain)
 		for cursor := range 3 {
 			m.cursor[tabImport] = cursor
 			plain := screen(m)
@@ -105,9 +106,9 @@ func TestImportRow(t *testing.T) {
 					t.Errorf("%s: %q is missing:\n%s", s, want, plain)
 				}
 			}
-			r, g, b, _ := cursorBack.RGBA()
+			r, g, b, _ := draw.CursorBack.RGBA()
 			if s == theme.Retro {
-				r, g, b, _ = accent.GetForeground().RGBA()
+				r, g, b, _ = draw.Accent.GetForeground().RGBA()
 			}
 			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
 			for i, l := range m.renderList() {

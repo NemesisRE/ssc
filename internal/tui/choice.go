@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
@@ -130,15 +131,15 @@ func (f *form) choiceWidths() []int {
 }
 
 // choicePieces shows all values of a field, below those of the others.
-func (m *model) choicePieces(i int) []piece {
+func (m *model) choicePieces(i int) []draw.Piece {
 	in, widths := m.form.fields[i], m.form.choiceWidths()
-	out := make([]piece, 0, 3*len(in.choices))
+	out := make([]draw.Piece, 0, 3*len(in.choices))
 	for c := range in.choices {
 		text := in.choiceText(c)
-		look := dim
+		look := draw.Dim
 		if c == in.chosen {
-			if look = accent; i == m.form.cursor {
-				look = onCursor(accent.Bold(true))
+			if look = draw.Accent; i == m.form.cursor {
+				look = draw.OnCursor(draw.Accent.Bold(true))
 			}
 		}
 		click := func() tea.Cmd {
@@ -146,7 +147,7 @@ func (m *model) choicePieces(i int) []piece {
 			return m.replan()
 		}
 		box := pickMark(c == in.chosen)
-		out = append(out, piece{text: box, style: look, click: click}, piece{text: strings.TrimPrefix(text, box), style: look, click: click}, piece{text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
+		out = append(out, draw.Piece{Text: box, Style: look, Click: click}, draw.Piece{Text: strings.TrimPrefix(text, box), Style: look, Click: click}, draw.Piece{Text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
 	}
 	return out
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/theme"
@@ -44,7 +45,7 @@ func survey() *sshconfig.Survey {
 func start(t *testing.T, width, height int) *model {
 	t.Helper()
 	i18n.SetLanguage("en")
-	useLook("", "", false)
+	draw.Use("", "", false)
 	m := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
 	m.control.Children = false
 	m.openTags(filepath.Join(t.TempDir(), "tags.json"))
@@ -403,7 +404,7 @@ func TestMenuMouse(t *testing.T) {
 
 func TestSettingsMenu(t *testing.T) {
 	m := start(t, 160, 40)
-	t.Cleanup(func() { i18n.SetLanguage("en"); useLook("", "", false) })
+	t.Cleanup(func() { i18n.SetLanguage("en"); draw.Use("", "", false) })
 	t.Setenv("SSC_LANG", "")
 	t.Setenv("LC_ALL", "C")
 	m.settings = filepath.Join(t.TempDir(), "ssc", "config.yaml")
@@ -430,7 +431,7 @@ func TestSettingsMenu(t *testing.T) {
 	if got, err := config.Load(m.settings); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("settings: %+v, %v", got, err)
 	}
-	if style != "p10k" || !nerdFont || i18n.T("quit") != "beenden" {
+	if draw.Style != "p10k" || !draw.NerdFont || i18n.T("quit") != "beenden" {
 		t.Error("a change must show at once")
 	}
 	choose("Wie das System")
@@ -442,13 +443,13 @@ func TestSettingsMenu(t *testing.T) {
 
 // Every look must fill the window exactly, and a click must hit what is drawn.
 func TestLooks(t *testing.T) {
-	t.Cleanup(func() { useLook("", "", false) })
+	t.Cleanup(func() { draw.Use("", "", false) })
 	sizes := [][2]int{{40, 8}, {60, 14}, {80, 24}, {110, 27}, {130, 28}, {200, 50}}
 	for _, name := range theme.Styles() {
 		for _, icons := range []bool{false, true} {
 			for _, size := range sizes {
 				m := start(t, size[0], size[1])
-				useLook(name, "", icons)
+				draw.Use(name, "", icons)
 				press(m, "t", "n", "Env::Prod", "enter", "n", "Service:Web", "enter", "esc")
 				if !icons && strings.ContainsFunc(m.render(), func(r rune) bool { return r >= 0xe000 && r < 0xf900 || r >= 0xf0000 }) {
 					t.Errorf("%s: an icon without a Nerd Font", name)
@@ -478,10 +479,10 @@ func TestLooks(t *testing.T) {
 				for _, s := range append(m.top(), m.bottom(), m.buttons()) {
 					x := s.x
 					for _, p := range s.pieces {
-						w := ansi.StringWidth(p.text)
-						if (p.click != nil || p.key.Code != 0) && x+w <= size[0] {
-							if got := ansi.Cut(lines[s.y], x, x+w); got != p.text {
-								t.Errorf("%s %v: %q is at the place of %q", name, size, got, p.text)
+						w := ansi.StringWidth(p.Text)
+						if (p.Click != nil || p.Key.Code != 0) && x+w <= size[0] {
+							if got := ansi.Cut(lines[s.y], x, x+w); got != p.Text {
+								t.Errorf("%s %v: %q is at the place of %q", name, size, got, p.Text)
 							}
 						}
 						x += w
@@ -561,10 +562,10 @@ func TestSortAndRemember(t *testing.T) {
 }
 
 func TestTabTitles(t *testing.T) {
-	t.Cleanup(func() { useLook("", "", false) })
+	t.Cleanup(func() { draw.Use("", "", false) })
 	for _, name := range theme.Styles() {
 		m := start(t, 130, 30)
-		useLook(name, "", false)
+		draw.Use(name, "", false)
 		if s := ansi.Strip(m.render()); !strings.Contains(s, "1 Hosts (3)") {
 			t.Errorf("%s: the key and the number of hosts must differ:\n%s", name, s)
 		}
@@ -677,13 +678,13 @@ func TestButtonsWhileSearching(t *testing.T) {
 // How often a group may occur is a rule for editing and does not change how a tag looks.
 func TestGroupsLookTheSame(t *testing.T) {
 	start(t, 100, 30)
-	was := nerdFont
-	t.Cleanup(func() { nerdFont = was })
-	for _, nerdFont = range []bool{false, true} {
-		if one, two := renderTag("SVC:web"), renderTag("SVC::web"); one != two || strings.Contains(ansi.Strip(one), ":") {
-			t.Errorf("nerd font %v: %q and %q", nerdFont, one, two)
+	was := draw.NerdFont
+	t.Cleanup(func() { draw.NerdFont = was })
+	for _, draw.NerdFont = range []bool{false, true} {
+		if one, two := draw.Tag("SVC:web"), draw.Tag("SVC::web"); one != two || strings.Contains(ansi.Strip(one), ":") {
+			t.Errorf("nerd font %v: %q and %q", draw.NerdFont, one, two)
 		}
-		if plain := ansi.Strip(renderTag("important")); !strings.Contains(plain, "important") {
+		if plain := ansi.Strip(draw.Tag("important")); !strings.Contains(plain, "important") {
 			t.Errorf("got %q", plain)
 		}
 	}

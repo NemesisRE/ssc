@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
@@ -19,7 +20,7 @@ func BenchmarkRender(b *testing.B) {
 		s.Hosts = append(s.Hosts, sshconfig.Host{Name: fmt.Sprintf("web%04d", i), Aliases: []string{fmt.Sprintf("web%04d.k%d.example.com", i, i%20)}, File: "/c/hosts.conf", Line: i})
 		s.Settings = append(s.Settings, sshconfig.Settings{HostName: s.Hosts[i].Aliases[0], User: "me", Port: "22", ProxyJump: "gate"})
 	}
-	useLook("", "", false)
+	draw.Use("", "", false)
 	m := newModel(b.Context(), "/c/config", sshconfig.Resolver{})
 	m.openTags(b.TempDir() + "/tags.json")
 	for i, h := range s.Hosts[:200] {

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -41,14 +42,6 @@ type zone struct {
 	click       func() tea.Cmd
 }
 
-// piece is a styled part of a line that can be clicked if key or click is set.
-type piece struct {
-	text  string
-	style lipgloss.Style
-	key   tea.KeyPressMsg
-	click func() tea.Cmd // instead of key
-}
-
 func char(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
 
 func (m *model) View() tea.View {
@@ -61,8 +54,8 @@ func (m *model) View() tea.View {
 	// if somebody needs it, and never while letters are text.
 	all := (m.foreign || m.keyboard.Expected) && !m.typing()
 	v.KeyboardEnhancements = tea.KeyboardEnhancements{ReportAlternateKeys: true, ReportAllKeysAsEscapeCodes: all, ReportAssociatedText: all}
-	v.BackgroundColor = background
-	v.ForegroundColor = foreground
+	v.BackgroundColor = draw.Background
+	v.ForegroundColor = draw.Foreground
 	return v
 }
 
@@ -79,7 +72,7 @@ func (m *model) render() string {
 	defer func() { m.drawing = nil }()
 	l := m.layout()
 	lines := make([]string, m.height)
-	draw := func(s strip) { lines[s.y] = renderPieces(s.pieces, m.width) }
+	draw := func(s strip) { lines[s.y] = draw.Render(s.pieces, m.width) }
 	for _, s := range m.top() {
 		draw(s)
 	}
@@ -110,27 +103,18 @@ func (m *model) render() string {
 	return screen
 }
 
-// frame puts a frame around lines of the same width.
-func frame(lines []string, width int) []string {
-	out := []string{line.Render("╭" + strings.Repeat("─", width) + "╮")}
-	for _, l := range lines {
-		out = append(out, line.Render("│")+l+line.Render("│"))
-	}
-	return append(out, line.Render("╰"+strings.Repeat("─", width)+"╯"))
-}
-
 type tabTitle struct {
 	icon, name, count string
 	key               tea.KeyPressMsg
 	active, bad, good bool // good and bad colour the number
 	hidden            bool
-	levels            []piece        // several numbers instead of count
+	levels            []draw.Piece   // several numbers instead of count
 	click             func() tea.Cmd // instead of key
 }
 
 func (m *model) tabTitles() []tabTitle {
 	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Messages")}
-	icons := []string{iconHost, iconBastion, iconTunnel, iconPattern, iconShared, iconImport, iconExport, iconFile, iconKey, iconMessage}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
 		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.teamRows()), len(m.keys.rows), 0}
@@ -178,74 +162,74 @@ const (
 
 // looks returns the styles of the name and of the number.
 func (t tabTitle) looks() (name, count lipgloss.Style) {
-	name, count = base, dim
+	name, count = draw.Base, draw.Dim
 	switch {
 	case t.active:
-		name = active
+		name = draw.Active
 	case t.bad:
-		name, count = bad, bad
+		name, count = draw.Bad, draw.Bad
 	}
 	if t.good {
-		count = good
+		count = draw.Good
 	}
 	return name, count
 }
 
 // pieces keeps the key and the number of entries apart, by colour and brackets.
-func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
+func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []draw.Piece {
 	if short := map[tabDetail]int{tabTiny: 4, tabShort: 5}[d]; short > 0 && !t.active {
 		t.name = ansi.Truncate(t.name, short, "…")
 	}
-	out := []piece{
-		{text: when(d >= tabIcons, icon(t.icon)), style: name.Underline(false), key: t.key},
-		{text: t.key.Text, style: key.Bold(true), key: t.key},
-		{text: " ", style: name.Underline(false), key: t.key},
-		{text: t.name, style: name, key: t.key},
+	out := []draw.Piece{
+		{Text: when(d >= tabIcons, draw.Icon(t.icon)), Style: name.Underline(false), Key: t.key},
+		{Text: t.key.Text, Style: key.Bold(true), Key: t.key},
+		{Text: " ", Style: name.Underline(false), Key: t.key},
+		{Text: t.name, Style: name, Key: t.key},
 	}
 	if d >= tabCounts {
-		out = append(out, piece{text: t.count, style: count, key: t.key})
+		out = append(out, draw.Piece{Text: t.count, Style: count, Key: t.key})
 	}
 	for _, l := range t.levels { // these matter also where there is no room for the others
-		look := count.Foreground(l.style.GetForeground())
-		if t.active || style == theme.Retro { // on a background that would hide the colours
+		look := count.Foreground(l.Style.GetForeground())
+		if t.active || draw.Style == theme.Retro { // on a background that would hide the colours
 			look = count
 		}
-		out = append(out, piece{text: l.text, style: look, key: t.key})
+		out = append(out, draw.Piece{Text: l.Text, Style: look, Key: t.key})
 	}
 	for i := range out {
-		out[i].click = t.click
+		out[i].Click = t.click
 	}
 	return out
 }
 
 // fitTabs takes the most detailed version that fits.
-func fitTabs(width int, build func(tabDetail) []piece) []piece {
+func fitTabs(width int, build func(tabDetail) []draw.Piece) []draw.Piece {
 	for d := tabIcons; d > tabTiny; d-- {
-		if out := build(d); piecesWidth(out) <= width {
+		if out := build(d); draw.Width(out) <= width {
 			return out
 		}
 	}
 	return build(tabTiny)
 }
 
-func (m *model) tabPieces() []piece {
+func (m *model) tabPieces() []draw.Piece {
 	room := m.width
 	if m.layout().boxed {
 		room -= 4
 	}
-	out := fitTabs(room, func(d tabDetail) []piece {
-		out := []piece{{text: " " + when(d >= tabIcons, icon(iconApp)) + "ssc ", style: selected.Bold(true)}}
+	out := fitTabs(room, func(d tabDetail) []draw.Piece {
+		out := []draw.Piece{{Text: " " + when(d >= tabIcons, draw.Icon(draw.IconApp)) + "ssc ", Style: draw.Selected.Bold(true)}}
 		for _, t := range m.tabTitles() {
 			if t.hidden {
 				continue
 			}
 			name, count := t.looks()
-			out = append(append(out, piece{text: "  "}), t.pieces(d, accent, name, count)...)
+			out = append(append(out, draw.Piece{Text: "  "}), t.pieces(d, draw.Accent, name, count)...)
 		}
 		return out
 	})
-	if piecesWidth(out) > room {
-		out = cutPieces(out, room)
+	if draw.Width(out) > room {
+		out = draw.Cut(out, room)
 	}
 	return out
 }
@@ -269,28 +253,15 @@ func tabKey(t tab) rune {
 	return rune("123456789"[t])
 }
 
-// padPieces fills the line up to the width.
-func padPieces(pieces []piece, width int) []piece {
-	return append(pieces, piece{text: strings.Repeat(" ", max(0, width-piecesWidth(pieces)))})
-}
-
-func piecesWidth(pieces []piece) int {
-	w := 0
-	for _, p := range pieces {
-		w += ansi.StringWidth(p.text)
-	}
-	return w
-}
-
-func (m *model) filterPieces() []piece {
+func (m *model) filterPieces() []draw.Piece {
 	if len(m.filter) == 0 || m.survey == nil {
 		return nil
 	}
-	return []piece{
-		{text: "f " + icon(iconFilter), style: accent, key: char('f')},
-		{text: sshconfig.Clean(m.filterText()), style: heading, key: char('f')},
-		{text: "   F ", style: accent, key: char('F')},
-		{text: i18n.T("clear filter"), style: dim, key: char('F')},
+	return []draw.Piece{
+		{Text: "f " + draw.Icon(draw.IconFilter), Style: draw.Accent, Key: char('f')},
+		{Text: sshconfig.Clean(m.filterText()), Style: draw.Heading, Key: char('f')},
+		{Text: "   F ", Style: draw.Accent, Key: char('F')},
+		{Text: i18n.T("clear filter"), Style: draw.Dim, Key: char('F')},
 	}
 }
 
@@ -319,25 +290,25 @@ func searchHint(t tab) string {
 	return ""
 }
 
-func (m *model) searchPieces() []piece {
-	text, look := searchHint(m.tab), dim
+func (m *model) searchPieces() []draw.Piece {
+	text, look := searchHint(m.tab), draw.Dim
 	if m.searching || m.query != "" {
-		text, look = m.query, strong
+		text, look = m.query, draw.Strong
 		if m.searching {
 			text += "█"
 		}
 	}
-	out := []piece{{text: "s " + icon(iconSearch), style: accent, key: char('s')}, {text: text, style: look, key: char('s')}}
+	out := []draw.Piece{{Text: "s " + draw.Icon(draw.IconSearch), Style: draw.Accent, Key: char('s')}, {Text: text, Style: look, Key: char('s')}}
 	if m.survey != nil {
 		total := len(m.cells(m.tab))
 		if m.tab == tabHosts {
 			total = len(m.hosts())
 		}
 		count := i18n.Tf("%d of %d", m.rowCount(), total)
-		if m.searchFor(m.tab).wrong {
+		if m.searchFor(m.tab).Wrong {
 			count = i18n.T("expression not complete")
 		}
-		out = append(out, piece{text: "   " + m.markedText() + count, style: dim})
+		out = append(out, draw.Piece{Text: "   " + m.markedText() + count, Style: draw.Dim})
 	}
 	return out
 }
@@ -424,10 +395,10 @@ func (m *model) zonesOf(strips ...strip) []zone {
 	for _, s := range strips {
 		x := s.x
 		for _, p := range s.pieces {
-			w := ansi.StringWidth(p.text)
-			click := p.click
-			if click == nil && p.key.Code != 0 {
-				click = func() tea.Cmd { return m.key(p.key) }
+			w := ansi.StringWidth(p.Text)
+			click := p.Click
+			if click == nil && p.Key.Code != 0 {
+				click = func() tea.Cmd { return m.key(p.Key) }
 			}
 			if click != nil {
 				out = append(out, zone{y: s.y, from: x, to: x + w, click: click})
@@ -544,13 +515,13 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabBastions:
 		for _, b := range m.survey.Bastions {
-			out = append(out, []string{b.Name, stateMark(m.open.bastions[b.Dest]) + m.bastionState(b), b.Settings.HostName, b.Settings.User, strconv.Itoa(b.Hosts)})
+			out = append(out, []string{b.Name, draw.StateMark(m.open.bastions[b.Dest]) + m.bastionState(b), b.Settings.HostName, b.Settings.User, strconv.Itoa(b.Hosts)})
 		}
 	case tabTunnels:
 		for _, i := range m.tunnels() {
 			h, s := m.survey.Hosts[i], m.survey.Settings[i]
 			out = append(out, []string{
-				h.Name, stateMark(m.open.tunnels[h.Name]) + m.tunnelState(h.Name), joinForwards(s.Forwards, forwardKind),
+				h.Name, draw.StateMark(m.open.tunnels[h.Name]) + m.tunnelState(h.Name), joinForwards(s.Forwards, forwardKind),
 				joinForwards(s.Forwards, func(f sshconfig.Forward) string { return f.Listen }),
 				joinForwards(s.Forwards, func(f sshconfig.Forward) string { return f.Target }), jumpLabel(s),
 			})
@@ -561,7 +532,7 @@ func (m *model) readCells(t tab) [][]string {
 		}
 	case tabShared:
 		for _, c := range m.open.shared {
-			out = append(out, []string{connectionName(c), stateMark(c.State == control.Open) + connectionState(c), connectionKind(c), connectionTarget(c), m.connectionAge(c), processID(c)})
+			out = append(out, []string{connectionName(c), draw.StateMark(c.State == control.Open) + connectionState(c), connectionKind(c), connectionTarget(c), m.connectionAge(c), processID(c)})
 		}
 	case tabTeam:
 		for _, r := range m.teamRows() {
@@ -612,7 +583,7 @@ func (m *model) renderList() []string {
 	if t.from >= 0 && t.fixed == 0 {
 		before = blank[1:] + "‹"
 	}
-	lines = append(lines, heading.Render(m.fit(before+title, width)))
+	lines = append(lines, draw.Heading.Render(m.fit(before+title, width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
 		lines = append(lines, m.renderRow(rows[pos], all[rows[pos]], t, pos == m.cursor[m.tab]))
@@ -647,16 +618,16 @@ func (m *model) renderList() []string {
 		case m.tab == tabTunnels && m.query == "":
 			text = i18n.T("No host has a LocalForward, RemoteForward or DynamicForward.")
 		}
-		lines = append(lines, dim.Render(m.fit(noMarker+text, width)))
+		lines = append(lines, draw.Dim.Render(m.fit(noMarker+text, width)))
 	}
 	for len(lines) <= height {
 		lines = append(lines, strings.Repeat(" ", width))
 	}
 	if l := m.layout(); l.titled {
 		t := m.tabTitles()[m.tab]
-		return titledFrame(lines, width, t.icon, t.name, accent)
+		return draw.TitledFrame(lines, width, t.icon, t.name, draw.Accent)
 	} else if l.framed {
-		return frame(lines, width)
+		return draw.Frame(lines, width)
 	}
 	return lines
 }
@@ -675,17 +646,17 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 		look, room := m.cellStyle(row, i), t.widths[i]
 		switch {
 		case broken:
-			look = bad
+			look = draw.Bad
 		case picked && i == 0:
-			look = accent
+			look = draw.Accent
 		}
 		if current {
-			look = onCursor(look.Bold(i == 0))
+			look = draw.OnCursor(look.Bold(i == 0))
 		}
 		if box := pickMark(picked); m.tab.picks() && i == 0 && room > lipgloss.Width(box) {
 			mark := pickLook(picked)
 			if current {
-				mark = onCursor(mark)
+				mark = draw.OnCursor(mark)
 			}
 			columns.WriteString(mark.Render(box))
 			c, room = strings.TrimPrefix(c, box), room-lipgloss.Width(box)
@@ -693,28 +664,28 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 		columns.WriteString(look.Render(m.fit(c, room) + strings.Repeat(" ", columnGap)))
 	}
 
-	front, rest, end := noMarker, base, ""
+	front, rest, end := noMarker, draw.Base, ""
 	if current {
-		rest, end = onCursor(base), cursorEnd()
-		front = onCursor(accent).Render(marker())
+		rest, end = draw.OnCursor(draw.Base), draw.CursorEnd()
+		front = draw.OnCursor(draw.Accent).Render(draw.Marker())
 	}
 	if m.hasDots() {
 		// The dot keeps its colour, also in a full bar.
 		mark, look := m.reachMark(m.rowTarget(row))
-		side := base
-		if current && style != theme.Retro {
-			side, look = rest, look.Background(cursorBack)
+		side := draw.Base
+		if current && draw.Style != theme.Retro {
+			side, look = rest, look.Background(draw.CursorBack)
 		}
 		front = side.Render(" ") + look.Render(mark)
 		if current {
-			front = accent.Background(side.GetBackground()).Render(strings.TrimSpace(marker())) + look.Render(mark)
+			front = draw.Accent.Background(side.GetBackground()).Render(strings.TrimSpace(draw.Marker())) + look.Render(mark)
 		}
 	}
 	if m.marking() {
 		on := m.marked[m.survey.Hosts[row].Name]
 		look := pickLook(on)
 		if current {
-			look = onCursor(look)
+			look = draw.OnCursor(look)
 		}
 		front += look.Render(pickMark(on))
 	}
@@ -726,22 +697,22 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 // cellStyle gives the columns their colours, so that the eye finds them.
 func (m *model) cellStyle(row, column int) lipgloss.Style {
 	if m.tab == tabMessages {
-		return []lipgloss.Style{m.messages()[row].level.look(), base, dim}[column]
+		return []lipgloss.Style{m.messages()[row].level.look(), draw.Base, draw.Dim}[column]
 	}
 	if column == 0 {
-		return strong.Bold(false)
+		return draw.Strong.Bold(false)
 	}
 	if (m.tab == tabBastions || m.tab == tabTunnels || m.tab == tabShared) && column == 1 {
 		if m.isOpen(row) {
-			return good
+			return draw.Good
 		}
-		return dim
+		return draw.Dim
 	}
 	if m.tab == tabTeam {
 		return m.teamRow(row).style(column)
 	}
 	if m.tab == tabKeys && (column > 2 || column == 1 && len(m.keys.rows[row].hosts) == 0) {
-		return dim
+		return draw.Dim
 	}
 	if m.tab.picks() && column == 1 {
 		return m.jumpStyle(m.imports.rows[row].settings)
@@ -752,20 +723,20 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 			return m.jumpStyle(m.survey.Settings[row])
 		case 3:
 			if list := m.tagsOf(row); len(list) > 0 {
-				return tagStyle(tags.Parse(list[0]))
+				return draw.TagStyle(tags.Parse(list[0]))
 			}
 		case 5, 6:
-			return dim
+			return draw.Dim
 		}
 	}
-	return base
+	return draw.Base
 }
 
 func (m *model) jumpStyle(s sshconfig.Settings) lipgloss.Style {
 	if jumpValue(s) == noJump {
-		return dim
+		return draw.Dim
 	}
-	return colourOf(sshconfig.FirstHop(s.ProxyJump))
+	return draw.ColourOf(sshconfig.FirstHop(s.ProxyJump))
 }
 
 // detail returns the lines about the selected row. Its name is the first one, unless the
@@ -773,7 +744,7 @@ func (m *model) jumpStyle(s sshconfig.Settings) lipgloss.Style {
 func (m *model) detail() []string {
 	name, lines := m.describe()
 	if name != "" && !m.layout().titled {
-		lines = append([]string{strong.Render(name)}, lines...)
+		lines = append([]string{draw.Strong.Render(name)}, lines...)
 	} else if len(lines) > 0 && lines[0] == "" {
 		lines = lines[1:]
 	}
@@ -782,10 +753,10 @@ func (m *model) detail() []string {
 
 // describe returns the name of the selected row, if it has one, and what is below it.
 func (m *model) describe() (name string, lines []string) {
-	title := func(symbol, s string) { lines = append(lines, "", renderTitle(symbol, s)) }
+	title := func(symbol, s string) { lines = append(lines, "", draw.Title(symbol, s, detailMin-detailFrame)) }
 	field := func(name, value string, look lipgloss.Style) {
 		if value != "" {
-			lines = append(lines, dim.Render(name+strings.Repeat(" ", max(1, 14-ansi.StringWidth(name))))+look.Render(sshconfig.Clean(value)))
+			lines = append(lines, draw.Dim.Render(name+strings.Repeat(" ", max(1, 14-ansi.StringWidth(name))))+look.Render(sshconfig.Clean(value)))
 		}
 	}
 	i, ok := m.selected()
@@ -797,20 +768,20 @@ func (m *model) describe() (name string, lines []string) {
 		h, s := m.survey.Hosts[i], m.survey.Settings[i]
 		name = sshconfig.Clean(h.Name)
 		if s.Err != nil {
-			lines = append(lines, bad.Render(sshconfig.Clean(oneLine(s.Err.Error()))))
+			lines = append(lines, draw.Bad.Render(sshconfig.Clean(oneLine(s.Err.Error()))))
 		}
-		title(iconPath, i18n.T("Connection"))
+		title(draw.IconPath, i18n.T("Connection"))
 		route := i18n.T("direct")
 		if label := jumpLabel(s); label != route {
 			route = label + " → " + i18n.T("target")
 		}
-		field(i18n.T("Path"), route, jump)
-		field(i18n.T("User"), s.User, base)
-		field(i18n.T("Port"), s.Port, base)
+		field(i18n.T("Path"), route, draw.Jump)
+		field(i18n.T("User"), s.User, draw.Base)
+		field(i18n.T("Port"), s.Port, draw.Base)
 		if s.ForwardAgent {
-			field(i18n.T("Agent"), i18n.T("forwarded"), bad)
+			field(i18n.T("Agent"), i18n.T("forwarded"), draw.Bad)
 		}
-		field(i18n.T("Last"), m.lastConnected(i), base)
+		field(i18n.T("Last"), m.lastConnected(i), draw.Base)
 		if text, why, look := m.reachText(m.hostTargets(i)[0]); text != "" {
 			if !m.reach.waiting[h.Name] {
 				mark, _ := m.reachMark(m.hostTargets(i)[0])
@@ -818,97 +789,97 @@ func (m *model) describe() (name string, lines []string) {
 			}
 			field(i18n.T("Reachable"), text, look)
 			if why != "" {
-				lines = append(lines, dim.Render(sshconfig.Clean(why)))
+				lines = append(lines, draw.Dim.Render(sshconfig.Clean(why)))
 			}
 			target := m.hostTargets(i)[0].target()
 			if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
-				lines = append(lines, dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
+				lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
 			}
 		}
-		title(iconKey, i18n.T("Host key"))
+		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
 		if list := m.tagsOf(i); len(list) > 0 {
-			title(iconTag, i18n.T("Tags"))
+			title(draw.IconTag, i18n.T("Tags"))
 			parts := make([]string, len(list))
 			for i, t := range list {
-				parts[i] = renderTag(t)
+				parts[i] = draw.Tag(t)
 			}
-			lines = append(lines, flow(parts, m.detailInner())...)
+			lines = append(lines, draw.Flow(parts, m.detailInner())...)
 		}
 		if _, lost := team.JoinTags(m.teamTags(i), m.ownTags(i)); len(lost) > 0 {
-			lines = append(lines, bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
+			lines = append(lines, draw.Bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
 		if len(h.Aliases) > 0 {
-			title(iconName, i18n.T("Also known as"))
+			title(draw.IconName, i18n.T("Also known as"))
 			for _, a := range h.Aliases {
-				lines = append(lines, base.Render(sshconfig.Clean(a)))
+				lines = append(lines, draw.Base.Render(sshconfig.Clean(a)))
 			}
 		}
-		title(iconFile, i18n.T("Defined in"))
-		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
+		title(draw.IconFile, i18n.T("Defined in"))
+		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		inherited := false
 		for _, o := range m.survey.Config.Origins(h, s) {
 			if o.Block.File == h.File && o.Block.Line == h.Line {
 				continue
 			}
 			if !inherited {
-				title(iconPattern, i18n.T("Set by a pattern"))
+				title(draw.IconPattern, i18n.T("Set by a pattern"))
 				inherited = true
 			}
-			lines = append(lines, renderOrigin(o, m.detailInner())...)
+			lines = append(lines, draw.Origin(o, m.detailInner())...)
 		}
-		title(iconApp, i18n.T("Without ssc"))
-		lines = append(lines, accent.Render("ssh "+sshconfig.Clean(h.Name)))
+		title(draw.IconApp, i18n.T("Without ssc"))
+		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
 		name = sshconfig.Clean(b.Name)
 		lines = append(lines, m.renderState(m.open.bastions[b.Dest], m.bastionState(b)))
-		title(iconPath, i18n.T("Connection"))
-		field(i18n.T("Address"), b.Settings.HostName, base)
-		field(i18n.T("User"), b.Settings.User, base)
-		field(i18n.T("Port"), b.Settings.Port, base)
-		title(iconKey, i18n.T("Host key"))
+		title(draw.IconPath, i18n.T("Connection"))
+		field(i18n.T("Address"), b.Settings.HostName, draw.Base)
+		field(i18n.T("User"), b.Settings.User, draw.Base)
+		field(i18n.T("Port"), b.Settings.Port, draw.Base)
+		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(b.Name, b.Settings)...)
-		title(iconHost, i18n.T("Hosts through it"))
+		title(draw.IconHost, i18n.T("Hosts through it"))
 		for j, s := range m.survey.Settings {
 			if b.Is(sshconfig.FirstHop(s.ProxyJump)) {
-				lines = append(lines, base.Render(sshconfig.Clean(m.survey.Hosts[j].Name)))
+				lines = append(lines, draw.Base.Render(sshconfig.Clean(m.survey.Hosts[j].Name)))
 			}
 		}
 		if !m.control.CanShare(b.Settings) {
-			lines = append(lines, "", bad.Render(m.whyNotShared()))
+			lines = append(lines, "", draw.Bad.Render(m.whyNotShared()))
 		}
 	case m.tab == tabTunnels:
 		at := m.tunnels()[i]
 		h, s := m.survey.Hosts[at], m.survey.Settings[at]
 		name = sshconfig.Clean(h.Name)
 		lines = append(lines, m.renderState(m.open.tunnels[h.Name], m.tunnelState(h.Name)))
-		title(iconTunnel, i18n.T("Forwards"))
+		title(draw.IconTunnel, i18n.T("Forwards"))
 		for _, f := range s.Forwards {
 			text := f.Listen
 			if f.Target != "" {
 				text += " → " + f.Target
 			}
-			field(forwardKind(f), text, base)
+			field(forwardKind(f), text, draw.Base)
 			if exposed(f) {
-				lines = append(lines, bad.Render(i18n.T("Other computers in the network can reach this port.")))
+				lines = append(lines, draw.Bad.Render(i18n.T("Other computers in the network can reach this port.")))
 			}
 		}
-		title(iconFile, i18n.T("Defined in"))
-		lines = append(lines, dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
+		title(draw.IconFile, i18n.T("Defined in"))
+		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		if t := m.listTunnel(at); t != nil {
-			lines = append(lines, dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.team.combined.TunnelFrom[strings.ToLower(t.Name)]))))
+			lines = append(lines, draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.team.combined.TunnelFrom[strings.ToLower(t.Name)]))))
 		}
-		title(iconApp, i18n.T("Without ssc"))
-		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
+		title(draw.IconApp, i18n.T("Without ssc"))
+		lines = append(lines, draw.Accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab.picks():
 		r := m.imports.rows[i]
 		name = sshconfig.Clean(r.Address)
-		lines = append(lines, dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
-		title(iconPath, i18n.T("Connection"))
-		field(i18n.T("Path"), jumpLabel(r.settings), jump)
-		field(i18n.T("User"), r.settings.User, base)
-		field(i18n.T("Port"), r.settings.Port, base)
+		lines = append(lines, draw.Dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
+		title(draw.IconPath, i18n.T("Connection"))
+		field(i18n.T("Path"), jumpLabel(r.settings), draw.Jump)
+		field(i18n.T("User"), r.settings.User, draw.Base)
+		field(i18n.T("Port"), r.settings.Port, draw.Base)
 		if text, why, look := m.reachText(r.target()); text != "" {
 			if !m.reach.waiting[r.Address] {
 				mark, _ := m.reachMark(r.target())
@@ -916,17 +887,17 @@ func (m *model) describe() (name string, lines []string) {
 			}
 			field(i18n.T("Reachable"), text, look)
 			for line := range strings.Lines(why) {
-				lines = append(lines, dim.Render(sshconfig.Clean(strings.TrimSpace(line))))
+				lines = append(lines, draw.Dim.Render(sshconfig.Clean(strings.TrimSpace(line))))
 			}
 		}
 		switch {
 		case r.IsIP():
-			lines = append(lines, "", dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))
+			lines = append(lines, "", draw.Dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))
 		case jumpValue(r.settings) == noJump:
-			lines = append(lines, "", dim.Render(i18n.T("None of your patterns sets a jump host for this name.")))
+			lines = append(lines, "", draw.Dim.Render(i18n.T("None of your patterns sets a jump host for this name.")))
 		}
-		title(iconFile, i18n.T("Found in"))
-		lines = append(lines, base.Render(sshconfig.Clean(strings.Join(r.Sources, ", "))))
+		title(draw.IconFile, i18n.T("Found in"))
+		lines = append(lines, draw.Base.Render(sshconfig.Clean(strings.Join(r.Sources, ", "))))
 	case m.tab == tabShared:
 		c := m.open.shared[i]
 		name = sshconfig.Clean(connectionName(c))
@@ -943,7 +914,7 @@ func (m *model) describe() (name string, lines []string) {
 			names[2], names[3], names[6] = i18n.T("Target"), i18n.T("Host"), i18n.T("Local port")
 		}
 		name = sshconfig.Clean(c[0])
-		lines = append(lines, dim.Render(c[1]), "")
+		lines = append(lines, draw.Dim.Render(c[1]), "")
 		for at := 2; at < len(c); at++ {
 			field(names[at], c[at], r.style(at))
 		}
@@ -953,22 +924,22 @@ func (m *model) describe() (name string, lines []string) {
 		m.keyRowDetail(m.keys.rows[i], title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
-		lines = append(lines, renderBlockTitle(b, m.detailInner())...)
+		lines = append(lines, draw.BlockTitle(b, m.detailInner())...)
 		for _, o := range b.Options {
-			lines = append(lines, renderOption(o, m.detailInner())...)
+			lines = append(lines, draw.Option(o, m.detailInner())...)
 		}
 		if hosts, known := m.appliesTo(i); known {
-			title(iconHost, i18n.T("Applies to")+" ("+strconv.Itoa(len(hosts))+")")
+			title(draw.IconHost, i18n.T("Applies to")+" ("+strconv.Itoa(len(hosts))+")")
 			shown := min(len(hosts), maxApplies)
 			for _, h := range hosts[:shown] {
-				lines = append(lines, base.Render(sshconfig.Clean(m.survey.Hosts[h].Name)))
+				lines = append(lines, draw.Base.Render(sshconfig.Clean(m.survey.Hosts[h].Name)))
 			}
 			if more := len(hosts) - shown; more > 0 {
-				lines = append(lines, dim.Render(i18n.Tf("and %d more", more)))
+				lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
 			}
 		}
-		title(iconFile, i18n.T("Defined in"))
-		lines = append(lines, dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
+		title(draw.IconFile, i18n.T("Defined in"))
+		lines = append(lines, draw.Dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
 	default:
 		m.messages()[i].describe(title, func(l string) { lines = append(lines, l) })
 	}
@@ -977,9 +948,9 @@ func (m *model) describe() (name string, lines []string) {
 
 func (m *model) renderState(open bool, text string) string {
 	if open {
-		return good.Render(stateMark(open) + text)
+		return draw.Good.Render(draw.StateMark(open) + text)
 	}
-	return dim.Render(stateMark(open) + text)
+	return draw.Dim.Render(draw.StateMark(open) + text)
 }
 
 // buttons are the main actions, on the last line of the details if it is free.
@@ -990,16 +961,16 @@ func (m *model) buttons() strip {
 	}
 	s := strip{x: m.listWidth() + 3, y: m.layout().head + m.rowsHeight()}
 	add := func(key tea.KeyPressMsg, text string) {
-		look := chip
+		look := draw.Chip
 		if len(s.pieces) == 0 {
-			look = selected
+			look = draw.Selected
 		} else {
-			s.pieces = append(s.pieces, piece{text: " "})
+			s.pieces = append(s.pieces, draw.Piece{Text: " "})
 		}
-		label := piece{text: "  " + text + "  ", style: look, key: key}
-		if style == theme.Pills {
-			label.text = " " + text + " "
-			s.pieces = append(s.pieces, capsule([]piece{label}, look)...)
+		label := draw.Piece{Text: "  " + text + "  ", Style: look, Key: key}
+		if draw.Style == theme.Pills {
+			label.Text = " " + text + " "
+			s.pieces = append(s.pieces, draw.Capsule([]draw.Piece{label}, look)...)
 			return
 		}
 		s.pieces = append(s.pieces, label)
@@ -1058,27 +1029,27 @@ func (m *model) renderDetail() []string {
 	}
 	lines = lines[:height]
 	if b := m.buttons(); b.y >= 0 {
-		lines[height-1] = renderPieces(b.pieces, m.detailInner())
+		lines[height-1] = draw.Render(b.pieces, m.detailInner())
 	}
 	l := m.layout()
 	for i := range lines {
 		switch {
 		case l.framed:
-			lines[i] = " " + pad(lines[i], m.detailInner()) + " "
-		case style == theme.Cards:
-			lines[i] = " " + onPanel("  "+pad(lines[i], m.detailInner())+"  ")
-		case style == theme.Pills:
+			lines[i] = " " + draw.Pad(lines[i], m.detailInner()) + " "
+		case draw.Style == theme.Cards:
+			lines[i] = " " + draw.OnPanel("  "+draw.Pad(lines[i], m.detailInner())+"  ")
+		case draw.Style == theme.Pills:
 			lines[i] = "   " + lines[i]
 		default:
-			lines[i] = line.Render(" │ ") + lines[i]
+			lines[i] = draw.Line.Render(" │ ") + lines[i]
 		}
 	}
 	switch {
 	case l.titled:
 		name, _ := m.describe()
-		lines = titledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, line)
+		lines = draw.TitledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, draw.Line)
 	case l.framed:
-		lines = frame(lines, m.detailInner()+2)
+		lines = draw.Frame(lines, m.detailInner()+2)
 	default:
 		return lines
 	}
@@ -1148,30 +1119,6 @@ func columnWidths(head []string, rows [][]string, width int) []int {
 		widths[widest]--
 	}
 	return widths
-}
-
-// tagStyle gives each group of tags its colour.
-func tagStyle(t tags.Tag) lipgloss.Style {
-	if t.Group == "" {
-		return base
-	}
-	return colourOf(t.Group)
-}
-
-// renderTag shows a tag with a group as two parts. That a host can have only one value of a
-// scoped group matters while editing, and only there the tag is shown as it is written.
-func renderTag(text string) string {
-	t, look := tags.Parse(text), tagStyle(tags.Parse(text))
-	value, group := sshconfig.Clean(t.Value), sshconfig.Clean(t.Group)
-	switch {
-	case t.Group != "" && nerdFont:
-		colour := look.GetForeground()
-		return look.Render(roundLeft) + base.Foreground(background).Background(colour).Render(group+" ") +
-			look.Background(raised).Render(" "+value) + base.Foreground(raised).Render(roundRight)
-	case t.Group != "":
-		return base.Foreground(background).Background(look.GetForeground()).Render(" "+group+" ") + look.Background(raised).Render(" "+value+" ")
-	}
-	return pill(value, look.Background(raised))
 }
 
 func (m *model) bastionState(b sshconfig.Bastion) string {

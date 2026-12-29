@@ -15,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/natural"
@@ -315,58 +316,58 @@ func (m *model) askEnd(c control.Connection, end func() error) tea.Cmd {
 
 // sharedDetail describes a connection. title and field add to the lines.
 func (m *model) sharedDetail(c control.Connection, title func(icon, text string), field func(name, value string, look lipgloss.Style), text func(string)) {
-	title(iconPath, i18n.T("Connection"))
-	field(i18n.T("Kind"), connectionKind(c), base)
-	field(i18n.T("Target"), connectionTarget(c), base)
-	field(i18n.T("Since"), m.connectionAge(c), base)
-	field(i18n.T("Process"), processID(c), base)
-	field(i18n.T("Traffic"), c.Details.Traffic, base)
+	title(draw.IconPath, i18n.T("Connection"))
+	field(i18n.T("Kind"), connectionKind(c), draw.Base)
+	field(i18n.T("Target"), connectionTarget(c), draw.Base)
+	field(i18n.T("Since"), m.connectionAge(c), draw.Base)
+	field(i18n.T("Process"), processID(c), draw.Base)
+	field(i18n.T("Traffic"), c.Details.Traffic, draw.Base)
 	if c.Details.Known {
-		title(iconHost, i18n.T("In use now"))
+		title(draw.IconHost, i18n.T("In use now"))
 		if len(c.Details.Sessions) == 0 {
-			text(dim.Render(i18n.T("nothing")))
+			text(draw.Dim.Render(i18n.T("nothing")))
 		}
 		for _, s := range c.Details.Sessions {
-			text(base.Render(sshconfig.Clean(s)))
+			text(draw.Base.Render(sshconfig.Clean(s)))
 		}
 	}
 	if len(c.Names) > 1 {
-		title(iconHost, i18n.T("Also used for"))
+		title(draw.IconHost, i18n.T("Also used for"))
 		for _, n := range c.Names[1:min(len(c.Names), maxApplies+1)] {
-			text(base.Render(sshconfig.Clean(n)))
+			text(draw.Base.Render(sshconfig.Clean(n)))
 		}
 		if more := len(c.Names) - 1 - maxApplies; more > 0 {
-			text(dim.Render(i18n.Tf("and %d more", more)))
+			text(draw.Dim.Render(i18n.Tf("and %d more", more)))
 		}
 	}
 	if list := m.passengers(c); len(list) > 0 {
-		title(iconHost, i18n.T("Hosts through it"))
+		title(draw.IconHost, i18n.T("Hosts through it"))
 		for _, h := range list[:min(len(list), maxApplies)] {
-			text(base.Render(sshconfig.Clean(h)))
+			text(draw.Base.Render(sshconfig.Clean(h)))
 		}
 		if more := len(list) - maxApplies; more > 0 {
-			text(dim.Render(i18n.Tf("and %d more", more)))
+			text(draw.Dim.Render(i18n.Tf("and %d more", more)))
 		}
 	}
 	if len(c.Names) == 0 {
 		switch {
 		case c.Command != "":
-			title(iconApp, i18n.T("Started with"))
-			text(dim.Render(sshconfig.Clean(c.Command)))
+			title(draw.IconApp, i18n.T("Started with"))
+			text(draw.Dim.Render(sshconfig.Clean(c.Command)))
 		case c.State != control.Dead:
 			text("")
-			text(dim.Render(i18n.T("The name of the socket is a hash, and no host that ssc knows fits to it.")))
+			text(draw.Dim.Render(i18n.T("The name of the socket is a hash, and no host that ssc knows fits to it.")))
 		}
 	}
 	switch {
 	case c.Socket == "":
 		text("")
-		text(dim.Render(i18n.T("ssc itself keeps this connection open.")))
+		text(draw.Dim.Render(i18n.T("ssc itself keeps this connection open.")))
 		return
 	case c.State == control.Dead:
 		text("")
-		text(dim.Render(i18n.T("The process is gone, only the file is left. Enter removes it.")))
+		text(draw.Dim.Render(i18n.T("The process is gone, only the file is left. Enter removes it.")))
 	}
-	title(iconFile, i18n.T("Socket"))
-	text(dim.Render(sshconfig.Clean(c.Socket)))
+	title(draw.IconFile, i18n.T("Socket"))
+	text(draw.Dim.Render(sshconfig.Clean(c.Socket)))
 }

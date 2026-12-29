@@ -11,6 +11,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 // Entries move from the user's own files to those of ssc, or open in the user's
@@ -225,7 +226,7 @@ func (m *model) hasPlaces() bool { return m.editable() || m.tab == tabMessages |
 func (m *model) runEditor(manual *edit.Manual) tea.Cmd {
 	m.status = ""
 	cmd := exec.CommandContext(m.ctx, manual.Command[0], manual.Command[1:]...) //nolint:gosec // the user's own editor, no shell
-	return tea.Exec(&session{cmd: cmd, strict: true}, func(err error) tea.Msg { return editedMsg{manual: manual, err: err} })
+	return tea.Exec(&terminal.Program{Cmd: cmd, Strict: true}, func(err error) tea.Msg { return editedMsg{manual: manual, err: err} })
 }
 
 // editorClosed looks at the file after the editor. That it ended with an error does not

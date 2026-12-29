@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -73,19 +74,19 @@ func TestEmptyTagsOfferOnlyNew(t *testing.T) {
 
 // The dot of the row with the cursor has the same colour as in every other row.
 func TestCurrentRowKeepsItsDot(t *testing.T) {
-	defer useLook("", "", false)
+	defer draw.Use("", "", false)
 	for _, look := range theme.Styles() {
 		for _, scheme := range theme.SchemeIDs() {
 			m := start(t, 130, 30)
-			useLook(look, scheme, true)
+			draw.Use(look, scheme, true)
 			for _, s := range []struct {
 				state reach.State
 				look  lipgloss.Style
 				mark  string
-			}{{reach.Up, good, "● "}, {reach.Down, bad, "○ "}} {
-				want := onCursor(accent).Render("▌") + onCursor(s.look).Render(s.mark)
-				if style == theme.Retro { // its bar begins behind the dot
-					want = accent.Render("›") + s.look.Render(s.mark)
+			}{{reach.Up, draw.Good, "● "}, {reach.Down, draw.Bad, "○ "}} {
+				want := draw.OnCursor(draw.Accent).Render("▌") + draw.OnCursor(s.look).Render(s.mark)
+				if draw.Style == theme.Retro { // its bar begins behind the dot
+					want = draw.Accent.Render("›") + s.look.Render(s.mark)
 				}
 				at, _ := m.selected()
 				target := m.rowTarget(at)

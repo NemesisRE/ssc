@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/keyboard"
 	"github.com/NemesisRE/ssc/internal/theme"
@@ -39,11 +40,11 @@ func (m *model) settingsMenu() *menu {
 	}
 	group(i18n.T("Theme"))
 	for _, id := range theme.Styles() {
-		add(id == style, styleName(id), "theme", id)
+		add(id == draw.Style, styleName(id), "theme", id)
 	}
 	group(i18n.T("Icons and arrows, need a Nerd Font"))
-	add(!nerdFont, i18n.T("off"), "nerd_font", false)
-	add(nerdFont, i18n.T("on"), "nerd_font", true)
+	add(!draw.NerdFont, i18n.T("off"), "nerd_font", false)
+	add(draw.NerdFont, i18n.T("on"), "nerd_font", true)
 	group(i18n.T("Check by itself which hosts can be reached"))
 	add(!m.own.ChecksReachability(), i18n.T("off"), "check_reachability", false)
 	add(m.own.ChecksReachability(), i18n.T("on"), "check_reachability", true)
@@ -81,7 +82,7 @@ func (m *model) set(key string, value any) {
 	if !own.ChecksUpdates() {
 		m.updates.newer = nil
 	}
-	useLook(own.Theme, own.ColorTheme, own.NerdFont)
+	draw.Use(own.Theme, own.ColorTheme, own.NerdFont)
 	i18n.Use(own.Language)
 	i18n.UseFormats(own.DateFormat, own.TimeFormat)
 	m.keyboard = keyboard.New(own.Keyboard)

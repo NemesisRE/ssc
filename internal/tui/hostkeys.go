@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/NemesisRE/ssc/internal/diagnose"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/natural"
@@ -103,22 +104,22 @@ func (m *model) keyLines(name string, s sshconfig.Settings) []string {
 	}
 	switch {
 	case errors.Is(err, hostkeys.ErrCommand):
-		return []string{dim.Render(i18n.T("A program knows the host keys (KnownHostsCommand)."))}
+		return []string{draw.Dim.Render(i18n.T("A program knows the host keys (KnownHostsCommand)."))}
 	case err != nil:
-		return []string{bad.Render(sshconfig.Clean(oneLine(err.Error())))}
+		return []string{draw.Bad.Render(sshconfig.Clean(oneLine(err.Error())))}
 	case len(lines) == 0:
-		return []string{dim.Render(i18n.T("not known yet, H asks the server"))}
+		return []string{draw.Dim.Render(i18n.T("not known yet, H asks the server"))}
 	}
 	var out []string
 	for _, l := range lines {
-		look := base
+		look := draw.Base
 		if l.Marker == hostkeys.Revoked {
-			look = bad
+			look = draw.Bad
 		}
-		out = append(out, look.Render(keyKind(l)), dim.Render(hostkeys.Fingerprint(l.Key)))
+		out = append(out, look.Render(keyKind(l)), draw.Dim.Render(hostkeys.Fingerprint(l.Key)))
 	}
 	if now := m.keys.changed[name]; now != "" {
-		out = append(out, bad.Render(i18n.T("The server shows another key:")), bad.Render(now))
+		out = append(out, draw.Bad.Render(i18n.T("The server shows another key:")), draw.Bad.Render(now))
 	}
 	return out
 }
@@ -215,19 +216,19 @@ func (m *model) gotHostKey(msg hostKeyMsg) {
 func (m *model) hostKeyMenu(msg hostKeyMsg, state hostkeys.State) *menu {
 	d := &menu{dialog: true, items: []menuItem{cancelItem()}}
 	line := func(text string, look lipgloss.Style) {
-		d.items = append(d.items, menuItem{heading: true, pieces: []piece{{text: sshconfig.Clean(text), style: look}}})
+		d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: sshconfig.Clean(text), Style: look}}})
 	}
 	key := func(kind string, k ssh.PublicKey, look lipgloss.Style) {
 		line("  "+kind+"  "+hostkeys.Fingerprint(k), look)
 	}
 	saved := func(lines []hostkeys.Line) {
 		for _, l := range lines {
-			key(keyKind(l), l.Key, base)
+			key(keyKind(l), l.Key, draw.Base)
 			at := "  " + m.shortPath(l.File) + ":" + strconv.Itoa(l.Number)
 			if strings.Contains(l.Names, ",") { // the line goes away for all of them
 				at += "  " + strings.ReplaceAll(l.Names, ",", ", ")
 			}
-			line(at, dim)
+			line(at, draw.Dim)
 		}
 	}
 	add := func(label string, remove []hostkeys.Line, trust bool, done string) {
@@ -242,15 +243,15 @@ func (m *model) hostKeyMenu(msg hostKeyMsg, state hostkeys.State) *menu {
 	switch state {
 	case hostkeys.Known:
 		d.title, d.dialog, d.info, d.items = i18n.Tf("The host key of %s is the saved one", msg.host), false, true, nil
-		key(hostkeys.Kind(msg.key), msg.key, good)
-		line("", base)
-		line(i18n.T("Saved for this host:"), heading)
+		key(hostkeys.Kind(msg.key), msg.key, draw.Good)
+		line("", draw.Base)
+		line(i18n.T("Saved for this host:"), draw.Heading)
 		saved(msg.lines)
 	case hostkeys.Bad:
 		d.title, d.dialog, d.info, d.items = i18n.Tf("The host key of %s is revoked", msg.host), false, true, nil
-		line(i18n.T("Do not connect. Whoever has this key may not be the server."), bad)
-		line("", base)
-		key(hostkeys.Kind(msg.key), msg.key, bad)
+		line(i18n.T("Do not connect. Whoever has this key may not be the server."), draw.Bad)
+		line("", draw.Base)
+		key(hostkeys.Kind(msg.key), msg.key, draw.Bad)
 	case hostkeys.Changed:
 		d.title = i18n.Tf("The host key of %s has changed", msg.host)
 		if len(own) > 0 && noFile == nil {
@@ -259,38 +260,38 @@ func (m *model) hostKeyMenu(msg hostKeyMsg, state hostkeys.State) *menu {
 		if len(own) > 0 {
 			add(i18n.T("Only remove the saved keys"), own, false, i18n.Tf("Host keys of %s removed", msg.host))
 		}
-		line("", base)
-		line(i18n.T("Somebody may be listening, or the server was set up again."), bad)
-		line(i18n.T("Ask its administrator before you change anything here."), bad)
-		line("", base)
-		line(i18n.T("The server shows now:"), heading)
-		key(hostkeys.Kind(msg.key), msg.key, bad)
-		line("", base)
-		line(i18n.T("Saved for this host:"), heading)
+		line("", draw.Base)
+		line(i18n.T("Somebody may be listening, or the server was set up again."), draw.Bad)
+		line(i18n.T("Ask its administrator before you change anything here."), draw.Bad)
+		line("", draw.Base)
+		line(i18n.T("The server shows now:"), draw.Heading)
+		key(hostkeys.Kind(msg.key), msg.key, draw.Bad)
+		line("", draw.Base)
+		line(i18n.T("Saved for this host:"), draw.Heading)
 		saved(msg.lines)
 		if len(own) == 0 {
-			line("", base)
-			line(i18n.T("The saved key is for several hosts or for the whole system, ssc does not change it."), dim)
+			line("", draw.Base)
+			line(i18n.T("The saved key is for several hosts or for the whole system, ssc does not change it."), draw.Dim)
 		}
 	default:
 		d.title = i18n.Tf("Trust the host key of %s?", msg.host)
 		if noFile == nil {
 			add(i18n.T("Trust and save"), nil, true, i18n.Tf("New host key saved for %s", msg.host))
 		}
-		line("", base)
-		line(i18n.T("The server shows now:"), heading)
-		key(hostkeys.Kind(msg.key), msg.key, accent)
-		line("", base)
+		line("", draw.Base)
+		line(i18n.T("The server shows now:"), draw.Heading)
+		key(hostkeys.Kind(msg.key), msg.key, draw.Accent)
+		line("", draw.Base)
 		if len(msg.lines) > 0 {
-			line(i18n.T("This type of key is new. Other keys are saved for this host:"), bad)
+			line(i18n.T("This type of key is new. Other keys are saved for this host:"), draw.Bad)
 			saved(msg.lines)
-			line("", base)
+			line("", draw.Base)
 		}
-		line(compare, base)
+		line(compare, draw.Base)
 		if noFile != nil {
-			line(noFile.Error(), dim)
+			line(noFile.Error(), draw.Dim)
 		} else {
-			line(i18n.Tf("ssh would save it in %s", m.shortPath(file)), dim)
+			line(i18n.Tf("ssh would save it in %s", m.shortPath(file)), draw.Dim)
 		}
 	}
 	return d
@@ -465,20 +466,20 @@ func (r keyRow) cells() []string {
 
 func (m *model) keyRowDetail(r keyRow, title func(symbol, s string), add func(string)) {
 	if r.Hashed() {
-		add(dim.Render(i18n.T("The file only has a hash of the name. ssc finds it if a host of your config has it.")))
+		add(draw.Dim.Render(i18n.T("The file only has a hash of the name. ssc finds it if a host of your config has it.")))
 	}
-	title(iconKey, i18n.T("Host key"))
-	add(base.Render(keyKind(r.Line)))
-	add(dim.Render(hostkeys.Fingerprint(r.Key)))
-	title(iconHost, i18n.T("Used by"))
+	title(draw.IconKey, i18n.T("Host key"))
+	add(draw.Base.Render(keyKind(r.Line)))
+	add(draw.Dim.Render(hostkeys.Fingerprint(r.Key)))
+	title(draw.IconHost, i18n.T("Used by"))
 	if len(r.hosts) == 0 {
-		add(dim.Render(i18n.T("no host of your config")))
+		add(draw.Dim.Render(i18n.T("no host of your config")))
 	}
 	for _, h := range r.hosts {
-		add(base.Render(sshconfig.Clean(h)))
+		add(draw.Base.Render(sshconfig.Clean(h)))
 	}
-	title(iconFile, i18n.T("Defined in"))
-	add(dim.Render(sshconfig.Clean(r.File) + ":" + strconv.Itoa(r.Number)))
+	title(draw.IconFile, i18n.T("Defined in"))
+	add(draw.Dim.Render(sshconfig.Clean(r.File) + ":" + strconv.Itoa(r.Number)))
 }
 
 // askRemoveKeys removes the selected host key, or all that a search has found.
@@ -517,13 +518,13 @@ func (m *model) askRemoveKeys() tea.Cmd {
 		}
 	}
 	line := func(text string, look lipgloss.Style) {
-		d.items = append(d.items, menuItem{heading: true, pieces: []piece{{text: sshconfig.Clean(text), style: look}}})
+		d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: sshconfig.Clean(text), Style: look}}})
 	}
-	line("", base)
-	line(keyKind(one.Line)+"  "+hostkeys.Fingerprint(one.Key), base)
-	line(m.shortPath(one.File)+":"+strconv.Itoa(one.Number), dim)
-	line("", base)
-	line(i18n.T("ssh then asks again whether to trust the server."), dim)
+	line("", draw.Base)
+	line(keyKind(one.Line)+"  "+hostkeys.Fingerprint(one.Key), draw.Base)
+	line(m.shortPath(one.File)+":"+strconv.Itoa(one.Number), draw.Dim)
+	line("", draw.Base)
+	line(i18n.T("ssh then asks again whether to trust the server."), draw.Dim)
 	m.openMenu(d)
 	return nil
 }

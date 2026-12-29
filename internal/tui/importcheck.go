@@ -3,6 +3,7 @@ package tui
 import (
 	"charm.land/lipgloss/v2"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/reach"
 )
 
@@ -82,10 +83,10 @@ func (m *model) rowTarget(row int) reachTarget {
 // without colours and in the current row.
 func pickMark(picked bool) string {
 	switch {
-	case picked && nerdFont:
-		return iconPicked + " "
-	case nerdFont:
-		return iconOpen + " "
+	case picked && draw.NerdFont:
+		return draw.IconPicked + " "
+	case draw.NerdFont:
+		return draw.IconOpen + " "
 	case picked:
 		return "■ "
 	}
@@ -95,7 +96,7 @@ func pickMark(picked bool) string {
 // pickLook gives the box its colour.
 func pickLook(picked bool) lipgloss.Style {
 	if picked {
-		return accent
+		return draw.Accent
 	}
-	return dim
+	return draw.Dim
 }

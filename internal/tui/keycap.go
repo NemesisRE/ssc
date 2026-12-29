@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -15,7 +16,7 @@ import (
 // overview. The last line has the keys of an open menu, or its foot if there is not
 // enough room.
 
-func keycap() lipgloss.Style { return accent.Background(raised).Bold(true) }
+func keycap() lipgloss.Style { return draw.Accent.Background(draw.Raised).Bold(true) }
 
 // hint is a key that works now.
 type hint struct {
@@ -28,16 +29,16 @@ const hintGap = 2
 
 func (h hint) width() int { return ansi.StringWidth(h.name+h.text) + 3 }
 
-func (h hint) pieces() []piece {
-	switch style {
+func (h hint) pieces() []draw.Piece {
+	switch draw.Style {
 	case theme.Titled, theme.Cards:
-		return []piece{{text: " " + h.name + " ", style: accent.Bold(true), key: h.key}, {text: " " + h.text, style: base, key: h.key}}
+		return []draw.Piece{{Text: " " + h.name + " ", Style: draw.Accent.Bold(true), Key: h.key}, {Text: " " + h.text, Style: draw.Base, Key: h.key}}
 	case theme.Pills:
-		return append(capsule([]piece{{text: h.name, style: keycap(), key: h.key}}, keycap()), piece{text: " " + h.text, style: base, key: h.key})
+		return append(draw.Capsule([]draw.Piece{{Text: h.name, Style: keycap(), Key: h.key}}, keycap()), draw.Piece{Text: " " + h.text, Style: draw.Base, Key: h.key})
 	case theme.Retro:
-		return []piece{{text: " " + h.name, style: strong, key: h.key}, {text: " " + h.text + " ", style: selected, key: h.key}}
+		return []draw.Piece{{Text: " " + h.name, Style: draw.Strong, Key: h.key}, {Text: " " + h.text + " ", Style: draw.Selected, Key: h.key}}
 	}
-	return []piece{{text: " " + h.name + " ", style: keycap(), key: h.key}, {text: " " + h.text, style: base, key: h.key}}
+	return []draw.Piece{{Text: " " + h.name + " ", Style: keycap(), Key: h.key}, {Text: " " + h.text, Style: draw.Base, Key: h.key}}
 }
 
 func hintsWidth(list []hint) int {
@@ -48,10 +49,10 @@ func hintsWidth(list []hint) int {
 	return max(0, w-hintGap)
 }
 
-func renderHints(list []hint) []piece {
-	var out []piece
+func renderHints(list []hint) []draw.Piece {
+	var out []draw.Piece
 	for _, h := range list {
-		out = append(append(out, h.pieces()...), piece{text: strings.Repeat(" ", hintGap)})
+		out = append(append(out, h.pieces()...), draw.Piece{Text: strings.Repeat(" ", hintGap)})
 	}
 	return out
 }
@@ -133,12 +134,12 @@ func splitHints(list []hint, room int) (line, rest []hint) {
 }
 
 // foot returns the keys if the last line has no room for them, in lines of the width.
-func (m *model) foot(width int) [][]piece {
+func (m *model) foot(width int) [][]draw.Piece {
 	if m.menu == nil && m.prompt == nil {
 		return nil
 	}
 	_, rest := m.lastLine()
-	var out [][]piece
+	var out [][]draw.Piece
 	for len(rest) > 0 {
 		n := 1
 		for n < len(rest) && hintsWidth(rest[:n+1]) <= width {

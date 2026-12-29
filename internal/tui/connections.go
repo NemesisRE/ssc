@@ -12,6 +12,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
 const refreshEvery = 5 * time.Second
@@ -138,9 +139,9 @@ func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 		m.say(m.whyNotShared(), true)
 		return nil
 	}
-	login := &session{cmd: m.control.OpenBastion(m.ctx, b), detach: true}
+	login := &terminal.Program{Cmd: m.control.OpenBastion(m.ctx, b), Detach: true}
 	if m.control.Children {
-		login.ready = func() bool { return m.control.BastionOpen(m.ctx, b) }
+		login.Ready = func() bool { return m.control.BastionOpen(m.ctx, b) }
 	}
 	return m.foreground(login, i18n.Tf("%s connected, further connections need no new login", b.Name), b.Name)
 }
@@ -204,7 +205,7 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 		m.say(err.Error(), true)
 		return nil
 	}
-	return m.foreground(&session{cmd: cmd, detach: true}, started, host)
+	return m.foreground(&terminal.Program{Cmd: cmd, Detach: true}, started, host)
 }
 
 func forwardKind(f sshconfig.Forward) string {
