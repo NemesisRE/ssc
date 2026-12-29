@@ -71,6 +71,15 @@ func (m *model) tunnels() []int {
 	return out
 }
 
+func (m *model) openTunnels() (open int) {
+	for _, i := range m.tunnels() {
+		if m.open.tunnels[m.survey.Hosts[i].Name] {
+			open++
+		}
+	}
+	return open
+}
+
 // findRepeats works out which hosts are not in the host view, because they only repeat
 // another one to have a tunnel. The tunnel view has them all.
 func (m *model) findRepeats() {

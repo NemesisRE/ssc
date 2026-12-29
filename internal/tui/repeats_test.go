@@ -67,7 +67,7 @@ Host inner-web
 	if got := names(m.tunnels()); len(got) != 7 || !slices.Contains(got, "mail-proxy") || !slices.Contains(got, "own") {
 		t.Errorf("the tunnel view has %q", got)
 	}
-	if s := screen(m); !strings.Contains(s, "Hosts (7)") || !strings.Contains(s, "7 of 7") || !strings.Contains(s, "Tunnels (7)") {
+	if s := screen(m); !strings.Contains(s, "Hosts (7)") || !strings.Contains(s, "7 of 7") || !strings.Contains(s, "Tunnels (0/7)") {
 		t.Errorf("wrong numbers:\n%s", s)
 	}
 	if m.setQuery("mail-proxy"); m.rowCount() != 0 {
