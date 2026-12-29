@@ -26,7 +26,10 @@ type (
 		skipped string        // why hosts were left out
 		slots   chan struct{}
 
-		file  string               // keeps results between starts
+		file     string               // keeps results between starts
+		history  string               // when hosts did and did not answer
+		answered map[string]time.Time // when they did last, by target
+
 		auto  map[string]bool      // checks in the background that nobody asked for
 		tried map[string]time.Time // when they started last
 	}

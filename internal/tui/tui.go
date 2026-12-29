@@ -169,6 +169,10 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	if file, err := state.ChecksPath(); err == nil {
 		m.reach.file = file
 	}
+	if file, err := state.HistoryPath(); err == nil {
+		m.reach.history = file
+		m.reach.answered, _ = state.AddHistory(file, nil)
+	}
 	m.updates.build = release.Current(version)
 	if file, err := release.DefaultPath(); err == nil {
 		m.updates.source.File = file

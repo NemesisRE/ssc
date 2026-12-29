@@ -149,4 +149,7 @@ func (m *model) saveChecks() {
 	}
 	// It only saves some checks after the next start.
 	_ = state.AddChecks(m.reach.file, m.now(), checks)
+	if m.reach.history != "" {
+		m.reach.answered, _ = state.AddHistory(m.reach.history, checks)
+	}
 }
