@@ -24,7 +24,7 @@ func TestConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.WriteString("{broken\n" + strings.Repeat("x", maxLog) + "\n")
+	_, _ = f.WriteString("{broken\n" + strings.Repeat("x", maxConnections) + "\n")
 	_ = f.Close()
 	add("/a", "db01", old)
 
@@ -39,5 +39,26 @@ func TestConnections(t *testing.T) {
 	}
 	if got := Connections(filepath.Join(t.TempDir(), "none"), "/a"); got != nil {
 		t.Errorf("got %v", got)
+	}
+}
+
+// What people did with a host in the last year is lost for good once it is gone.
+func TestConnectionsKeepAYear(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "connections.jsonl")
+	now := time.Now().UTC().Truncate(time.Second)
+	first := now.AddDate(-4, 0, 0)
+	var events []connection
+	for at := first; at.Before(now); at = at.Add(24 * time.Hour / 40) {
+		events = append(events, connection{At: at, Host: "app-worker-prod-10.example.com", Config: `C:\Users\somebody\.ssh\config`})
+	}
+	if err := appendLines(path, events...); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	Connections(path, "/a")
+	t.Logf("%d connections read in %v", len(events), time.Since(start))
+	kept, size := readLines[connection](path)
+	if size > maxConnections || kept[0].At.After(now.AddDate(-1, 0, 0)) || !kept[len(kept)-1].At.Equal(events[len(events)-1].At) {
+		t.Errorf("%d bytes from %v to %v", size, kept[0].At, kept[len(kept)-1].At)
 	}
 }

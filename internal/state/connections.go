@@ -36,8 +36,8 @@ func Connections(path, config string) map[string]time.Time {
 	if size == 0 {
 		return nil
 	}
-	if size > maxLog {
-		_ = shorten(path, events, func(c connection) string { return c.Config + "\n" + c.Host })
+	if size > maxConnections {
+		_ = shorten(path, maxConnections, events, func(c connection) string { return c.Config + "\n" + c.Host })
 	}
 	out := map[string]time.Time{}
 	for _, c := range events {

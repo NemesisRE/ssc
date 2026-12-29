@@ -84,7 +84,7 @@ func TestLongConnections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "connections.jsonl")
 	start := time.Unix(1_800_000_000, 0).UTC()
 	events := []connection{{At: start, Host: "old", Config: key("/a")}}
-	for i := range 20_000 {
+	for i := range 80_000 {
 		events = append(events, connection{At: start.Add(time.Duration(i) * time.Minute), Host: "web01", Config: key("/a")})
 	}
 	if err := appendLines(path, events...); err != nil {
@@ -95,7 +95,7 @@ func TestLongConnections(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	}
-	if kept, size := readLines[connection](path); size > maxLog || len(kept) < 1000 || kept[0].Host != "old" {
+	if kept, size := readLines[connection](path); size > maxConnections || len(kept) < 1000 || kept[0].Host != "old" {
 		t.Errorf("%d connections in %d bytes", len(kept), size)
 	}
 }
