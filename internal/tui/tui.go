@@ -839,6 +839,11 @@ func (m *model) findVisible(t tab) []int {
 	}
 	all := m.cells(t)
 	for i, cells := range all {
+		fingerprint := ""
+		if t == tabKeys {
+			fingerprint = strings.ToLower(hostkeys.Fingerprint(m.keys.rows[i].Key))
+			cells = slices.Delete(slices.Clone(cells), keyFingerprint, keyFingerprint+1)
+		}
 		text := strings.ToLower(strings.Join(cells, "\n"))
 		if t == tabHosts {
 			if !m.passesFilter(i, fields) {
@@ -847,11 +852,15 @@ func (m *model) findVisible(t tab) []int {
 			more := slices.Concat(m.tagsOf(i), m.survey.Hosts[i].Aliases)
 			text += "\n" + strings.ToLower(strings.Join(more, "\n"))
 		}
-		if t == tabKeys { // as ssh prints it, and further names of the same line
-			r := m.keys.rows[i]
-			text += "\n" + strings.ToLower(hostkeys.Fingerprint(r.Key)+"\n"+r.Names)
+		if t == tabKeys && !m.keys.rows[i].Hashed() { // further names of the same line
+			text += "\n" + strings.ToLower(m.keys.rows[i].Names)
 		}
-		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
+		// Hashes are random and contain any short word at some point. "Remove all" would then
+		// remove the key of a host that has nothing to do with the search.
+		missing := func(w string) bool {
+			return !strings.Contains(text, w) && (len(w) < 6 || !strings.Contains(fingerprint, w))
+		}
+		if !slices.ContainsFunc(words, missing) {
 			out = append(out, i)
 		}
 	}
