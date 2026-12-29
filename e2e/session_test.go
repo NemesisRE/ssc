@@ -156,7 +156,7 @@ Host *
 	// The remote command ends with code 3, which is not an ssh error.
 	term.sees("Connection to web01 closed.")
 	connections := filepath.Join(dir, "state", "ssc", "connections.jsonl")
-	if last := state.Connections(connections, config); last["web01"].IsZero() || len(last) != 1 {
+	if last := state.Connections(connections, config); last.Last("web01").IsZero() || len(last) != 1 {
 		t.Errorf("connections %v", last)
 	}
 

@@ -99,6 +99,7 @@ const (
 	IconShared  = "\U000f0318"
 	IconKey     = "\U000f0306"
 	IconFile    = "\U000f0219"
+	IconHistory = "\U000f02da"
 	IconPicked  = "\U000f0132"
 	IconOpen    = "\U000f0131"
 

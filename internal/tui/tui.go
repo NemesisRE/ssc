@@ -104,7 +104,7 @@ type model struct {
 
 	// connections is the file with the last connections, last is what it says.
 	connections string
-	last        map[string]time.Time
+	last        state.Log
 
 	stateFile string // remembers sorting and details, empty if there is no place
 
