@@ -72,7 +72,7 @@ Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
   file or a shared list.
 - **Zellij and tmux:** use ssc in a pane of Zellij, also with the mouse, or run either of
   them on your servers. Automatic tests cover both.
-- **Keyboard or mouse:** search, tags, filters, Vim keys and themes, in English and German.
+- **Keyboard or mouse:** search, tags, filters, Vim keys and [themes](docs/themes.md), in English and German.
 
 ## Install
 
@@ -112,6 +112,7 @@ ssc check-list hosts.yaml   # check a list
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
 | [Connections](docs/connections.md) | Jump hosts, shared connections, host keys, problems, reachability |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
-| [Settings](docs/settings.md) | Settings file, themes, where ssc keeps its files |
+| [Themes and colors](docs/themes.md) | Pictures of all themes and color schemes |
+| [Settings](docs/settings.md) | Settings file, where ssc keeps its files |
 
 [Contribute](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [GPL-3.0](LICENSE)

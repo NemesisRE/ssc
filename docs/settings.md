@@ -11,7 +11,7 @@ write it yourself:
 # ~/.config/ssc/config.yaml
 language: de              # en, de or "" for the language of your system
 theme: frames             # frames, p10k or plain
-color_theme: one-dark-pro # see below
+color_theme: one-dark-pro # see Themes and colors
 nerd_font: false          # icons, arrows and round ends
 keyboard: ""              # layout without Latin letters, see below
 ansible_inventory: ""     # file or folder for the import
@@ -32,14 +32,7 @@ lists:                    # the first one wins
 A change made in ssc shows at once and keeps your comments. The first previews used a
 `config.toml`. ssc turns it into `config.yaml` once and keeps it as `config.toml.old`.
 
-- **Theme:** `frames` has boxes around each part. `p10k` looks like the
-  [powerlevel10k](https://github.com/romkatv/powerlevel10k) prompt. `plain` has no
-  decoration and shows the most rows.
-- **Colors:** `one-dark-pro`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `nord`,
-  `tokyo-night` and `gruvbox-light`.
-- **Icons:** ssc cannot find out which font your terminal uses. Turn `nerd_font` on if
-  it is one from [Nerd Fonts](https://www.nerdfonts.com), version 3 or newer.
-
+- **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
 
 `SSC_LANG=en ssc` uses another language for a single call.
