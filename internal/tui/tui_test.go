@@ -296,7 +296,7 @@ func TestTags(t *testing.T) {
 	if got := m.tagsOf(1); len(got) != 1 || got[0] != "Service:Web" {
 		t.Errorf("Tab must complete a known tag: %q", got)
 	}
-	press(m, "s", "service:web")
+	press(m, "s", "tag=service:web")
 	if names(m) != "db01 gate" {
 		t.Errorf("search by tag found %q", names(m))
 	}

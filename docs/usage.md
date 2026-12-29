@@ -64,8 +64,10 @@ both, so that you can also log in there. `ssc list` and `ssh` know every entry b
 
 ## Search
 
-A row fits if it has all words that you type, in any column and order. Hosts can also be
-found by their tags and aliases.
+The search looks at names, aliases and addresses, for tunnels also at the port and the
+service. A row fits if it has all words that you type, in any order. Everything else needs
+the name of its column, such as `tag=prod`. Otherwise, a search for a jump host would also
+show every host behind it. The views for patterns, host keys and the check search all columns.
 
 | Search | Finds |
 | :--- | :--- |
@@ -73,6 +75,22 @@ found by their tags and aliases.
 | `ct*worker` | `*` stands for any text within a column, `?` for one character |
 | `ctwor` | `ct-app-worker-1`: the beginnings of words in a name, if nothing has the text itself |
 | `/prod-[12]$` | A [regular expression](https://github.com/google/re2/wiki/Syntax) after a slash, for each column |
+| `tag=prod host=web*` | Both, each only in its column, which can also be `host=/^web[12]` |
+
+These names can stand before `=`, with everything from the table behind it. `tag=prod` also
+finds `ENV::prod` and `production`. In a view without such a column, the text is searched as
+it is.
+
+| Name | Where |
+| :--- | :--- |
+| `host` | The name and the aliases, in every view except the check |
+| `state` | Jump hosts, tunnels and sockets |
+| `address` | Hosts, jump hosts, import, export and shared lists |
+| `jump` | Hosts, tunnels, import, export and shared lists, `jump=none` for a direct connection |
+| `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and `port` of tunnels |
+| `tag` | Hosts and shared lists |
+| `source` | Hosts, import, export, patterns, host keys and the check |
+| `target` | Tunnels and sockets |
 
 The view for host keys only finds what you typed and never guesses by the beginnings of
 words, because `D` there can remove everything that a search has found.

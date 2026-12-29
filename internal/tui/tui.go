@@ -838,8 +838,8 @@ func (m *model) findVisible(t tab) []int {
 	if m.survey == nil {
 		return nil
 	}
-	var texts []string // of the others
-	find := newSearch(m.query)
+	var texts []found // of the others
+	find := m.searchFor(t)
 	var fields []field
 	if len(m.filter) > 0 {
 		fields = m.fields()
@@ -849,23 +849,15 @@ func (m *model) findVisible(t tab) []int {
 		fingerprint := ""
 		if t == tabKeys {
 			fingerprint = strings.ToLower(hostkeys.Fingerprint(m.keys.rows[i].Key))
-			cells = slices.Delete(slices.Clone(cells), keyFingerprint, keyFingerprint+1)
 		}
-		text := strings.Join(cells, "\n")
-		if t == tabHosts {
-			if m.repeats[i] || !m.passesFilter(i, fields) {
-				continue
-			}
-			more := slices.Concat(m.tagsOf(i), m.survey.Hosts[i].Aliases)
-			text += "\n" + strings.Join(more, "\n")
+		if t == tabHosts && (m.repeats[i] || !m.passesFilter(i, fields)) {
+			continue
 		}
-		if t == tabKeys && !m.keys.rows[i].Hashed() { // further names of the same line
-			text += "\n" + m.keys.rows[i].Names
-		}
+		text := m.searched(t, i, cells)
 		// Hashes are random and contain any short word at some point. "Remove all" would then
 		// remove the key of a host that has nothing to do with the search.
-		plain := func(w, lower string) bool {
-			return strings.Contains(lower, w) || len(w) >= 6 && strings.Contains(fingerprint, w)
+		plain := func(w searchTerm, lower string) bool {
+			return strings.Contains(lower, w.text) || w.field == "" && len(w.text) >= 6 && strings.Contains(fingerprint, w.text)
 		}
 		if find.each(text, plain) {
 			out = append(out, i)

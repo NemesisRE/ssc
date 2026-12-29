@@ -287,19 +287,19 @@ func (m *model) filterPieces() []piece {
 func searchHint(t tab) string {
 	switch t {
 	case tabHosts:
-		return i18n.T("Search: name, address, jump host, tag")
+		return i18n.T("Search: name, address or tag=prod")
 	case tabBastions:
-		return i18n.T("Search: name, status, address, user")
+		return i18n.T("Search: name, address or user=root")
 	case tabTunnels:
-		return i18n.T("Search: name, status, port, service, jump host")
+		return i18n.T("Search: name, port, service or jump=gate")
 	case tabShared:
-		return i18n.T("Search: name, status, kind, target")
+		return i18n.T("Search: name or target")
 	case tabPatterns:
 		return i18n.T("Search: pattern, option, file")
 	case tabImport, tabExport:
-		return i18n.T("Search: address, jump host, user, source")
+		return i18n.T("Search: address or jump=gate")
 	case tabTeam:
-		return i18n.T("Search: name, address, jump host, tag, alias")
+		return i18n.T("Search: name, address or tag=prod")
 	case tabKeys:
 		return i18n.T("Search: name, host, fingerprint, file")
 	case tabCheck:
@@ -323,7 +323,7 @@ func (m *model) searchPieces() []piece {
 			total = len(m.hosts())
 		}
 		count := i18n.Tf("%d of %d", m.rowCount(), total)
-		if newSearch(m.query).wrong {
+		if m.searchFor(m.tab).wrong {
 			count = i18n.T("expression not complete")
 		}
 		out = append(out, piece{text: "   " + count, style: dim})
@@ -608,6 +608,8 @@ func (m *model) renderList() []string {
 			text = i18n.T("reading settings …")
 		case m.tab.picks() && m.imports.scanning:
 			text = i18n.T("looking for hosts …")
+		case m.query != "" && otherColumns(m.tab) != "":
+			text += " " + i18n.Tf("Other columns: %s", otherColumns(m.tab))
 		case m.tab == tabExport && m.query == "" && m.targetList() >= 0:
 			text = i18n.Tf("The list %s has all hosts that ssc knows.", m.target())
 		case m.tab == tabExport && m.query == "":

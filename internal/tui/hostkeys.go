@@ -455,9 +455,6 @@ func (r keyRow) title() string {
 	return strings.ReplaceAll(r.Names, ",", ", ")
 }
 
-// keyFingerprint is the place of the fingerprint in the cells of a row.
-const keyFingerprint = 3
-
 func (r keyRow) cells() []string {
 	hosts := i18n.T("no host")
 	if len(r.hosts) > 0 {

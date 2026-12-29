@@ -102,7 +102,7 @@ Host *
 `, gate, filepath.ToSlash(dir), target, local, service.Addr(), target, filepath.ToSlash(id), filepath.ToSlash(known)))
 
 	term := openSSC(t, dir, config)
-	term.sees("2 of 2")
+	term.sees("1 of 2")
 	term.send("2")
 	term.sees("○ disconnected")
 	term.send(enter)
@@ -126,7 +126,7 @@ Host *
 		t.Errorf("the session ended with %v, want code 3", err)
 	}
 	term.send("first" + enter)
-	term.sees("Connection to gate closed.", "2 of 2")
+	term.sees("Connection to gate closed.", "1 of 2")
 	term.esc()
 
 	term.send("1", "sweb")
@@ -136,7 +136,7 @@ Host *
 	term.send("hello" + enter)
 	term.sees("Connection to web01 closed.", "1 of 2") // code 3 is no error of ssh
 	term.esc()
-	term.sees("2 of 2")
+	term.sees("1 of 2")
 	term.send("p") // the host that was found stays selected
 	term.sees("web01 reachable: yes")
 
