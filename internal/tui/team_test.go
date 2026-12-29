@@ -129,14 +129,14 @@ func TestFilePerList(t *testing.T) {
 	put("config.d/zz-ssc-team.conf", old)
 	typed(m, "r")
 	m.status = ""
-	if s := screen(m); !strings.Contains(s, "SSH files of shared lists are outdated: g") {
-		t.Errorf("no hint:\n%s", s)
+	if s := screen(m); !strings.Contains(s, "0 Messages !1") {
+		t.Errorf("no warning:\n%s", s)
 	}
 	for _, name := range []string{"db", "infra"} {
 		addList(t, m, put(name+".yaml", "version: 1\nhosts: [{name: "+name+"01.example.com}]\n"))
 		m.status = ""
-		if s := screen(m); !strings.Contains(s, "New version of a shared list: g") {
-			t.Errorf("no hint:\n%s", s)
+		if s := screen(m); !strings.Contains(s, "0 Messages i1") {
+			t.Errorf("no message:\n%s", s)
 		}
 		typed(m, "g")
 		m.menu.cursor = len(m.team.lists) - 1
@@ -175,7 +175,7 @@ func TestFilePerList(t *testing.T) {
 	put("ssc.yaml", "")
 	m.reloadTeam()
 	typed(m, "g", "down", "enter", "down", "enter")
-	if got := files(); got != "" || len(m.survey.Hosts) != 1 || m.news() != "" {
+	if got := files(); got != "" || len(m.survey.Hosts) != 1 || len(m.messages()) > 0 {
 		t.Errorf("left %q, %d hosts, %q", got, len(m.survey.Hosts), m.status)
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf")); err != nil || strings.Contains(string(data), "infra") {

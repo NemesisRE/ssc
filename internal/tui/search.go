@@ -136,6 +136,8 @@ func plainColumns(t tab) []int {
 		return []int{0}
 	case tabShared:
 		return []int{0, 3}
+	case tabMessages:
+		return []int{0, 1, 2}
 	case tabKeys: // without the fingerprint, see findVisible
 		return []int{0, 1, 2, 4}
 	case tabPatterns:

@@ -89,20 +89,20 @@ func TestEditTeamList(t *testing.T) {
 	}
 }
 
-// The check has a title only if there is something to see, but 0 always opens it.
-func TestCheckHidesWithoutProblems(t *testing.T) {
+// The messages have a title only if there is something to see, but 0 always opens it.
+func TestMessagesHideWithoutAny(t *testing.T) {
 	m := start(t, 130, 30)
-	if !strings.Contains(screen(m), "0 Check (") {
-		t.Fatalf("problems need a title:\n%s", screen(m))
+	if !strings.Contains(screen(m), "0 Messages ✗") {
+		t.Fatalf("messages need a title:\n%s", screen(m))
 	}
 	m.survey.Problems = nil
-	if strings.Contains(screen(m), "0 Check") {
+	if strings.Contains(screen(m), "0 Messages") {
 		t.Errorf("nothing to see:\n%s", screen(m))
 	}
 	if press(m, "4", "tab"); m.tab != tabHosts {
 		t.Errorf("Tab must leave it out, view %d", m.tab)
 	}
-	if press(m, "0"); m.tab != tabCheck || !strings.Contains(screen(m), "0 Check (0)") {
+	if press(m, "0"); m.tab != tabMessages || !strings.Contains(screen(m), "0 Messages (0)") {
 		t.Errorf("0 does not open it:\n%s", screen(m))
 	}
 	if press(m, "tab"); m.tab != tabHosts {
@@ -142,14 +142,14 @@ func TestRareViews(t *testing.T) {
 	if press(m, "esc"); m.tab != tabBastions || title("Import") {
 		t.Errorf("Esc must lead back, view %d", m.tab)
 	}
-	for _, want := range []tab{tabTunnels, tabPatterns, tabCheck, tabHosts} {
+	for _, want := range []tab{tabTunnels, tabPatterns, tabMessages, tabHosts} {
 		if press(m, "tab"); m.tab != want {
 			t.Errorf("Tab leads to %d, want %d", m.tab, want)
 		}
 	}
 	// From a rare view, Tab goes on to a permanent one.
-	if press(m, "X", "tab"); m.tab != tabCheck {
-		t.Errorf("Tab leads to %d, want %d", m.tab, tabCheck)
+	if press(m, "X", "tab"); m.tab != tabMessages {
+		t.Errorf("Tab leads to %d, want %d", m.tab, tabMessages)
 	}
 }
 

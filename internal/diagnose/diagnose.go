@@ -140,7 +140,7 @@ func (r *Run) set(step int, state State, text, advice string) {
 func (r *Run) config(context.Context) {
 	s := r.Settings
 	if s.Err != nil {
-		r.set(config, Bad, line(s.Err.Error()), i18n.T("ssh cannot read your config. The check view, 0, shows more."))
+		r.set(config, Bad, line(s.Err.Error()), i18n.T("ssh cannot read your config. The messages, 0, show more."))
 		return
 	}
 	text := s.User + "@" + net.JoinHostPort(s.HostName, s.Port)

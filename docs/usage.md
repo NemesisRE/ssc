@@ -22,16 +22,16 @@ ssc help list   # explain a command, the same as ssc list --help
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, check. The title of the check is only there if it has found something |
+| `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, [messages](#messages). The title of the messages is only there if there are any |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
-| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the check view |
+| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
-| `c` | Correct the selected pattern, or the selected problem in the check view |
+| `c` | Correct the selected pattern, or the selected problem in the messages |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
 | `f`, `F` | Filter, clear the filter. It ends with ssc |
 | `o` | Sort, or click a column title |
@@ -197,6 +197,18 @@ The export in the interface writes a list. For example, to pick a host with `fzf
 ```bash
 ssc ssh "$(ssc list --format json | jq -r '.[].name' | fzf)"
 ```
+
+## Messages
+
+`0` shows what needs your attention, like the problems in an editor. The title counts the
+errors, warnings and infos, for example `✗1 !2 i1`, and is not there without any. `Enter`
+does something about each of them:
+
+| Kind | Example | `Enter` |
+| :--- | :--- | :--- |
+| Error | A pattern that `ssh` never matches, a jump host that leads back to itself | Corrects it, or opens the file in your editor if ssc cannot do that |
+| Warning | Names that stand in two entries, outdated SSH files of shared lists | The same, or updates the files |
+| Info | A new version of a shared list or of ssc, a list that could not be fetched | Shows what changes, or logs in |
 
 ## Tags
 

@@ -63,7 +63,7 @@ func (p Problem) Advice() []string {
 		if len(p.Suggestions) > 0 {
 			out = append(out, i18n.Tf("set ProxyJump none for %s first, or it would lead to itself", strings.Join(p.Suggestions, ", ")))
 		}
-		return append(out, i18n.T("open this entry in the check view of ssc, or add the line Match final all to your SSH config"))
+		return append(out, i18n.T("open this entry in the messages of ssc, or add the line Match final all to your SSH config"))
 	}
 	return nil
 }

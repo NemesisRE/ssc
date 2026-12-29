@@ -48,7 +48,7 @@ const (
 	tabExport
 	tabTeam
 	tabKeys
-	tabCheck
+	tabMessages
 	tabCount
 )
 
@@ -125,6 +125,7 @@ type model struct {
 	lastClick    time.Time
 	lastClickRow int
 	now          func() time.Time
+	looked       time.Time // when ssc last looked for new versions, see lookAgain
 	updates      updates
 	noDetails    bool                                 // the user has closed them
 	after        func(time.Duration, tea.Msg) tea.Cmd // nil keeps all messages
@@ -336,7 +337,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = ""
 		}
 	case tickMsg:
-		return m, tea.Batch(m.refresh(""), tick())
+		return m, tea.Batch(m.refresh(""), tick(), m.lookAgain())
 	case tea.PasteMsg:
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
@@ -514,7 +515,7 @@ func (m *model) command(name string) tea.Cmd {
 	case "1", "2", "3", "4":
 		return m.show(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
-		return m.show(tabCheck)
+		return m.show(tabMessages)
 	case "I":
 		return m.show(tabImport)
 	case "X":
@@ -574,8 +575,10 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabPatterns:
 			m.fixSelectedPattern()
-		case m.tab == tabCheck:
-			return m.fixProblem()
+		case m.tab == tabMessages:
+			if n, ok := m.selectedMessage(); ok && n.problem != nil {
+				return m.fixProblem(*n.problem)
+			}
 		}
 	case "L":
 		if m.survey != nil && (m.tab == tabHosts || m.tab == tabTunnels) {
@@ -705,8 +708,8 @@ func (m *model) enter() tea.Cmd {
 		return m.endConnection()
 	case tabTeam:
 		return m.teamCommand("enter")
-	case tabCheck:
-		return m.fixProblem()
+	case tabMessages:
+		return m.messages()[i].run()
 	}
 	return nil
 }
@@ -796,8 +799,8 @@ func (m *model) shown(t tab) bool {
 		return true
 	case tabTeam:
 		return len(m.unsaved()) > 0
-	case tabCheck: // 0 opens it anyway
-		return m.survey != nil && len(m.survey.Problems) > 0
+	case tabMessages: // 0 opens it anyway
+		return len(m.messages()) > 0
 	}
 	return t.permanent()
 }

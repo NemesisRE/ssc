@@ -183,17 +183,6 @@ func (m *model) newLists() bool {
 	return slices.ContainsFunc(m.team.lists, func(l teamList) bool { return l.next != nil })
 }
 
-// news says what waits for the user in the menu of the lists.
-func (m *model) news() string {
-	switch {
-	case m.newLists():
-		return i18n.T("New version of a shared list")
-	case m.team.outdated:
-		return i18n.T("SSH files of shared lists are outdated")
-	}
-	return ""
-}
-
 // combineWith merges the lists in use, with another one in the place of at. A
 // nil list leaves it out.
 func (m *model) combineWith(at int, list *team.List) team.Combined {
@@ -433,32 +422,36 @@ func (m *model) fetchedTeam(msg teamMsg) {
 		if !ok {
 			continue
 		}
+		before := l.err
 		gone, missing := errors.AsType[*team.MissingError](f.err)
 		if l.missing = missing; missing {
 			l.next, l.err = nil, oneLine(gone.Error())
 			l.redo()
-			if created = i; !msg.loud {
+			if created = i; !msg.loud && before == "" {
 				failed = append(failed, l.source.Name)
 			}
 			continue
 		}
 		if l.err = ""; f.err != nil {
-			l.err = oneLine(f.err.Error())
-			failed = append(failed, l.source.Name)
+			if l.err = oneLine(f.err.Error()); msg.loud || before == "" { // ssc looks every hour
+				failed = append(failed, l.source.Name)
+			}
 			continue
 		}
+		known := sameList(l.next, f.list)
 		l.next = nil
 		if l.since.IsZero() || !f.list.Diff(l.used).None() {
-			l.next = &f.list
-			fresh = append(fresh, l.source.Name)
+			if l.next = &f.list; msg.loud || !known {
+				fresh = append(fresh, l.source.Name)
+			}
 		}
 		l.redo()
 	}
 	switch {
 	case len(fresh) > 0:
-		m.say(i18n.Tf("New version of the lists: %s. g and V show what changes.", strings.Join(fresh, ", ")), false)
+		m.say(i18n.Tf("New version of the lists: %s. 0 shows what changes.", strings.Join(fresh, ", ")), false)
 	case len(failed) > 0:
-		m.say(i18n.Tf("Not up to date, details with g: %s", strings.Join(failed, ", ")), msg.loud)
+		m.say(i18n.Tf("Not up to date, details with 0: %s", strings.Join(failed, ", ")), msg.loud)
 	case created >= 0:
 		m.say(i18n.Tf("%s n adds the first entry, w creates it.", m.team.lists[created].err), false)
 		if msg.loud && len(msg.found) == 1 { // the user has just added it
