@@ -20,8 +20,7 @@ import (
 )
 
 // The requests, each on one line. The answer is a line too: answerOK or the
-// reason why not. After connect and
-// session, the connection itself follows.
+// reason why not. After connect and session, the connection itself follows.
 const (
 	requestCheck   = "check"
 	requestExit    = "exit"

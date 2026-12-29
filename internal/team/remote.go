@@ -23,16 +23,6 @@ import (
 // ExitMissing is the exit code of RemoteCommand if the file does not exist.
 const ExitMissing = 44
 
-// SplitRemote takes an address like that of scp apart, such as
-// bastion:/srv/ssc/hosts.yaml. ok is false for repositories and local files.
-func SplitRemote(address string) (host, path string, ok bool) {
-	host, path, ok = strings.Cut(address, ":")
-	if !ok || IsGit(address) || len(host) < 2 || strings.ContainsAny(host, `/\`) { // C: is a drive
-		return "", "", false
-	}
-	return host, path, true
-}
-
 func (s Source) checkRemote() error {
 	bad := func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }
 	if strings.HasPrefix(s.SSH, "-") || strings.ContainsFunc(s.SSH, bad) {

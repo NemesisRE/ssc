@@ -37,10 +37,6 @@ const listFilePrefix = "zz-ssc-shared-"
 // only has the name of its tunnel, so nothing of the user changes.
 const listTunnelPrefix = "00-ssc-shared-"
 
-// singleListFile had all lists in the first previews. It has to go away, because
-// its hosts would otherwise be there twice.
-const singleListFile = "zz-ssc-team.conf"
-
 // ListFile names the file of a list. Its place in the settings comes first, since
 // the first list wins.
 func ListFile(place int, kind, name string) string {
@@ -55,7 +51,7 @@ func ListTunnelFile(place int, kind, name string) string {
 // IsListFile reports whether ssc has created a file from a shared list.
 func IsListFile(path string) bool {
 	name := filepath.Base(path)
-	return name == singleListFile || strings.HasSuffix(name, ".conf") &&
+	return strings.HasSuffix(name, ".conf") &&
 		(strings.HasPrefix(name, listFilePrefix) || strings.HasPrefix(name, listTunnelPrefix))
 }
 

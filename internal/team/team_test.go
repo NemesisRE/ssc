@@ -756,21 +756,6 @@ func TestAdditions(t *testing.T) {
 }
 
 func TestRemote(t *testing.T) {
-	for address, want := range map[string]string{
-		"bastion:/srv/hosts.yaml":        "bastion /srv/hosts.yaml",
-		"me@bastion:lists/hosts.yml":     "me@bastion lists/hosts.yml",
-		`C:\lists\hosts.yaml`:            "",
-		"C:/lists/hosts.yaml":            "",
-		"./a:b/hosts.yaml":               "",
-		"/srv/hosts.yaml":                "",
-		"git@example.com:team/hosts.git": "",
-		"ssh://git@example.com/x.yaml":   "",
-	} {
-		host, path, ok := SplitRemote(address)
-		if got := strings.TrimSpace(host + " " + path); got != want || ok != (want != "") {
-			t.Errorf("%s: %q, want %q", address, got, want)
-		}
-	}
 	for _, s := range []Source{
 		{Name: "a", SSH: "-oProxyCommand=x", Path: "/x"},
 		{Name: "a", SSH: "a b", Path: "/x"},

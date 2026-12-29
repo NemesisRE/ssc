@@ -129,51 +129,6 @@ func TestSetText(t *testing.T) {
 	}
 }
 
-func TestMigrate(t *testing.T) {
-	path := file(t, "")
-	old := filepath.Join(filepath.Dir(path), "config.toml")
-	write := func(text string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(old, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := Migrate(path); err != nil {
-		t.Fatal("without an old file:", err)
-	}
-	write("language = \"\"\"de\"\"\"\n")
-	if err := Migrate(path); err == nil {
-		t.Error("want an error for what is not the same in YAML")
-	}
-	if _, err := os.Stat(old); err != nil {
-		t.Error("the old file must stay:", err)
-	}
-	write("# Mine\nlanguage = \"de\" # why\nnerd_font = true\nansible_inventory = 'a = b'\nsuggested_tags = [\n  \"ENV::prod\",\n  \"SVC:web\",\n]\n")
-	if err := Migrate(path); err != nil {
-		t.Fatal(err)
-	}
-	want := Config{Language: "de", NerdFont: true, AnsibleInventory: "a = b", SuggestedTags: []string{"ENV::prod", "SVC:web"}}
-	if got, err := Load(path); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v, %v", got, err)
-	}
-	if text, _ := os.ReadFile(path); !strings.HasPrefix(string(text), "# Mine\nlanguage: \"de\" # why\n") {
-		t.Errorf("comments are gone: %s", text)
-	}
-	if _, err := os.Stat(old + ".old"); err != nil {
-		t.Error(err)
-	}
-	write("language = \"en\"\n") // must not replace the new file
-	if err := Migrate(path); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := Load(path); got.Language != "de" {
-		t.Errorf("replaced by %+v", got)
-	}
-}
-
 func TestTeamLists(t *testing.T) {
 	infra := TeamList{Name: "infra", Git: "https://git.example.com/infra.git"}
 	db := TeamList{Name: "db", Git: "git@git.example.com:db.git", Path: "ssh/hosts.yaml"}

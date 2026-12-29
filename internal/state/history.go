@@ -42,8 +42,8 @@ func HistoryPath() (string, error) {
 }
 
 // AddHistory notes the checks that say something new, and returns when each target
-// has last answered, which the file knows to within noteEvery. Without any answer around the same time, the network was probably
-// down, so a check that failed then does not count.
+// has last answered, which the file knows to within noteEvery. Without any answer around the
+// same time, the network was probably down, so a check that failed then does not count.
 func AddHistory(path string, checks map[string]Check) (map[string]time.Time, error) {
 	events, size := readLines[answer](path)
 	last, up := map[string]answer{}, map[string]time.Time{}

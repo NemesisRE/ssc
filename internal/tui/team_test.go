@@ -126,7 +126,7 @@ func TestFilePerList(t *testing.T) {
 		}
 		return strings.Join(found, " ")
 	}
-	put("config.d/zz-ssc-team.conf", old)
+	put("config.d/zz-ssc-shared-09-file-old.conf", old)
 	typed(m, "r")
 	m.status = ""
 	if s := screen(m); !strings.Contains(s, "0 Messages !1") {

@@ -31,12 +31,10 @@ lists:                    # the first one wins
     tunnel_ports: {grafana: 13000}  # your own local port for a tunnel of the list
 ```
 
-A change made in ssc shows at once and keeps your comments. The first previews used a
-`config.toml`. ssc turns it into `config.yaml` once and keeps it as `config.toml.old`.
+A change made in ssc shows at once and keeps your comments.
 
 - **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
-
 - **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
   German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
   `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)
