@@ -83,9 +83,9 @@ func TestLongHistory(t *testing.T) {
 func TestLongConnections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "connections.jsonl")
 	start := time.Unix(1_800_000_000, 0).UTC()
-	events := []connection{{At: start, Host: "old", Config: "/a"}}
+	events := []connection{{At: start, Host: "old", Config: key("/a")}}
 	for i := range 20_000 {
-		events = append(events, connection{At: start.Add(time.Duration(i) * time.Minute), Host: "web01", Config: "/a"})
+		events = append(events, connection{At: start.Add(time.Duration(i) * time.Minute), Host: "web01", Config: key("/a")})
 	}
 	if err := appendLines(path, events...); err != nil {
 		t.Fatal(err)
