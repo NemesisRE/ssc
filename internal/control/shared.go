@@ -72,7 +72,9 @@ func (m *Manager) Known(s *sshconfig.Survey) []Known {
 		}
 	}
 	for _, b := range s.Bastions {
-		out = append(out, Known{Name: b.Dest, Socket: b.Settings.ControlPath, Settings: b.Settings})
+		for _, n := range b.Names() {
+			out = append(out, Known{Name: n, Socket: b.Settings.ControlPath, Settings: b.Settings})
+		}
 	}
 	return out
 }

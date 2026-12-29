@@ -2,10 +2,12 @@ package sshconfig
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,5 +66,46 @@ func TestNothingAlwaysAppliesInABlock(t *testing.T) {
 	c = load(t, write(t, dir, "config", "Include \""+inner+"\"\n"))
 	if !c.finalPass || c.Included("*") == "" {
 		t.Errorf("must always apply: %+v", c)
+	}
+}
+
+// A jump host has one row, even if the config calls it by its short and its full name.
+func TestJumpHostOnce(t *testing.T) {
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("needs ssh")
+	}
+	const gate = "Host gate\n  HostName gate.example.com\nHost web01\n  ProxyJump gate.example.com\nHost web02\n  ProxyJump gate.example.com\n"
+	for name, c := range map[string]struct{ config, want string }{
+		"short name unused": {gate, "gate=gate.example.com:2"},
+		"both used":         {gate + "Host db01\n  ProxyJump gate\n", "gate=gate.example.com:3"},
+		"as another user":   {gate + "Host db01\n  ProxyJump root@gate\n", "gate=gate.example.com:2 gate=ssh://root@gate:1"},
+		"other port":        {strings.Replace(gate, "HostName", "Port 2222\n  HostName", 1), "gate.example.com=gate.example.com:2 gate=gate:0"},
+		"two sockets":       {gate + "Host db01\n  ProxyJump gate\nHost *\n  ControlPath ~/s-%n\n", "gate.example.com=gate.example.com:2 gate=gate:1"},
+		"one socket used":   {gate + "Host *\n  ControlPath ~/s-%n\n", "gate=gate.example.com:2"},
+	} {
+		dir := t.TempDir()
+		sub := filepath.Join(dir, "config.d")
+		if err := os.Mkdir(sub, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		block, rest, _ := strings.Cut(c.config, "Host web01")
+		write(t, sub, BastionFile, block)
+		config := write(t, dir, "config", "Include \""+filepath.ToSlash(sub)+"/*\"\nHost web01"+rest+"Host *\n  User me\n")
+		s, err := Take(context.Background(), config, Resolver{SSH: ssh, Config: config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, b := range s.Bastions {
+			got = append(got, fmt.Sprintf("%s=%s:%d", b.Name, b.Dest, b.Hosts))
+			if !b.Is(b.Name) || !b.Is(b.Dest) || b.Is("") || b.Is("web01") {
+				t.Errorf("%s: names %q", name, b.Names())
+			}
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }

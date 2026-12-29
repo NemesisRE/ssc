@@ -139,7 +139,7 @@ func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 
 func (m *model) bastion(dest string) (sshconfig.Bastion, bool) {
 	for _, b := range m.survey.Bastions {
-		if dest != "" && strings.EqualFold(b.Dest, dest) {
+		if b.Is(dest) {
 			return b, true
 		}
 	}

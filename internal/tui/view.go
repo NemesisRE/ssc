@@ -844,7 +844,7 @@ func (m *model) describe() (name string, lines []string) {
 		lines = append(lines, m.keyLines(b.Name, b.Settings)...)
 		title(iconHost, i18n.T("Hosts through it"))
 		for j, s := range m.survey.Settings {
-			if strings.EqualFold(sshconfig.FirstHop(s.ProxyJump), b.Dest) {
+			if b.Is(sshconfig.FirstHop(s.ProxyJump)) {
 				lines = append(lines, base.Render(sshconfig.Clean(m.survey.Hosts[j].Name)))
 			}
 		}

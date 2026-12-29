@@ -143,7 +143,7 @@ func (e Editor) home(b sshconfig.Block) string {
 	if len(names) == 0 {
 		return PatternFile
 	}
-	if slices.ContainsFunc(e.Survey.Bastions, func(j sshconfig.Bastion) bool { return containsFold(names, j.Name) }) {
+	if slices.ContainsFunc(e.Survey.Bastions, func(j sshconfig.Bastion) bool { return slices.ContainsFunc(names, j.Is) }) {
 		return BastionFile
 	}
 	forwards := slices.ContainsFunc(b.Options, func(o sshconfig.Option) bool {

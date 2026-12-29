@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,6 +71,24 @@ type Bastion struct {
 	Dest     string // what to pass to ssh, which can include a user and a port
 	Settings Settings
 	Hosts    int // hosts that use it
+	// Others are more ways in which the config names it, such as its full name.
+	Others []string
+}
+
+// Names returns all of them, Name first.
+func (b Bastion) Names() []string {
+	out := []string{b.Name}
+	for _, n := range append([]string{b.Dest}, b.Others...) {
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, n) }) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// Is reports whether a ProxyJump or a host with this name means the jump host.
+func (b Bastion) Is(name string) bool {
+	return name != "" && slices.ContainsFunc(b.Names(), func(n string) bool { return strings.EqualFold(n, name) })
 }
 
 // Take loads path and resolves every host in it.
@@ -146,7 +165,46 @@ func (s *Survey) findBastions(ctx context.Context, r Resolver) []Bastion {
 	for i, set := range r.ResolveAll(ctx, targets) {
 		out[i].Settings = set
 	}
+	return joinBastions(out)
+}
+
+// joinBastions makes one of the entries that lead to the same place in the same way, such
+// as a short name from a Host block and the full name from a ProxyJump.
+func joinBastions(list []Bastion) []Bastion {
+	var out []Bastion
+	for _, b := range list {
+		at := slices.IndexFunc(out, func(o Bastion) bool { return o.same(b) })
+		if at < 0 {
+			out = append(out, b)
+			continue
+		}
+		o := &out[at]
+		o.Others = append(o.Names(), b.Names()...)
+		if shorter(b.Name, o.Name) {
+			o.Name = b.Name
+		}
+		if b.Hosts > o.Hosts { // what the hosts use decides about the socket
+			o.Dest, o.Settings = b.Dest, b.Settings
+		}
+		o.Hosts += b.Hosts
+	}
 	return out
+}
+
+func (b Bastion) same(o Bastion) bool {
+	s, t := b.Settings, o.Settings
+	return s.Err == nil && t.Err == nil && s.HostName != "" && strings.EqualFold(s.HostName, t.HostName) &&
+		s.Port == t.Port && s.User == t.User && s.ProxyJump == t.ProxyJump && s.ProxyCommand == t.ProxyCommand &&
+		// With two sockets, both logins are needed if hosts use both names.
+		(s.ControlPath == t.ControlPath || b.Hosts == 0 || o.Hosts == 0)
+}
+
+// shorter prefers what a person would type. An address is no name.
+func shorter(a, b string) bool {
+	if ipA, ipB := net.ParseIP(a) != nil, net.ParseIP(b) != nil; ipA != ipB {
+		return ipB
+	}
+	return len(a) < len(b)
 }
 
 // FirstHop returns the first jump host in a form that ssh accepts as a
