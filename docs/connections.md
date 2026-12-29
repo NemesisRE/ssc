@@ -131,6 +131,11 @@ will ask for its passphrase. Certificates also show how long they are valid.
 
 On Windows, ssc asks the agent of OpenSSH, or the one in `SSH_AUTH_SOCK`.
 
+Git Bash, MSYS2 and Cygwin have an `ssh` of their own, which cannot use the logins that ssc
+keeps open. There, ssc takes the `ssh` of Windows, or another one made for Windows that comes
+first in `PATH`. Keys in the agent of such a shell are not available then, only those in the
+agent of Windows. Without an `ssh` for Windows, ssc uses the one of the shell.
+
 ## Reachability
 
 `p` checks the selected host and `P` all hosts in the list. ssc uses no ping, because many

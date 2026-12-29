@@ -40,7 +40,10 @@ func (n newlines) Read(p []byte) (int, error) {
 // once, so everything behind it has to share the first login: a session, a check
 // and a tunnel, on Windows as well, where the ssh cannot do that. Sessions on the
 // jump host itself share it too.
-func TestOneTimeCode(t *testing.T) {
+func TestOneTimeCode(t *testing.T) { oneTimeCode(t) }
+
+func oneTimeCode(t *testing.T) {
+	t.Helper()
 	dir := shortDir(t)
 	me, private := sshtest.Key(t, "")
 	id := filepath.Join(dir, "id")
