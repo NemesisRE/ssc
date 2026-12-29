@@ -281,7 +281,7 @@ func (s Source) Accepted() (List, time.Time) {
 // Accept remembers the list that is in use now.
 func (s Source) Accept(l List) error {
 	l.Version = version
-	data, err := encode(accepted{List: l, Borrowed: l.Borrowed})
+	data, err := yamlfile.Encode(accepted{List: l, Borrowed: l.Borrowed})
 	if err != nil {
 		return err
 	}

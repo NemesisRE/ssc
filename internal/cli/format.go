@@ -7,9 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
 // formats are for programs. Without one, the output is for people.
@@ -35,12 +34,12 @@ func (f *format) Set(text string) error {
 // encode prints the same names and values in every format.
 func encode(w io.Writer, f format, v any) error {
 	if f == "yaml" {
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(v); err != nil {
+		text, err := yamlfile.Encode(v)
+		if err != nil {
 			return err
 		}
-		return enc.Close()
+		_, err = w.Write(text)
+		return err
 	}
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)

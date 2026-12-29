@@ -7,7 +7,6 @@
 package team
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -15,8 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -146,15 +143,7 @@ func (h Host) Check() []error {
 // Encode writes a list in the form that Parse reads.
 func (l List) Encode() ([]byte, error) {
 	l.Version = version
-	return encode(l)
-}
-
-func encode(v any) ([]byte, error) {
-	var b bytes.Buffer
-	e := yaml.NewEncoder(&b)
-	e.SetIndent(2)
-	err := e.Encode(v)
-	return b.Bytes(), errors.Join(err, e.Close())
+	return yamlfile.Encode(l)
 }
 
 // Named is a list and the name of its source.

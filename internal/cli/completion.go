@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"embed"
 	"fmt"
 	"io"
@@ -10,11 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/yamlfile"
 )
 
 // completeCommand is what the scripts below run at each Tab. It gets the current
@@ -102,12 +100,8 @@ func carapace() ([]byte, error) {
 		}
 		top.Commands = append(top.Commands, s)
 	}
-	var b bytes.Buffer
-	b.WriteString("# yaml-language-server: $schema=https://carapace.sh/schemas/command.json\n# ssc completion carapace\n")
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	err := enc.Encode(top)
-	return b.Bytes(), err
+	text, err := yamlfile.Encode(top)
+	return append([]byte("# yaml-language-server: $schema=https://carapace.sh/schemas/command.json\n# ssc completion carapace\n"), text...), err
 }
 
 func lig() []byte {
