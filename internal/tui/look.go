@@ -20,7 +20,7 @@ var (
 	nerdFont bool
 
 	background, panel, raised, foreground, frameColour color.Color
-	pickedBack                                         color.Color // of rows that the user has selected
+	cursorBack                                         color.Color // of the row with the cursor
 	palette                                            []color.Color
 
 	base, strong, dim, faint, heading, accent, good, bad, jump, active, selected, line, chip lipgloss.Style
@@ -37,7 +37,7 @@ func useLook(newStyle, scheme string, icons bool) {
 	s := theme.Find(scheme)
 	background, panel, raised = lipgloss.Color(s.Background), lipgloss.Color(s.Panel), lipgloss.Color(s.Raised)
 	foreground, frameColour = lipgloss.Color(s.Foreground), lipgloss.Color(s.Line)
-	pickedBack = lipgloss.Color(s.PickedRow())
+	cursorBack = lipgloss.Color(s.CursorRow())
 	palette = nil
 	for _, c := range s.Palette {
 		palette = append(palette, lipgloss.Color(c))
@@ -103,6 +103,7 @@ func colourOf(text string) lipgloss.Style {
 type layout struct {
 	boxed  bool // frames around the tabs and the search
 	framed bool // frames around the list, the details and the form
+	titled bool // with titles in these frames
 
 	tabs, search, filter int // filter is -1 without a line for it
 	head, rows           int // column titles and the first row
@@ -124,6 +125,18 @@ func (m *model) layout() layout {
 		}
 		l.framed, l.left, l.below = true, 1, 2
 		l.head = l.filter + 1
+		if filtered {
+			l.head++
+		} else {
+			l.filter = -1
+		}
+	case (style == theme.Titled || style == theme.Retro) && m.height >= 14:
+		if l.titled, l.framed = true, true; style == theme.Titled { // the edge below the search has the buttons
+			l.search, l.filter = 1, 3
+		} else {
+			l.search, l.filter = 1, 2
+		}
+		l.left, l.below, l.head = 1, 2, l.filter+1
 		if filtered {
 			l.head++
 		} else {
@@ -162,9 +175,17 @@ func (m *model) top() []strip {
 	switch {
 	case style == theme.P10k:
 		tabs = m.p10kTabs()
-		search = append([]piece{{text: "╰─", style: line}, {text: when(nerdFont, "❯ ") + when(!nerdFont, marker), style: good.Bold(true)}}, m.searchLine(m.width-6)...)
+		search = append([]piece{{text: "╰─", style: line}, {text: when(nerdFont, "❯ ") + when(!nerdFont, "› "), style: good.Bold(true)}}, m.searchLine(m.width-6)...)
 		search = append(search, piece{text: "─╯", style: line})
 		filter = append([]piece{{text: "   "}}, filter...)
+	case style == theme.Titled && l.titled:
+		return m.titledTop(l, filter)
+	case style == theme.Cards:
+		tabs, search = m.cardTabs(), m.cardSearch()
+	case style == theme.Pills:
+		tabs, search = m.pillTabs(), m.pillSearch()
+	case style == theme.Retro:
+		tabs, search = m.retroTabs(), m.searchLine(m.width)
 	case l.boxed:
 		out := m.box(0, [][]piece{m.withUpdate(m.tabPieces(), m.width-4)})
 		out = append(out, m.box(3, m.searchBoxes())...)
@@ -424,7 +445,11 @@ func stateMark(open bool) string {
 // renderTitle shows the title of a group in the details.
 func renderTitle(symbol, text string) string {
 	text = icon(symbol) + text
-	if style != theme.P10k {
+	switch style {
+	case theme.P10k:
+	case theme.Pills:
+		return pill(text, heading.Background(raised))
+	default:
 		return heading.Render(text)
 	}
 	return renderPieces(powerline([]segment{newSegment(text, heading.Background(raised))}, true), detailMin-detailFrame)

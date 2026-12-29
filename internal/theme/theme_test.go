@@ -41,7 +41,7 @@ func TestContrast(t *testing.T) {
 			for _, on := range []struct {
 				name, colour string
 				least        float64
-			}{{"background", s.Background, 4.5}, {"panel", s.Panel, 4.5}, {"raised", s.Raised, 3}, {"selected row", s.PickedRow(), 3}} {
+			}{{"background", s.Background, 4.5}, {"panel", s.Panel, 4.5}, {"raised", s.Raised, 3}, {"row with the cursor", s.CursorRow(), 3}} {
 				if got := contrast(t, c, on.colour); got < on.least {
 					t.Errorf("%s: %s on %s has the contrast %.2f, want %.1f", s.ID, c, on.name, got, on.least)
 				}

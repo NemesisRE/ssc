@@ -182,7 +182,7 @@ func (s *terminal) wait(what string, ready func() bool) {
 func (s *terminal) marked() string {
 	var out []string
 	for line := range strings.SplitSeq(s.screen(), "\n") {
-		if strings.Contains(line, "› ") {
+		if strings.Contains(line, "▌ ") {
 			out = append(out, line)
 		}
 	}
@@ -193,11 +193,11 @@ func (s *terminal) marked() string {
 // presses Enter. It does not look above the cursor.
 func (s *terminal) pick(entry string) {
 	s.t.Helper()
-	s.sees("› ")
+	s.sees("▌ ")
 	for {
 		before := s.marked()
 		for line := range strings.SplitSeq(before, "\n") {
-			if _, after, found := strings.Cut(line, "› "); found && strings.HasPrefix(strings.TrimLeft(after, "■□ "), entry) {
+			if _, after, found := strings.Cut(line, "▌ "); found && strings.HasPrefix(strings.TrimLeft(after, "■□ "), entry) {
 				s.send(enter)
 				return
 			}

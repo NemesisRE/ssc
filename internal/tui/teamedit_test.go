@@ -184,7 +184,7 @@ func TestVimMoves(t *testing.T) {
 	if press(m, "G"); m.menu.cursor == 0 {
 		t.Error("G must lead to the end of a menu")
 	}
-	if press(m, "ctrl+b", "ctrl+b"); m.menu.cursor > 1 {
+	if press(m, "ctrl+b", "ctrl+b", "ctrl+b", "ctrl+b"); m.menu.cursor > 1 {
 		t.Errorf("entry %d, want the first one", m.menu.cursor)
 	}
 }

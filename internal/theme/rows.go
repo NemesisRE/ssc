@@ -2,8 +2,8 @@ package theme
 
 import "fmt"
 
-// PickedRow is the colour behind a selected row.
-func (s Scheme) PickedRow() string { return mix(s.Background, s.Accent, 22) }
+// CursorRow is the colour behind the row with the cursor.
+func (s Scheme) CursorRow() string { return mix(s.Background, s.Accent, 22) }
 
 // Faint is for examples in empty fields of a form, clearly weaker than any value.
 func (s Scheme) Faint() string { return mix(s.Panel, s.Muted, 70) }

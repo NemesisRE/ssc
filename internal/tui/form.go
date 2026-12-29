@@ -304,7 +304,7 @@ func (m *model) formLines() (lines []string, at []int) {
 		at[i] = len(lines)
 		mark, label := noMarker, dim
 		if i == f.cursor {
-			mark, label = marker, accent
+			mark, label = marker(), accent
 		}
 		value := in.render(i == f.cursor, full-width-6)
 		if in.choices != nil {

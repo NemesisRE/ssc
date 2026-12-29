@@ -29,8 +29,7 @@ const (
 	columnGap    = 2
 	maxCellWidth = 48
 
-	// The marker shows the selected row in terminals without colours.
-	marker   = "› "
+	// Rows without the cursor have this instead of the marker.
 	noMarker = "  "
 	// In the host list, the marker is followed by the mark for reachability.
 	hostMarker = "   "
@@ -170,6 +169,21 @@ const (
 	tabIcons
 )
 
+// looks returns the styles of the name and of the number.
+func (t tabTitle) looks() (name, count lipgloss.Style) {
+	name, count = base, dim
+	switch {
+	case t.active:
+		name = active
+	case t.bad:
+		name, count = bad, bad
+	}
+	if t.good {
+		count = good
+	}
+	return name, count
+}
+
 // pieces keeps the key and the number of entries apart, by colour and brackets.
 func (t tabTitle) pieces(d tabDetail, key, name, count lipgloss.Style) []piece {
 	if short := map[tabDetail]int{tabTiny: 4, tabShort: 5}[d]; short > 0 && !t.active {
@@ -211,16 +225,7 @@ func (m *model) tabPieces() []piece {
 			if t.hidden {
 				continue
 			}
-			name, count := base, dim
-			switch {
-			case t.active:
-				name = active
-			case t.bad:
-				name, count = bad, bad
-			}
-			if t.good {
-				count = good
-			}
+			name, count := t.looks()
 			out = append(append(out, piece{text: "  "}), t.pieces(d, accent, name, count)...)
 		}
 		return out
@@ -582,56 +587,7 @@ func (m *model) renderList() []string {
 	lines = append(lines, heading.Render(m.fit(before+title, width)))
 
 	for pos := m.offset[m.tab]; pos < len(rows) && len(lines) <= height; pos++ {
-		row, cells := rows[pos], all[rows[pos]]
-		current, mark, look := marker, "", dim
-		picked, room := false, width
-		if m.hasDots() {
-			mark, look = m.reachMark(m.rowTarget(row))
-			picked = m.tab.picks() && m.imports.rows[row].picked
-		}
-		back := func(s lipgloss.Style) lipgloss.Style {
-			if picked {
-				return s.Background(pickedBack)
-			}
-			return s
-		}
-		front := ""
-		if m.hasDots() && pos == m.cursor[m.tab] {
-			// The dot keeps its colour, so the highlight starts behind it.
-			front = back(accent).Render(strings.TrimSpace(marker)) + back(look).Render(mark)
-			current, room = "", width-ansi.StringWidth(front)
-		}
-		switch {
-		case pos == m.cursor[m.tab] && style == theme.P10k && nerdFont:
-			lines = append(lines, front+selected.Render(m.fit(current+join(cells), room-1))+accent.Render(arrowRight))
-		case pos == m.cursor[m.tab]:
-			lines = append(lines, front+selected.Render(m.fit(current+join(cells), room)))
-		case m.tab == tabHosts && m.survey.Settings[row].Err != nil,
-			m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error:
-			lines = append(lines, bad.Render(m.fit(blank+join(cells), width)))
-		default:
-			var text strings.Builder
-			if m.hasDots() {
-				text.WriteString(back(base).Render(" ") + back(look).Render(mark))
-			} else {
-				text.WriteString(noMarker)
-			}
-			var columns strings.Builder
-			for i, c := range cells {
-				if box := pickMark(picked); m.tab.picks() && i == 0 && t.widths[0] > lipgloss.Width(box) {
-					columns.WriteString(back(pickLook(picked)).Render(box))
-					c = strings.TrimPrefix(c, box)
-					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]-lipgloss.Width(box)) + strings.Repeat(" ", columnGap)))
-				} else if t.widths[i] > 0 {
-					columns.WriteString(back(m.cellStyle(row, i)).Render(m.fit(c, t.widths[i]) + strings.Repeat(" ", columnGap)))
-				}
-			}
-			line := text.String() + t.line(columns.String())
-			if picked {
-				line += back(base).Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(line))))
-			}
-			lines = append(lines, pad(line, width))
-		}
+		lines = append(lines, m.renderRow(rows[pos], all[rows[pos]], t, pos == m.cursor[m.tab]))
 	}
 	if len(rows) == 0 {
 		text := i18n.T("Nothing found.")
@@ -666,10 +622,68 @@ func (m *model) renderList() []string {
 	for len(lines) <= height {
 		lines = append(lines, strings.Repeat(" ", width))
 	}
-	if m.layout().framed {
+	if l := m.layout(); l.titled {
+		t := m.tabTitles()[m.tab]
+		return titledFrame(lines, width, t.icon, t.name, accent)
+	} else if l.framed {
 		return frame(lines, width)
 	}
 	return lines
+}
+
+// renderRow draws a row of the list. Only the row with the cursor has a background, and
+// what is selected has a filled box and its name in the colour of the box.
+func (m *model) renderRow(row int, cells []string, t table, current bool) string {
+	broken := m.tab == tabHosts && m.survey.Settings[row].Err != nil ||
+		m.tab == tabCheck && m.survey.Problems[row].Severity == sshconfig.Error
+	picked := m.tab.picks() && m.imports.rows[row].picked
+
+	var columns strings.Builder
+	for i, c := range cells {
+		if t.widths[i] == 0 {
+			continue
+		}
+		look, room := m.cellStyle(row, i), t.widths[i]
+		switch {
+		case broken:
+			look = bad
+		case picked && i == 0:
+			look = accent
+		}
+		if current {
+			look = onCursor(look.Bold(i == 0))
+		}
+		if box := pickMark(picked); m.tab.picks() && i == 0 && room > lipgloss.Width(box) {
+			mark := pickLook(picked)
+			if current {
+				mark = onCursor(mark)
+			}
+			columns.WriteString(mark.Render(box))
+			c, room = strings.TrimPrefix(c, box), room-lipgloss.Width(box)
+		}
+		columns.WriteString(look.Render(m.fit(c, room) + strings.Repeat(" ", columnGap)))
+	}
+
+	front, rest, end := noMarker, base, ""
+	if current {
+		rest, end = onCursor(base), cursorEnd()
+		front = onCursor(accent).Render(marker())
+	}
+	if m.hasDots() {
+		// The dot keeps its colour, also in a full bar.
+		mark, look := m.reachMark(m.rowTarget(row))
+		side := base
+		if current && style != theme.Retro {
+			side, look = rest, look.Background(cursorBack)
+		}
+		front = side.Render(" ") + look.Render(mark)
+		if current {
+			front = accent.Background(side.GetBackground()).Render(strings.TrimSpace(marker())) + look.Render(mark)
+		}
+	}
+	width := m.listInner() - ansi.StringWidth(end)
+	out := ansi.Truncate(front+t.line(columns.String()), width, "") // half of a wide letter may be too much
+	return out + rest.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(out)))) + end
 }
 
 // cellStyle gives the columns their colours, so that the eye finds them.
@@ -714,9 +728,20 @@ func (m *model) jumpStyle(s sshconfig.Settings) lipgloss.Style {
 	return colourOf(sshconfig.FirstHop(s.ProxyJump))
 }
 
-// detail returns the lines about the selected row.
+// detail returns the lines about the selected row. Its name is the first one, unless the
+// frame has it.
 func (m *model) detail() []string {
-	var lines []string
+	name, lines := m.describe()
+	if name != "" && !m.layout().titled {
+		lines = append([]string{strong.Render(name)}, lines...)
+	} else if len(lines) > 0 && lines[0] == "" {
+		lines = lines[1:]
+	}
+	return strings.Split(lipgloss.Wrap(strings.Join(lines, "\n"), m.detailInner(), "/"), "\n")
+}
+
+// describe returns the name of the selected row, if it has one, and what is below it.
+func (m *model) describe() (name string, lines []string) {
 	title := func(symbol, s string) { lines = append(lines, "", renderTitle(symbol, s)) }
 	field := func(name, value string, look lipgloss.Style) {
 		if value != "" {
@@ -730,7 +755,7 @@ func (m *model) detail() []string {
 	case !ok:
 	case m.tab == tabHosts:
 		h, s := m.survey.Hosts[i], m.survey.Settings[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(h.Name)))
+		name = sshconfig.Clean(h.Name)
 		if s.Err != nil {
 			lines = append(lines, bad.Render(sshconfig.Clean(oneLine(s.Err.Error()))))
 		}
@@ -796,7 +821,8 @@ func (m *model) detail() []string {
 		lines = append(lines, accent.Render("ssh "+sshconfig.Clean(h.Name)))
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(b.Name)), m.renderState(m.open.bastions[b.Dest], m.bastionState(b)))
+		name = sshconfig.Clean(b.Name)
+		lines = append(lines, m.renderState(m.open.bastions[b.Dest], m.bastionState(b)))
 		title(iconPath, i18n.T("Connection"))
 		field(i18n.T("Address"), b.Settings.HostName, base)
 		field(i18n.T("User"), b.Settings.User, base)
@@ -815,7 +841,8 @@ func (m *model) detail() []string {
 	case m.tab == tabTunnels:
 		at := m.tunnels()[i]
 		h, s := m.survey.Hosts[at], m.survey.Settings[at]
-		lines = append(lines, strong.Render(sshconfig.Clean(h.Name)), m.renderState(m.open.tunnels[h.Name], m.tunnelState(h.Name)))
+		name = sshconfig.Clean(h.Name)
+		lines = append(lines, m.renderState(m.open.tunnels[h.Name], m.tunnelState(h.Name)))
 		title(iconTunnel, i18n.T("Forwards"))
 		for _, f := range s.Forwards {
 			text := f.Listen
@@ -836,7 +863,8 @@ func (m *model) detail() []string {
 		lines = append(lines, accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab.picks():
 		r := m.imports.rows[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(r.Address)), dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
+		name = sshconfig.Clean(r.Address)
+		lines = append(lines, dim.Render(strings.TrimSpace(pickMark(r.picked)+map[bool]string{true: i18n.T("selected"), false: i18n.T("not selected")}[r.picked])))
 		title(iconPath, i18n.T("Connection"))
 		field(i18n.T("Path"), jumpLabel(r.settings), jump)
 		field(i18n.T("User"), r.settings.User, base)
@@ -861,7 +889,8 @@ func (m *model) detail() []string {
 		lines = append(lines, base.Render(sshconfig.Clean(strings.Join(r.Sources, ", "))))
 	case m.tab == tabShared:
 		c := m.open.shared[i]
-		lines = append(lines, strong.Render(sshconfig.Clean(connectionName(c))), m.renderState(c.State == control.Open, connectionState(c)))
+		name = sshconfig.Clean(connectionName(c))
+		lines = append(lines, m.renderState(c.State == control.Open, connectionState(c)))
 		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
 	case m.tab == tabTeam:
 		r := m.teamRow(i)
@@ -873,12 +902,14 @@ func (m *model) detail() []string {
 		if r.tunnel != nil {
 			names[2], names[3], names[6] = i18n.T("Target"), i18n.T("Host"), i18n.T("Local port")
 		}
-		lines = append(lines, strong.Render(sshconfig.Clean(c[0])), dim.Render(c[1]), "")
+		name = sshconfig.Clean(c[0])
+		lines = append(lines, dim.Render(c[1]), "")
 		for at := 2; at < len(c); at++ {
 			field(names[at], c[at], r.style(at))
 		}
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabKeys:
+		name = sshconfig.Clean(m.keys.rows[i].title())
 		m.keyRowDetail(m.keys.rows[i], title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabPatterns:
 		b := m.survey.Patterns[i]
@@ -910,7 +941,7 @@ func (m *model) detail() []string {
 		title(iconFile, i18n.T("Defined in"))
 		lines = append(lines, dim.Render(sshconfig.Clean(p.Where())))
 	}
-	return strings.Split(lipgloss.Wrap(strings.Join(lines, "\n"), m.detailInner(), "/"), "\n")
+	return name, lines
 }
 
 func (m *model) renderState(open bool, text string) string {
@@ -934,7 +965,13 @@ func (m *model) buttons() strip {
 		} else {
 			s.pieces = append(s.pieces, piece{text: " "})
 		}
-		s.pieces = append(s.pieces, piece{text: "  " + text + "  ", style: look, key: key})
+		label := piece{text: "  " + text + "  ", style: look, key: key}
+		if style == theme.Pills {
+			label.text = " " + text + " "
+			s.pieces = append(s.pieces, capsule([]piece{label}, look)...)
+			return
+		}
+		s.pieces = append(s.pieces, label)
 	}
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	switch m.tab {
@@ -990,18 +1027,28 @@ func (m *model) renderDetail() []string {
 	if b := m.buttons(); b.y >= 0 {
 		lines[height-1] = renderPieces(b.pieces, m.detailInner())
 	}
-	framed := m.layout().framed
+	l := m.layout()
 	for i := range lines {
-		if framed {
+		switch {
+		case l.framed:
 			lines[i] = " " + pad(lines[i], m.detailInner()) + " "
-		} else {
+		case style == theme.Cards:
+			lines[i] = " " + onPanel("  "+pad(lines[i], m.detailInner())+"  ")
+		case style == theme.Pills:
+			lines[i] = "   " + lines[i]
+		default:
 			lines[i] = line.Render(" │ ") + lines[i]
 		}
 	}
-	if !framed {
+	switch {
+	case l.titled:
+		name, _ := m.describe()
+		lines = titledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, line)
+	case l.framed:
+		lines = frame(lines, m.detailInner()+2)
+	default:
 		return lines
 	}
-	lines = frame(lines, m.detailInner()+2)
 	for i := range lines {
 		lines[i] = " " + lines[i]
 	}

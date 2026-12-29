@@ -88,8 +88,8 @@ func TestImportCheckAsksForJumpHost(t *testing.T) {
 	}
 }
 
-// The dot is the result, the colour of the row the selection. Both must also be
-// visible in the current row and without colours.
+// The dot is the result, the box and the colour of the name the selection. Both must
+// also be visible in the row with the cursor, and only that row has a background.
 func TestImportRow(t *testing.T) {
 	t.Cleanup(func() { useLook("", "", false) })
 	m := startImport(t)
@@ -105,11 +105,14 @@ func TestImportRow(t *testing.T) {
 					t.Errorf("%s: %q is missing:\n%s", s, want, plain)
 				}
 			}
-			r, g, b, _ := pickedBack.RGBA()
+			r, g, b, _ := cursorBack.RGBA()
+			if s == theme.Retro {
+				r, g, b, _ = accent.GetForeground().RGBA()
+			}
 			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
-			for _, l := range m.renderList() {
-				if got, want := strings.Contains(l, back), strings.Contains(l, strings.TrimSpace(pickMark(true))); got != want {
-					t.Errorf("%s: cursor %d: color of a selected row is %v: %q", s, cursor, got, l)
+			for i, l := range m.renderList() {
+				if got, want := strings.Contains(l, back), i == cursor+m.layout().rows-m.layout().head+m.layout().left; got != want {
+					t.Errorf("%s: cursor %d: background of line %d is %v: %q", s, cursor, i, got, l)
 				}
 			}
 		}

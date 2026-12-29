@@ -2,8 +2,6 @@ package tui
 
 import (
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 // table is where the columns of the list are on the screen.
@@ -26,9 +24,7 @@ func (m *model) table() table {
 	if m.hasDots() {
 		t.room = m.listInner() - len(hostMarker)
 	}
-	if style == theme.P10k && nerdFont {
-		t.room-- // for the tip of the selected row
-	}
+	t.room -= ansi.StringWidth(cursorEnd())
 	t.widths = columnWidths(head, rows, t.room)
 
 	full := make([]int, len(head))

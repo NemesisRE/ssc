@@ -9,6 +9,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 // menu is a window above the current view. A list of choices opens at the bottom left
@@ -85,7 +86,7 @@ type prompt struct {
 func cancelItem() menuItem { return menuItem{label: i18n.T("Cancel"), cancel: true} }
 
 // choice is an item that can be selected. It looks like a row in a view: a box,
-// and a background if it is selected. Dots are only for a status.
+// filled and in colour if it is selected. Dots are only for a status.
 func choice(picked bool, label string, run func() tea.Cmd) menuItem {
 	return menuItem{label: pickMark(picked) + label, choice: true, picked: picked, run: run}
 }
@@ -470,30 +471,32 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			lines = append(lines, dim.Background(panel).Render(m.window(label, d.side, b.width)))
 			continue
 		}
-		look, mark := plain, noMarker
+		look, mark, markLook := plain, noMarker, plain
 		if it.picked {
-			look = base.Background(pickedBack)
+			look = accent.Background(panel)
 		}
+		box, boxLook := pickMark(it.picked), pickLook(it.picked)
 		if i == d.cursor {
-			look, mark = selected, marker
+			look, boxLook = onCursor(look.Bold(true)), onCursor(boxLook)
+			mark, markLook = marker(), onCursor(accent)
 		}
-		if box := pickMark(it.picked); it.choice {
-			style := pickLook(it.picked)
-			if i == d.cursor {
-				style = look
-			}
+		if it.choice {
 			lines = append(lines, line([]piece{
-				{text: mark, style: look}, {text: box, style: style}, {text: strings.TrimPrefix(label, box), style: look},
+				{text: mark, style: markLook}, {text: box, style: boxLook}, {text: strings.TrimPrefix(label, box), style: look},
 			}, look, d.side))
 			continue
 		}
 		if it.key == "" {
-			lines = append(lines, look.Render(m.window(mark+strings.Repeat(" ", b.caps)+label, d.side, b.width)))
+			text := strings.Repeat(" ", b.caps) + label
+			if d.side == 0 {
+				text = ansi.Truncate(text, b.width-len(noMarker), "…")
+			}
+			lines = append(lines, line([]piece{{text: mark, style: markLook}, {text: text, style: look}}, look, d.side))
 			continue
 		}
 		chip := " " + it.key + " "
 		lines = append(lines, line([]piece{
-			{text: mark, style: look},
+			{text: mark, style: markLook},
 			{text: chip, style: keycap()},
 			{text: strings.Repeat(" ", b.caps-ansi.StringWidth(chip)) + label, style: look},
 		}, look, d.side))
@@ -513,7 +516,11 @@ func (m *model) renderMenu(d *menu, screen string) string {
 
 // overlay puts lines in a frame above the screen.
 func overlay(screen string, lines []string, x, y, width, height int) string {
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).
+	border := lipgloss.RoundedBorder()
+	if style == theme.Retro {
+		border = lipgloss.DoubleBorder()
+	}
+	box := lipgloss.NewStyle().Border(border).BorderForeground(accent.GetForeground()).
 		Background(panel).BorderBackground(panel).Padding(0, 1).Render(strings.Join(lines, "\n"))
 	canvas := lipgloss.NewCanvas(width, height)
 	canvas.Compose(lipgloss.NewCompositor(

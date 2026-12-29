@@ -193,8 +193,10 @@ func TestSystem(t *testing.T) {
 	for in, want := range map[string]string{
 		message:                                "Nothing was changed. /etc/x: keine Berechtigung",
 		"open /nix: no such file or directory": "/nix: Datei oder Ordner gibt es nicht",
-		"dial tcp 192.0.2.1:22: connection refused": "dial tcp 192.0.2.1:22: Verbindung abgelehnt",
-		"me@host: Permission denied (publickey).":   "me@host: Permission denied (publickey).",
+		"dial tcp 192.0.2.1:22: connection refused":                      "dial tcp 192.0.2.1:22: Verbindung abgelehnt",
+		`open C:\Users\me\x: The system cannot find the file specified.`: `C:\Users\me\x: Datei oder Ordner gibt es nicht`,
+		`rename C:\a C:\b: Access is denied.`:                            `C:\a C:\b: keine Berechtigung`,
+		"me@host: Permission denied (publickey).":                        "me@host: Permission denied (publickey).",
 	} {
 		if got := System(in); got != want {
 			t.Errorf("%q: got %q", in, got)

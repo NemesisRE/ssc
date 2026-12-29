@@ -210,5 +210,16 @@ func system() []message {
 		{"context canceled", T("canceled")},
 		{"executable file not found in $PATH", T("the program is not installed")},
 		{"executable file not found in %PATH%", T("the program is not installed")},
+		// The same from Windows.
+		{"The system cannot find the file specified.", T("there is no such file or folder")},
+		{"The system cannot find the path specified.", T("there is no such file or folder")},
+		{"Cannot create a file when that file already exists.", T("the file exists already")},
+		{"The file exists.", T("the file exists already")},
+		{"Access is denied.", T("no permission")},
+		{"The directory is not empty.", T("the folder is not empty")},
+		{"There is not enough space on the disk.", T("the disk is full")},
+		{"The process cannot access the file because it is being used by another process.", T("another program is using the file")},
+		{"No connection could be made because the target machine actively refused it.", T("connection refused")},
+		{"No such host is known.", T("the name is not known")},
 	}
 }

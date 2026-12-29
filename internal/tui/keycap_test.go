@@ -7,6 +7,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -69,7 +71,7 @@ func TestEmptyTagsOfferOnlyNew(t *testing.T) {
 	}
 }
 
-// The dot of the current row has the same colour as in every other row.
+// The dot of the row with the cursor has the same colour as in every other row.
 func TestCurrentRowKeepsItsDot(t *testing.T) {
 	defer useLook("", "", false)
 	for _, look := range theme.Styles() {
@@ -78,12 +80,17 @@ func TestCurrentRowKeepsItsDot(t *testing.T) {
 			useLook(look, scheme, true)
 			for _, s := range []struct {
 				state reach.State
-				want  string
-			}{{reach.Up, good.Render("● ")}, {reach.Down, bad.Render("○ ")}} {
+				look  lipgloss.Style
+				mark  string
+			}{{reach.Up, good, "● "}, {reach.Down, bad, "○ "}} {
+				want := onCursor(accent).Render("▌") + onCursor(s.look).Render(s.mark)
+				if style == theme.Retro { // its bar begins behind the dot
+					want = accent.Render("›") + s.look.Render(s.mark)
+				}
 				at, _ := m.selected()
 				target := m.rowTarget(at)
 				m.reach.results = map[string]reachResult{target.target(): {Result: reach.Result{State: s.state}}}
-				if !strings.Contains(strings.Join(m.renderList(), "\n"), accent.Render("›")+s.want) {
+				if !strings.Contains(strings.Join(m.renderList(), "\n"), want) {
 					t.Errorf("%s, %s: the dot has lost its colour", look, scheme)
 				}
 			}
