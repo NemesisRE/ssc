@@ -68,6 +68,14 @@ type menuItem struct {
 	run     func() tea.Cmd
 }
 
+// cap is the name of the key as it stands on the keyboard.
+func (it menuItem) cap() string {
+	if it.key == "space" {
+		return i18n.T("Space")
+	}
+	return it.key
+}
+
 // prompt asks for one line of text in the status line.
 type prompt struct {
 	*input
@@ -367,7 +375,7 @@ func (m *model) menuBox(d *menu) menuBox {
 	b := menuBox{width: ansi.StringWidth(d.title)}
 	for _, it := range d.items {
 		if it.key != "" {
-			b.caps = max(b.caps, ansi.StringWidth(it.key)+hintGap+2)
+			b.caps = max(b.caps, ansi.StringWidth(it.cap())+hintGap+2)
 		}
 	}
 	for _, it := range d.items {
@@ -494,7 +502,7 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			lines = append(lines, line([]piece{{text: mark, style: markLook}, {text: text, style: look}}, look, d.side))
 			continue
 		}
-		chip := " " + it.key + " "
+		chip := " " + it.cap() + " "
 		lines = append(lines, line([]piece{
 			{text: mark, style: markLook},
 			{text: chip, style: keycap()},

@@ -68,7 +68,7 @@ func TestRemoveHostKeys(t *testing.T) {
 	}
 	put("known_hosts", "# mine\nold1.example.com "+text+knownhosts.HashHostname("web01")+" "+text+"old2.example.com "+text+"@revoked * "+text)
 	put("system", "gate "+text)
-	typed(m, "K")
+	typed(m, "HH")
 	if n := len(m.keys.rows); n != 5 {
 		t.Fatalf("%d rows", n)
 	}

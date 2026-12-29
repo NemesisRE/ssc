@@ -24,7 +24,7 @@ func TestIdentities(t *testing.T) {
 	}
 
 	// The real way, with what ssh says.
-	msg, ok := press(m, "S")().(identitiesMsg)
+	msg, ok := press(m, "K")().(identitiesMsg)
 	if !ok || msg.err != nil || msg.name == "" {
 		t.Fatalf("got %+v", msg)
 	}

@@ -73,8 +73,8 @@ func (m *model) actions() []action {
 	rare(m.hasPlaces(), 'E', i18n.T("open in your editor"))
 	rare(m.editable(), 'v', i18n.T("move to the files of ssc"))
 	rare(hosts || m.tab == tabBastions, 'W', i18n.T("find out why it does not connect"))
-	rare(hosts || m.tab == tabBastions, 'S', i18n.T("SSH keys for the login"))
-	rare(hosts || m.tab == tabBastions, 'H', i18n.T("compare the host key"))
+	rare(hosts || m.tab == tabBastions, 'K', i18n.T("SSH keys for the login"))
+	rare(hosts || m.tab == tabBastions, 'H', i18n.T("host keys"))
 	rare(hosts || m.tab == tabBastions, 'y', i18n.T("copy a command or the address"))
 	if m.tab == tabTeam {
 		letter(true, 'n', false, i18n.T("new"))
@@ -117,7 +117,12 @@ func (m *model) actions() []action {
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
 	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
-	every('K', true, i18n.Tf("view: %s", i18n.T("Host keys")))
+	if !hosts && m.tab != tabBastions || !selected { // otherwise it is for the row as well
+		every('H', true, i18n.T("host keys"))
+	}
+	if !m.control.Children { // Windows has none
+		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
+	}
 	for t, title := range m.tabTitles() {
 		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
 	}

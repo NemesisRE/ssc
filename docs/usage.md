@@ -22,7 +22,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
 | `s` | Search. `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, sockets, patterns, check. The title of the check is only there if it has found something |
+| `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, check. The title of the check is only there if it has found something |
+| `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
@@ -41,9 +42,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Space`, `a`, `i` | In the import and the export: select, reachable or all or none, Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
-| `S` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
-| `H` | [Compare the host key](connections.md#host-keys) of the selected host or jump host |
-| `K` | [All host keys](connections.md#host-keys) that `ssh` knows, `Esc` leads back |
+| `K` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
+| `H` | [Host keys](connections.md#host-keys): `Space` compares the one of the selected host or jump host, `H` again lists all that `ssh` knows |
 | `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
@@ -56,8 +56,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Esc` | One step back: from a form to the menu that opened it, then to the list. It never quits ssc |
 | `q` | Close an open menu, otherwise quit |
 
-In the jump host and tunnel views, `Enter` connects and disconnects. Everything
-also works with the mouse.
+In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
+disconnected, ssc asks. Everything also works with the mouse.
 
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.

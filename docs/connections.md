@@ -35,7 +35,7 @@ sessions on the jump host itself at the same time. Some things are different:
 
 ## Shared connections
 
-The socket view, `4`, shows the connections that `ssh` shares through a `ControlPath`,
+The socket view, `S`, shows the connections that `ssh` shares through a `ControlPath`,
 also those that you have opened without ssc: where they lead to, how long they are open
 and which process keeps them. With OpenSSH 10.3 or newer it also shows what uses them.
 
@@ -52,12 +52,13 @@ config, with earlier connections through ssc and with `known_hosts`. For others 
 the command that started the connection, if the process still tells. A file that a crash
 has left behind can be removed.
 
-On Windows, `ssh` has no such sockets. There the view shows what ssc keeps open.
+On Windows, `ssh` has no such sockets, so ssc has no socket view there. The views of the jump
+hosts and tunnels show what ssc keeps open.
 
 ## Host keys
 
 A host key tells whether you talk to the right server. `ssh` asks once whether you trust
-it and saves it in `known_hosts`. The details of a host show the saved keys, and `H` asks
+it and saves it in `known_hosts`. The details of a host show the saved keys, and `H`, then `Space`, asks
 the server of the selected host or jump host for its present one, without a login:
 
 - **The saved one:** Everything is fine.
@@ -71,7 +72,7 @@ the server of the selected host or jump host for its present one, without a logi
 If a connection fails, ssc looks for a changed key by itself, as long as that needs no
 login, and says so in the last line.
 
-`K` lists all keys from the `known_hosts` files of your hosts and which host of your config
+`H` twice lists all keys from the `known_hosts` files of your hosts and which host of your config
 uses them. `D` removes the selected one, or all that a search has found. That helps to
 clean up servers that are gone. Your system may save only a hash of each name. ssc then
 shows the name if a host of your config has it, and "hidden name" otherwise: such a key
@@ -113,7 +114,7 @@ helps:
 
 ## SSH keys
 
-`S` shows which keys `ssh` offers to the selected host or jump host, in the order in which
+`K` shows which keys `ssh` offers to the selected host or jump host, in the order in which
 it offers them. That needs no connection: ssc reads the config, the key files and the
 agent. For each key it shows the fingerprint, whether the agent has it and whether `ssh`
 will ask for its passphrase. Certificates also show how long they are valid.

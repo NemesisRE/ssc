@@ -78,3 +78,54 @@ Host inner-web
 		t.Error("the search of the tunnel view does not find it")
 	}
 }
+
+// TestNoSocketsOnWindows leaves the view out where it could only repeat the others.
+func TestNoSocketsOnWindows(t *testing.T) {
+	m := start(t, 130, 30)
+	m.control.Children = true
+	if press(m, "2", "S"); m.tab != tabBastions || !strings.Contains(m.status, "Windows has no sockets") {
+		t.Errorf("view %d, status %q", m.tab, m.status)
+	}
+	for _, a := range m.actions() {
+		if a.name == "S" {
+			t.Error("the key does nothing there")
+		}
+	}
+}
+
+// TestDisconnectAsks must not end the sessions of others by one key.
+func TestDisconnectAsks(t *testing.T) {
+	m := start(t, 130, 30)
+	press(m, "2")
+	b := m.survey.Bastions[0]
+	m.Update(openMsg{turn: 99, bastions: map[string]bool{b.Dest: true}})
+	if cmd := press(m, "enter"); cmd != nil || m.menu == nil || !m.menu.items[0].cancel {
+		t.Fatal("there must be a question first")
+	}
+	if s := screen(m); !strings.Contains(s, "Really disconnect "+b.Name) || !strings.Contains(s, "All sessions, copies and tunnels") || !strings.Contains(s, "These hosts are reached through it") {
+		t.Errorf("screen:\n%s", s)
+	}
+	if press(m, "enter"); m.menu != nil || !m.open.bastions[b.Dest] {
+		t.Error("Enter once too often must change nothing")
+	}
+}
+
+// TestHostKeysMenu compares the selected host first. Without one, there is only the list.
+func TestHostKeysMenu(t *testing.T) {
+	m := start(t, 130, 30)
+	if press(m, "H"); m.menu == nil || !strings.Contains(m.menu.items[0].label, "Compare the host key of "+current(m)) {
+		t.Fatalf("menu %+v", m.menu)
+	}
+	if text := screen(m); !strings.Contains(text, " Space   Compare") || !strings.Contains(text, " H       All host keys") {
+		t.Errorf("no keys in the menu:\n%s", text)
+	}
+	if press(m, "H"); m.menu != nil || m.tab != tabKeys {
+		t.Errorf("HH shows view %d, menu %+v", m.tab, m.menu)
+	}
+	if press(m, "1", "H", "down", " "); m.menu != nil || !strings.HasPrefix(m.status, "Asking "+current(m)) {
+		t.Errorf("Space does not compare: %q, menu %+v", m.status, m.menu)
+	}
+	if press(m, "3", "H"); m.menu != nil || m.tab != tabKeys {
+		t.Errorf("view %d, menu %+v", m.tab, m.menu)
+	}
+}

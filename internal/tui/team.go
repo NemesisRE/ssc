@@ -335,7 +335,7 @@ func (m *model) remoteReady(s team.Source) error {
 	b, known := m.bastion(s.SSH)
 	if known && m.control.CanShare(b.Settings) && (m.control.Children || !m.open.bastions[b.Dest]) {
 		// It may need a code. A held login on Windows only leads to hosts behind it.
-		return errors.New(i18n.Tf("Not connected to %s, l logs in.", s.SSH))
+		return errors.New(i18n.Tf("Not connected to %s, A logs in.", s.SSH))
 	}
 	return nil
 }
