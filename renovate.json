@@ -10,7 +10,7 @@
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
-  "postUpdateOptions": ["gomodTidy"],
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "vulnerabilityAlerts": {
     "labels": ["security"],
     "schedule": ["at any time"],
@@ -33,6 +33,31 @@
       "matchManagers": ["github-actions", "custom.regex"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
       "groupName": "ci tools"
+    },
+    {
+      "description": "Changes nothing in ssc, so it stays out of the release notes.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "The Go version in go.mod builds the releases, so security fixes of Go only get into ssc with an update.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Draws the interface. It comes with Bubble Tea, in the version that Bubble Tea is tested with.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/charmbracelet/ultraviolet"],
+      "enabled": false
+    },
+    {
+      "description": "Only the tests use it, but it can raise ultraviolet in ssc as well. Merge it once Bubble Tea has that version.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["charm.land/cvt"],
+      "groupName": null,
+      "automerge": false
     }
   ]
 }
