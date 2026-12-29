@@ -228,3 +228,10 @@ func TestTeamLists(t *testing.T) {
 		t.Errorf("%+v, %v", got.TeamLists, err)
 	}
 }
+
+func TestFormats(t *testing.T) {
+	got, err := Load(file(t, "date_format: \"%d.%m.%y\"\ntime_format: \"%d\"\nlanguage: de\n"))
+	if err == nil || !strings.Contains(err.Error(), "time_format") || got.DateFormat != "%d.%m.%y" || got.TimeFormat != "" || got.Language != "de" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}

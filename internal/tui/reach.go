@@ -219,7 +219,7 @@ func (m *model) reachText(host reachTarget) (text, why string, look lipgloss.Sty
 	if !ok {
 		return "", "", dim
 	}
-	at := " (" + r.at.Format("15:04") + ")"
+	at := " (" + i18n.Clock(r.at) + ")"
 	switch r.State {
 	case reach.Up:
 		return i18n.T("yes") + at, i18n.Tf("%s after %d ms", r.Server, r.Took.Milliseconds()), good

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/state"
 )
 
@@ -19,9 +20,8 @@ func (m *model) readConnections() {
 	}
 }
 
-// lastConnected returns when a host was reached under any of its names, in a
-// form that sorts by itself.
-func (m *model) lastConnected(host int) string {
+// lastTime returns when a host was reached under any of its names.
+func (m *model) lastTime(host int) time.Time {
 	h := m.survey.Hosts[host]
 	last := m.last[strings.ToLower(h.Name)]
 	for _, a := range h.Aliases {
@@ -29,8 +29,13 @@ func (m *model) lastConnected(host int) string {
 			last = t
 		}
 	}
+	return last
+}
+
+func (m *model) lastConnected(host int) string {
+	last := m.lastTime(host)
 	if last.IsZero() {
 		return ""
 	}
-	return last.In(time.Local).Format("2006-01-02 15:04")
+	return i18n.DateTime(last)
 }

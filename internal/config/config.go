@@ -34,6 +34,10 @@ type Config struct {
 	// system.
 	Keyboard string `yaml:"keyboard"`
 
+	// DateFormat and TimeFormat are written as in strftime. Empty follows the language.
+	DateFormat string `yaml:"date_format"`
+	TimeFormat string `yaml:"time_format"`
+
 	// SuggestedTags replaces the standard ones. It is nil if it is not set.
 	SuggestedTags []string `yaml:"suggested_tags"`
 
@@ -138,6 +142,19 @@ func Load(path string) (Config, error) {
 	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}} {
 		if *o.value != "" && !slices.Contains(o.known, *o.value) {
 			err = errors.New(i18n.Tf("%s: there is no %s %q, only %s", path, o.key, *o.value, strings.Join(o.known, ", ")))
+			*o.value = ""
+		}
+	}
+	for _, o := range []struct {
+		key   string
+		value *string
+		parts []string
+	}{{"date_format", &c.DateFormat, i18n.DateParts}, {"time_format", &c.TimeFormat, i18n.TimeParts}} {
+		if *o.value == "" {
+			continue
+		}
+		if wrong := i18n.CheckFormat(*o.value, o.parts); wrong != nil {
+			err = errors.New(i18n.Tf("%s: %s: %v", path, o.key, wrong))
 			*o.value = ""
 		}
 	}
