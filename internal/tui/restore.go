@@ -24,12 +24,15 @@ func (m *model) askBackup() {
 		m.say(i18n.T("There is no backup that differs from your files."), false)
 		return
 	}
-	d := &menu{title: i18n.T("Backups, from before each change"), enter: i18n.T("show the difference")}
-	for _, b := range list {
+	d := &menu{title: i18n.T("Backups, from before each change"), enter: i18n.T("show changes")}
+	show := func(i int) tea.Cmd {
+		b := list[i]
+		return m.askRestore(b.Time.Format("2006-01-02 15:04:05"), b.Files, d)
+	}
+	d.keys = []menuKey{{key: 'V', text: i18n.T("show changes"), start: show}}
+	for i, b := range list {
 		at := b.Time.Format("2006-01-02 15:04:05")
-		d.items = append(d.items, menuItem{label: at + "  " + m.fileNames(b.Files), run: func() tea.Cmd {
-			return m.askRestore(at, b.Files, d)
-		}})
+		d.items = append(d.items, menuItem{label: at + "  " + m.fileNames(b.Files), run: func() tea.Cmd { return show(i) }})
 	}
 	m.openMenu(d)
 }
@@ -66,10 +69,11 @@ func (m *model) askRestore(at string, files []edit.BackupFile, back *menu) tea.C
 	d.back = back
 	d.items = d.items[:2]
 	if len(files) > 1 {
-		for _, f := range files {
-			d.items = append(d.items, menuItem{label: i18n.Tf("Only %s", m.shortPath(f.Path)), enter: i18n.T("show the difference"), run: func() tea.Cmd {
-				return m.askRestore(at, []edit.BackupFile{f}, d)
-			}})
+		first := len(d.items)
+		only := func(i int) tea.Cmd { return m.askRestore(at, files[i-first:i-first+1], d) }
+		d.keys = []menuKey{{key: 'V', text: i18n.T("show changes"), start: only, can: func(i int) bool { return i >= first && i < first+len(files) }}}
+		for i, f := range files {
+			d.items = append(d.items, menuItem{label: i18n.Tf("Only %s", m.shortPath(f.Path)), enter: i18n.T("show changes"), run: func() tea.Cmd { return only(first + i) }})
 		}
 	}
 	for _, c := range p.Changes {

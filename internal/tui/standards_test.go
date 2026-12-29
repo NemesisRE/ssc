@@ -46,7 +46,7 @@ var meanings = map[string][]string{
 	"T": {"tunnel"},
 	"u": {"undo"},
 	"U": {"look for a new version of ssc"},
-	"V": {"new version"},
+	"V": {"show changes"},
 	"v": {"move to the files of ssc"},
 	"w": {"save (1)"},
 	"y": {"copy a command or the address"},
@@ -92,6 +92,15 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	keys(m.menu)
 	typed(m, "esc", "g")
 	keys(m.menu)
+	typed(m, "esc")
+	m.filter = map[string][]string{} // a deletion makes a backup
+	typed(m, "home", "D", "down", "enter")
+	typed(m, "B")
+	if m.menu == nil {
+		t.Fatalf("no backup, status %q", m.status)
+	}
+	keys(m.menu)
+	typed(m, "esc", "g")
 	typed(m, "e", "D", "down", "enter")
 	for _, a := range m.actions() {
 		check("changed list", a.name, a.text)

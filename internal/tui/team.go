@@ -491,7 +491,7 @@ func (m *model) teamMenu() *menu {
 	d.keys = []menuKey{
 		add,
 		{key: 'e', text: i18n.T("edit"), start: m.editTeamList, can: onList},
-		{key: 'V', text: i18n.T("new version"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.team.lists[i].next != nil }},
+		{key: 'V', text: i18n.T("show changes"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.team.lists[i].next != nil }},
 		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchTeam(true) }},
 		{key: 'A', text: i18n.T("log in"), start: m.loginTeam, can: func(i int) bool { return onList(i) && m.team.lists[i].source.File == "" }},
 		{key: 'D', text: i18n.T("stop using"), start: m.removeTeamList, can: onList},

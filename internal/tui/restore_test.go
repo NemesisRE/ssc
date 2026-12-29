@@ -25,7 +25,10 @@ func TestRestoreBackup(t *testing.T) {
 	if typed(m, "enter"); m.menu == nil || m.menu.dialog {
 		t.Fatal("Enter has to go back to the list")
 	}
-	typed(m, "enter", "down", "enter")
+	if s := screen(m); !strings.Contains(s, "Enter/V  show changes") {
+		t.Errorf("one hint for both keys:\n%s", s)
+	}
+	typed(m, "V", "down", "enter")
 	if len(m.survey.Hosts) != n || !strings.HasPrefix(m.status, "Restored: "+filepath.FromSlash("config.d/10-work.conf")) {
 		t.Errorf("%d hosts, %q", len(m.survey.Hosts), m.status)
 	}
