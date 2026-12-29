@@ -46,10 +46,8 @@ func (s *session) Run() error {
 	if s.ready != nil {
 		run = s.untilReady
 	}
-	dbg(s.out, "before")
 	restore := keepTerminal(s.cmd.Stdin)
 	err := run()
-	dbg(s.out, "after")
 	restore()
 	var exit *exec.ExitError
 	if err == nil || (errors.As(err, &exit) && s.ready == nil && !s.strict && exit.ExitCode() != sshFailed) {
@@ -59,12 +57,11 @@ func (s *session) Run() error {
 		return err
 	}
 	waitForEnter(s.cmd.Stdin, s.out)
-	dbg(s.out, "read")
 	return err
 }
 
 // keepTerminal returns a function that brings the terminal back to its present
-// state. Some builds of ssh and git leave it as they used it.
+// state, in case a program leaves it as it used it.
 func keepTerminal(in io.Reader) (restore func()) {
 	f, ok := in.(interface{ Fd() uintptr })
 	if !ok {
@@ -80,12 +77,11 @@ func keepTerminal(in io.Reader) (restore func()) {
 // waitForEnter leaves the output of a program on the screen until Enter.
 func waitForEnter(in io.Reader, out io.Writer) {
 	_, _ = fmt.Fprintf(out, "\n%s", i18n.T("Press Enter to return to ssc."))
-	defer dbgWatch()()
 	buf := make([]byte, 4096) // a whole line, so that nothing is left for the next time
 	for {
-		// Without line input, Enter is only a \r, and Ctrl+C comes as a key as well.
+		// Whoever used the terminal before ssc can have left it without line input. Then
+		// Enter is only a \r, and Ctrl+C is a key as well.
 		n, err := in.Read(buf)
-		dbg(out, fmt.Sprintf("got %q %v", buf[:n], err))
 		if err != nil || bytes.ContainsAny(buf[:n], "\r\n\x03") {
 			return
 		}

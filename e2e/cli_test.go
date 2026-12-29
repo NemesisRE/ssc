@@ -23,8 +23,8 @@ func (m tests) Run() int {
 }
 
 func TestMain(m *testing.M) {
-	if real := os.Getenv(realSSH); real != "" {
-		rawSSH(real)
+	if program := os.Getenv(inRaw); program != "" {
+		os.Exit(runInRaw(program))
 	}
 	testscript.Main(tests{m}, map[string]func(){
 		"ssc": func() {
