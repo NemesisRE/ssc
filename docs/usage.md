@@ -57,7 +57,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `q` | Close an open menu, otherwise quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
-disconnected, ssc asks. Everything also works with the mouse.
+disconnected, ssc asks. Their titles count what is open: `Tunnels (1/3)` means one of three.
+Everything also works with the mouse.
 
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.

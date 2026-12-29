@@ -146,8 +146,11 @@ func (m *model) tabTitles() []tabTitle {
 				continue // not known yet
 			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
-			if t == tabBastions && counts[i] > 0 {
+			if (t == tabBastions || t == tabTunnels) && counts[i] > 0 {
 				open := m.connectedBastions()
+				if t == tabTunnels {
+					open = m.openTunnels()
+				}
 				out[i].count, out[i].good = " ("+strconv.Itoa(open)+"/"+strconv.Itoa(counts[i])+")", open > 0
 			}
 			if out[i].bad = t == tabCheck && counts[i] > 0; out[i].bad {

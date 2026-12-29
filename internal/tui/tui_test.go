@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -651,6 +652,9 @@ func TestOldLookupIsIgnored(t *testing.T) {
 	m.Update(openMsg{turn: 1})
 	if !m.open.tunnels["web01_example"] || m.status != "running" {
 		t.Errorf("tunnels %v, status %q", m.open.tunnels, m.status)
+	}
+	if got, want := m.tabTitles()[tabTunnels], fmt.Sprintf(" (1/%d)", len(m.tunnels())); got.count != want || !got.good {
+		t.Errorf("the tab counts %q instead of %q", got.count, want)
 	}
 	m.Update(openMsg{turn: 3})
 	if len(m.open.tunnels) != 0 {
