@@ -1,12 +1,14 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -30,7 +32,9 @@ func zellij(t *testing.T, dir string) (env []string, config string) {
 	writeFile(t, config, "show_startup_tips false\nshow_release_notes false\nsession_serialization false\nshow_setup_screen false\n")
 	env = []string{"ZELLIJ_SOCKET_DIR=" + filepath.Join(dir, "z"), "ZELLIJ_CONFIG_DIR=" + dir}
 	t.Cleanup(func() {
-		kill := exec.Command("zellij", "kill-all-sessions", "--yes")
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		kill := exec.CommandContext(ctx, "zellij", "kill-all-sessions", "--yes")
 		kill.Env = append(os.Environ(), env...)
 		_ = kill.Run()
 	})
@@ -65,7 +69,7 @@ Host *
 	cmd := ssc(t, dir, config, offline)
 	layout := filepath.Join(dir, "layout.kdl")
 	quote := func(s string) string { return `"` + filepath.ToSlash(s) + `"` }
-	writeFile(t, layout, fmt.Sprintf("layout {\n  pane command=%s close_on_exit=true {\n    args \"-F\" %s\n  }\n}\n", quote(cmd.Path), quote(config)))
+	writeFile(t, layout, fmt.Sprintf("pane_frame_style \"full\"\nlayout {\n  pane command=%s {\n    args \"-F\" %s\n  }\n}\n", quote(cmd.Path), quote(config)))
 	path, err := exec.LookPath("zellij")
 	if err != nil {
 		t.Fatal(err)
@@ -88,5 +92,7 @@ Host *
 	term.send("hello" + enter)
 	term.sees("Connection to web01 closed.", "1 of 3")
 	term.send("q")
-	term.exits() // the pane closes with ssc, and Zellij with its last pane
+	// Zellij keeps the pane and shows how ssc ended. It must not end with its last pane:
+	// on Windows, Zellij 0.46.2 sometimes hangs then, long after ssc is gone.
+	term.sees("EXIT CODE: 0")
 }
