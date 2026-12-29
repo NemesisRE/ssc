@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,28 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/NemesisRE/ssc/internal/sshtest"
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
+
+// noteEnd makes the test binary run the program in its arguments and write the program's
+// exit code to the file in this variable.
+const noteEnd = "SSC_E2E_NOTE_END"
+
+func runAndNoteEnd(file string) int {
+	_ = os.Unsetenv(noteEnd)
+	cmd := exec.Command(os.Args[1], os.Args[2:]...) //nolint:noctx // as long as the program
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); cmd.ProcessState == nil {
+		fmt.Println(err)
+		return 1
+	}
+	code := cmd.ProcessState.ExitCode()
+	if err := os.WriteFile(file, []byte(strconv.Itoa(code)), 0o600); err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	return code
+}
 
 // zellij skips the test without Zellij, but not in CI. It returns the environment for a
 // Zellij with files of its own, and its config.
@@ -67,15 +89,20 @@ Host *
 `, port, filepath.ToSlash(id), filepath.ToSlash(known)))
 
 	cmd := ssc(t, dir, config, offline)
+	ended := filepath.Join(dir, "ended")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	layout := filepath.Join(dir, "layout.kdl")
 	quote := func(s string) string { return `"` + filepath.ToSlash(s) + `"` }
-	writeFile(t, layout, fmt.Sprintf("pane_frame_style \"full\"\nlayout {\n  pane command=%s {\n    args \"-F\" %s\n  }\n}\n", quote(cmd.Path), quote(config)))
+	writeFile(t, layout, fmt.Sprintf("pane_frame_style \"full\"\nlayout {\n  pane command=%s {\n    args %s \"-F\" %s\n  }\n}\n", quote(self), quote(cmd.Path), quote(config)))
 	path, err := exec.LookPath("zellij")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd.Path, cmd.Args = path, []string{"zellij", "--config", settings, "--session", "ssc", "--new-session-with-layout", layout}
-	cmd.Env = append(cmd.Env, env...)
+	cmd.Env = append(append(cmd.Env, env...), noteEnd+"="+ended)
 	term := open(t, cmd)
 	term.sees("3 of 3", "web03")
 	term.send(down)
@@ -92,7 +119,9 @@ Host *
 	term.send("hello" + enter)
 	term.sees("Connection to web01 closed.", "1 of 3")
 	term.send("q")
-	// Zellij keeps the pane and shows how ssc ended. It must not end with its last pane:
-	// on Windows, Zellij 0.46.2 sometimes hangs then, long after ssc is gone.
-	term.sees("EXIT CODE: 0")
+	// Not from Zellij: on Windows, 0.46.2 sometimes does not notice that a program is gone.
+	term.wait("the end of ssc", func() bool {
+		data, err := xdg.ReadFile(ended)
+		return err == nil && string(data) == "0"
+	})
 }
