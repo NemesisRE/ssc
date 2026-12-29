@@ -25,6 +25,8 @@ import (
 // The others are parts of file names. local is what a narrow field shows of localhost.
 var fixedNames = strings.Fields("Host HostName archive shared file Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
+	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
+	"Jump User " + // parts of options in a narrow window
 	"address host jump port source state target user") // the columns for the search
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
@@ -51,7 +53,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z , : ? . ä - * @", " ")
+		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
@@ -90,6 +92,7 @@ Host web[1-3].example.com *.example.net
 			JumpHosts: []hostlist.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
 			Hosts:     []hostlist.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
 			Tunnels:   []hostlist.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
+			Snippets:  []hostlist.Snippet{{Name: "disk", Command: "df -h | grep -v 'tmpfs'\necho \"$HOME\""}},
 		}}}})
 		m.imports = imports{done: true, rows: []importRow{
 			{Address: "new01.example.com", Sources: []string{"known_hosts"}, picked: true},
@@ -100,6 +103,10 @@ Host web[1-3].example.com *.example.net
 			t.Fatal(err)
 		}
 		m.openArchive()
+		addSnippets(t, m)
+		if seed%2 == 0 {
+			someResults(m)
+		}
 		m.cleanup.since = m.now().AddDate(-1, 0, 0)
 		m.cleanup.keys = map[string][]string{"gate": {"k"}, "db01": {"k"}, "web01": {"k"}}
 		m.findSuspects()

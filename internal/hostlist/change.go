@@ -387,9 +387,14 @@ func (t Tunnel) set(item *yaml.Node, old Tunnel) error {
 	})
 }
 
+// Empty reports whether nothing is in the list.
+func (l List) Empty() bool {
+	return len(l.JumpHosts)+len(l.Hosts)+len(l.Tunnels)+len(l.Snippets) == 0
+}
+
 // clone copies the entries, but not what is known of other files.
 func (l List) clone() List {
-	return List{Version: l.Version, JumpHosts: slices.Clone(l.JumpHosts), Hosts: slices.Clone(l.Hosts), Tunnels: slices.Clone(l.Tunnels)}
+	return List{Version: l.Version, JumpHosts: slices.Clone(l.JumpHosts), Hosts: slices.Clone(l.Hosts), Tunnels: slices.Clone(l.Tunnels), Snippets: slices.Clone(l.Snippets)}
 }
 
 // Additions are several new hosts and tunnels, with the jump hosts that they need.
@@ -484,7 +489,7 @@ func (c Create) Diff() Changes { return c.List.Diff(List{}) }
 // Apply only works as long as nobody else has created the list.
 func (c Create) Apply(data []byte) ([]byte, error) {
 	before, err := Parse(data)
-	if err != nil || len(before.JumpHosts)+len(before.Hosts)+len(before.Tunnels) > 0 {
+	if err != nil || !before.Empty() {
 		return nil, errors.New(i18n.T("The file exists already."))
 	}
 	if data, err = c.List.Encode(); err != nil {
@@ -501,7 +506,7 @@ func says(data []byte, want List, what string) error {
 		return err
 	}
 	want.Borrowed = nil // never in the text
-	if !after.Diff(want).None() || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) || len(after.Tunnels) != len(want.Tunnels) {
+	if !after.Diff(want).None() || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) || len(after.Tunnels) != len(want.Tunnels) || len(after.Snippets) != len(want.Snippets) {
 		return errors.New(i18n.Tf("Please change %s in the file by hand.", what))
 	}
 	return nil

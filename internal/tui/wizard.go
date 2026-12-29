@@ -469,7 +469,7 @@ func (m *model) askLists(w *listWizard) {
 			d.items = append(d.items, menuItem{label: noMarker + name + ": " + oneLine(f.Err.Error()), heading: true})
 		default:
 			at := len(d.items)
-			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(jump hosts: %d, hosts: %d, tunnels: %d)", len(f.List.JumpHosts), len(f.List.Hosts), len(f.List.Tunnels)), func() tea.Cmd {
+			d.items = append(d.items, toggle(w.files[f.Path], name+"  "+i18n.Tf("(jump hosts: %d, hosts: %d, tunnels: %d, snippets: %d)", len(f.List.JumpHosts), len(f.List.Hosts), len(f.List.Tunnels), len(f.List.Snippets)), func() tea.Cmd {
 				w.files[f.Path] = !w.files[f.Path]
 				m.askLists(w)
 				m.menu.cursor = at

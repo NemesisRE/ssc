@@ -22,7 +22,7 @@ type Finding struct {
 
 // problem is a finding at an entry of a list, whose line is not known yet.
 type problem struct {
-	key     string // jump_hosts, hosts or tunnels, empty for the list itself
+	key     string // jump_hosts, hosts, tunnels or snippets, empty for the list itself
 	at      int    // number of the entry
 	field   string
 	warning bool
@@ -33,6 +33,8 @@ const (
 	keyJumps   = "jump_hosts"
 	keyHosts   = "hosts"
 	keyTunnels = "tunnels"
+
+	keySnippets = "snippets"
 )
 
 // validate finds what makes a list invalid. It also cleans the domains.
@@ -54,6 +56,10 @@ func (l *List) validate() []problem {
 	}
 	for i, t := range l.Tunnels {
 		out = append(append(out, once(seen, keyTunnels, i, "name", t.Name)...), entry(keyTunnels, i, t.Check())...)
+	}
+	snippets := map[string]bool{} // no names for ssh, so they can be the same as others
+	for i, s := range l.Snippets {
+		out = append(append(out, once(snippets, keySnippets, i, "name", s.Name)...), entry(keySnippets, i, s.Check())...)
 	}
 	return out
 }
@@ -85,7 +91,7 @@ func (l *List) lint(together []List) []problem {
 	warn := func(key string, at int, field, text string) {
 		out = append(out, problem{key: key, at: at, field: field, warning: true, text: text})
 	}
-	if len(l.JumpHosts)+len(l.Hosts)+len(l.Tunnels) == 0 {
+	if l.Empty() {
 		warn("", 0, "", i18n.T("The list has no hosts."))
 	}
 	known, addresses, domains := map[string]bool{}, map[string]string{}, map[string]string{}

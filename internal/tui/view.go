@@ -113,11 +113,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Messages")}
-	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconMessage}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Results"), i18n.T("Messages")}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconResult, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), 0}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.snippetRows()), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), len(m.runs.results), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -137,6 +137,9 @@ func (m *model) tabTitles() []tabTitle {
 					open = m.openTunnels()
 				}
 				out[i].count, out[i].good = " ("+strconv.Itoa(open)+"/"+strconv.Itoa(counts[i])+")", open > 0
+			}
+			if t == tabResults {
+				out[i].count = " (" + strconv.Itoa(m.runs.finished()) + "/" + strconv.Itoa(counts[i]) + ")"
 			}
 			if t == tabMessages {
 				if out[i].levels = m.levelCounts(); len(out[i].levels) > 0 {
@@ -253,6 +256,8 @@ func tabKey(t tab) rune {
 		return 'Z'
 	case tabArchive:
 		return 'R'
+	case tabResults:
+		return 'Y'
 	}
 	return rune("123456789"[t])
 }
@@ -292,6 +297,10 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name or source=work")
 	case tabArchive:
 		return i18n.T("Search: name, address or tag=prod")
+	case tabSnippets:
+		return i18n.T("Search: name, command or source=work")
+	case tabResults:
+		return i18n.T("Search: host, result, output")
 	case tabMessages:
 		return i18n.T("Search: message, file")
 	}
@@ -481,6 +490,10 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("KIND"), i18n.T("ADDRESS"), i18n.T("JUMP HOST"), i18n.T("TAGS"), i18n.T("USER"), i18n.T("PORT"), i18n.T("ALIASES, DOMAINS")}
 	case tabKeys:
 		return []string{i18n.T("NAME"), i18n.T("USED BY"), i18n.T("KIND"), i18n.T("FINGERPRINT"), i18n.T("SOURCE")}
+	case tabSnippets:
+		return []string{i18n.T("NAME"), i18n.T("DESCRIPTION"), i18n.T("COMMAND"), i18n.T("SOURCE")}
+	case tabResults:
+		return []string{i18n.T("RESULT"), i18n.T("HOSTS"), i18n.T("OUTPUT")}
 	case tabMessages:
 		return []string{i18n.T("KIND"), i18n.T("MESSAGE"), i18n.T("WHERE")}
 	}
@@ -580,6 +593,14 @@ func (m *model) readCells(t tab) [][]string {
 		for _, h := range m.archive.hosts {
 			out = append(out, archivedCells(h))
 		}
+	case tabSnippets:
+		for _, r := range m.snippetRows() {
+			out = append(out, r.cells())
+		}
+	case tabResults:
+		for _, g := range m.runs.groups {
+			out = append(out, g.cells())
+		}
 	case tabMessages:
 		for _, n := range m.messages() {
 			out = append(out, []string{strings.TrimSpace(n.level.mark()) + " " + n.level.label(), oneLine(n.text), n.where()})
@@ -652,6 +673,10 @@ func (m *model) renderList() []string {
 			text = m.archive.err
 		case m.tab == tabArchive && m.query == "":
 			text = i18n.T("The archive is empty. x puts a host here instead of deleting it.")
+		case m.tab == tabSnippets && m.snippets.err != "":
+			text = m.snippets.err
+		case m.tab == tabSnippets && m.query == "":
+			text = i18n.T("No snippet yet, n adds one. It is a command that you can run on several hosts.")
 		case m.tab == tabKeys && !m.keys.done:
 			text = i18n.T("reading host keys …")
 		case m.tab == tabKeys && m.query == "":
@@ -706,6 +731,10 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 			columns.WriteString(mark.Render(box))
 			c, room = strings.TrimPrefix(c, box), room-lipgloss.Width(box)
 		}
+		if command, ok := m.cellCommand(row, i); ok {
+			columns.WriteString(m.commandCell(command, room, look))
+			continue
+		}
 		columns.WriteString(look.Render(m.fit(c, room) + strings.Repeat(" ", columnGap)))
 	}
 
@@ -744,8 +773,19 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	if m.tab == tabMessages {
 		return []lipgloss.Style{m.messages()[row].level.look(), draw.Base, draw.Dim}[column]
 	}
+	if m.tab == tabResults {
+		g := m.runs.groups[row]
+		output := draw.Base
+		if g.Reason != "" || g.Text == "" {
+			output = draw.Dim
+		}
+		return []lipgloss.Style{g.look(), draw.Strong.Bold(false), output}[column]
+	}
 	if column == 0 {
 		return draw.Strong.Bold(false)
+	}
+	if m.tab == tabSnippets && column == 3 {
+		return draw.Dim
 	}
 	if m.tab == tabCleanup && column > 1 {
 		return draw.Dim
@@ -975,6 +1015,26 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		name = sshconfig.Clean(connectionName(c))
 		lines = append(lines, m.renderState(c.State == control.Open, connectionState(c)))
 		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
+	case m.tab == tabSnippets:
+		r := m.snippetRows()[i]
+		name = sshconfig.Clean(r.Name)
+		m.describeSnippet(r, title, func(s string) { lines = append(lines, s) })
+	case m.tab == tabResults:
+		g := m.runs.groups[i]
+		name = sshconfig.Clean(g.hosts[0])
+		if n := len(g.hosts); n > 1 {
+			name = i18n.Count(n, "%d host", "%d hosts", n)
+		}
+		m.describeResult(g, title, field, func(s string) { lines = append(lines, s) })
+	case m.tab == tabList && m.listRow(i).snippet != nil:
+		s := m.listRow(i).snippet
+		name = sshconfig.Clean(s.Name)
+		if lines = append(lines, draw.Dim.Render(i18n.T("snippet"))); s.Description != "" {
+			lines = append(lines, "", draw.Base.Render(sshconfig.Clean(s.Description)))
+		}
+		title(draw.IconCommand, i18n.T("Command"))
+		m.addCommand(s.Command, func(s string) { lines = append(lines, s) })
+		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabList:
 		r := m.listRow(i)
 		c := r.cells()
@@ -1021,7 +1081,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		name = sshconfig.Clean(h.Name)
 		m.describeArchived(h, title, field, func(l string) { lines = append(lines, l) })
 	default:
-		m.messages()[i].describe(title, func(l string) { lines = append(lines, l) })
+		m.messages()[i].describe(m.detailInner(), title, func(l string) { lines = append(lines, l) })
 	}
 	return name, lines
 }
@@ -1090,6 +1150,17 @@ func (m *model) buttons() strip {
 		return s
 	case tabKeys:
 		add(char('D'), i18n.T("Delete"))
+		return s
+	case tabSnippets:
+		add(enter, i18n.T("Run"))
+		add(char('e'), i18n.T("Edit"))
+		add(char('D'), i18n.T("Delete"))
+		return s
+	case tabResults:
+		add(enter, i18n.T("Show the output"))
+		if m.runs.going() {
+			add(char('D'), i18n.T("Stop"))
+		}
 		return s
 	case tabCleanup, tabArchive:
 		if rows, _ := m.markedRows(); len(rows) > 0 {

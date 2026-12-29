@@ -99,7 +99,7 @@ func TestMessagesHideWithoutAny(t *testing.T) {
 	if strings.Contains(screen(m), "0 Messages") {
 		t.Errorf("nothing to see:\n%s", screen(m))
 	}
-	if press(m, "4", "tab"); m.tab != tabHosts {
+	if press(m, "5", "tab"); m.tab != tabHosts {
 		t.Errorf("Tab must leave it out, view %d", m.tab)
 	}
 	if press(m, "0"); m.tab != tabMessages || !strings.Contains(screen(m), "0 Messages (0)") {
@@ -116,7 +116,7 @@ func TestDetailWidth(t *testing.T) {
 		if got := m.detailWidth(); got != want {
 			t.Errorf("window %d: details %d, want %d", width, got, want)
 		}
-		for _, view := range []string{"1", "2", "3", "4", "S", "0", "I", "X"} {
+		for _, view := range []string{"1", "2", "3", "4", "5", "S", "0", "I", "X"} {
 			press(m, view)
 			for l := range strings.SplitSeq(screen(m), "\n") {
 				if ansi.StringWidth(l) > width {
@@ -142,7 +142,7 @@ func TestRareViews(t *testing.T) {
 	if press(m, "esc"); m.tab != tabBastions || title("Import") {
 		t.Errorf("Esc must lead back, view %d", m.tab)
 	}
-	for _, want := range []tab{tabTunnels, tabPatterns, tabMessages, tabHosts} {
+	for _, want := range []tab{tabTunnels, tabPatterns, tabSnippets, tabMessages, tabHosts} {
 		if press(m, "tab"); m.tab != want {
 			t.Errorf("Tab leads to %d, want %d", m.tab, want)
 		}

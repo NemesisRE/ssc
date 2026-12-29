@@ -30,6 +30,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/hold` | Keeps the login to a jump host open on Windows, hands on connections and sessions |
 | `internal/hostlist` | Shared lists of hosts: fetch, check, combine, change, save, write for `ssh` |
 | `internal/detach` | Runs programs that must not use the terminal |
+| `internal/snippets` | The user's own snippets and their file |
+| `internal/fleet` | Runs a command on several hosts, with limits, and collects the results |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |
@@ -71,6 +73,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
 - Never save or replace a host key without the user's answer, and never let shared lists
   bring host keys along. Everybody decides alone which host to trust.
+- A command from a shared list is code of somebody else: show all of it before it can be used,
+  with invisible characters visible, and never start one without a question that names the hosts.
 - Never change a file without a backup in `~/.ssh/config.backup/`, and never one
   that chezmoi manages.
 - Say in the pull request what was not tested, for example on real Windows.

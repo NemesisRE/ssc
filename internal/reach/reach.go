@@ -214,11 +214,12 @@ func (p *process) failure(late bool) Result {
 	if late {
 		return Result{State: Down, Err: ErrNoAnswer}
 	}
-	return failure(p.stderr.String())
+	return Failure(p.stderr.String())
 }
 
-// failure tells apart whether the host or the jump host is the problem.
-func failure(stderr string) Result {
+// Failure tells apart whether the host or the jump host is the problem, by what the ssh
+// for the jump host has written. Only the host is to blame for Down.
+func Failure(stderr string) Result {
 	reason := ""
 	for line := range strings.Lines(stderr) {
 		line = strings.TrimSpace(line)

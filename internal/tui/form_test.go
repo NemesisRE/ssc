@@ -567,7 +567,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Shared lists", "Move", "next view", "1-4, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Shared lists", "Move", "next view", "1-5, 0"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -610,7 +610,7 @@ func TestKeysMenu(t *testing.T) {
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
-	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " b       jump host on or off") {
+	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " p       check connection") {
 		t.Fatalf("no menu for the row:\n%s", screen(m))
 	}
 	typed(m, "t") // the keys of the view work in the menu

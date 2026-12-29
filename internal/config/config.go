@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 
@@ -52,8 +53,13 @@ type Config struct {
 	// UnusedAfterDays is 0 if it is not set.
 	UnusedAfterDays int `yaml:"unused_after_days"`
 
+	// SnippetSeconds is 0 if it is not set.
+	SnippetSeconds int `yaml:"snippet_timeout"`
+
 	Lists []List `yaml:"lists"` // the first one wins
 }
+
+const maxSnippetSeconds = 24 * 60 * 60
 
 // ChecksReachability reports whether ssc checks hosts by itself.
 func (c Config) ChecksReachability() bool {
@@ -66,6 +72,11 @@ func (c Config) ChecksUpdates() bool { return c.CheckUpdates == nil || *c.CheckU
 // UnusedAfter is the number of days without an answer or a connection after which ssc
 // suggests to clean up a host.
 func (c Config) UnusedAfter() int { return cmp.Or(c.UnusedAfterDays, 90) }
+
+// SnippetTimeout is how long a snippet may take on a host.
+func (c Config) SnippetTimeout() time.Duration {
+	return time.Duration(cmp.Or(c.SnippetSeconds, 60)) * time.Second
+}
 
 // List is where a list of hosts comes from, one of Git, SSH and File.
 type List struct {
@@ -149,6 +160,10 @@ func Load(path string) (Config, error) {
 		err = errors.New(i18n.Tf("%s: %s must be a number of days", path, "unused_after_days"))
 		c.UnusedAfterDays = 0
 	}
+	if c.SnippetSeconds < 0 || c.SnippetSeconds > maxSnippetSeconds {
+		err = errors.New(i18n.Tf("%s: %s must be a number of seconds, one day at most", path, "snippet_timeout"))
+		c.SnippetSeconds = 0
+	}
 	names := map[string]bool{}
 	c.Lists = slices.DeleteFunc(c.Lists, func(t List) bool {
 		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
@@ -182,6 +197,7 @@ var comments = map[string]string{
 	"check_reachability": "# Check by itself whether hosts answer, if that needs no login.\n",
 	"check_updates":      "# Ask GitHub once a day whether there is a new version of ssc.\n",
 	"unused_after_days":  "# Suggest to clean up hosts after so many days without an answer or a connection.\n",
+	"snippet_timeout":    "# How many seconds a snippet may take on a host.\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 

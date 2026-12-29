@@ -141,7 +141,7 @@ func (n message) where() string {
 }
 
 // describe returns the lines for the details.
-func (n message) describe(title func(symbol, text string), add func(string)) {
+func (n message) describe(width int, title func(symbol, text string), add func(string)) {
 	add(n.level.look().Render(n.level.label()))
 	add(draw.Base.Render(sshconfig.Clean(oneLine(n.text))))
 	var more []string
@@ -155,8 +155,8 @@ func (n message) describe(title func(symbol, text string), add func(string)) {
 	} else if len(more) > 0 {
 		add("")
 	}
-	for _, l := range more {
-		add(look.Render(sshconfig.Clean(l)))
+	for _, l := range draw.Lines(more, look, width) {
+		add(draw.Render(l, draw.Width(l)))
 	}
 	if n.problem != nil {
 		title(draw.IconFile, i18n.T("Defined in"))

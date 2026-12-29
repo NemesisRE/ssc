@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func file(t *testing.T, text string) string {
@@ -188,5 +189,24 @@ func TestFormats(t *testing.T) {
 	got, err := Load(file(t, "date_format: \"%d.%m.%y\"\ntime_format: \"%d\"\nlanguage: de\n"))
 	if err == nil || !strings.Contains(err.Error(), "time_format") || got.DateFormat != "%d.%m.%y" || got.TimeFormat != "" || got.Language != "de" {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+func TestSnippetTimeout(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want time.Duration
+		bad  bool
+	}{
+		{"", time.Minute, false},
+		{"snippet_timeout: 300\n", 5 * time.Minute, false},
+		{"snippet_timeout: 86400\n", 24 * time.Hour, false},
+		{"snippet_timeout: 86401\n", time.Minute, true},
+		{"snippet_timeout: -1\n", time.Minute, true},
+	} {
+		got, err := Load(file(t, c.text))
+		if got.SnippetTimeout() != c.want || (err != nil) != c.bad {
+			t.Errorf("Load(%q) = %v, %v", c.text, got.SnippetTimeout(), err)
+		}
 	}
 }

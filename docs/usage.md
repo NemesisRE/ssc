@@ -22,11 +22,13 @@ ssc help list   # explain a command, the same as ssc list --help
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` or `1` to `4`, `0` | Hosts, jump hosts, tunnels, patterns, [messages](#messages). The title of the messages is only there if there are any |
+| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
+| `J` | Run a [snippet](snippets.md) on the selected hosts |
+| `Y` | Results of the last [snippet](snippets.md#results), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
@@ -87,13 +89,13 @@ it is.
 
 | Name | Where |
 | :--- | :--- |
-| `host` | The name and the aliases, in every view except the check |
-| `state` | Jump hosts, tunnels and sockets |
+| `host` | The name and the aliases, in every view except snippets and the check |
+| `state` | Jump hosts, tunnels, sockets and the results of a snippet |
 | `address` | Hosts, jump hosts, import, export, shared lists and the archive |
 | `jump` | Hosts, tunnels, import, export, shared lists and the archive, `jump=none` for a direct connection |
 | `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and the archive, and `port` of tunnels |
 | `tag` | Hosts, shared lists and the archive |
-| `source` | Hosts, import, export, patterns, host keys, the archive, the view for cleaning up and the check |
+| `source` | Hosts, import, export, patterns, snippets, host keys, the archive, the view for cleaning up and the check |
 | `target` | Tunnels and sockets |
 
 The view for host keys only finds what you typed and never guesses by the beginnings of
@@ -114,6 +116,7 @@ selection, and these keys do it at once:
 | `D` | Delete them, with their tags |
 | `x` | [Archive](cleanup.md#archive) them, with their tags |
 | `p` | Check the connection |
+| `J` | Run a [snippet](snippets.md) and compare the results |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field
 removes the value, so that your patterns provide it again. Before anything is saved, ssc shows

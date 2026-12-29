@@ -24,18 +24,19 @@ var meanings = map[string][]string{
 	"c": {"correct"},
 	"C": {"check the setup of the SSH config"},
 	"d": {"details"},
-	"D": {"delete", "disconnect", "stop using"}, // what is lost comes back only by hand
+	"D": {"delete", "disconnect", "stop using", "stop"}, // what is lost comes back only by hand
 	"e": {"edit"},
 	"E": {"open in your editor"},
 	"f": {"filter"},
 	"F": {"clear filter"},
 	"g": {"view: Shared lists"},
 	"H": {"view: Host keys"},
+	"J": {"run a snippet"},
 	"K": {"SSH keys for the login"},
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
-	"n": {"new", "new tag", "new list"},
+	"n": {"new", "new tag", "new list", "new snippet"},
 	"o": {"sort"},
 	"O": {"open in the browser"},
 	"p": {"check connection"},
@@ -58,6 +59,7 @@ var meanings = map[string][]string{
 	"x": {"archive"},
 	"R": {"view: Archive"},
 	"Z": {"view: Clean up"},
+	"Y": {"view: Results"},
 	",": {"settings"},
 	":": {"commands"},
 	"?": {"keys"},
@@ -72,6 +74,8 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	m.Update(listsMsg{found: map[string]fetched{"infra": {list: hostlist.List{Hosts: []hostlist.Host{{Name: "web01.example.com"}, {Name: "web02.example.com"}}}}}})
 	m.imports = imports{done: true, rows: []importRow{{Address: "new01.example.com"}}}
 	m.filter = map[string][]string{"jump": {"none"}}
+	addSnippets(t, m)
+	someResults(m)
 
 	seen := map[string]bool{}
 	check := func(where, key, text string) {
@@ -96,6 +100,8 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	}
 	m.show(tabHosts)
 	typed(m, "t", "n", "important", "enter")
+	keys(m.menu)
+	typed(m, "esc", "J")
 	keys(m.menu)
 	typed(m, "esc", "g")
 	keys(m.menu)
@@ -188,6 +194,7 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 
 func TestEscGoesOneStepBack(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
+	addSnippets(t, m)
 	for _, path := range [][]string{
 		{"m", "t", "n"},
 		{"m", "e"},
@@ -200,6 +207,9 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"o"},
 		{"n"},
 		{"?"},
+		{"J"},
+		{"J", "n"},
+		{"5", "n"},
 		{":"},
 	} {
 		m.show(tabHosts)

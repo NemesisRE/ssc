@@ -68,7 +68,7 @@ func TestFailure(t *testing.T) {
 		"me@192.0.2.1: Permission denied (publickey,keyboard-interactive).":                           {Unknown, "Permission denied"},
 		"": {Down, "no answer"},
 	} {
-		if got := failure(stderr); got.State != want.state || !strings.Contains(got.Err.Error(), want.text) {
+		if got := Failure(stderr); got.State != want.state || !strings.Contains(got.Err.Error(), want.text) {
 			t.Errorf("%q: got %+v", stderr, got)
 		}
 	}

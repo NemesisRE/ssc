@@ -59,6 +59,9 @@ func DefaultDir() (string, error) {
 	return filepath.Join(dir, "lists"), nil
 }
 
+// Place is where the list is, for people.
+func (s Source) Place() string { return cmp.Or(s.Git, s.File, s.SSH+":"+s.Path) }
+
 // Kind says how ssc reads a list, for its file name.
 func (s Source) Kind() string {
 	switch {

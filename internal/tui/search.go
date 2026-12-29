@@ -31,8 +31,10 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "source": 4}
 	case tabArchive:
 		return map[string]int{"host": 0, "address": 1, jumpField: 2, "tag": 3, "user": 4, "source": 5}
-	case tabPatterns:
+	case tabPatterns, tabSnippets:
 		return map[string]int{"host": 0, "source": 3}
+	case tabResults:
+		return map[string]int{"host": 1, "state": 0}
 	}
 	return map[string]int{"source": 1}
 }
@@ -54,7 +56,7 @@ func plainColumns(t tab) []int {
 		return []int{0}
 	case tabShared:
 		return []int{0, 3}
-	case tabMessages:
+	case tabMessages, tabSnippets, tabResults:
 		return []int{0, 1, 2}
 	case tabKeys: // without the fingerprint, see findVisible
 		return []int{0, 1, 2, 4}
@@ -107,6 +109,8 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 		fields["tag"] = strings.Join(h.Tags, "\n")
 	case t == tabList:
 		names = append(names, cells[len(cells)-1])
+	case t == tabResults: // the column may not have room for all of them
+		names = m.runs.groups[i].hosts
 	case t == tabKeys && !m.keys.rows[i].Hashed(): // further names of the same line
 		names = append(names, m.keys.rows[i].Names)
 	case t.picks():

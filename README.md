@@ -72,6 +72,8 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 ## And everything around it
 
 - **Tunnels:** create, start and stop port forwards, your own and those of a list.
+- **Snippets:** run a saved command on [many hosts at once](docs/snippets.md), share it in a list, and
+  see which host answers differently.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
   [find out why](docs/connections.md#why-does-it-not-connect) one does not.
 - **Host keys:** compare fingerprints before you trust a server, see what has changed, and
@@ -138,6 +140,7 @@ ssc check-list hosts.yaml   # check a list
 | [Lists](docs/lists.md) | Create, edit, check, import and export |
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
 | [Connections](docs/connections.md) | Jump hosts, shared connections, host keys, problems, reachability |
+| [Snippets](docs/snippets.md) | Run commands on several hosts, compare the results, share them |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
 | [Themes and colors](docs/themes.md) | Pictures of all themes and color schemes |
 | [Settings](docs/settings.md) | Settings file, where ssc keeps its files |

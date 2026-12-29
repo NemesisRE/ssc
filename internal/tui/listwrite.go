@@ -281,10 +281,8 @@ func (m *model) askPublish(at int, c hostlist.Edit, notes ...string) {
 			menuItem{label: i18n.T("Save for everybody at once"), run: func() tea.Cmd { return m.publish(l.source, c, "") }},
 			menuItem{label: i18n.T("Save on a branch of its own, for a review"), run: func() tea.Cmd { return m.publish(l.source, c, branch) }})
 	}
-	d.items = append(d.items, menuItem{heading: true}, menuItem{label: cmp.Or(l.source.Git, l.source.File, l.source.SSH+":"+l.source.Path), heading: true})
-	for _, line := range slices.Concat(lines, notes) {
-		d.items = append(d.items, menuItem{label: "  " + line, heading: true})
-	}
+	d.items = append(d.items, menuItem{heading: true}, menuItem{label: l.source.Place(), heading: true})
+	d.items = append(d.items, m.changeItems(slices.Concat(lines, notes))...)
 	m.openMenu(d)
 }
 

@@ -48,6 +48,7 @@ type input struct {
 	text  []rune
 	pos   int
 
+	code    bool // a command, with colours and several lines
 	example bool // the hint is a value that the user can take over, not an explanation
 
 	choices []string // fixed values instead of a text, the first is "not set"
@@ -79,6 +80,16 @@ func (f *input) offers() bool {
 
 func (f *input) value() string { return string(f.text) }
 
+// paste inserts what comes from the clipboard. A command stays as it is: its field shows
+// every character, and hostlist.Snippet refuses those that do not belong there.
+func (f *input) paste(text string) {
+	if f.code {
+		f.insert(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")))
+		return
+	}
+	f.insert(strings.TrimSpace(sshconfig.Clean(text)))
+}
+
 func (f *input) insert(s string) {
 	if f.choices != nil {
 		return
@@ -93,6 +104,10 @@ func (f *input) insert(s string) {
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 	if f.choices != nil {
 		return f.choose(msg, name)
+	}
+	if f.code && slices.Contains(newLineKeys, name) {
+		f.insert("\n")
+		return true
 	}
 	// Terminals report these keys in several ways, for example with Shift or with
 	// a text. Only the code is always the same.
@@ -160,6 +175,10 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 	}
 	return false
 }
+
+// newLineKeys start a new line in a command. Every terminal knows the first one, some use
+// the others for themselves.
+var newLineKeys = []string{"ctrl+j", "alt+enter", "shift+enter"}
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
@@ -356,7 +375,7 @@ func (m *model) formLines() (lines []string, at []int) {
 		if len(files) > 0 {
 			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
 		}
-		for _, l := range draw.Preview(f.preview, draw.Good) {
+		for _, l := range draw.Preview(f.preview, draw.Good, full-len(noMarker)) {
 			lines = append(lines, noMarker+ansi.Truncate(draw.Render(l, draw.Width(l)), full-len(noMarker), "…"))
 		}
 	}
@@ -378,6 +397,9 @@ func (f *input) render(focus bool, width int) string {
 		}
 		return draw.Selected.Render(text) + draw.Strong.Render(ansi.Truncate(i18n.T("remove the value"), width-1, "…"))
 	}
+	if f.code && len(f.text) > 0 {
+		return f.renderCode(focus, width)
+	}
 	if !focus {
 		if len(f.text) == 0 {
 			return draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
@@ -397,6 +419,23 @@ func (f *input) render(focus bool, width int) string {
 		out += draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
 	}
 	return out
+}
+
+// renderCode shows a command in one line. A mark stands for the end of each of its lines.
+func (f *input) renderCode(focus bool, width int) string {
+	pieces := draw.ShellRunes(f.text)
+	if !focus {
+		return ansi.Truncate(draw.Render(pieces, draw.Width(pieces)), width, "…")
+	}
+	pieces = append(pieces, draw.Piece{Text: " "})
+	pieces[f.pos].Style = draw.Selected
+	from := f.pos
+	for used := draw.Width(pieces[f.pos : f.pos+1]); from > 0; from-- { // the cursor stays visible
+		if used += draw.Width(pieces[from-1 : from]); used > width {
+			break
+		}
+	}
+	return draw.Render(pieces[from:], width)
 }
 
 // A form always has the same size, so that it stays where it is while its preview

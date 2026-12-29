@@ -1,6 +1,6 @@
 # A pipeline checks lists by the exit code.
 exec ssc check-list good.yaml
-stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1, tunnels: 0$'
+stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1, tunnels: 0, snippets: 0$'
 stdin good.yaml
 exec ssc check-list -
 stdout 'No problems found'
@@ -34,6 +34,12 @@ stdout '^\[\]$'
 exec ssc check-list good.yaml second.yaml
 ! stdout 'no jump host'
 stdout 'second.yaml: warning: web01.example.com: User is "me" in second.yaml, "deploy"'
+
+# Snippets: what nobody could see is an error.
+exec ssc check-list snippets.yaml
+stdout 'tunnels: 0, snippets: 1$'
+! exec ssc check-list hidden.yaml
+stdout '^hidden.yaml:4: error: look: the command has the invisible character U\+202E$'
 
 ! exec ssc check-list missing.yaml
 stderr 'missing.yaml'
@@ -72,6 +78,19 @@ bad.yaml:7: error: WEB01.example.com: user "-oProxyCommand=x" is not valid
 version: 1
 hosts:
   - adress: 192.0.2.7
+-- snippets.yaml --
+version: 1
+snippets:
+  - name: kernel
+    description: Which kernel runs
+    command: |
+      uname -r
+      uptime
+-- hidden.yaml --
+version: 1
+snippets:
+  - name: look
+    command: "echo \u202E"
 -- broken.yaml --
 version: 1
 hosts:
