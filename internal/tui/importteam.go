@@ -126,7 +126,7 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 			add(h.Names()...)
 		}
 		for _, b := range m.survey.Bastions {
-			add(b.Name, b.Settings.HostName)
+			add(append(b.Names(), b.Settings.HostName)...)
 		}
 		return have, nil
 	}
@@ -142,7 +142,7 @@ func (m *model) importKnown(target string) (have map[string]bool, own []importRo
 		add(t.Name)
 	}
 	for _, b := range m.survey.Bastions { // they come along with their hosts
-		add(b.Name, b.Settings.HostName)
+		add(append(b.Names(), b.Settings.HostName)...)
 	}
 	for i, h := range m.survey.Hosts {
 		if m.survey.Settings[i].Err != nil {

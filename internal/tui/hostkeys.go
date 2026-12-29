@@ -391,7 +391,7 @@ func allKeys(survey *sshconfig.Survey) ([]keyRow, error) {
 		see(h.Name, survey.Settings[i])
 	}
 	for _, b := range survey.Bastions {
-		if !slices.ContainsFunc(survey.Hosts, func(h sshconfig.Host) bool { return h.Name == b.Name }) {
+		if !slices.ContainsFunc(survey.Hosts, func(h sshconfig.Host) bool { return b.Is(h.Name) }) {
 			see(b.Name, b.Settings)
 		}
 	}

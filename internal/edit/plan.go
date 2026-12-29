@@ -831,7 +831,7 @@ func (e Editor) checkValues(v Entry) error {
 		return fail(i18n.T("Several jump hosts are separated by commas, without spaces."))
 	}
 	for _, j := range sshconfig.JumpHosts(v.Jump) {
-		known := slices.ContainsFunc(e.Survey.Bastions, func(b sshconfig.Bastion) bool { return strings.EqualFold(b.Name, j) })
+		known := slices.ContainsFunc(e.Survey.Bastions, func(b sshconfig.Bastion) bool { return b.Is(j) })
 		if !known && !e.taken(j, nil) && !strings.ContainsAny(j, ".:%") {
 			return errors.New(i18n.Tf("ssc does not know the jump host %q, create it first", j))
 		}

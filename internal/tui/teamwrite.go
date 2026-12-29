@@ -272,7 +272,7 @@ func (m *model) jumpFor(name string) (*team.JumpHost, error) {
 			return &j, nil
 		}
 	}
-	at := slices.IndexFunc(m.survey.Bastions, func(b sshconfig.Bastion) bool { return strings.EqualFold(b.Name, name) })
+	at := slices.IndexFunc(m.survey.Bastions, func(b sshconfig.Bastion) bool { return b.Is(name) })
 	if at < 0 {
 		return nil, errors.New(i18n.Tf("Neither the list nor your config has the jump host %s.", name))
 	}

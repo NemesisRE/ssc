@@ -64,7 +64,7 @@ func (m *model) changeRow(i int, remove bool) tea.Cmd {
 		return m.confirm(i18n.Tf("Really delete %s?", b.Title()), i18n.T("Delete"), p, err, func() string { return i18n.Tf("%s deleted", b.Title()) })
 	case tabBastions:
 		b := m.survey.Bastions[i]
-		at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return containsFold(h.Names(), b.Name) })
+		at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return slices.ContainsFunc(h.Names(), b.Is) })
 		switch {
 		case at < 0 && remove:
 			m.say(i18n.Tf("%s has no entry of its own", b.Name), false)

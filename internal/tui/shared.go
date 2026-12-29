@@ -92,7 +92,7 @@ func held(survey *sshconfig.Survey, open openMsg) []control.Connection {
 	var out []control.Connection
 	for _, b := range survey.Bastions {
 		if open.bastions[b.Dest] {
-			out = append(out, control.Connection{Names: []string{b.Name}, Known: control.Known{Name: b.Dest, Settings: b.Settings}})
+			out = append(out, control.Connection{Names: b.Names(), Known: control.Known{Name: b.Dest, Settings: b.Settings}})
 		}
 	}
 	for i, h := range survey.Hosts {
@@ -269,9 +269,9 @@ func (m *model) askDisconnect(c control.Connection) tea.Cmd {
 
 // askCloseBastion asks the same in the view of the jump hosts.
 func (m *model) askCloseBastion(b sshconfig.Bastion) tea.Cmd {
-	c := control.Connection{Names: []string{b.Name}, Known: control.Known{Name: b.Dest, Settings: b.Settings}}
+	c := control.Connection{Names: b.Names(), Known: control.Known{Name: b.Dest, Settings: b.Settings}}
 	if i := slices.IndexFunc(m.open.shared, func(o control.Connection) bool {
-		return !o.Tunnel && o.State == control.Open && strings.EqualFold(o.Known.Name, b.Dest)
+		return !o.Tunnel && o.State == control.Open && b.Is(o.Known.Name)
 	}); i >= 0 {
 		c.Details = m.open.shared[i].Details
 	}

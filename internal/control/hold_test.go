@@ -137,6 +137,13 @@ func TestHold(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), "hello from the target") {
 		t.Errorf("ssh %q: %v\n%s", args, err, out)
 	}
+	// The login counts for every name of the jump host.
+	if via := m.Via(ctx, sshconfig.Settings{ProxyJump: "me@gate"}); via == nil {
+		t.Error("another way to write the jump host needs a login of its own")
+	}
+	if via := m.Via(ctx, sshconfig.Settings{ProxyJump: "root@gate"}); via != nil {
+		t.Errorf("another user got the login: %q", via)
+	}
 	options, err := r.Options(ctx, "gate")
 	if err != nil {
 		t.Fatal(err)

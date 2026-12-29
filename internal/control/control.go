@@ -110,34 +110,26 @@ func (m *Manager) Share(ctx context.Context, o sshconfig.Options) []string {
 		!hold.Supported(sshconfig.Settings{ProxyJump: o.First("proxyjump"), ProxyCommand: o.First("proxycommand")}) {
 		return nil
 	}
-	files, _ := filepath.Glob(filepath.Join(m.Dir, loginFile+"*"))
-	for _, file := range files {
-		id, err := hex.DecodeString(strings.TrimPrefix(filepath.Base(file), loginFile))
-		if err != nil || hold.Target(file) != Target(o) {
-			continue
-		}
-		name, err := hold.Name(m.Dir, id)
-		if err != nil || !hold.Room(ctx, name) {
-			continue
-		}
-		options := []string{"-o", "ProxyCommand=" + escape(strings.Join([]string{quote(m.Self), ProxyCommand, quote(name)}, " "))}
-		// ssc has checked the key of the jump host at the login. Here ssh checks that it
-		// talks to ssc.
-		for _, option := range []string{
-			"HostKeyAlias=" + hold.ServerName, `UserKnownHostsFile="` + escape(filepath.ToSlash(file)) + `"`, "GlobalKnownHostsFile=none",
-			"StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519", "UpdateHostKeys=no",
-		} {
-			options = append(options, "-o", option)
-		}
-		return options
+	name, file, ok := m.heldLogin(Target(o), func(name string) bool { return hold.Room(ctx, name) })
+	if !ok {
+		return nil
 	}
-	return nil
+	options := []string{"-o", "ProxyCommand=" + escape(strings.Join([]string{quote(m.Self), ProxyCommand, quote(name)}, " "))}
+	// ssc has checked the key of the jump host at the login. Here ssh checks that it
+	// talks to ssc.
+	for _, option := range []string{
+		"HostKeyAlias=" + hold.ServerName, `UserKnownHostsFile="` + escape(filepath.ToSlash(file)) + `"`, "GlobalKnownHostsFile=none",
+		"StrictHostKeyChecking=yes", "HostKeyAlgorithms=ssh-ed25519", "UpdateHostKeys=no",
+	} {
+		options = append(options, "-o", option)
+	}
+	return options
 }
 
 // Via returns the options that lead ssh through a login that ssc holds. There
 // are none if ssh finds the shared connection itself, or if there is no login.
 func (m *Manager) Via(ctx context.Context, s sshconfig.Settings) []string {
-	name, ok := m.heldFor(s)
+	name, ok := m.heldFor(ctx, s)
 	if !ok || !hold.Alive(ctx, name) {
 		return nil
 	}
@@ -145,18 +137,45 @@ func (m *Manager) Via(ctx context.Context, s sshconfig.Settings) []string {
 	return []string{"-o", "ProxyCommand=" + escape(command) + " %h %p"}
 }
 
-func (m *Manager) heldFor(s sshconfig.Settings) (string, bool) {
+func (m *Manager) heldFor(ctx context.Context, s sshconfig.Settings) (string, bool) {
 	if !m.Children || len(sshconfig.JumpHosts(s.ProxyJump)) != 1 {
 		return "", false
 	}
-	name, err := m.held(sshconfig.FirstHop(s.ProxyJump))
-	return name, err == nil
+	hop := sshconfig.FirstHop(s.ProxyJump)
+	name, err := m.held(hop)
+	if err != nil || hold.Alive(ctx, name) {
+		return name, err == nil
+	}
+	// The login may have been made under another name of the same jump host.
+	jump := m.SSH.Resolve(ctx, hop)
+	if hold.Supported(jump) {
+		target := Target(sshconfig.Options{"user": {jump.User}, "hostname": {jump.HostName}, "port": {jump.Port}})
+		if other, _, ok := m.heldLogin(target, func(name string) bool { return hold.Alive(ctx, name) }); ok {
+			return other, true
+		}
+	}
+	return name, true
+}
+
+// heldLogin finds the name and the file of a login by what it leads to.
+func (m *Manager) heldLogin(target string, fits func(name string) bool) (name, file string, ok bool) {
+	files, _ := filepath.Glob(filepath.Join(m.Dir, loginFile+"*"))
+	for _, file := range files {
+		id, err := hex.DecodeString(strings.TrimPrefix(filepath.Base(file), loginFile))
+		if err != nil || hold.Target(file) != target {
+			continue
+		}
+		if name, err := hold.Name(m.Dir, id); err == nil && fits(name) {
+			return name, file, true
+		}
+	}
+	return "", "", false
 }
 
 // Dial connects to a host through a login that ssc holds. ok is false if ssh
 // has to do it.
 func (m *Manager) Dial(ctx context.Context, s sshconfig.Settings) (conn net.Conn, ok bool, err error) {
-	name, ok := m.heldFor(s)
+	name, ok := m.heldFor(ctx, s)
 	if !ok || !hold.Alive(ctx, name) {
 		return nil, false, nil
 	}
