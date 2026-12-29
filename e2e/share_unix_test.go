@@ -152,7 +152,9 @@ Host *
 		}
 		tmux := "TMUX_TMPDIR=" + dir + " tmux -f /dev/null "
 		t.Cleanup(func() { _ = ssh(context.Background(), "gate", tmux+"kill-server").Run() })
-		one := open(t, ssh(ctx, "-t", "gate", tmux+`new -s work "PS1='$ ' sh"`))
+		// Without the name of the computer, which can contain the numbers below, and without
+		// taking keys that come right after others for pasted text.
+		one := open(t, ssh(ctx, "-t", "gate", tmux+`new -s work "PS1='$ ' sh" \; set status-right "" \; set assume-paste-time 0`))
 		one.sees("[work]")
 		one.send("echo $((40+2))\r")
 		one.sees("42")
