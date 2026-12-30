@@ -4,11 +4,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
@@ -99,7 +102,11 @@ func usage(w io.Writer) {
 	for _, c := range commands() {
 		rows = append(rows, [2]string{strings.TrimSpace("ssc " + c.name + " " + c.args), c.summary})
 	}
-	_, _ = fmt.Fprintf(w, "ssc - SSH Session Console\n\n%s\n", i18n.T("Usage:"))
+	logo := draw.LogoText()
+	if f, ok := w.(*os.File); ok && term.IsTerminal(int(f.Fd())) && os.Getenv("NO_COLOR") == "" {
+		logo = draw.LogoANSI()
+	}
+	_, _ = fmt.Fprintf(w, "%s\n\nssc - SSH Session Console\n\n%s\n", logo, i18n.T("Usage:"))
 	table(w, rows)
 	_, _ = fmt.Fprintf(w, "\n%s\n", i18n.T("Options:"))
 	optionTable(w, []option{configOption()})

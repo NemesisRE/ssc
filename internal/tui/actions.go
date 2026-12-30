@@ -235,6 +235,42 @@ func (m *model) keysMenu() *menu {
 		width = max(width, draw.Width(l))
 	}
 	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
+	version := strings.TrimSpace(m.updates.build.Version)
+	if m.width >= twoColumns && m.height >= 30 {
+		logo := draw.LogoLines()
+		const logoWidth = 22
+		for i, row := range logo {
+			pad := strings.Repeat(" ", max(0, logoWidth-draw.Width(row)))
+			line := append([]draw.Piece(nil), row...)
+			switch i {
+			case 1:
+				line = append(line, draw.Piece{Text: pad + "   "}, draw.Piece{Text: "SSH Session Console", Style: draw.Strong})
+			case 2:
+				if version != "" {
+					line = append(line, draw.Piece{Text: pad + "   "}, draw.Piece{Text: version, Style: draw.Dim})
+				}
+			}
+			d.items = append(d.items, menuItem{heading: true, pieces: line})
+		}
+	} else {
+		icon := draw.LogoIconLines()
+		const iconWidth = 16
+		for i, row := range icon {
+			pad := strings.Repeat(" ", max(0, iconWidth-draw.Width(row)))
+			line := append([]draw.Piece(nil), row...)
+			switch i {
+			case 0:
+				line = append(line, draw.Piece{Text: pad + "  "}, draw.Piece{Text: "ssc", Style: draw.Strong})
+				if version != "" {
+					line = append(line, draw.Piece{Text: "  "}, draw.Piece{Text: version, Style: draw.Dim})
+				}
+			case 1:
+				line = append(line, draw.Piece{Text: pad + "  "}, draw.Piece{Text: "SSH Session Console", Style: draw.Dim})
+			}
+			d.items = append(d.items, menuItem{heading: true, pieces: line})
+		}
+	}
+	d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: ""}}})
 	for i := range max(len(left), len(right)) {
 		var l []draw.Piece
 		if i < len(left) {

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/logo.svg" alt="ssc – SSH Session Console" width="320">
+
 # SSH Session Console
 
 **Your SSH hosts in one shared list, for your team or all your computers, used with plain `ssh`.**

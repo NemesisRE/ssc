@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" width="800" height="320">
+  <title>ssc – Proxy</title>
+  <style>.f-bg{fill:#fafafa}.f-panel{fill:#f0f0f2}.f-raised{fill:#e5e5e6}.f-A{fill:#4078f2}.f-F{fill:#383a42}.f-L{fill:#a0a1a7}.f-J{fill:#c18401}.f-H{fill:#50a14f}.f-B{fill:#e45649}.f-M{fill:#696c77}.s-bg{stroke:#fafafa}.s-panel{stroke:#f0f0f2}.s-raised{stroke:#e5e5e6}.s-A{stroke:#4078f2}.s-F{stroke:#383a42}.s-L{stroke:#a0a1a7}.s-J{stroke:#c18401}.s-H{stroke:#50a14f}.s-B{stroke:#e45649}.s-M{stroke:#696c77}@media (prefers-color-scheme: dark){.f-bg{fill:#282c34}.f-panel{fill:#21252b}.f-raised{fill:#323844}.f-A{fill:#61afef}.f-F{fill:#e6e6e6}.f-L{fill:#4f5666}.f-J{fill:#e5c07b}.f-H{fill:#98c379}.f-B{fill:#e9868f}.f-M{fill:#9da5b4}.s-bg{stroke:#282c34}.s-panel{stroke:#21252b}.s-raised{stroke:#323844}.s-A{stroke:#61afef}.s-F{stroke:#e6e6e6}.s-L{stroke:#4f5666}.s-J{stroke:#e5c07b}.s-H{stroke:#98c379}.s-B{stroke:#e9868f}.s-M{stroke:#9da5b4}}</style>
+  <path d="M 284.0,48.0 L 189.8,48.0 Q 164.0,48.0 164.0,73.8 L 164.0,90.2 Q 164.0,116.0 189.8,116.0 L 258.2,116.0 Q 284.0,116.0 284.0,141.8 L 284.0,158.2 Q 284.0,184.0 258.2,184.0 L 164.0,184.0" fill="none" class="s-F" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 460.0,48.0 L 365.8,48.0 Q 340.0,48.0 340.0,73.8 L 340.0,90.2 Q 340.0,116.0 365.8,116.0 L 434.2,116.0 Q 460.0,116.0 460.0,141.8 L 460.0,158.2 Q 460.0,184.0 434.2,184.0 L 340.0,184.0" fill="none" class="s-F" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 636.0,48.0 L 541.8,48.0 Q 516.0,48.0 516.0,73.8 L 516.0,158.2 Q 516.0,184.0 541.8,184.0 L 636.0,184.0" fill="none" class="s-F" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="200.0" y1="248.0" x2="346.0" y2="248.0" class="s-L" stroke-width="14" stroke-linecap="round"/>
+  <line x1="454.0" y1="248.0" x2="600.0" y2="248.0" class="s-L" stroke-width="14" stroke-linecap="round"/>
+  <rect x="151.0" y="222.0" width="52.0" height="52.0" rx="12" class="f-A"/>
+  <path d="M 383.0,220.0 L 417.0,248.0 L 383.0,276.0" fill="none" class="s-J" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="597.0" y="222.0" width="52.0" height="52.0" rx="12" class="f-H"/>
+</svg>
