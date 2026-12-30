@@ -76,4 +76,50 @@ func TestVPNStep(t *testing.T) {
 	if r3.Steps[1].State != Unclear || r3.Current() != 2 {
 		t.Fatalf("expected Unclear and continue, got %+v cur=%d", r3.Steps[1], r3.Current())
 	}
+
+	// Direct disconnected VPN omits "via" from advice.
+	r4 := New(Way{
+		Host:     "web01.example.com",
+		Settings: settings,
+		VPN: &VPN{
+			Name:    "corp",
+			Defined: true,
+			Check:   func(context.Context) vpn.Result { return vpn.Result{State: vpn.Down} },
+		},
+		Checker: reach.Checker{},
+	})
+	follow(t, r4)
+	if r4.Steps[1].State != Warn || strings.Contains(r4.Steps[1].Advice, "via") {
+		t.Fatalf("unexpected direct VPN warning: %+v", r4.Steps[1])
+	}
+	if cur := r4.Current(); cur != -1 {
+		t.Fatalf("expected Current() == -1 after Warn, got %d", cur)
+	}
+
+	// Connected VPN with empty Via and an already open jump host marks jump Good.
+	r5 := New(Way{
+		Host:     "web01.example.com",
+		Settings: settings,
+		VPN: &VPN{
+			Name:    "corp",
+			Defined: true,
+			Check:   func(context.Context) vpn.Result { return vpn.Result{State: vpn.Up} },
+		},
+		Jump: &Jump{
+			Name:     "gate",
+			Settings: sshconfig.Settings{HostName: "192.0.2.1", Port: "22"},
+			Shared:   true,
+			Open:     true,
+		},
+		Checker: reach.Checker{},
+	})
+	r5.Next(t.Context()) // config
+	r5.Next(t.Context()) // vpn
+	if r5.Steps[1].State != Good || strings.Contains(r5.Steps[1].Text, "(") {
+		t.Fatalf("unexpected connected VPN text with empty Via: %+v", r5.Steps[1])
+	}
+	r5.Next(t.Context()) // jump
+	if r5.Steps[2].State != Good || !strings.Contains(r5.Steps[2].Text, "gate") {
+		t.Fatalf("expected open jump host Good, got %+v", r5.Steps[2])
+	}
 }

@@ -1,6 +1,7 @@
 package hostlist
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -186,5 +187,164 @@ hosts:
 	}
 	if l3, err := Parse(clean); err != nil || len(l3.VPNs) != 1 {
 		t.Fatalf("expected 1 VPN after delete, got %+v, err=%v", l3, err)
+	}
+}
+
+func TestVPNTitleDiffSameChecksAndErrors(t *testing.T) {
+	corp := VPN{Name: "corp", Subnets: []string{"192.0.2.0/24"}}
+	corpEdited := VPN{Name: "corp", Subnets: []string{"192.0.2.0/24"}, DNS: "intranet.example.com"}
+
+	if got := (VPNChange{New: &corp}).Title(); got != "Add VPN corp" {
+		t.Fatalf("add title = %q", got)
+	}
+	if got := (VPNChange{Old: &corp, New: &corpEdited}).Title(); got != "Change VPN corp" {
+		t.Fatalf("change title = %q", got)
+	}
+	if got := (VPNChange{Old: &corp}).Title(); got != "Remove VPN corp" {
+		t.Fatalf("remove title = %q", got)
+	}
+	if diff := (VPNChange{New: &corp}).Diff(); len(diff.VPNs) != 1 || !strings.HasPrefix(diff.VPNs[0], "+ corp:") {
+		t.Fatalf("add diff = %+v", diff.VPNs)
+	}
+	if diff := (VPNChange{Old: &corp, New: &corpEdited}).Diff(); len(diff.VPNs) != 1 || !strings.HasPrefix(diff.VPNs[0], "~ corp:") {
+		t.Fatalf("change diff = %+v", diff.VPNs)
+	}
+	if diff := (VPNChange{Old: &corp}).Diff(); len(diff.VPNs) != 1 || !strings.HasPrefix(diff.VPNs[0], "- corp:") {
+		t.Fatalf("remove diff = %+v", diff.VPNs)
+	}
+
+	// sameChecks covers mismatches, masked/reordered CIDRs, and invalid CIDR fallback.
+	if (VPN{Name: "a", DNS: "x.example.com"}).sameChecks(VPN{Name: "a", DNS: "y.example.com"}) {
+		t.Fatal("different DNS must not match")
+	}
+	if (VPN{Name: "a", Subnets: []string{"192.0.2.0/24", "198.51.100.0/24"}}).sameChecks(VPN{Name: "a", Subnets: []string{"192.0.2.0/24"}}) {
+		t.Fatal("different subnet counts must not match")
+	}
+	if !(VPN{Name: "a", Subnets: []string{"198.51.100.7/24", "192.0.2.5/24"}}).sameChecks(VPN{Name: "a", Subnets: []string{"192.0.2.0/24", "198.51.100.0/24"}}) {
+		t.Fatal("equivalent masked CIDRs in different order must match")
+	}
+	if !(VPN{Name: "a", Subnets: []string{"BAD"}}).sameChecks(VPN{Name: "a", Subnets: []string{"bad"}}) {
+		t.Fatal("case-insensitive invalid CIDR fallback must match")
+	}
+
+	// VPNChange.Apply error paths and same-name edits while referenced.
+	if _, err := (VPNChange{New: &corp}).Apply([]byte("version: 1\nvpns: [\n")); err == nil {
+		t.Fatal("expected parse error")
+	}
+	initial := []byte(`version: 1
+vpns:
+  - name: corp
+    subnets: [192.0.2.0/24]
+jump_hosts:
+  - name: gate
+    address: 192.0.2.1
+    vpn: corp
+hosts:
+  - name: web01.example.com
+    vpn: corp
+`)
+	if _, err := (VPNChange{Old: &corpEdited, New: &corp}).Apply(initial); err == nil || !strings.Contains(err.Error(), "Somebody else") {
+		t.Fatalf("expected stale change error, got %v", err)
+	}
+	// Editing checks without renaming keeps both jump host and host untouched.
+	edited, err := (VPNChange{Old: &corp, New: &corpEdited}).Apply(initial)
+	if err != nil {
+		t.Fatalf("same-name edit failed: %v", err)
+	}
+	if l, err := Parse(edited); err != nil || l.VPNs[0].DNS != "intranet.example.com" {
+		t.Fatalf("unexpected edited list: %+v, %v", l, err)
+	}
+	// Deleting a VPN referenced only by a host is refused.
+	hostOnly := []byte(`version: 1
+vpns:
+  - name: corp
+    subnets: [192.0.2.0/24]
+hosts:
+  - name: web01.example.com
+    vpn: corp
+`)
+	if _, err := (VPNChange{Old: &corp}).Apply(hostOnly); err == nil || !strings.Contains(err.Error(), "web01.example.com still needs") {
+		t.Fatalf("expected host reference refusal, got %v", err)
+	}
+
+	// Change.Diff includes attached VPN, and Additions deduplicates existing VPNs.
+	h := Host{Name: "db01.example.com", VPN: "home"}
+	home := VPN{Name: "home", Probe: "198.51.100.1:22"}
+	if diff := (Change{New: &h, VPN: &home}).Diff(); len(diff.VPNs) != 1 || !strings.HasPrefix(diff.VPNs[0], "+ home:") {
+		t.Fatalf("Change.Diff missing VPN: %+v", diff.VPNs)
+	}
+	added, err := (Additions{VPNs: []VPN{corp, home}}).Apply(hostOnly)
+	if err != nil {
+		t.Fatalf("Additions.Apply failed: %v", err)
+	}
+	if l, err := Parse(added); err != nil || len(l.VPNs) != 2 || l.VPNs[1].Name != "home" {
+		t.Fatalf("expected deduplicated corp + added home, got %+v, %v", l, err)
+	}
+
+	// Combine with identical VPN checks produces no conflict note.
+	sameA := Named{Name: "a", List: List{Version: 1, VPNs: []VPN{corp}}}
+	sameB := Named{Name: "b", List: List{Version: 1, VPNs: []VPN{corp}}}
+	if c := Combine([]Named{sameA, sameB}, func(string) bool { return false }); len(c.Notes) != 0 || len(c.VPNs) != 1 {
+		t.Fatalf("identical VPNs should not emit notes: %+v", c)
+	}
+}
+
+func TestVPNRepositoryBorrowAndFollow(t *testing.T) {
+	if !looksLikeList([]byte("version: 1\nvpns:\n  - name: corp\n    subnets: [192.0.2.0/24]\n")) {
+		t.Fatal("vpns-only file should look like a list")
+	}
+	address, _ := repo(t, map[string]string{
+		"vpns.yaml":  "version: 1\nvpns:\n  - {name: corp, subnets: [192.0.2.0/24]}\n  - {name: dup, subnets: [192.0.2.0/24]}\n",
+		"vpns2.yaml": "version: 1\nvpns:\n  - {name: dup, subnets: [198.51.100.0/24]}\n",
+		"infra.yaml": "version: 1\njump_hosts:\n  - {name: gate, address: gate.example.com, vpn: corp}\n",
+		"app.yaml":   "version: 1\nhosts:\n  - {name: web01.example.com, jump: gate}\n  - {name: db01.example.com, vpn: dup}\n",
+	})
+	state := t.TempDir()
+	src := func(name string) Source {
+		return Source{Name: name, Git: address, Path: name + ".yaml", Dir: filepath.Join(state, name)}
+	}
+	appSrc := src("app")
+	if err := appSrc.Fetch(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	appList, err := appSrc.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !appList.HasVPN("corp") {
+		t.Fatalf("expected app list to see nearby VPN corp: %+v", appList)
+	}
+	if appList.HasVPN("dup") {
+		t.Fatalf("ambiguous VPN dup must not pass HasVPN: %+v", appList)
+	}
+	if len(appList.BorrowedVPNs) != 2 {
+		t.Fatalf("expected corp (via borrowed gate) and dup (direct) borrowed, got %+v", appList.BorrowedVPNs)
+	}
+	followed := (List{Version: 1}).Follow(appList)
+	if !followed.HasVPN("corp") || len(followed.BorrowedVPNs) != 2 {
+		t.Fatalf("Follow did not preserve VPN borrowing: %+v", followed)
+	}
+	files, _, err := appSrc.Files(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(List{Version: 1}).Near(files).HasVPN("corp") {
+		t.Fatal("Near should expose corp VPN")
+	}
+
+	// Combine uses the accepted vpns.yaml definition when available and notes ambiguous dup.
+	vpnsAccepted := Named{
+		Name: "vpns", Git: address, Path: "vpns.yaml",
+		List: List{Version: 1, VPNs: []VPN{{Name: "corp", DNS: "updated.example.com"}}},
+	}
+	combined := Combine([]Named{
+		vpnsAccepted,
+		{Name: "app", Git: address, Path: "app.yaml", List: appList},
+	}, func(string) bool { return false })
+	if len(combined.VPNs) != 1 || combined.VPNs[0].DNS != "updated.example.com" {
+		t.Fatalf("expected accepted vpns.yaml override, got %+v", combined.VPNs)
+	}
+	if !slices.ContainsFunc(combined.Notes, func(n string) bool { return strings.Contains(n, "dup") }) {
+		t.Fatalf("expected conflict note for ambiguous dup VPN, got %v", combined.Notes)
 	}
 }

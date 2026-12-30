@@ -87,4 +87,14 @@ Host direct
 	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "-G", "web01"}, cat, down); got != "" {
 		t.Fatalf("expected no warning for special flag -G, got %q", got)
 	}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, vpn.Catalog{}, down); got != "" {
+		t.Fatalf("expected no warning for empty catalog, got %q", got)
+	}
+	if got := CheckVPN(t.Context(), filepath.Join(t.TempDir(), "missing-ssh"), []string{"-F", cfg, "direct"}, cat, down); got != "" {
+		t.Fatalf("expected no warning when ssh cannot run, got %q", got)
+	}
+	undef := vpn.Catalog{HostVPNs: map[string]string{"direct": "missing"}}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, undef, down); got != "" {
+		t.Fatalf("expected no warning for undefined VPN, got %q", got)
+	}
 }
