@@ -4,7 +4,9 @@ package e2e
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -17,6 +19,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/NemesisRE/ssc/internal/control"
+	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/sshtest"
 )
@@ -72,7 +75,9 @@ Host *
 	if err := login.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = login.Process.Kill(); _ = login.Wait() })
+	ended := make(chan error, 1)
+	go func() { ended <- login.Wait() }()
+	t.Cleanup(func() { _ = login.Process.Kill() })
 	var share []string
 	for range 100 {
 		if share = m.Share(ctx, options); share != nil {
@@ -209,12 +214,75 @@ Host *
 		two.exits()
 	})
 
+	// What ssh starts as its ProxyCommand. ssh kills it at the end of a session, so only here
+	// it can end by itself.
+	name, err := hold.Name(m.Dir, loginID(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := func(args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, m.Self, append([]string{control.ProxyCommand, name}, args...)...)
+		in, err := cmd.StdinPipe() // stays open, as with ssh
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = in.Close() }()
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	service, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		if conn, err := service.Accept(); err == nil {
+			_, _ = conn.Write([]byte("hello from the service"))
+			_ = conn.Close()
+		}
+	}()
+	host, number, _ := net.SplitHostPort(service.Addr().String())
+	if out, err := proxy(host, number); err != nil || out != "hello from the service" {
+		t.Errorf("got %q, %v", out, err)
+	}
+	_ = service.Close()
+	if out, err := proxy(host, number); err == nil || !strings.HasPrefix(out, "ssc: ") || !strings.Contains(out, "refused") {
+		t.Errorf("a closed port: %q, %v", out, err)
+	}
+
 	if err := m.CloseBastion(ctx, gate); err != nil {
 		t.Error(err)
 	}
 	if o := m.Share(ctx, options); o != nil {
 		t.Error("the login has ended")
 	}
+	if out, err := proxy(); err == nil || !strings.HasPrefix(out, "ssc: ") {
+		t.Errorf("a session without a login: %q, %v", out, err)
+	}
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("the process with the login ended with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the process with the login is still there")
+	}
+	if files, _ := filepath.Glob(filepath.Join(m.Dir, "*")); len(files) > 0 {
+		t.Errorf("left over: %q", files)
+	}
+}
+
+// loginID returns under which name the login is held: that of its only file.
+func loginID(t *testing.T, m *control.Manager) []byte {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(m.Dir, "login-*"))
+	if len(files) != 1 {
+		t.Fatalf("the files of the login: %q", files)
+	}
+	out, err := hex.DecodeString(strings.TrimPrefix(filepath.Base(files[0]), "login-"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func (s *terminal) resize(width, height int) {

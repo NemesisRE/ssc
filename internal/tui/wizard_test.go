@@ -406,3 +406,34 @@ func TestOnlySnippets(t *testing.T) {
 		t.Errorf("status %q", m.status)
 	}
 }
+
+// Whoever takes the wrong way, to use or to create a list, can change it where that shows.
+func TestWizardChangesTheWay(t *testing.T) {
+	m, _ := wizardModel(t)
+	file := filepath.Join(t.TempDir(), "ops.yaml")
+	typed(m, "g", "n", "enter", "down", "down", "enter", file, "enter")
+	wantTitle(t, m, "There is no list yet")
+	pickItem(t, m, "Create it")
+	wantTitle(t, m, "Which hosts?")
+	typed(m, "esc", "esc", "esc", "esc", "esc")
+	if _, err := os.Stat(file); err == nil {
+		t.Error("nobody has agreed to a new file")
+	}
+
+	if err := os.WriteFile(file, []byte("version: 1\nhosts: [{name: new.example.com}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "g", "n", "down", "enter", "down", "down", "enter", file, "enter")
+	wantTitle(t, m, "There is a list already")
+	pickItem(t, m, "Use it")
+	wantTitle(t, m, "Use the list ops?")
+	typed(m, "esc", "esc", "esc", "esc", "esc")
+
+	repository := listRepository(t, t.TempDir(), map[string]string{"README.md": "nothing yet"})
+	typed(m, "g", "n", "enter", "enter", repository, "enter")
+	wantTitle(t, m, "The repository has no lists yet")
+	pickItem(t, m, "Create a list in it")
+	if s := screen(m); strings.Contains(s, "has no lists yet") || m.menu == nil && m.form == nil {
+		t.Errorf("status %q, screen:\n%s", m.status, s)
+	}
+}

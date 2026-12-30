@@ -13,6 +13,9 @@ exec ssc list -h
 stdout 'für Skripte ausgeben'
 env SSC_LANG=en
 
+exec ssc version
+stdout '^ssc v0\.0\.0-test\r?$'
+
 # Nothing is ignored silently.
 ! exec ssc check --nonsense
 stderr 'nonsense'
@@ -20,6 +23,8 @@ stderr 'nonsense'
 stderr 'unexpected argument "more"'
 ! exec ssc help nonsense
 stderr 'unknown command "nonsense"'
+! exec ssc check -F
+stderr 'the option -F needs a value'
 
 # -F also works behind the command.
 env XDG_DATA_HOME=$WORK/data
@@ -45,6 +50,10 @@ exec ssc completion powershell
 stdout 'Register-ArgumentCompleter'
 exec ssc completion nushell
 stdout 'export extern ssc'
+exec ssc completion nu
+stdout 'export extern ssc'
+exec ssc completion pwsh
+stdout 'Register-ArgumentCompleter'
 exec ssc completion carapace
 stdout 'CarapaceBin\(\[ssh\]\)'
 exec ssc completion lig
@@ -60,6 +69,13 @@ stdout '^web01\thost$'
 stdout '^web01\.example\.com\talias of web01$'
 exec ssc internal-complete +me@ -F config ssh
 stdout '^me@web01\t'
+exec ssc internal-complete +we ssh -F config
+stdout '^web01\thost$'
+exec ssc internal-complete +- -F config ssh
+stdout '^-J\tconnect through a jump host$'
+! stdout 'web01'
+exec ssc internal-complete +- -F config ssh web01 --
+! stdout '^-J'
 exec ssc internal-complete + -F missing ssh
 ! stdout .
 ! stderr .
