@@ -50,6 +50,23 @@ func TestContrast(t *testing.T) {
 	}
 }
 
+func TestContrastOfChanges(t *testing.T) {
+	for _, s := range Schemes() {
+		added, addedPart := s.Added()
+		removed, removedPart := s.Removed()
+		for _, c := range append([]string{s.Foreground, s.Bright, s.Muted, s.Accent, s.Good, s.Bad}, s.Palette[:]...) {
+			if got := contrast(t, c, added); got < 3 {
+				t.Errorf("%s: %s in a new line has the contrast %.2f", s.ID, c, got)
+			}
+		}
+		for _, on := range [][2]string{{s.Foreground, removed}, {s.Bad, removed}, {s.Bright, addedPart}, {s.Bright, removedPart}} {
+			if got := contrast(t, on[0], on[1]); got < 3 {
+				t.Errorf("%s: %s on %s has the contrast %.2f", s.ID, on[0], on[1], got)
+			}
+		}
+	}
+}
+
 // An example in an empty field must be readable, but must not look like a value.
 func TestFaint(t *testing.T) {
 	for _, s := range Schemes() {

@@ -87,7 +87,7 @@ func TestFromNothing(t *testing.T) {
 	term.send("B")
 	term.sees("Backups, from before each change", filepath.FromSlash("config.d/00-ssc-hosts.conf"))
 	term.send(enter)
-	term.sees("Restore the state from before", "-   User admin")
+	term.sees("Restore the state from before", "│  User admin")
 	term.send("\x1b[B" + enter)
 	term.sees("Restored: " + filepath.FromSlash("config.d/00-ssc-hosts.conf"))
 	says("web01", "proxyjump gate")

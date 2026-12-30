@@ -3,6 +3,7 @@ package edit
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,14 @@ func TestDiff(t *testing.T) {
 		if got := show(c[0], c[1]); got != c[2] {
 			t.Errorf("%q to %q: got %q, want %q", c[0], c[1], got, c[2])
 		}
+	}
+}
+
+func TestLineNumbers(t *testing.T) {
+	c := FileChange{before: []byte("1\n2\n3\n4\nold\n6\n"), after: []byte("1\n2\n3\n4\nnew\nmore\n6\n")}
+	want := []DiffLine{{}, {' ', "3", 3, 3}, {' ', "4", 4, 4}, {'-', "old", 5, 0}, {'+', "new", 0, 5}, {'+', "more", 0, 6}, {' ', "6", 6, 7}}
+	if got := c.Diff(); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

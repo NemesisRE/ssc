@@ -136,8 +136,9 @@ func (e Editor) Restore(ctx context.Context, files []BackupFile) (*Plan, error) 
 // DiffLine is a line that a change adds ('+'), removes ('-') or keeps (' ').
 // Op 0 stands for lines that are left out.
 type DiffLine struct {
-	Op   byte
-	Text string
+	Op       byte
+	Text     string
+	Old, New int // the number of the line before and after, 0 where it does not exist
 }
 
 // diffContext is how many lines around a difference help to find the place.
@@ -145,7 +146,7 @@ const diffContext = 2
 
 // Diff compares the file before and after the change.
 func (c FileChange) Diff() []DiffLine {
-	all := diff(splitLines(c.before), splitLines(c.after))
+	all := Compare(splitLines(c.before), splitLines(c.after))
 	near := make([]bool, len(all))
 	for i, l := range all {
 		if l.Op != ' ' {
@@ -178,14 +179,32 @@ func splitLines(data []byte) []string {
 // first and the last difference counts as changed.
 const maxDiff = 4_000_000
 
-func diff(a, b []string) []DiffLine {
+// Compare finds what a change from a to b adds, removes and keeps. In between two lines that
+// stay, those that go away come first.
+func Compare(a, b []string) []DiffLine {
+	out := compare(a, b)
+	before, after := 0, 0
+	for i := range out {
+		if out[i].Op != '+' {
+			before++
+			out[i].Old = before
+		}
+		if out[i].Op != '-' {
+			after++
+			out[i].New = after
+		}
+	}
+	return out
+}
+
+func compare(a, b []string) []DiffLine {
 	var head, tail []DiffLine
 	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
-		head = append(head, DiffLine{' ', a[0]})
+		head = append(head, DiffLine{Op: ' ', Text: a[0]})
 		a, b = a[1:], b[1:]
 	}
 	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
-		tail = append(tail, DiffLine{' ', a[len(a)-1]})
+		tail = append(tail, DiffLine{Op: ' ', Text: a[len(a)-1]})
 		a, b = a[:len(a)-1], b[:len(b)-1]
 	}
 	slices.Reverse(tail)
@@ -209,23 +228,23 @@ func diff(a, b []string) []DiffLine {
 		for i < len(a) && j < len(b) {
 			switch {
 			case a[i] == b[j]:
-				out = append(out, DiffLine{' ', a[i]})
+				out = append(out, DiffLine{Op: ' ', Text: a[i]})
 				i, j = i+1, j+1
 			case same[i+1][j] >= same[i][j+1]:
-				out = append(out, DiffLine{'-', a[i]})
+				out = append(out, DiffLine{Op: '-', Text: a[i]})
 				i++
 			default:
-				out = append(out, DiffLine{'+', b[j]})
+				out = append(out, DiffLine{Op: '+', Text: b[j]})
 				j++
 			}
 		}
 		a, b = a[i:], b[j:]
 	}
 	for _, l := range a {
-		out = append(out, DiffLine{'-', l})
+		out = append(out, DiffLine{Op: '-', Text: l})
 	}
 	for _, l := range b {
-		out = append(out, DiffLine{'+', l})
+		out = append(out, DiffLine{Op: '+', Text: l})
 	}
 	return append(out, tail...)
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -19,8 +20,8 @@ func TestRestoreBackup(t *testing.T) {
 		t.Fatalf("not deleted: %q", m.status)
 	}
 	typed(m, "B", "enter")
-	if got := screen(m); !strings.Contains(got, "+   ") && !strings.Contains(got, "+ Host") {
-		t.Errorf("no difference:\n%s", got)
+	if got := screen(m); !regexp.MustCompile(` ⋮ +\d+ │Host `).MatchString(got) {
+		t.Errorf("no number for the line that comes back:\n%s", got)
 	}
 	if typed(m, "enter"); m.menu == nil || m.menu.dialog {
 		t.Fatal("Enter has to go back to the list")

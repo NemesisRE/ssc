@@ -546,6 +546,19 @@ func (l List) ways() []Borrowed {
 	return append(out, l.Borrowed...)
 }
 
+const changesTo = " → "
+
+// Values splits what Diff says about a changed entry, without its sign, into the entry
+// before and after.
+func Values(change string) (old, now string, ok bool) {
+	name, values, named := strings.Cut(change, ": ")
+	parts := strings.Split(values, changesTo)
+	if !named || len(parts) != 2 {
+		return "", "", false
+	}
+	return name + ": " + parts[0], name + ": " + parts[1], true
+}
+
 func diff[T any](old, now []T, name, describe func(T) string) []string {
 	var out []string
 	line := func(sign string, x T) {
@@ -573,7 +586,7 @@ func diff[T any](old, now []T, name, describe func(T) string) []string {
 		case i < 0:
 			line("+", x)
 		case describe(old[i]) != describe(x):
-			out = append(out, fmt.Sprintf("~ %s: %s → %s", name(x), cmp.Or(describe(old[i]), "-"), cmp.Or(describe(x), "-")))
+			out = append(out, fmt.Sprintf("~ %s: %s"+changesTo+"%s", name(x), cmp.Or(describe(old[i]), "-"), cmp.Or(describe(x), "-")))
 		}
 	}
 	for _, x := range old {

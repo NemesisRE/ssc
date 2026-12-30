@@ -116,10 +116,6 @@ func Preview(p *edit.Plan, plain lipgloss.Style, width int) [][]Piece {
 	return out
 }
 
-func plainLine(text string, look lipgloss.Style) []Piece {
-	return []Piece{{Text: sshconfig.Clean(strings.ReplaceAll(text, "\t", ConfigIndent)), Style: look}}
-}
-
 // valueParts colours one word. A list can go on in the next line after a comma.
 func valueParts(w string, plain lipgloss.Style) []part {
 	if strings.HasPrefix(w, `"`) || strings.HasPrefix(w, "~") || strings.Contains(w, "/") {

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -94,22 +93,9 @@ func (m *model) askRestore(at string, files []edit.BackupFile, back *menu) tea.C
 		if c.Removes() {
 			d.items = append(d.items, menuItem{heading: true, label: i18n.T("This file goes away, it did not exist yet.")})
 		}
-		for _, l := range lines {
-			d.items = append(d.items, menuItem{heading: true, pieces: diffPieces(l)})
+		for _, l := range draw.Diff(lines) {
+			d.items = append(d.items, menuItem{heading: true, pieces: l})
 		}
 	}
 	return nil
-}
-
-func diffPieces(l edit.DiffLine) []draw.Piece {
-	mark := draw.Piece{Text: "  "}
-	switch l.Op {
-	case 0:
-		return []draw.Piece{{Text: "  …", Style: draw.Dim}}
-	case '+':
-		mark = draw.Piece{Text: "+ ", Style: draw.Good}
-	case '-':
-		mark = draw.Piece{Text: "- ", Style: draw.Bad}
-	}
-	return slices.Insert(draw.Config(l.Text), 0, mark)
 }
