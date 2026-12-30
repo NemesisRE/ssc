@@ -23,6 +23,7 @@ type menu struct {
 	scroll int  // lines below the last choice, such as a long preview
 	stay   bool // keep the menu open after a choice
 	reopen func() *menu
+	resize func() *menu   // rebuilds the menu when the window size changes
 	cancel func() tea.Cmd // instead of only closing it
 	back   *menu          // where it was opened, Esc leads there
 	open   func() tea.Cmd // it stands for a form, which Esc opens again
@@ -370,6 +371,33 @@ const (
 	menuRows  = 12
 )
 
+// menuRoom returns how many item rows fit inside d without scrolling, given the
+// number of footer lines below the items.
+func (m *model) menuRoom(d *menu, foot int) int {
+	centered := d.dialog || d.info || d.wizard
+	list := !centered && d.at == nil
+	top := m.layout().head
+	if centered {
+		top = 0
+	}
+	room := m.height - top - 4 // the frame, the title and the last line
+	if list {
+		// The line for the filter comes and goes, and must not change the size.
+		room = min(m.height-7, max(menuRows, m.height/2-5)+1) // one for the note
+	}
+	return room - foot
+}
+
+// menuSpace returns the inner width of d and how many item rows fit without
+// scrolling, using the same sizing logic as menuBox.
+func (m *model) menuSpace(d *menu) (width, room int) {
+	prev := m.menu
+	m.menu = d
+	b := m.menuBox(d)
+	m.menu = prev
+	return b.width, m.menuRoom(d, len(b.foot))
+}
+
 // box works out the place of a menu and how many items fit.
 func (m *model) menuBox(d *menu) menuBox {
 	b := menuBox{width: ansi.StringWidth(d.title)}
@@ -409,12 +437,7 @@ func (m *model) menuBox(d *menu) menuBox {
 	if centered {
 		top = 0
 	}
-	room := m.height - top - 4 // the frame, the title and the last line
-	if list {
-		// The line for the filter comes and goes, and must not change the size.
-		room = min(m.height-7, max(menuRows, m.height/2-5)+1) // one for the note
-	}
-	room -= len(b.foot)
+	room := m.menuRoom(d, len(b.foot))
 	b.rows = len(d.items)
 	if b.rows > room || list {
 		b.rows, b.note = room-1, 1

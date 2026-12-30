@@ -245,19 +245,16 @@ func (m *model) keysMenu() *menu {
 		}
 		keys = append(keys, menuItem{heading: true, pieces: l})
 	}
-	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
+	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true, resize: m.keysMenu}
 	fits := func(header []menuItem) bool {
 		cand := *d
 		cand.items = slices.Concat(header, keys)
-		prev := m.menu
-		m.menu = &cand
-		b := m.menuBox(&cand)
-		m.menu = prev
-		if b.note > 0 {
+		w, room := m.menuSpace(&cand)
+		if len(cand.items) > room {
 			return false
 		}
 		for _, it := range header {
-			if draw.Width(it.pieces) > b.width {
+			if draw.Width(it.pieces) > w {
 				return false
 			}
 		}

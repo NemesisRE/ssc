@@ -289,6 +289,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.menu != nil && m.menu.resize != nil {
+			next := m.menu.resize()
+			next.back, next.at, next.scroll = m.menu.back, m.menu.at, m.menu.scroll
+			m.menu = next
+		}
 		m.clamp()
 	case surveyMsg:
 		return m, m.loaded(msg)

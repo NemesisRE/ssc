@@ -750,6 +750,40 @@ func TestKeysMenuLogo(t *testing.T) {
 			}
 		}
 	}
+
+	// Resizing while the popover is open re-selects the logo live.
+	steps := []struct {
+		w, h      int
+		wantBig   bool
+		wantSmall bool
+		wantNote  int
+	}{
+		{120, 50, true, false, 0},
+		{120, 40, false, true, 0},
+		{120, 34, false, false, 0},
+		{80, 24, false, false, 1},
+		{120, 50, true, false, 0},
+	}
+	for _, lang := range []string{"en", "de"} {
+		m, _ := realConfig(t, mainText, workText)
+		i18n.SetLanguage(lang)
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: 50})
+		typed(m, "?")
+		for _, st := range steps {
+			m.Update(tea.WindowSizeMsg{Width: st.w, Height: st.h})
+			if m.menu == nil {
+				t.Fatalf("%s resize %dx%d: keys menu closed", lang, st.w, st.h)
+			}
+			b := m.menuBox(m.menu)
+			s := screen(m)
+			hasBig := strings.Contains(s, bigMarker)
+			hasSmall := strings.Contains(s, smallMarker)
+			if hasBig != st.wantBig || hasSmall != st.wantSmall || b.note != st.wantNote {
+				t.Errorf("%s resize %dx%d: got big=%v small=%v note=%d, want big=%v small=%v note=%d",
+					lang, st.w, st.h, hasBig, hasSmall, b.note, st.wantBig, st.wantSmall, st.wantNote)
+			}
+		}
+	}
 }
 
 func TestRowMenuAndCommands(t *testing.T) {
