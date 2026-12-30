@@ -7,13 +7,10 @@
     ":semanticCommits"
   ],
   "labels": ["dependencies"],
-  "timezone": "Europe/Berlin",
-  "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "vulnerabilityAlerts": {
     "labels": ["security"],
-    "schedule": ["at any time"],
     "minimumReleaseAge": null
   },
   "packageRules": [
@@ -45,6 +42,15 @@
       "matchDepNames": ["go"],
       "matchDepTypes": ["golang"],
       "rangeStrategy": "bump"
+    },
+    {
+      "description": "Go fixes security holes in patch releases, but Renovate does not recognize them as security updates for the go line in go.mod. So they do not wait, and come in their own pull request.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": null,
+      "minimumReleaseAge": null
     },
     {
       "description": "Draws the interface. It comes with Bubble Tea, in the version that Bubble Tea is tested with.",
