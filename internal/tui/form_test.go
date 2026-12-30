@@ -244,6 +244,77 @@ func TestOtherForms(t *testing.T) {
 	}
 }
 
+// Entries that stand for more than one thing.
+func TestSharedEntries(t *testing.T) {
+	m, dir := realConfig(t, mainText, `Host gate
+  HostName 192.0.2.1
+  LocalForward 8080 localhost:80
+  RemoteForward 9090 localhost:90
+Host a.example.org b.example.org
+  User both
+Host *.example.org
+  Compression yes
+`)
+	file := func() string {
+		data, err := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	// Two machines have one entry: the names stay, the user is new for both.
+	m.selectHost("b.example.org")
+	typed(m, "e")
+	if m.form == nil {
+		t.Fatalf("status %q", m.status)
+	}
+	at := slices.IndexFunc(m.form.fields, func(f *input) bool { return f.label == "User" })
+	for range at - m.form.cursor {
+		typed(m, "tab")
+	}
+	typed(m, "ctrl+u", "new", "enter")
+	if m.form != nil || current(m) != "b.example.org" || !strings.Contains(file(), "Host a.example.org b.example.org\n  User new\n") {
+		t.Fatalf("status %q, selected %q\n%s\n%s", m.status, current(m), file(), screen(m))
+	}
+
+	// A host with two forwards: only the chosen one changes or goes.
+	typed(m, "3")
+	m.open.tunnels = map[string]bool{"gate": true}
+	if typed(m, "D"); m.menu != nil || !strings.Contains(m.status, "is running") {
+		t.Errorf("a tunnel that runs must not change, status %q", m.status)
+	}
+	m.open.tunnels = nil
+	typed(m, "e")
+	pickItem(t, m, "RemoteForward 9090 localhost:90")
+	if s := screen(m); m.form == nil || !strings.Contains(s, "Port on the target") {
+		t.Errorf("a remote forward opens its port over there:\n%s", s)
+	}
+	typed(m, "ctrl+u", "9091", "enter")
+	typed(m, "D")
+	pickItem(t, m, "LocalForward 8080 localhost:80")
+	pickItem(t, m, "Delete")
+	if !strings.HasPrefix(file(), "Host gate\n  HostName 192.0.2.1\n  RemoteForward 9091 localhost:90\nHost a") {
+		t.Errorf("status %q, file\n%s", m.status, file())
+	}
+
+	// A pattern.
+	typed(m, "4")
+	m.cursor[tabPatterns] = slices.IndexFunc(m.survey.Patterns, func(b sshconfig.Block) bool { return b.Patterns[0] == "*.example.org" })
+	typed(m, "e", "tab", "gate", "enter")
+	if !strings.Contains(file(), "Host *.example.org\n  Compression yes\n  ProxyJump gate\n") {
+		t.Errorf("status %q, file\n%s", m.status, file())
+	}
+	typed(m, "D", "enter")
+	if !strings.Contains(file(), "Host *.example.org") {
+		t.Error("deleted without a yes")
+	}
+	typed(m, "D")
+	pickItem(t, m, "Delete")
+	if strings.Contains(file(), "*.example.org") || !strings.Contains(file(), "User new") {
+		t.Errorf("status %q, file\n%s", m.status, file())
+	}
+}
+
 func TestSetupInTheInterface(t *testing.T) {
 	m, _ := realConfig(t, "", "")
 	if m.menu == nil || !strings.Contains(screen(m), "No SSH config found") {

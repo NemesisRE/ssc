@@ -157,7 +157,7 @@ func (e Editor) NewHost(ctx context.Context, v Entry, bastion bool) (*Plan, erro
 	}
 	names = append(names, v.aliases()...)
 	t := &text{lines: []string{"Host " + strings.Join(names, " ")}}
-	s, err := t.fill(span{0, 1}, v, nil)
+	s, err := e.fillHost(ctx, t, span{0, 1}, v, nil, names)
 	if err != nil {
 		return nil, err
 	}
@@ -196,6 +196,7 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 	all := Editor{Survey: &grown, Path: e.Path, Resolver: e.Resolver}
 	var short, full []sshconfig.Host
 	var blocks []*text
+	var standard []bool // the entry wants the standard port
 	p := &Plan{}
 	for _, v := range list {
 		v = v.trim()
@@ -211,11 +212,16 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 		}
 		grown.Hosts, grown.Settings = append(grown.Hosts, host), append(grown.Settings, sshconfig.Settings{HostName: v.Address})
 		t := &text{lines: []string{"Host " + strings.Join(host.Names(), " ")}}
-		if _, err := t.fill(span{0, 1}, v, nil); err != nil {
+		w := v
+		if w.Port == standardPort {
+			w.Port = "" // written below, if a pattern sets another one
+		}
+		if _, err := t.fill(span{0, 1}, w, nil); err != nil {
 			return nil, err
 		}
 		blocks, p.Names = append(blocks, t), append(p.Names, host.Names()...)
 		short, full = append(short, host), append(full, sshconfig.Host{Name: v.Address})
+		standard = append(standard, v.Port == standardPort)
 	}
 	join := func() string {
 		out := make([]string, len(blocks))
@@ -235,7 +241,12 @@ func (e Editor) NewHosts(ctx context.Context, list []Entry) (*Plan, error) {
 		if err := cmp.Or(got[i].Err, want[i].Err); err != nil {
 			return nil, err
 		}
-		t.copySettings(span{0, len(t.lines)}, got[i], want[i])
+		s := span{0, len(t.lines)}
+		if standard[i] && (got[i].Port != standardPort || want[i].Port != standardPort) {
+			s = t.set(s, "Port", standardPort)
+			got[i].Port, want[i].Port = standardPort, standardPort
+		}
+		t.copySettings(s, got[i], want[i])
 	}
 	return p, e.add(ctx, p, file, join())
 }
@@ -341,11 +352,12 @@ func (e Editor) EditHost(ctx context.Context, h sshconfig.Host, b sshconfig.Bloc
 	if v.Name == "" || v.Address == "" {
 		return nil, fail(i18n.T("Name and address must not be empty."))
 	}
-	if err := e.checkEntry(v, h.Names()); err != nil {
+	own := append(h.Names(), namesOf(b)...) // the block can name further machines
+	if err := e.checkEntry(v, own); err != nil {
 		return nil, err
 	}
 	aliases := v.aliases()
-	added := slices.DeleteFunc(slices.Clone(aliases), func(a string) bool { return containsFold(h.Names(), a) })
+	added := slices.DeleteFunc(slices.Clone(aliases), func(a string) bool { return containsFold(own, a) })
 	if len(added) > 0 && strings.Contains(v.Address, "%h") {
 		return nil, fail(i18n.T("An alias needs a fixed address, without %h."))
 	}
@@ -372,7 +384,7 @@ func (e Editor) EditHost(ctx context.Context, h sshconfig.Host, b sshconfig.Bloc
 		if !slices.Equal(patterns, b.Patterns) {
 			t.setPatterns(s.start, patterns)
 		}
-		s, err := t.fill(s, v, t.others(s, ownFields))
+		s, err := e.fillHost(ctx, t, s, v, t.others(s, ownFields), slices.DeleteFunc(slices.Clone(patterns), func(p string) bool { return !sshconfig.IsName(p) }))
 		if err != nil || len(added) == 0 {
 			return s, err
 		}
@@ -407,13 +419,37 @@ func (t *text) has(s span, key string) bool {
 	return slices.ContainsFunc(t.lines[s.start:s.end], func(l string) bool { k, _ := sshconfig.SplitLine(l); return strings.EqualFold(k, key) })
 }
 
+const standardPort = "22"
+
+// fillHost is fill for a host with these names. It writes the standard port only if the
+// names would get another one from a pattern.
+func (e Editor) fillHost(ctx context.Context, t *text, s span, v Entry, more, names []string) (span, error) {
+	if v.Port != standardPort || t.has(s, "Port") {
+		return t.fill(s, v, more)
+	}
+	v.Port = ""
+	s, err := t.fill(s, v, more)
+	if err != nil {
+		return s, err
+	}
+	r, done, err := e.Resolver.With(t.show(s), e.Path)
+	defer done()
+	if err != nil {
+		return s, err
+	}
+	hosts := make([]sshconfig.Host, len(names))
+	for i, n := range names {
+		hosts[i].Name = n
+	}
+	// An error of ssh comes up again when the change is checked.
+	if slices.ContainsFunc(r.ResolveAll(ctx, hosts), func(got sshconfig.Settings) bool { return got.Err == nil && got.Port != standardPort }) {
+		s = t.set(s, "Port", standardPort)
+	}
+	return s, nil
+}
+
 // fill sets the options of an entry. more are the further options so far.
 func (t *text) fill(s span, v Entry, more []string) (span, error) {
-	if v.Port == "22" {
-		if v.Port = ""; t.has(s, "Port") {
-			v.Port = "22"
-		}
-	}
 	for _, o := range [][2]string{{"HostName", v.Address}, {"ProxyJump", v.Jump}, {"User", v.User}, {"Port", v.Port}, {"IdentityFile", v.Key}} {
 		s = t.set(s, o[0], o[1])
 	}
