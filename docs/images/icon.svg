@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <title>ssc – Proxy</title>
-  <rect width="512" height="512" rx="96" fill="#282c34"/>
-  <line x1="144.0" y1="256.0" x2="188.0" y2="256.0" stroke="#4f5666" stroke-width="20" stroke-linecap="round"/>
-  <line x1="324.0" y1="256.0" x2="368.0" y2="256.0" stroke="#4f5666" stroke-width="20" stroke-linecap="round"/>
-  <rect x="52.0" y="208.0" width="96.0" height="96.0" rx="20" fill="#61afef"/>
-  <path d="M 222.0,176.0 L 290.0,256.0 L 222.0,336.0" fill="none" stroke="#e5c07b" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="364.0" y="208.0" width="96.0" height="96.0" rx="20" fill="#98c379"/>
-</svg>

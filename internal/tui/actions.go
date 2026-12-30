@@ -234,43 +234,7 @@ func (m *model) keysMenu() *menu {
 	for _, l := range left {
 		width = max(width, draw.Width(l))
 	}
-	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
-	version := strings.TrimSpace(m.updates.build.Version)
-	if m.width >= twoColumns && m.height >= 30 {
-		logo := draw.LogoLines()
-		const logoWidth = 22
-		for i, row := range logo {
-			pad := strings.Repeat(" ", max(0, logoWidth-draw.Width(row)))
-			line := append([]draw.Piece(nil), row...)
-			switch i {
-			case 1:
-				line = append(line, draw.Piece{Text: pad + "   "}, draw.Piece{Text: "SSH Session Console", Style: draw.Strong})
-			case 2:
-				if version != "" {
-					line = append(line, draw.Piece{Text: pad + "   "}, draw.Piece{Text: version, Style: draw.Dim})
-				}
-			}
-			d.items = append(d.items, menuItem{heading: true, pieces: line})
-		}
-	} else {
-		icon := draw.LogoIconLines()
-		const iconWidth = 16
-		for i, row := range icon {
-			pad := strings.Repeat(" ", max(0, iconWidth-draw.Width(row)))
-			line := append([]draw.Piece(nil), row...)
-			switch i {
-			case 0:
-				line = append(line, draw.Piece{Text: pad + "  "}, draw.Piece{Text: "ssc", Style: draw.Strong})
-				if version != "" {
-					line = append(line, draw.Piece{Text: "  "}, draw.Piece{Text: version, Style: draw.Dim})
-				}
-			case 1:
-				line = append(line, draw.Piece{Text: pad + "  "}, draw.Piece{Text: "SSH Session Console", Style: draw.Dim})
-			}
-			d.items = append(d.items, menuItem{heading: true, pieces: line})
-		}
-	}
-	d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: ""}}})
+	var keys []menuItem
 	for i := range max(len(left), len(right)) {
 		var l []draw.Piece
 		if i < len(left) {
@@ -279,7 +243,50 @@ func (m *model) keysMenu() *menu {
 		if i < len(right) {
 			l = append(append(l, draw.Piece{Text: strings.Repeat(" ", width-draw.Width(l)+4)}), right[i]...)
 		}
-		d.items = append(d.items, menuItem{heading: true, pieces: l})
+		keys = append(keys, menuItem{heading: true, pieces: l})
+	}
+	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
+	fits := func(header []menuItem) bool {
+		cand := *d
+		cand.items = slices.Concat(header, keys)
+		prev := m.menu
+		m.menu = &cand
+		b := m.menuBox(&cand)
+		m.menu = prev
+		if b.note > 0 {
+			return false
+		}
+		for _, it := range header {
+			if draw.Width(it.pieces) > b.width {
+				return false
+			}
+		}
+		return true
+	}
+	version := strings.TrimSpace(m.updates.build.Version)
+	bigSide := map[int][]draw.Piece{
+		1: {{Text: "SSH Session Console", Style: draw.Strong}},
+	}
+	if version != "" {
+		bigSide[2] = []draw.Piece{{Text: version, Style: draw.Dim}}
+	}
+	smallTop := []draw.Piece{{Text: "ssc", Style: draw.Strong}}
+	if version != "" {
+		smallTop = append(smallTop, draw.Piece{Text: "  "}, draw.Piece{Text: version, Style: draw.Dim})
+	}
+	smallSide := map[int][]draw.Piece{
+		0: smallTop,
+		1: {{Text: "SSH Session Console", Style: draw.Dim}},
+	}
+	big := logoHeader(draw.LogoLines(), "   ", bigSide)
+	small := logoHeader(draw.LogoIconLines(), "  ", smallSide)
+	switch {
+	case fits(big):
+		d.items = slices.Concat(big, keys)
+	case fits(small):
+		d.items = slices.Concat(small, keys)
+	default:
+		d.items = keys
 	}
 	d.other = func(name string) (tea.Cmd, bool) {
 		for _, a := range slices.Concat(here, every) {
@@ -293,6 +300,25 @@ func (m *model) keysMenu() *menu {
 		return nil, false
 	}
 	return d
+}
+
+// logoHeader joins pixel logo rows with optional text beside them, followed by a blank line.
+func logoHeader(art [][]draw.Piece, gap string, side map[int][]draw.Piece) []menuItem {
+	artWidth := 0
+	for _, row := range art {
+		artWidth = max(artWidth, draw.Width(row))
+	}
+	out := make([]menuItem, 0, len(art)+1)
+	for i, row := range art {
+		line := slices.Clone(row)
+		if text, ok := side[i]; ok {
+			pad := strings.Repeat(" ", max(0, artWidth-draw.Width(row)))
+			line = append(line, draw.Piece{Text: pad + gap})
+			line = append(line, text...)
+		}
+		out = append(out, menuItem{heading: true, pieces: line})
+	}
+	return append(out, menuItem{heading: true, pieces: []draw.Piece{{Text: ""}}})
 }
 
 // act runs an action as if its key had been pressed in the view.

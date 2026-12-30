@@ -686,6 +686,72 @@ func TestKeysMenu(t *testing.T) {
 	}
 }
 
+func TestKeysMenuLogo(t *testing.T) {
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	bigMarker, _, _ := strings.Cut(draw.LogoText(), "\n")
+	var smallBuf strings.Builder
+	for _, p := range draw.LogoIconLines()[0] {
+		smallBuf.WriteString(p.Text)
+	}
+	smallMarker := smallBuf.String()
+
+	sizes := []struct{ w, h int }{
+		{80, 24},
+		{120, 30},
+		{120, 34},
+		{120, 40},
+		{120, 50},
+		{200, 70},
+	}
+	for _, lang := range []string{"en", "de"} {
+		for _, sz := range sizes {
+			m, _ := realConfig(t, mainText, workText)
+			i18n.SetLanguage(lang)
+			m.Update(tea.WindowSizeMsg{Width: sz.w, Height: sz.h})
+			typed(m, "?")
+			if m.menu == nil {
+				t.Fatalf("%s %dx%d: keys menu did not open", lang, sz.w, sz.h)
+			}
+			b := m.menuBox(m.menu)
+			s := screen(m)
+			hasBig := strings.Contains(s, bigMarker)
+			hasSmall := strings.Contains(s, smallMarker)
+			if (hasBig || hasSmall) && b.note > 0 {
+				t.Errorf("%s %dx%d: logo causes scrolling (note=%d):\n%s", lang, sz.w, sz.h, b.note, s)
+			}
+			if sz.w == 120 && sz.h == 50 && !hasBig {
+				t.Errorf("%s %dx%d: expected big logo:\n%s", lang, sz.w, sz.h, s)
+			}
+			if sz.w == 80 && sz.h == 24 && (hasBig || hasSmall) {
+				t.Errorf("%s %dx%d: keys alone do not fit, expected no logo:\n%s", lang, sz.w, sz.h, s)
+			}
+			// Check directly against the menu without logo header.
+			keyCount := len(m.menu.items)
+			for i, it := range m.menu.items {
+				if draw.Width(it.pieces) == 0 {
+					keyCount = len(m.menu.items) - i - 1
+					break
+				}
+			}
+			bare := *m.menu
+			bare.items = m.menu.items[len(m.menu.items)-keyCount:]
+			prev := m.menu
+			m.menu = &bare
+			bareBox := m.menuBox(&bare)
+			m.menu = prev
+			if bareBox.note > 0 && (hasBig || hasSmall) {
+				t.Errorf("%s %dx%d: keys alone do not fit (note=%d) yet logo is shown:\n%s", lang, sz.w, sz.h, bareBox.note, s)
+			}
+			if !hasBig && !hasSmall && b.note == 0 {
+				// Confirm German vs English logs never overflow silently when a logo is skipped.
+				t.Logf("%s %dx%d: no logo (note=%d, bareNote=%d)", lang, sz.w, sz.h, b.note, bareBox.note)
+			} else {
+				t.Logf("%s %dx%d: big=%v small=%v note=%d bareNote=%d", lang, sz.w, sz.h, hasBig, hasSmall, b.note, bareBox.note)
+			}
+		}
+	}
+}
+
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
