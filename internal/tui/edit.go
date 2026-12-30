@@ -222,6 +222,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			m.reveal(saved)
 		}
 		if h == nil {
+			m.steps.title = i18n.Tf("%s created", saved)
 			return i18n.Tf("%s created, also usable without ssc: ssh %s", saved, saved)
 		}
 		return i18n.Tf("%s saved", saved)
@@ -407,6 +408,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 			}
 		}
 		m.clamp()
+		m.steps.title = i18n.Tf("%s saved", name)
 		return i18n.Tf("%s saved, Enter starts it", name)
 	}
 	return m.openForm(f)

@@ -216,9 +216,9 @@ func (m *model) ownSnippetForm(old *hostlist.Snippet) tea.Cmd {
 		v, f.title = *old, i18n.Tf("Edit %s", old.Name)
 	}
 	return m.snippetForm(f, m.snippets.store.List(), old, v, func(c hostlist.SnippetChange) {
-		if m.saveSnippet(c) {
+		if changes, ok := m.saveSnippet(c); ok {
 			m.selectSnippet(c.New.Name)
-			m.say(i18n.Tf("Snippet %s saved", c.New.Name), false)
+			m.sayDone(i18n.Tf("Snippet %s saved", c.New.Name), changes)
 		}
 	})
 }
@@ -268,13 +268,17 @@ func (m *model) snippetForm(f *form, now hostlist.List, old *hostlist.Snippet, v
 	return m.openForm(f)
 }
 
-func (m *model) saveSnippet(c hostlist.SnippetChange) bool {
-	if err := m.writing.do(func() error { return m.snippets.store.Change(c) }); err != nil {
+func (m *model) saveSnippet(c hostlist.SnippetChange) (changes []edit.FileChange, ok bool) {
+	var err error
+	changes = watching(m.snippets.path, func() {
+		err = m.writing.do(func() error { return m.snippets.store.Change(c) })
+	})
+	if err != nil {
 		m.say(oneLine(err.Error()), true)
-		return false
+		return nil, false
 	}
 	m.clamp()
-	return true
+	return changes, true
 }
 
 func (m *model) selectSnippet(name string) {
@@ -293,8 +297,8 @@ func (m *model) askDeleteSnippet(s hostlist.Snippet) {
 	d := &menu{title: i18n.Tf("Really delete %s?", s.Name), dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: yes, enter: yes, run: func() tea.Cmd {
-			if m.saveSnippet(hostlist.SnippetChange{Old: &s}) {
-				m.say(i18n.Tf("%s deleted", s.Name), false)
+			if changes, ok := m.saveSnippet(hostlist.SnippetChange{Old: &s}); ok {
+				m.sayDone(i18n.Tf("%s deleted", s.Name), changes)
 			}
 			return nil
 		}},

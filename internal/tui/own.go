@@ -256,10 +256,25 @@ func (m *model) checked(msg checkedMsg) tea.Cmd {
 		cmd = m.loaded(surveyMsg{survey: msg.result.Survey})
 	}
 	name := baseName(manual.Path)
+	keep := func() bool { // for Ctrl+Z
+		if manual.Managed {
+			m.noUndo(i18n.T("chezmoi manages this file, so ssc does not undo changes in it."))
+			return false
+		}
+		c, err := manual.Change()
+		if err != nil {
+			return false
+		}
+		m.remember(step{title: i18n.Tf("%s saved", name), changes: []edit.FileChange{c}})
+		return true
+	}
 	if msg.err == nil {
 		text := i18n.Tf("%s saved", name)
 		if n := len(msg.result.Changed); n > 0 {
 			text += ", " + i18n.Tf("changed hosts: %d", n)
+		}
+		if keep() {
+			text = canUndo(text)
 		}
 		if len(msg.result.Backups) > 0 {
 			text += ", " + i18n.Tf("backup in %s", filepath.Dir(msg.result.Backups[0]))
@@ -268,7 +283,7 @@ func (m *model) checked(msg checkedMsg) tea.Cmd {
 		return cmd
 	}
 	problem := oneLine(msg.err.Error())
-	leave := func() tea.Cmd { m.say(problem, true); return nil }
+	leave := func() tea.Cmd { keep(); m.say(problem, true); return nil }
 	d := &menu{title: i18n.Tf("ssh cannot use %s like this", name), dialog: true, cancel: leave, items: []menuItem{
 		{label: i18n.T("Open the editor again"), run: func() tea.Cmd { return m.runEditor(manual) }},
 	}}

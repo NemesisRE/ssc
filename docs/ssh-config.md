@@ -29,6 +29,8 @@ add the line, or to create the file if you have none. It leaves files alone that
 
 ## Restore a backup
 
+For the last changes since you have started ssc, [`Ctrl+Z`](usage.md#undo) is faster.
+
 `B` lists the files as they were before each change, the newest first. Versions that are
 the same as now are left out. `Enter` or `V` shows what changes: what comes back is on
 green, what goes away on red, and what differs within a line stands out. On the left are

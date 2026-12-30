@@ -71,6 +71,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   test: `ssh` then starts itself without end. `ssh -G` is safe.
 - A change of the config that runs in the background goes through `writeLock`, so that
   ssc cannot end between writing and checking.
+- Whatever changes a file for the user calls `remember` in `internal/tui/undo.go`, or `noUndo`
+  if it cannot be taken back. Otherwise `Ctrl+Z` silently undoes the change before it.
 - A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
 - Never save or replace a host key without the user's answer, and never let shared lists
   bring host keys along. Everybody decides alone which host to trust.

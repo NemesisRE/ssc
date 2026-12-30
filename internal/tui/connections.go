@@ -29,8 +29,9 @@ type (
 	tickMsg struct{}
 	// actionMsg ends an attempt to open or close something in the background.
 	actionMsg struct {
-		done string
-		err  error
+		done  string
+		err   error
+		final string // why Ctrl+Z cannot take it back, if it is a change
 	}
 )
 

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -53,14 +54,14 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
+		"ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
 		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "enter": {Code: tea.KeyEnter},
 		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "}, "backspace": {Code: tea.KeyBackspace},
 		"delete": {Code: tea.KeyDelete}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
-		"ctrl+d": {Code: 'd', Mod: tea.ModCtrl},
+		"ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+z": {Code: 'z', Mod: tea.ModCtrl}, "ctrl+y": {Code: 'y', Mod: tea.ModCtrl},
 	}
 	rounds := 24
 	if testing.Short() {
@@ -68,10 +69,12 @@ Host web[1-3].example.com *.example.net
 	}
 	missed, words := map[string]string{}, map[string]bool{}
 	for _, w := range english.FindAllString(string(texts), -1) {
-		words[strings.ToLower(w)] = true
+		// Not in any mixture of cases: that is what the random keys have typed.
+		low := strings.ToLower(w)
+		words[w], words[low], words[strings.ToUpper(w)], words[strings.ToUpper(low[:1])+low[1:]] = true, true, true, true
 	}
 	for _, w := range english.FindAllString(own.path, -1) { // Windows has Users and Local in it
-		delete(words, strings.ToLower(w))
+		maps.DeleteFunc(words, func(known string, _ bool) bool { return strings.EqualFold(known, w) })
 	}
 	t.Cleanup(func() { i18n.Pseudo(false) })
 	for seed := range uint64(rounds) {
@@ -160,7 +163,7 @@ Host web[1-3].example.com *.example.net
 				}
 				if seed%3 == 2 {
 					for _, w := range english.FindAllString(ansi.Strip(strings.Join(lines, "\n")), -1) {
-						if !words[strings.ToLower(w)] || slices.Contains(fixedNames, w) {
+						if !words[w] || slices.Contains(fixedNames, w) {
 							continue
 						}
 						missed[w] = strings.Join(log[max(0, len(log)-6):], " ")

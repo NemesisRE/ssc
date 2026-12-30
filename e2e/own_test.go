@@ -70,10 +70,17 @@ func TestOwnEditor(t *testing.T) {
 
 	writeFile(t, change, "User ops|User me")
 	term.send("E")
-	term.sees("10-work.conf saved, changed hosts: 2, backup in")
+	term.sees("10-work.conf saved, changed hosts: 2, Ctrl+Z undoes it, backup in")
 	if got := ask(t, config, "web01.example.com"); !strings.Contains(got, "\nuser me\n") {
 		t.Errorf("not saved:%s", got)
 	}
+	term.send("\x1a")
+	term.sees("Undone: 10-work.conf saved")
+	if got := ask(t, config, "web01.example.com"); !strings.Contains(got, "\nuser ops\n") {
+		t.Errorf("not undone:%s", got)
+	}
+	term.send("\x19")
+	term.sees("Done again: 10-work.conf saved")
 
 	before := read(t, work)
 	writeFile(t, change, "User me|Usr me")

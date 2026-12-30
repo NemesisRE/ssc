@@ -163,7 +163,9 @@ func (m *model) setTag(names []string, old, text string, replace bool) {
 
 func (m *model) saveTags(names, list []string, done string) {
 	keep, had := m.selectedHost()
-	if err := m.tags.Set(names, list); err != nil {
+	var err error
+	changes := watching(m.tagFile, func() { err = m.tags.Set(names, list) })
+	if err != nil {
 		m.say(i18n.Tf("The tags could not be saved: %v", err), true)
 		return
 	}
@@ -171,7 +173,7 @@ func (m *model) saveTags(names, list []string, done string) {
 		m.selectHost(keep.Name)
 	}
 	m.clamp()
-	m.say(done, false)
+	m.sayDone(done, changes)
 }
 
 // tagSummary is the first tag and the number of further ones.

@@ -127,6 +127,11 @@ func (m *model) actions() []action {
 	if !m.tab.permanent() {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: i18n.T("Esc"), text: i18n.T("back")})
 	}
+	ctrl := func(key rune, text string) {
+		out = append(out, action{key: tea.KeyPressMsg{Code: key, Mod: tea.ModCtrl}, name: i18n.T("Ctrl") + "+" + strings.ToUpper(string(key)), text: text, quiet: true, every: true})
+	}
+	ctrl('z', i18n.T("undo the last change"))
+	ctrl('y', i18n.T("make the undone change again"))
 	every('B', true, i18n.T("restore a backup"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
@@ -242,7 +247,7 @@ func (m *model) keysMenu() *menu {
 	}
 	d.other = func(name string) (tea.Cmd, bool) {
 		for _, a := range slices.Concat(here, every) {
-			if a.name == name && name != "q" {
+			if (a.name == name || a.key.Mod == tea.ModCtrl && a.key.String() == name) && name != "q" {
 				return m.act(a), true
 			}
 		}

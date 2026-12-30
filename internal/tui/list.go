@@ -49,6 +49,7 @@ type sharedList struct {
 
 	missing  bool            // the file does not exist yet
 	edits    []hostlist.Edit // the draft, not saved yet
+	undone   []hostlist.Edit // taken back from it, the last one at the end
 	work     hostlist.List   // the newest state with the draft
 	conflict string          // why the draft does not work any more
 }
@@ -608,6 +609,7 @@ func listPreview(next, old hostlist.List, notes []string) string {
 func (m *model) removeList(i int) tea.Cmd {
 	l := m.lists.all[i]
 	forget := func() string {
+		m.noUndo(i18n.T("ssc does not undo changes of shared lists."))
 		err := config.RemoveList(m.settings, l.source.Name)
 		if err == nil {
 			err = l.source.Forget(slices.ContainsFunc(m.lists.all, func(o sharedList) bool { return o.source.Name != l.source.Name && o.source.Git == l.source.Git }))
