@@ -523,6 +523,79 @@ Host nas 192.0.2.7
 	}
 }
 
+// 22 is what ssh takes anyway, unless a pattern says something else.
+func TestStandardPort(t *testing.T) {
+	e, file := setup(t)
+	put(t, file, strings.Replace(work, "  ProxyJump gate\n", "  ProxyJump gate\n  Port 2222\n", 1))
+	e = editor(t, e.Path)
+	port := func(names ...string) {
+		t.Helper()
+		for _, n := range names {
+			if s := e.Resolver.Resolve(ctx, n); s.Port != "22" {
+				t.Errorf("%s has port %s", n, s.Port)
+			}
+		}
+	}
+
+	p, err := e.NewHost(ctx, Entry{Address: "web01.example.com", Port: "22"}, false)
+	e, _ = e.must(t, p, err)
+	port("web01", "web01.example.com")
+	p, err = e.NewHost(ctx, Entry{Address: "web02.example.net", Port: "22"}, false)
+	e, _ = e.must(t, p, err)
+	if port("web02"); strings.Contains(p.Preview, "Port") {
+		t.Errorf("no pattern sets a port here:\n%s", p.Preview)
+	}
+	p, err = e.NewHosts(ctx, []Entry{{Address: "web03.example.com", Port: "22"}, {Address: "web04.example.net", Port: "22"}, {Address: "web05.example.com"}})
+	e, _ = e.must(t, p, err)
+	if port("web03", "web03.example.com", "web04"); strings.Count(p.Preview, "Port 22\n") != 1 {
+		t.Errorf("preview:\n%s", p.Preview)
+	}
+	if _, s := e.host(t, "web05"); s.Port != "2222" {
+		t.Errorf("without a port of its own, the pattern counts: %+v", s)
+	}
+
+	h, _ := e.host(t, "db01")
+	b := e.Blocks(h)[0]
+	v, err := e.Read(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Port = "22"
+	p, err = e.EditHost(ctx, h, b, v)
+	e, _ = e.must(t, p, err)
+	port("db01", "db01.example.com")
+
+	p, err = e.NewPattern(ctx, Entry{Name: "old*.example.com", Port: "22"})
+	if err != nil || !strings.Contains(p.Preview, "Port 22") {
+		t.Errorf("in a pattern, 22 is worth a line: %+v, %v", p, err)
+	}
+}
+
+// An entry can stand for several machines. Its names stay, everything else changes for all.
+func TestEditSharedEntry(t *testing.T) {
+	e, file := setup(t)
+	h, _ := e.host(t, "a.example.org")
+	b := e.Blocks(h)[0]
+	v, err := e.Read(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.User, v.Name = "new", "ignored"
+	p, err := e.EditHost(ctx, h, b, v)
+	e, res := e.must(t, p, err)
+	if got := get(t, file); got != strings.Replace(work, "User both", "User new", 1) {
+		t.Errorf("got\n%s", got)
+	}
+	for _, name := range []string{"a.example.org", "b.example.org"} {
+		if _, s := e.host(t, name); s.User != "new" || s.HostName != name {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+	if len(res.Changed) > 0 {
+		t.Errorf("both belong to the change: %q", res.Changed)
+	}
+}
+
 func TestAliases(t *testing.T) {
 	e, file := setup(t)
 	// Without a second pass, an alias misses what the patterns say.
