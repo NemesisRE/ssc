@@ -96,14 +96,8 @@ func (m *model) set(key string, value any) {
 		return
 	}
 	own, err := config.Load(m.settings)
-	m.own, m.settingsErr = own, ""
-	if !own.ChecksUpdates() {
-		m.updates.newer = nil
-	}
-	draw.Use(own.Theme, own.ColorTheme, own.NerdFont)
-	i18n.Use(own.Language)
-	i18n.UseFormats(own.DateFormat, own.TimeFormat)
-	m.keyboard = keyboard.New(own.Keyboard)
+	m.settingsErr = ""
+	m.use(own)
 	m.findSuspects()
 	m.clamp()
 	switch {
@@ -115,4 +109,16 @@ func (m *model) set(key string, value any) {
 	default:
 		m.say(i18n.Tf("Saved in %s", m.settings), false)
 	}
+}
+
+// use follows settings that are new in the file.
+func (m *model) use(own config.Config) {
+	m.own = own
+	if !own.ChecksUpdates() {
+		m.updates.newer = nil
+	}
+	draw.Use(own.Theme, own.ColorTheme, own.NerdFont)
+	i18n.Use(own.Language)
+	i18n.UseFormats(own.DateFormat, own.TimeFormat)
+	m.keyboard = keyboard.New(own.Keyboard)
 }

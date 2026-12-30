@@ -243,7 +243,8 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 	return s.git(ctx, "cat-file", "blob", object).Output()
 }
 
-func (s Source) acceptedFile() string { return filepath.Join(s.Dir, "accepted.yaml") }
+// AcceptedFile has the list as the user has taken it over last.
+func (s Source) AcceptedFile() string { return filepath.Join(s.Dir, "accepted.yaml") }
 
 // accepted is the file of the list in use. It also has the jump hosts from other
 // files, because these can change or go away before the user agrees to that.
@@ -255,13 +256,13 @@ type accepted struct {
 // Accepted returns the list that the user has taken over last, and when. The time
 // is zero if there is none.
 func (s Source) Accepted() (List, time.Time) {
-	data, err := xdg.ReadFile(s.acceptedFile())
+	data, err := xdg.ReadFile(s.AcceptedFile())
 	if err != nil {
 		return List{}, time.Time{}
 	}
 	var a accepted
 	_, err = yamlfile.Decode(data, &a)
-	info, statErr := os.Stat(s.acceptedFile())
+	info, statErr := os.Stat(s.AcceptedFile())
 	if err != nil || statErr != nil {
 		return List{}, time.Time{}
 	}
@@ -279,7 +280,7 @@ func (s Source) Accept(l List) error {
 	if err != nil {
 		return err
 	}
-	return xdg.WriteFile(s.acceptedFile(), data)
+	return xdg.WriteFile(s.AcceptedFile(), data)
 }
 
 // Forget removes everything that ssc keeps of the list. The copy of its repository
