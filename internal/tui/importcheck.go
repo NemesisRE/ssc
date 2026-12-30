@@ -12,7 +12,9 @@ import (
 // The import view can check its hosts, and then selects those that answer. The
 // dot in front of a row is the result, the colour of the row is the selection.
 
-func (r importRow) target() reachTarget { return reachTarget{r.Address, r.settings} }
+func (r importRow) target() reachTarget {
+	return reachTarget{name: r.Address, names: []string{r.Address}, settings: r.settings}
+}
 
 func (m *model) importState(r importRow) reach.State {
 	return m.reach.results[r.target().target()].State

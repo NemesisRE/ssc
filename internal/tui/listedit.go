@@ -24,8 +24,9 @@ import (
 // maxDraftLines limits the changes in the details.
 const maxDraftLines = 12
 
-// listRow is an entry of a list: a jump host, a host, a tunnel or a snippet.
+// listRow is an entry of a list: a VPN, a jump host, a host, a tunnel or a snippet.
 type listRow struct {
+	vpn    *hostlist.VPN
 	jump   *hostlist.JumpHost
 	host   *hostlist.Host
 	tunnel *hostlist.Tunnel
@@ -35,6 +36,8 @@ type listRow struct {
 
 func (r listRow) name() string {
 	switch {
+	case r.vpn != nil:
+		return r.vpn.Name
 	case r.jump != nil:
 		return r.jump.Name
 	case r.tunnel != nil:
@@ -80,6 +83,9 @@ func (m *model) listRows() []listRow {
 		return nil
 	}
 	var out []listRow
+	for i := range l.work.VPNs {
+		out = append(out, listRow{vpn: &l.work.VPNs[i]})
+	}
 	for i := range l.work.JumpHosts {
 		out = append(out, listRow{jump: &l.work.JumpHosts[i]})
 	}
@@ -97,16 +103,18 @@ func (m *model) listRows() []listRow {
 
 func (m *model) listRow(i int) listRow {
 	l := m.edited()
-	jumps, hosts, tunnels := len(l.work.JumpHosts), len(l.work.Hosts), len(l.work.Tunnels)
+	vpns, jumps, hosts, tunnels := len(l.work.VPNs), len(l.work.JumpHosts), len(l.work.Hosts), len(l.work.Tunnels)
 	switch {
-	case i < jumps:
-		return listRow{jump: &l.work.JumpHosts[i]}
-	case i < jumps+hosts:
-		return listRow{host: &l.work.Hosts[i-jumps]}
-	case i < jumps+hosts+tunnels:
-		return listRow{tunnel: &l.work.Tunnels[i-jumps-hosts]}
+	case i < vpns:
+		return listRow{vpn: &l.work.VPNs[i]}
+	case i < vpns+jumps:
+		return listRow{jump: &l.work.JumpHosts[i-vpns]}
+	case i < vpns+jumps+hosts:
+		return listRow{host: &l.work.Hosts[i-vpns-jumps]}
+	case i < vpns+jumps+hosts+tunnels:
+		return listRow{tunnel: &l.work.Tunnels[i-vpns-jumps-hosts]}
 	}
-	return listRow{snippet: &l.work.Snippets[i-jumps-hosts-tunnels]}
+	return listRow{snippet: &l.work.Snippets[i-vpns-jumps-hosts-tunnels]}
 }
 
 func (r listRow) cells() []string {
@@ -115,6 +123,9 @@ func (r listRow) cells() []string {
 			return ""
 		}
 		return strconv.Itoa(p)
+	}
+	if v := r.vpn; v != nil {
+		return []string{v.Name, i18n.T("VPN"), v.Summary(), "", "", "", "", ""}
 	}
 	if j := r.jump; j != nil {
 		return []string{j.Name, i18n.T("jump host"), j.Address, "", "", "", port(j.Port), strings.Join(j.Domains, ", ")}
@@ -135,6 +146,8 @@ func (r listRow) cells() []string {
 
 func (r listRow) style(column int) lipgloss.Style {
 	switch {
+	case column == 1 && r.vpn != nil:
+		return draw.Warn
 	case column == 1 && r.jump != nil:
 		return draw.Accent
 	case column == 1:
@@ -174,10 +187,14 @@ func (m *model) listCommand(name string) tea.Cmd {
 			{label: i18n.T("Tunnel"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{}) }},
 			{label: i18n.T("SOCKS proxy"), run: func() tea.Cmd { return m.draftTunnel(nil, hostlist.Tunnel{Target: hostlist.Socks}) }},
 			{label: i18n.T("Snippet"), run: func() tea.Cmd { return m.draftSnippet(nil, hostlist.Snippet{}) }},
+			{label: i18n.T("VPN"), run: func() tea.Cmd { return m.draftVPN(nil, hostlist.VPN{}) }},
 		}})
 	case "e", "enter":
 		if !selected {
 			return nil
+		}
+		if v := m.listRow(i).vpn; v != nil {
+			return m.draftVPN(v, *v)
 		}
 		if j := m.listRow(i).jump; j != nil {
 			return m.draftJump(j)
@@ -197,6 +214,8 @@ func (m *model) listCommand(name string) tea.Cmd {
 		r := m.listRow(i)
 		var e hostlist.Edit = hostlist.JumpChange{Old: r.jump}
 		switch {
+		case r.vpn != nil:
+			e = hostlist.VPNChange{Old: r.vpn}
 		case r.host != nil:
 			e = hostlist.Change{Old: r.host}
 		case r.tunnel != nil:
@@ -322,12 +341,14 @@ func (m *model) draftJump(old *hostlist.JumpHost) tea.Cmd {
 		address = newExample(i18n.T("Address"), "bastion.example.com", v.Address)
 		portIn  = newExample(i18n.T("Port"), "22", port)
 		domains = newExample(i18n.T("Domains behind it"), "example.com root@example.net:2222", strings.Join(v.Domains, " "))
+		vpnIn   = newExample(i18n.T("VPN"), "corp", v.VPN)
 	)
 	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have. A user before the @ and a port behind the colon count for the whole domain.")
-	f.fields = []*input{name, address, portIn, domains}
+	vpnIn.note = i18n.T("Name of a VPN that is needed to reach this jump host.")
+	f.fields = []*input{name, address, portIn, domains, vpnIn}
 	var change hostlist.JumpChange
 	f.read = func() func() (*edit.Plan, error) {
-		now := hostlist.JumpHost{Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()), Domains: edit.SplitNames(domains.value())}
+		now := hostlist.JumpHost{Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()), Domains: edit.SplitNames(domains.value()), VPN: strings.TrimSpace(vpnIn.value())}
 		for i, d := range now.Domains {
 			now.Domains[i] = hostlist.ParseDomain(d).String()
 		}

@@ -545,7 +545,7 @@ func TestReach(t *testing.T) {
 	}
 	target := func(host string) string {
 		i := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == host })
-		return reachTarget{host, m.survey.Settings[i]}.target()
+		return reachTarget{name: host, settings: m.survey.Settings[i]}.target()
 	}
 	c := m.survey.Settings[slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return h.Name == "c" })]
 	m.Update(reachMsg{host: "a", target: target("a"), result: reach.Result{State: reach.Up, Server: "OpenSSH_9.6"}})
@@ -646,7 +646,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Shared lists", "Move", "next view", "1-5, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Shared lists", "Move", "next view", "1-6, 0"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -789,7 +789,7 @@ func TestKeysMenuLogo(t *testing.T) {
 func TestRowMenuAndCommands(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
-	if m.menu == nil || m.menu.title != "db01" || !strings.Contains(screen(m), " p       check connection") {
+	if m.menu == nil || m.menu.title != "db01" || !slices.ContainsFunc(m.menu.items, func(it menuItem) bool { return it.key == "p" && it.label == "check connection" }) || !strings.Contains(screen(m), " N       VPN") {
 		t.Fatalf("no menu for the row:\n%s", screen(m))
 	}
 	typed(m, "t") // the keys of the view work in the menu

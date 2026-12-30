@@ -306,13 +306,24 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
 	var text string
 	m.steps.title = ""
-	labels := watching(m.tagFile, func() { text = msg.saved() })
+	var vpnChanges []edit.FileChange
+	labels := watching(m.tagFile, func() {
+		vpnChanges = watching(m.vpns.path, func() { text = msg.saved() })
+	})
+	if !m.vpns.checking {
+		for _, r := range m.vpnRows() {
+			if _, ok := m.vpnResultOf(r.Name); !ok {
+				cmd = tea.Batch(cmd, m.checkVPNs(false))
+				break
+			}
+		}
+	}
 	title := text
 	if n := len(msg.result.Changed); n > 0 {
 		text += ", " + i18n.Tf("changed hosts: %d", n)
 	}
 	if !first {
-		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels)}
+		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels, vpnChanges)}
 		if m.remember(s); len(s.changes) > 0 && !slices.ContainsFunc(s.changes, edit.FileChange.OfList) {
 			text = canUndo(text)
 		}

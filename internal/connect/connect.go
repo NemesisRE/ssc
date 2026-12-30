@@ -19,6 +19,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // ConnectedCommand is what ssh starts after the login. It is not for users.
@@ -119,6 +120,60 @@ func Connected() {
 	if host := os.Getenv(hostVariable); host != "" {
 		record(os.Getenv(configVariable), host)
 	}
+}
+
+// CheckVPN checks whether any VPN required by the target host (directly or
+// through ProxyJump) is disconnected and returns a warning message, or "".
+func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalog, checker vpn.Checker) string {
+	call := parse(args)
+	if call.host == "" || call.special || len(cat.HostVPNs) == 0 {
+		return ""
+	}
+	resolve := func(ask []string) (sshconfig.Options, bool) {
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(rctx, program, append([]string{"-G"}, ask...)...).Output() //nolint:gosec // the user's own call
+		if err != nil {
+			return nil, false
+		}
+		return sshconfig.ParseOptions(string(out)), true
+	}
+	o, ok := resolve(args)
+	if !ok {
+		return ""
+	}
+	target := hostOf(call.host)
+	names := []string{target}
+	if hn := o.First("hostname"); hn != "" && !strings.EqualFold(hn, target) {
+		names = append(names, hn)
+	}
+	hop := func(name string) ([]string, string, bool) {
+		ask := []string{"--", name}
+		if call.config != "" {
+			ask = append([]string{"-F", call.config}, ask...)
+		}
+		ho, ok := resolve(ask)
+		if !ok {
+			return nil, "", false
+		}
+		hnames := []string{name}
+		if hn := ho.First("hostname"); hn != "" && !strings.EqualFold(hn, name) {
+			hnames = append(hnames, hn)
+		}
+		return hnames, ho.First("proxyjump"), true
+	}
+	for _, req := range cat.Require(names, o.First("proxyjump"), hop) {
+		if !req.Defined {
+			continue
+		}
+		if checker.Check(ctx, req.VPN).State != vpn.Up {
+			if req.Via != "" {
+				return i18n.Tf("%s needs VPN %s (via %s), which is not connected", target, req.Name, req.Via)
+			}
+			return i18n.Tf("%s needs VPN %s, which is not connected", target, req.Name)
+		}
+	}
+	return ""
 }
 
 // record never fails aloud: the connection is what counts.

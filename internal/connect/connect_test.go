@@ -1,8 +1,15 @@
 package connect
 
 import (
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 func TestParse(t *testing.T) {
@@ -36,5 +43,48 @@ func TestHostOf(t *testing.T) {
 		if got := hostOf(dest); got != want {
 			t.Errorf("%q: got %q, want %q", dest, got, want)
 		}
+	}
+}
+
+func TestCheckVPN(t *testing.T) {
+	sshBin, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("needs ssh")
+	}
+	cfg := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(cfg, []byte(`
+Host gate
+  HostName gate.example.com
+Host web01
+  HostName 192.0.2.10
+  ProxyJump gate
+Host direct
+  HostName 192.0.2.20
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cat := vpn.Catalog{
+		VPNs: map[string]hostlist.VPN{
+			"corp": {Name: "corp", Subnets: []string{"192.0.2.0/24"}},
+		},
+		HostVPNs: map[string]string{
+			"gate":   "corp",
+			"direct": "corp",
+		},
+	}
+	down := vpn.Checker{Addrs: func() ([]netip.Addr, error) { return nil, nil }}
+	up := vpn.Checker{Addrs: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.5")}, nil }}
+
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, cat, down); !strings.Contains(got, "corp") || strings.Contains(got, "via") {
+		t.Fatalf("expected direct VPN warning, got %q", got)
+	}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, down); !strings.Contains(got, "corp") || !strings.Contains(got, "gate") {
+		t.Fatalf("expected inherited VPN warning via gate, got %q", got)
+	}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, up); got != "" {
+		t.Fatalf("expected no warning when VPN is up, got %q", got)
+	}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "-G", "web01"}, cat, down); got != "" {
+		t.Fatalf("expected no warning for special flag -G, got %q", got)
 	}
 }

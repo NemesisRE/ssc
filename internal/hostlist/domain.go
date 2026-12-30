@@ -174,12 +174,12 @@ func (l Combined) exceptions(g route, own func(string) bool) []string {
 	return out
 }
 
-// splitService takes a service such as localhost:3000 or [2001:db8::1]:443 apart.
-func splitService(text string) (host string, port int, ok bool) {
+// splitService reports whether text is a service such as localhost:3000 or [2001:db8::1]:443.
+func splitService(text string) bool {
 	host, digits, err := net.SplitHostPort(text)
 	if err != nil {
-		return "", 0, false
+		return false
 	}
-	port, err = strconv.Atoi(digits)
-	return host, port, err == nil && strconv.Itoa(port) == digits && port > 0 && validPort(port) && isAddress(host)
+	port, err := strconv.Atoi(digits)
+	return err == nil && strconv.Itoa(port) == digits && port > 0 && validPort(port) && isAddress(host)
 }

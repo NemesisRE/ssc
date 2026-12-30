@@ -114,7 +114,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		if set.config != "" {
 			args = append([]string{"-F", set.config}, args...)
 		}
-		return ssh(ctx, args, stderr)
+		return ssh(ctx, args, own.Config, stderr)
 	case connect.ConnectedCommand:
 		connect.Connected()
 		return exitOK

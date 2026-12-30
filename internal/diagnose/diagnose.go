@@ -20,18 +20,21 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // State is the result of a step.
 type State int
 
 // Unclear means that ssc cannot tell, and that the next steps still make sense.
+// Warn means a required VPN is disconnected and stops further checks.
 const (
 	Open State = iota // not checked
 	Good
 	Notice // it works, but the user has to do something
 	Unclear
 	Bad
+	Warn
 )
 
 // Step is one part of the way.
@@ -61,13 +64,27 @@ type Jump struct {
 	Ask    bool // commands can use it, which is not so on Windows
 }
 
+// VPN describes the VPN check for a host.
+type VPN struct {
+	Name    string
+	Via     string // jump host requiring the VPN, empty if direct
+	Defined bool
+	Check   func(context.Context) vpn.Result
+}
+
 // Way is what the steps follow.
 type Way struct {
 	Host     string
 	Settings sshconfig.Settings
+	VPN      *VPN  // nil if no VPN is required
 	Jump     *Jump // nil for a direct connection
 	Checker  reach.Checker
 	Via      []string // options that lead ssh through a login of ssc
+}
+
+type task struct {
+	step int
+	fn   func(context.Context)
 }
 
 // Run is one diagnosis.
@@ -78,10 +95,11 @@ type Run struct {
 	// OfJump tells that the offer is about the host key of the jump host.
 	OfJump bool
 
-	todo []func(context.Context)
+	configIdx, vpnIdx, jumpIdx, nameIdx, portIdx, keyIdx, loginIdx int
+	todo                                                           []task
 }
 
-// The places in Run.Steps.
+// The default places in Run.Steps when no VPN step is inserted.
 const (
 	config = iota
 	jump
@@ -93,15 +111,29 @@ const (
 
 // New prepares a diagnosis. Next does the steps.
 func New(w Way) *Run {
-	r := &Run{Way: w, Steps: []Step{
-		{Name: i18n.T("SSH config")},
-		{Name: i18n.T("Jump host")},
-		{Name: i18n.T("Name")},
-		{Name: i18n.Tf("Port %s", w.Settings.Port)},
-		{Name: i18n.T("Host key")},
-		{Name: i18n.T("Login")},
-	}}
-	r.todo = []func(context.Context){r.config, r.jump, r.network, r.key}
+	r := &Run{Way: w}
+	add := func(title string) int {
+		idx := len(r.Steps)
+		r.Steps = append(r.Steps, Step{Name: title})
+		return idx
+	}
+	r.configIdx = add(i18n.T("SSH config"))
+	r.vpnIdx = -1
+	r.todo = []task{{r.configIdx, r.config}}
+	if w.VPN != nil {
+		r.vpnIdx = add(i18n.T("VPN"))
+		r.todo = append(r.todo, task{r.vpnIdx, r.vpn})
+	}
+	r.jumpIdx = add(i18n.T("Jump host"))
+	r.nameIdx = add(i18n.T("Name"))
+	r.portIdx = add(i18n.Tf("Port %s", w.Settings.Port))
+	r.keyIdx = add(i18n.T("Host key"))
+	r.loginIdx = add(i18n.T("Login"))
+	r.todo = append(r.todo,
+		task{r.jumpIdx, r.jump},
+		task{r.nameIdx, r.network},
+		task{r.keyIdx, r.key},
+	)
 	return r
 }
 
@@ -110,29 +142,22 @@ func (r *Run) Next(ctx context.Context) bool {
 	if len(r.todo) > 0 {
 		next := r.todo[0]
 		r.todo = r.todo[1:]
-		next(ctx)
+		next.fn(ctx)
 	}
 	return len(r.todo) > 0
 }
 
 // Current is the step that Next does, or -1.
 func (r *Run) Current() int {
-	switch len(r.todo) {
-	case 4:
-		return config
-	case 3:
-		return jump
-	case 2:
-		return name
-	case 1:
-		return key
+	if len(r.todo) == 0 {
+		return -1
 	}
-	return -1
+	return r.todo[0].step
 }
 
 func (r *Run) set(step int, state State, text, advice string) {
 	r.Steps[step].State, r.Steps[step].Text, r.Steps[step].Advice = state, text, advice
-	if state == Bad {
+	if state == Bad || state == Warn {
 		r.todo = nil
 	}
 }
@@ -140,14 +165,36 @@ func (r *Run) set(step int, state State, text, advice string) {
 func (r *Run) config(context.Context) {
 	s := r.Settings
 	if s.Err != nil {
-		r.set(config, Bad, line(s.Err.Error()), i18n.T("ssh cannot read your config. The messages, 0, show more."))
+		r.set(r.configIdx, Bad, line(s.Err.Error()), i18n.T("ssh cannot read your config. The messages, 0, show more."))
 		return
 	}
 	text := s.User + "@" + net.JoinHostPort(s.HostName, s.Port)
 	if r.Jump != nil {
 		text += ", " + i18n.Tf("through %s", r.Jump.Name)
 	}
-	r.set(config, Good, text, "")
+	r.set(r.configIdx, Good, text, "")
+}
+
+func (r *Run) vpn(ctx context.Context) {
+	v := r.VPN
+	if !v.Defined {
+		r.set(r.vpnIdx, Unclear, i18n.Tf("%s is not defined", v.Name), i18n.T("Define it in 6 or in a shared list so ssc can check it."))
+		return
+	}
+	res := v.Check(ctx)
+	if res.State == vpn.Up {
+		text := i18n.Tf("%s connected", v.Name)
+		if res.Via != "" {
+			text += " (" + res.Via + ")"
+		}
+		r.set(r.vpnIdx, Good, text, "")
+		return
+	}
+	advice := i18n.Tf("%s needs VPN %s. Connect the VPN and try again.", r.Host, v.Name)
+	if v.Via != "" {
+		advice = i18n.Tf("%s needs VPN %s (via %s). Connect the VPN and try again.", r.Host, v.Name, v.Via)
+	}
+	r.set(r.vpnIdx, Warn, i18n.Tf("%s is not connected", v.Name), advice)
 }
 
 // custom reports whether the way leads through a program that ssc does not know.
@@ -160,36 +207,36 @@ func (r *Run) jump(ctx context.Context) {
 	j := r.Jump
 	switch {
 	case r.custom():
-		r.set(jump, Unclear, i18n.T("the host uses a ProxyCommand"), i18n.T("ssc does not know where that program leads, only a login can tell."))
-		for _, step := range []int{name, port, key} {
+		r.set(r.jumpIdx, Unclear, i18n.T("the host uses a ProxyCommand"), i18n.T("ssc does not know where that program leads, only a login can tell."))
+		for _, step := range []int{r.nameIdx, r.portIdx, r.keyIdx} {
 			r.Steps[step].State = Unclear
 		}
 		r.todo, r.Offer = nil, Login
 		return
 	case j == nil:
-		r.set(jump, Good, i18n.T("none, the connection is direct"), "")
+		r.set(r.jumpIdx, Good, i18n.T("none, the connection is direct"), "")
 		return
 	case j.Open:
-		r.set(jump, Good, i18n.Tf("%s is connected", j.Name), "")
+		r.set(r.jumpIdx, Good, i18n.Tf("%s is connected", j.Name), "")
 		return
 	case !j.Shared:
-		r.set(jump, Good, j.Name, "") // the next step tells whether ssh can log in to it
+		r.set(r.jumpIdx, Good, j.Name, "") // the next step tells whether ssh can log in to it
 		return
 	}
 	if len(sshconfig.JumpHosts(j.Settings.ProxyJump)) == 0 && (j.Settings.ProxyCommand == "" || j.Settings.ProxyCommand == "none") {
 		if problem, advice := direct(ctx, j.Settings); problem != "" {
-			r.set(jump, Bad, j.Name+": "+problem, advice)
+			r.set(r.jumpIdx, Bad, j.Name+": "+problem, advice)
 			return
 		}
 		if state, text, advice := r.judge(ctx, j.Settings); state == Bad || state == Notice {
 			r.Offer, r.OfJump = CompareKey, true
-			if r.set(jump, state, j.Name+": "+i18n.Tf("Host key %s", text), advice); state == Bad {
+			if r.set(r.jumpIdx, state, j.Name+": "+i18n.Tf("Host key %s", text), advice); state == Bad {
 				return
 			}
 		}
 	}
-	if r.Steps[jump].State == Open {
-		r.set(jump, Notice, i18n.Tf("%s answers, but is not connected", j.Name), i18n.T("Everything behind it can only be checked after the login."))
+	if r.Steps[r.jumpIdx].State == Open {
+		r.set(r.jumpIdx, Notice, i18n.Tf("%s answers, but is not connected", j.Name), i18n.T("Everything behind it can only be checked after the login."))
 		r.Offer = Connect
 	}
 	r.todo = nil
@@ -202,9 +249,9 @@ func (r *Run) network(ctx context.Context) {
 	address := err == nil
 	named := func() {
 		if address {
-			r.set(name, Good, i18n.T("is an address, there is nothing to look up"), "")
+			r.set(r.nameIdx, Good, i18n.T("is an address, there is nothing to look up"), "")
 		} else if r.Jump != nil {
-			r.set(name, Good, i18n.Tf("%s knows %s", r.Jump.Name, s.HostName), "")
+			r.set(r.nameIdx, Good, i18n.Tf("%s knows %s", r.Jump.Name, s.HostName), "")
 		}
 	}
 	if r.Jump == nil {
@@ -212,28 +259,28 @@ func (r *Run) network(ctx context.Context) {
 			found, err := lookUp(ctx, s.HostName)
 			if err != nil {
 				text, advice := explain(noName, s, "")
-				r.set(name, Bad, text, advice+" "+i18n.T("If only a jump host knows the name, the host needs that jump host, e sets it."))
+				r.set(r.nameIdx, Bad, text, advice+" "+i18n.T("If only a jump host knows the name, the host needs that jump host, e sets it."))
 				return
 			}
-			r.set(name, Good, s.HostName+" → "+strings.Join(found[:min(len(found), 3)], ", "), "")
+			r.set(r.nameIdx, Good, s.HostName+" → "+strings.Join(found[:min(len(found), 3)], ", "), "")
 		}
 		named()
 		if text, advice := direct(ctx, s); text != "" {
-			r.set(port, Bad, text, advice)
+			r.set(r.portIdx, Bad, text, advice)
 			return
 		}
-		r.set(port, Good, i18n.T("an SSH server answers"), "")
+		r.set(r.portIdx, Good, i18n.T("an SSH server answers"), "")
 		return
 	}
 
 	result := r.Checker.Check(ctx, s)
 	if result.State == reach.Up {
 		named()
-		r.set(port, Good, i18n.Tf("%s after %d ms", result.Server, result.Took.Milliseconds()), "")
+		r.set(r.portIdx, Good, i18n.Tf("%s after %d ms", result.Server, result.Took.Milliseconds()), "")
 		return
 	}
 	if result.State == reach.Unknown && !errors.Is(result.Err, reach.ErrForbidden) { // ssh has not even reached the jump host
-		r.set(jump, Bad, r.Jump.Name+": "+line(result.Err.Error()), i18n.T("ssh cannot log in to the jump host without a question. Connect to it like to a host to see what it asks."))
+		r.set(r.jumpIdx, Bad, r.Jump.Name+": "+line(result.Err.Error()), i18n.T("ssh cannot log in to the jump host without a question. Connect to it like to a host to see what it asks."))
 		return
 	}
 	problem := classify(result.Err)
@@ -243,18 +290,18 @@ func (r *Run) network(ctx context.Context) {
 	text, advice := explain(problem, s, r.Jump.Name)
 	switch problem {
 	case noName:
-		r.set(name, Bad, text, advice)
+		r.set(r.nameIdx, Bad, text, advice)
 		return
 	case unknown:
-		r.Steps[name].State = Unclear
+		r.Steps[r.nameIdx].State = Unclear
 		text = i18n.Tf("%s cannot connect to %s", r.Jump.Name, net.JoinHostPort(s.HostName, s.Port))
 		advice = i18n.Tf("The jump host does not say why. Log in to %s and try it there.", r.Jump.Name)
 	case forbidden, silent:
-		r.Steps[name].State = Unclear
+		r.Steps[r.nameIdx].State = Unclear
 	default:
 		named()
 	}
-	r.set(port, Bad, text, advice)
+	r.set(r.portIdx, Bad, text, advice)
 }
 
 // plain is a name that no shell can misunderstand.
@@ -296,7 +343,7 @@ func judgeAnswer(out string) problem {
 // key compares the host key with the saved ones.
 func (r *Run) key(ctx context.Context) {
 	state, text, advice := r.judge(ctx, r.Settings)
-	r.set(key, state, text, advice)
+	r.set(r.keyIdx, state, text, advice)
 	switch state {
 	case Bad, Notice:
 		r.Offer = CompareKey

@@ -43,7 +43,7 @@ func (t Tunnel) Check() []error {
 	c.want(validName.MatchString(t.Name), "name", t.Name)
 	c.want(isAddress(t.Host) && !strings.EqualFold(t.Host, NoJump), "host", t.Host)
 	c.want(t.LocalPort > 0 && validPort(t.LocalPort), "local_port", strconv.Itoa(t.LocalPort))
-	_, _, ok := splitService(t.Target)
+	ok := splitService(t.Target)
 	c.want(ok || t.IsSocks(), "target", t.Target)
 	return c.wrong
 }

@@ -36,7 +36,8 @@ var meanings = map[string][]string{
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
-	"n": {"new", "new tag", "new list", "new snippet"},
+	"n": {"new", "new tag", "new list", "new snippet", "new VPN"},
+	"N": {"VPN"},
 	"o": {"sort"},
 	"O": {"open in the browser"},
 	"p": {"check connection"},
@@ -75,6 +76,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	m.imports = imports{done: true, rows: []importRow{{Address: "new01.example.com"}}}
 	m.filter = map[string][]string{"jump": {"none"}}
 	addSnippets(t, m)
+	addVPNs(t, m)
 	someResults(m)
 
 	seen := map[string]bool{}
@@ -100,6 +102,8 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	}
 	m.show(tabHosts)
 	typed(m, "t", "n", "important", "enter")
+	keys(m.menu)
+	typed(m, "esc", "N")
 	keys(m.menu)
 	typed(m, "esc", "J")
 	keys(m.menu)
@@ -195,12 +199,15 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 func TestEscGoesOneStepBack(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	addSnippets(t, m)
+	addVPNs(t, m)
 	for _, path := range [][]string{
 		{"m", "t", "n"},
 		{"m", "e"},
 		{"m", "D"},
 		{"m", "T"},
 		{"t", "n"},
+		{"N"},
+		{"N", "n"},
 		{",", "enter"},
 		{"g"},
 		{"f"},
@@ -210,6 +217,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"J"},
 		{"J", "n"},
 		{"5", "n"},
+		{"6", "n"},
 		{":"},
 	} {
 		m.show(tabHosts)

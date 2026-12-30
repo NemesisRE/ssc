@@ -23,11 +23,11 @@ func (r *Run) Login(ctx context.Context) {
 	r.Offer = Nothing
 	log, err := r.attempt(ctx)
 	if err != nil {
-		r.set(login, Unclear, line(err.Error()), "")
+		r.set(r.loginIdx, Unclear, line(err.Error()), "")
 		return
 	}
 	state, text, advice := judgeLogin(log, r.Settings.User)
-	r.set(login, state, text, advice)
+	r.set(r.loginIdx, state, text, advice)
 }
 
 // attempt returns what ssh writes about the login. Its own messages go to a file,

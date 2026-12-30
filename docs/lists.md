@@ -1,6 +1,6 @@
 # Shared lists
 
-A list has jump hosts, hosts, tunnels and [snippets](snippets.md) in one YAML file, for a team or just for all your own
+A list has jump hosts, hosts, tunnels, [snippets](snippets.md) and VPNs in one YAML file, for a team or just for all your own
 computers. You see what changes before it is used, and the hosts also work with plain
 `ssh`.
 
@@ -23,13 +23,19 @@ host, or on this computer:
 ```yaml
 # hosts.yaml
 version: 1
+vpns:
+  - name: corp
+    subnets: [192.0.2.0/24, 198.51.100.0/24]
+    dns: intranet.example.com
+    probe: 192.0.2.1:443
 jump_hosts:
   - name: bastion
     address: bastion.example.com
+    vpn: corp
     domains: [example.com, root@example.net:2222]  # with user and port if needed
 hosts:
   - name: web01.example.com
-    jump: bastion              # also possible: address, port, user
+    jump: bastion              # also possible: address, port, user, vpn
     aliases: [shop, 192.0.2.7]
     tags: [ENV::prod, SVC:web]
 tunnels:
@@ -116,6 +122,26 @@ review.
 `L` in the snippets view (`5`) puts one of your own snippets into a list. A list can also have
 nothing but snippets.
 
+### VPNs
+
+A list can declare VPNs with portable checks so that the same file works on Linux, macOS
+and Windows for WireGuard, OpenVPN, Cisco, FortiClient and GlobalProtect:
+
+- `subnets`: CIDR ranges checked against active non-loopback local interfaces first, with
+  no network traffic.
+- `dns`: an internal host name that resolves only while the VPN is connected.
+- `probe`: an internal `host:port` reachable over TCP while the VPN is connected.
+
+At least one check is required. Checks are combined with OR and run fastest first
+(`subnets`, `dns`, `probe`). Interface names and shell commands are not supported, so a
+shared list never depends on OS-specific adapters or runs arbitrary commands.
+
+Attach `vpn: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
+host automatically inherit its VPN along the full `ProxyJump` chain. You can also keep
+personal VPNs and local host assignments in `~/.local/share/ssc/vpns.yaml` (using the same
+`version: 1`, `vpns:`, and `hosts:` format with `name` and `vpn` only); `~/.ssh/config`
+remains standard OpenSSH. `L` in the VPNs view (`6`) writes a local VPN to a shared list.
+
 ### Several lists in one repository
 
 One Git repository can have a file for each topic or customer, such as `infra.yaml`,
@@ -145,7 +171,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
 `g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
-hosts, tunnels and snippets. If a host or jump host gets a new name, what goes through it follows, and
+hosts, tunnels, snippets and VPNs. If a host or jump host gets a new name, what goes through it follows, and
 one that is still in use cannot be deleted. ssc collects the changes, `Ctrl+Z` takes back the last one, `u` that one or all, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 

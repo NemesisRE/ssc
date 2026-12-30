@@ -109,7 +109,7 @@ func checkLists(files []string, set settable, in io.Reader, stdout, stderr io.Wr
 	}
 	if len(found) == 0 {
 		for _, l := range lists {
-			_, _ = fmt.Fprintf(stdout, "%s: %s\n", clean(l.Name), i18n.Tf("No problems found. Jump hosts: %d, hosts: %d, tunnels: %d, snippets: %d", len(l.List.JumpHosts), len(l.List.Hosts), len(l.List.Tunnels), len(l.List.Snippets)))
+			_, _ = fmt.Fprintf(stdout, "%s: %s\n", clean(l.Name), i18n.Tf("No problems found. Jump hosts: %d, hosts: %d, tunnels: %d, snippets: %d, VPNs: %d", len(l.List.JumpHosts), len(l.List.Hosts), len(l.List.Tunnels), len(l.List.Snippets), len(l.List.VPNs)))
 		}
 	}
 	return code
