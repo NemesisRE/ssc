@@ -682,19 +682,20 @@ func (d during) Apply(data []byte) ([]byte, error) { d.do(); return d.Edit.Apply
 func TestPublishRemoteTogether(t *testing.T) {
 	s, file := remoteSource(t, "sh")
 	const people = 8
+	began := time.Now()
 	var wg sync.WaitGroup
 	var saved atomic.Int32
 	for i := range people {
 		wg.Go(func() {
 			mine := s
 			mine.Dir = filepath.Join(s.Dir, strconv.Itoa(i))
-			for range 200 {
+			for { // as long as it takes: saving is slow if the disk is
 				err := mine.Publish(t.Context(), Change{New: &Host{Name: fmt.Sprintf("web%d.example.com", i)}}, "", nil, nil, io.Discard)
 				if err == nil {
 					saved.Add(1)
 					return
 				}
-				if !strings.Contains(err.Error(), "right now") {
+				if !strings.Contains(err.Error(), "right now") || time.Since(began) > time.Minute {
 					t.Error(err)
 					return
 				}
@@ -709,6 +710,9 @@ func TestPublishRemoteTogether(t *testing.T) {
 	}
 	if l := parse(t, string(data)); saved.Load() != people || len(l.Hosts) != people {
 		t.Errorf("%d saved, %d in the list", saved.Load(), len(l.Hosts))
+	}
+	if _, err := os.Stat(file + ".lock"); !os.IsNotExist(err) {
+		t.Errorf("the lock must be gone: %v", err)
 	}
 }
 
