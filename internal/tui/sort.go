@@ -44,9 +44,6 @@ func (m *model) order(t tab) (column int, descending bool) {
 	return 0, by.Descending
 }
 
-// sortColumn returns the column that sorts the host list, the first by default.
-func (m *model) sortColumn() int { column, _ := m.order(tabHosts); return column }
-
 // sortTime returns what sorts a column with times, because their texts do not.
 func (m *model) sortTime(t tab, key string, row int) time.Time {
 	switch {
