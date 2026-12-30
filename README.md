@@ -28,28 +28,35 @@ their own.
 ```yaml
 # hosts.yaml
 version: 1
+vpns:
+  - name: corp
+    subnets: [192.0.2.0/24]    # portable checks: subnets, dns or probe
+    dns: intranet.example.com
+    probe: 192.0.2.1:443
 jump_hosts:
   - name: bastion
     address: bastion.example.com
-    domains: [example.com]   # everything below goes through it
+    vpn: corp                  # inherited by hosts and tunnels behind it
+    domains: [example.com]     # everything below goes through it
 hosts:
   - name: web01.example.com
     jump: bastion
     tags: [ENV::prod, SVC:web]
 tunnels:
-  - name: grafana            # ssh -N grafana
+  - name: grafana              # ssh -N grafana
     host: web01.example.com
     local_port: 3000
     target: localhost:3000
 snippets:
-  - name: disk-free          # run it on many hosts at once
+  - name: disk-free            # run it on many hosts at once
     command: df -h
 ```
 
 - **Where you want it:** in a Git repository, on a jump host, or in a local file. Use
   several lists at once, your own config always wins.
-- **More than hosts:** share [tunnels](docs/lists.md#tunnels) and [snippets](docs/snippets.md), too,
-  the commands that you all need now and then. ssc never starts one by itself.
+- **More than hosts:** share [VPNs](docs/lists.md#vpns), [tunnels](docs/lists.md#tunnels) and
+  [snippets](docs/snippets.md), too, the commands that you all need now and then. ssc never
+  starts a tunnel or snippet by itself.
 - **No surprises:** a new version is used only after you have seen what changes, with every
   new command in full.
 - **Edit together:** create and change lists in ssc. It never overwrites what somebody
@@ -79,6 +86,10 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 
 ## And everything around it
 
+- **VPNs:** declare [VPNs](docs/lists.md#vpns) in shared lists or locally with portable
+  subnet, DNS or TCP checks that work across Linux, macOS and Windows. Jump hosts pass their
+  VPN on to hosts and tunnels behind them, disconnected VPNs appear as `◆` in the list and
+  connection path, the interface asks before connecting, and `ssc ssh` warns on `stderr`.
 - **Tunnels:** create, start and stop port forwards, your own and those of a list.
 - **Snippets:** run a saved command on [many hosts at once](docs/snippets.md), share it in a list, and
   see which host answers differently.
@@ -132,7 +143,7 @@ feature.
 
 ```bash
 ssc                         # open the interface
-ssc ssh web01               # ssh, but ssc remembers the connection
+ssc ssh web01               # ssh, remembers the connection and warns on missing VPN
 ssc list --format json      # all hosts, for scripts, also as yaml
 ssc check                   # look for problems in your SSH config
 ssc check-list hosts.yaml   # check a list
@@ -145,9 +156,9 @@ ssc check-list hosts.yaml   # check a list
 
 | | |
 | :--- | :--- |
-| [Lists](docs/lists.md) | Create, edit, check, import and export |
+| [Lists](docs/lists.md) | Create, edit, check, VPNs, import and export |
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
-| [Connections](docs/connections.md) | Jump hosts, shared connections, host keys, problems, reachability |
+| [Connections](docs/connections.md) | Jump hosts, shared connections, VPNs, host keys, problems, reachability |
 | [Snippets](docs/snippets.md) | Run commands on several hosts, compare the results, share them |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
 | [Themes and colors](docs/themes.md) | Pictures of all themes and color schemes |
