@@ -4,11 +4,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
@@ -93,13 +96,29 @@ func find(name string) (command, bool) {
 	return list[i], true
 }
 
+// useANSI reports whether w can display ANSI color escapes cleanly.
+func useANSI(w io.Writer, getenv func(string) string, isTerminal func(*os.File) bool, enable func(*os.File) bool) bool {
+	if getenv("NO_COLOR") != "" || getenv("TERM") == "dumb" {
+		return false
+	}
+	f, ok := w.(*os.File)
+	if !ok || !isTerminal(f) {
+		return false
+	}
+	return enable(f)
+}
+
 // usage is the help for all of ssc.
 func usage(w io.Writer) {
 	rows := [][2]string{{"ssc", i18n.T("open the interface")}}
 	for _, c := range commands() {
 		rows = append(rows, [2]string{strings.TrimSpace("ssc " + c.name + " " + c.args), c.summary})
 	}
-	_, _ = fmt.Fprintf(w, "ssc - SSH Session Console\n\n%s\n", i18n.T("Usage:"))
+	logo := draw.LogoText()
+	if useANSI(w, os.Getenv, func(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }, enableANSI) {
+		logo = draw.LogoANSI()
+	}
+	_, _ = fmt.Fprintf(w, "%s\n\nssc - SSH Session Console\n\n%s\n", logo, i18n.T("Usage:"))
 	table(w, rows)
 	_, _ = fmt.Fprintf(w, "\n%s\n", i18n.T("Options:"))
 	optionTable(w, []option{configOption()})
