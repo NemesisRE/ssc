@@ -16,6 +16,8 @@ edited where they are. Comments, order and permissions of a file stay as they ar
 While you edit an entry, the form compares it with what is in the file now: what goes away
 is on red, what is new on green.
 
+<img src="images/edit-host.png" alt="The form for a host: the entry with the old user on red, the new user and port on green" width="750">
+
 Before each change, ssc copies the file to `~/.ssh/config.backup`, which keeps the
 last 20 versions. Afterwards it asks `ssh` for the settings of all hosts. If `ssh`
 reports an error or a host changes that you did not edit, ssc puts the old content
