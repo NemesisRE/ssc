@@ -226,13 +226,11 @@ func (m *model) askDropDraft(l *sharedList) {
 		return
 	}
 	last := func() tea.Cmd {
-		l.edits = l.edits[:max(0, len(l.edits)-1)] // may be saved by now
-		l.redo()
-		m.clamp()
+		m.undoDraft()
 		return nil
 	}
 	all := func() tea.Cmd {
-		l.edits = nil
+		l.edits, l.undone = nil, nil
 		l.redo()
 		m.clamp()
 		return nil
@@ -256,7 +254,7 @@ func (m *model) addEdit(e hostlist.Edit) {
 		m.say(i18n.T("Nothing has changed."), false)
 		return
 	}
-	l.edits = d.Edits
+	l.edits, l.undone = d.Edits, nil
 	l.redo()
 	m.clamp()
 	m.say(i18n.Count(len(l.edits), "%d change, w saves it.", "%d changes, w saves them.", len(l.edits)), false)

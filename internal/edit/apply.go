@@ -171,6 +171,10 @@ func (e Editor) Apply(ctx context.Context, p *Plan) (*Result, error) {
 			return nil, errors.Join(err, undo(p.Changes[:i]))
 		}
 	}
+	if p.onlyData() {
+		res.Survey = e.Survey
+		return res, nil
+	}
 	after, err := sshconfig.Take(ctx, e.Path, e.Resolver)
 	if err == nil {
 		res.Survey = after

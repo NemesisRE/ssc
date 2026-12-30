@@ -278,7 +278,7 @@ func (m *model) apply(p *edit.Plan, saved func() string) tea.Cmd {
 	editor := m.editor()
 	return func() tea.Msg {
 		result, err := m.writing.apply(m.ctx, editor, p)
-		return appliedMsg{result: result, err: err, saved: saved}
+		return appliedMsg{plan: p, result: result, err: err, saved: saved}
 	}
 }
 
@@ -302,10 +302,20 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 		}
 		m.form = nil
 	}
+	first := m.survey == nil // without a config, there would be nothing to go back to
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
-	text := msg.saved()
+	var text string
+	m.steps.title = ""
+	labels := watching(m.tagFile, func() { text = msg.saved() })
+	title := text
 	if n := len(msg.result.Changed); n > 0 {
 		text += ", " + i18n.Tf("changed hosts: %d", n)
+	}
+	if !first {
+		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels)}
+		if m.remember(s); len(s.changes) > 0 && !slices.ContainsFunc(s.changes, edit.FileChange.OfList) {
+			text = canUndo(text)
+		}
 	}
 	if len(msg.result.Backups) > 0 {
 		text += ", " + i18n.Tf("backup in %s", filepath.Dir(msg.result.Backups[0]))

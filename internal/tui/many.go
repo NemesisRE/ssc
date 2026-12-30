@@ -438,7 +438,9 @@ func (m *model) saveAllTags(hosts []sshconfig.Host, entries []tags.Entry, done s
 	if m.menu != nil {
 		at = m.menu.cursor
 	}
-	if err := m.tags.SetAll(entries); err != nil {
+	var err error
+	changes := watching(m.tagFile, func() { err = m.tags.SetAll(entries) })
+	if err != nil {
 		m.say(i18n.Tf("The tags could not be saved: %v", err), true)
 		return
 	}
@@ -451,5 +453,5 @@ func (m *model) saveAllTags(hosts []sshconfig.Host, entries []tags.Entry, done s
 		m.openMenu(m.manyTags(rows, hidden))
 		m.menu.cursor = min(at, len(m.menu.items)-1)
 	}
-	m.say(done, false)
+	m.sayDone(done, changes)
 }

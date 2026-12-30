@@ -50,6 +50,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `K` | [SSH keys](connections.md#ssh-keys) that `ssh` offers to the selected host or jump host |
 | `O` | Open the service behind a running tunnel (`-L`) in the browser. ssc finds out whether it is `http` or `https`, and says so if it is no web page |
 | `H` | [Host keys](connections.md#host-keys): `Space` compares the one of the selected host or jump host, `H` again lists all that `ssh` knows |
+| `Ctrl+Z`, `Ctrl+Y` | [Undo](#undo) the last change, make it again |
 | `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
@@ -67,6 +68,22 @@ disconnected, ssc asks. Everything also works with the mouse.
 
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.
+
+## Undo
+
+`Ctrl+Z` takes the last change back at once, and again the one before it. `Ctrl+Y` makes it
+again. This works for everything that you change in your SSH config, also in your own editor,
+together with the tags of the hosts, and for tags, the archive and your own snippets. As
+after every change of the SSH config, ssc makes a backup and asks `ssh` whether it can use the
+result.
+
+- ssc remembers the last 100 changes until you quit. [Backups](ssh-config.md#restore-a-backup)
+  of the SSH config stay, so `B` also brings back what you deleted earlier, but not the tags.
+- If something else has changed a file since then, such as another window or an editor, ssc
+  leaves the file alone and says so.
+- In the view for lists, both keys work on the changes that you have not saved yet. ssc does not
+  undo what is saved in a shared list, because others may use it already.
+- Host keys, settings and files that chezmoi manages are left out.
 
 ## Search
 

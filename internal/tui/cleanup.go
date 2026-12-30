@@ -613,12 +613,21 @@ func (m *model) keepSuspects(list []suspect, keep bool) {
 	for i, r := range list {
 		pairs[i] = r.pair(m)
 	}
-	if err := m.writing.do(func() error { return m.archive.store.SetKept(pairs, keep) }); err != nil {
+	var err error
+	changes := watching(m.archive.path, func() {
+		err = m.writing.do(func() error { return m.archive.store.SetKept(pairs, keep) })
+	})
+	if err != nil {
 		m.say(oneLine(err.Error()), true)
 		return
 	}
 	m.clearMarks()
 	m.findSuspects()
+	title := i18n.T("suggestion on again")
+	if keep {
+		title = i18n.T("suggestion off")
+	}
+	m.remember(step{title: title, changes: changes})
 	if keep {
 		m.say(i18n.T("ssc does not suggest this again. The filter shows it under \"stays\"."), false)
 		return

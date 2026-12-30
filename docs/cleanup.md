@@ -50,7 +50,7 @@ was, with its comments, its place, its other names and its tags. `ssh` does not 
   the entry goes to the file of ssc. If another host has its name now, ssc asks for a new one. ssc
   also says if `ssh` would use another address, user, port or jump host than before, because
   your patterns have changed.
-- `D` deletes a host from the archive for good.
+- `D` deletes a host from the archive for good. Only [`Ctrl+Z`](usage.md#undo) brings it back, until you quit.
 
 ![A host in the archive with its entry](images/archive.png)
 

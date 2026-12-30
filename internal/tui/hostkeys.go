@@ -345,7 +345,8 @@ func (m *model) changeKeys(remove []hostkeys.Line, msg hostKeyMsg, trust bool, d
 		}
 		return nil
 	}
-	return func() tea.Msg { return actionMsg{done: done, err: m.writing.do(change)} }
+	final := i18n.T("ssc does not undo changes of host keys, B has a backup of the file.")
+	return func() tea.Msg { return actionMsg{done: done, err: m.writing.do(change), final: final} }
 }
 
 // readAllKeys reads the files of all hosts and finds out which host uses which key.

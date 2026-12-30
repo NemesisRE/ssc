@@ -86,6 +86,7 @@ type model struct {
 	tagsErr string
 	tagFile string
 	watch   watch
+	steps   steps
 	// settings is ssc's own config file, empty if there is no place for it.
 	settings    string
 	settingsErr string
@@ -328,6 +329,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		if msg.err != nil {
 			m.say(oneLine(msg.err.Error()), true)
+		} else if msg.final != "" {
+			m.noUndo(msg.final)
 		}
 		if m.tab == tabKeys {
 			return m, tea.Batch(m.refresh(msg.done), m.readAllKeys())
@@ -362,6 +365,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.checked(msg)
 	case planMsg:
 		m.planned(msg)
+	case undoneMsg:
+		return m, m.stepTaken(msg)
 	case appliedMsg:
 		return m, m.applied(msg)
 	case openMsg:
@@ -609,6 +614,10 @@ func (m *model) command(name string) tea.Cmd {
 		m.searching = true
 	case "r":
 		return m.load(true)
+	case "ctrl+z":
+		return m.undo()
+	case "ctrl+y":
+		return m.redo()
 	case ":":
 		m.askCommand()
 	case "?":

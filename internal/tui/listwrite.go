@@ -310,10 +310,11 @@ func (m *model) published(msg publishedMsg) tea.Cmd {
 		m.say(oneLine(msg.err.Error()), true)
 		return nil
 	}
+	m.noUndo(i18n.T("ssc does not undo changes of shared lists."))
 	at := slices.IndexFunc(m.lists.all, func(l sharedList) bool { return l.source.Name == msg.name })
 	if at >= 0 && msg.draft {
 		l := &m.lists.all[at]
-		l.edits = nil
+		l.edits, l.undone = nil, nil
 		l.redo()
 		m.clamp()
 	}

@@ -146,7 +146,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
 `g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
 hosts, tunnels and snippets. If a host or jump host gets a new name, what goes through it follows, and
-one that is still in use cannot be deleted. ssc collects the changes, `u` takes them back, and `w` shows them all
+one that is still in use cannot be deleted. ssc collects the changes, `Ctrl+Z` takes back the last one, `u` that one or all, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 
 `g` and `n` [create a list](#add-a-list), also in an empty repository. You can choose its

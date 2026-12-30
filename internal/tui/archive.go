@@ -171,6 +171,7 @@ func (m *model) askArchive(rows []int, hidden int) tea.Cmd {
 		if err := m.dropTags(list); err != nil {
 			return i18n.Tf("The tags could not be saved: %v", err)
 		}
+		m.steps.title = i18n.Count(len(list), "%d host archived", "%d hosts archived", len(list))
 		return i18n.Count(len(list), "%d host archived, R shows it", "%d hosts archived, R shows them", len(list))
 	})
 	if m.menu != nil && err == nil && len(list) > 0 {
@@ -361,13 +362,17 @@ func (m *model) askForget(list []archive.Host, hidden int) {
 	d := &menu{title: title, dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: yes, enter: yes, run: func() tea.Cmd {
-			if err := m.writing.do(func() error { return m.archive.store.Remove(list) }); err != nil {
+			var err error
+			changes := watching(m.archive.path, func() {
+				err = m.writing.do(func() error { return m.archive.store.Remove(list) })
+			})
+			if err != nil {
 				m.say(oneLine(err.Error()), true)
 				return nil
 			}
 			m.openArchive()
 			m.clamp()
-			m.say(i18n.Count(len(list), "%d host deleted", "%d hosts deleted", len(list)), false)
+			m.sayDone(i18n.Count(len(list), "%d host deleted", "%d hosts deleted", len(list)), changes)
 			return nil
 		}},
 		{heading: true},
