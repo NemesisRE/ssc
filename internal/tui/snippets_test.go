@@ -53,7 +53,7 @@ func TestOwnSnippets(t *testing.T) {
 	typed(m, "n", "reboot-needed", "tab", "tab", "if true; then", "ctrl+j")
 	m.Update(tea.PasteMsg{Content: "  echo 'yes'\r\nfi\r\n"})
 	settle(m, m.replan())
-	if s := screen(m); !strings.Contains(s, "+ reboot-needed") || !strings.Contains(s, "  │ if true; then") || !strings.Contains(s, "  │ fi") {
+	if s := screen(m); !strings.Contains(s, "+ reboot-needed") || !strings.Contains(s, "  + │ if true; then") || !strings.Contains(s, "  + │ fi") {
 		t.Fatalf("form:\n%s", s)
 	}
 	typed(m, "enter")

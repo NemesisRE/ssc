@@ -432,6 +432,10 @@ func Lines(lines []string, plain lipgloss.Style, width int) [][]Piece {
 				continue
 			}
 		}
+		if mark == hostlist.NewMark {
+			out = append(out, codeDiff("", command, width)...)
+			continue
+		}
 		out = append(out, code(mark, command, width)...)
 	}
 	return out

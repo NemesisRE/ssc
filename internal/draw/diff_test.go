@@ -72,6 +72,9 @@ func TestDiffOfList(t *testing.T) {
 	if got := marks(Lines(now.Diff(old).Snippets, Dim, 60)); got[0] != " ~ s: b → c" {
 		t.Errorf("%q", got)
 	}
+	// All of a new command is new.
+	checkMarks(t, Lines(now.Diff(hostlist.List{Hosts: now.Hosts}).Snippets, Dim, 60),
+		"++ s: b → c", "+  + │ one", "+  + │ df -h", "+  + │ end")
 	// A command that is too long goes on below, on the same background.
 	checkMarks(t, Lines([]string{hostlist.OldMark + "abcdef", hostlist.NewMark + "xyz"}, Dim, 10), "-  - │ abcd", "-  - ┆ ef", "+  + │ xyz")
 }

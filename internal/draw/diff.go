@@ -220,9 +220,14 @@ func changeLine(line string, plain lipgloss.Style, title bool) [][]Piece {
 	return [][]Piece{{{Text: line, Style: plain}}}
 }
 
-// codeDiff shows how a command changes. All lines of both are there.
+// codeDiff shows how a command changes. All lines of both are there. Without an old one,
+// everything is new.
 func codeDiff(old, now string, width int) [][]Piece {
-	lines := edit.Compare(strings.Split(old, "\n"), strings.Split(now, "\n"))
+	var was []string
+	if old != "" {
+		was = strings.Split(old, "\n")
+	}
+	lines := edit.Compare(was, strings.Split(now, "\n"))
 	before, after := Shell(old), Shell(now)
 	rows := make([][]Piece, len(lines))
 	for i, l := range lines {
