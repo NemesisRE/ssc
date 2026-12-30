@@ -92,12 +92,12 @@ func Diff(lines []edit.DiffLine) [][]Piece {
 		case '+', '-':
 			look, _ = tintOf(l.Op)
 		}
-		gutter := OnBack([]Piece{
+		gutter := []Piece{
 			{Text: number(l.Old), Style: look},
 			{Text: " ⋮ ", Style: Accent},
 			{Text: number(l.New), Style: look},
 			{Text: " │", Style: Accent},
-		}, Panel)
+		}
 		rows[i] = append(gutter, rows[i]...)
 	}
 	return rows
