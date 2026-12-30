@@ -184,11 +184,7 @@ func TestHold(t *testing.T) {
 	if err := m.CloseBastion(ctx, gate); err != nil {
 		t.Error(err)
 	}
-	for range 40 {
-		if !m.BastionOpen(ctx, gate) {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
+	if m.BastionOpen(ctx, gate) {
+		t.Error("the login is still open")
 	}
-	t.Error("the login is still open")
 }

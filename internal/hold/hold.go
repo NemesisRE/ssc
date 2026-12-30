@@ -55,7 +55,13 @@ func Serve(ctx context.Context, s *Server, l net.Listener) {
 		}
 		go func() {
 			defer func() { _ = conn.Close() }()
-			s.answer(conn, cancel)
+			// Whoever asked for the end waits until conn is closed. By then, nobody must
+			// reach the login any more.
+			s.answer(conn, func() {
+				_ = l.Close()
+				_ = client.Close()
+				cancel()
+			})
 		}()
 	}
 }
@@ -191,8 +197,20 @@ func brief(ctx context.Context, name, request string) error {
 // Alive reports whether a login is held under this name.
 func Alive(ctx context.Context, name string) bool { return brief(ctx, name, requestCheck) == nil }
 
-// Exit ends the login and every connection through it.
-func Exit(ctx context.Context, name string) error { return brief(ctx, name, requestExit) }
+// Exit ends the login and every connection through it. It returns when they have ended.
+func Exit(ctx context.Context, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	conn, err := ask(ctx, name, requestExit)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	_, _ = io.Copy(io.Discard, conn) // open until then, whether the server closes it or ends
+	return ctx.Err()
+}
 
 // Dial connects to an address as seen from the jump host.
 func Dial(ctx context.Context, name, address string) (net.Conn, error) {

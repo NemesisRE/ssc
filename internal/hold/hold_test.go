@@ -78,7 +78,7 @@ type held struct {
 	ended <-chan struct{} // closed at the end
 }
 
-func holding(t *testing.T, client *ssh.Client) held {
+func holding(t *testing.T, client *ssh.Client, wrap ...func(net.Listener) net.Listener) held {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "ssc") // a socket needs a short path
 	if err != nil {
@@ -92,6 +92,9 @@ func holding(t *testing.T, client *ssh.Client) held {
 	l, err := Listen(name)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, w := range wrap {
+		l = w(l)
 	}
 	known := filepath.Join(dir, "known")
 	s, err := NewServer(client, known, "me@gate:22")
@@ -172,6 +175,28 @@ func TestConnect(t *testing.T) {
 	}
 	wait(t, ended, "the end of the login")
 	if Alive(t.Context(), name) || Exit(t.Context(), name) == nil {
+		t.Error("the login is still there")
+	}
+}
+
+// slowEnd is a computer with too much to do.
+type slowEnd struct{ net.Listener }
+
+func (l slowEnd) Close() error {
+	time.Sleep(200 * time.Millisecond)
+	return l.Listener.Close()
+}
+
+// Who has ended a login must not find it again, for example when asking right away
+// whether it is still there, or when logging in anew.
+func TestExitIsTheEnd(t *testing.T) {
+	a, b := tcp(t)
+	client, _, _ := jumpHost(t, a, b)
+	name := holding(t, client, func(l net.Listener) net.Listener { return slowEnd{l} }).name
+	if err := Exit(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	if Alive(t.Context(), name) {
 		t.Error("the login is still there")
 	}
 }
