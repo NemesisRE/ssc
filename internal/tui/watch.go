@@ -13,6 +13,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/vpn"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -36,7 +37,8 @@ type (
 		digest string            // of the config
 		err    error
 		own    string
-		again  bool // this look is one of the regular ones
+		net    string // fingerprint of active local interfaces
+		again  bool   // this look is one of the regular ones
 	}
 )
 
@@ -58,12 +60,15 @@ func (m *model) look(again bool) tea.Cmd {
 		}
 		return nil
 	}
-	msg, files, failed := lookedMsg{from: m.survey, again: again}, m.ownFiles(), m.watch.failed
+	msg, files, failed, checkNet := lookedMsg{from: m.survey, again: again}, m.ownFiles(), m.watch.failed, len(m.vpnCatalog().VPNs) > 0
 	return func() tea.Msg {
 		if m.writing.busy() {
 			return msg // what is there now may be taken back
 		}
 		msg.own = digest(files)
+		if checkNet {
+			msg.net = vpn.Fingerprint()
+		}
 		now, err := sshconfig.Load(m.path)
 		if err != nil {
 			msg.err = err
@@ -83,7 +88,7 @@ func (m *model) look(again bool) tea.Cmd {
 
 // ownFiles are the files of ssc that are on the screen.
 func (m *model) ownFiles() []string {
-	out := []string{m.settings, m.tagFile, m.archive.path, m.snippets.path, m.connections, m.knownHosts}
+	out := []string{m.settings, m.tagFile, m.archive.path, m.snippets.path, m.vpns.path, m.connections, m.knownHosts}
 	for _, l := range m.lists.all {
 		out = append(out, l.source.AcceptedFile())
 	}
@@ -120,6 +125,10 @@ func (m *model) lookedAt(msg lookedMsg) tea.Cmd {
 		}
 	default:
 		m.watch.errors = 0
+	}
+	if msg.net != "" && msg.net != m.vpns.fingerprint && !m.vpns.checking {
+		m.vpns.fingerprint = msg.net
+		cmds = append(cmds, m.checkVPNs(false))
 	}
 	own := msg.own != "" && msg.own != m.watch.own
 	if !own && msg.survey == nil {
@@ -158,6 +167,7 @@ func (m *model) readOwnFiles() tea.Cmd {
 	m.pruneFilter(tabHosts)
 	m.openArchive()
 	m.openSnippets()
+	m.openVPNs()
 	m.readConnections()
 	m.readRecords()
 	switch m.tab {
@@ -171,11 +181,14 @@ func (m *model) readOwnFiles() tea.Cmd {
 			m.say(now, true)
 		}
 	}
+	if len(m.vpnRows()) > 0 && !m.vpns.checking {
+		cmds = append(cmds, m.checkVPNs(false))
+	}
 	return tea.Batch(cmds...)
 }
 
 func (m *model) problemsOfFiles() []string {
-	return []string{m.tagsErr, m.settingsErr, m.archive.err, m.snippets.err}
+	return []string{m.tagsErr, m.settingsErr, m.archive.err, m.snippets.err, m.vpns.err}
 }
 
 // readSettings follows the settings file. With a mistake in it, everything stays as it is:
@@ -241,6 +254,9 @@ func (m *model) rowName(t tab, row int) string {
 		return connectionKey(m.open.shared[row])
 	case t == tabImport, t == tabExport:
 		return m.imports.rows[row].Address
+	case t == tabVPNs:
+		r := m.vpnRows()[row]
+		return r.Name + "\x00" + r.list
 	}
 	return strings.Join(m.cells(t)[row], "\x00")
 }

@@ -57,6 +57,9 @@ func (m *model) dueForReach() []reachTarget {
 		if seen[key] || !m.quietlyReachable(t.settings) {
 			return
 		}
+		if _, blocked := m.vpnBlocked(t.names, t.settings); blocked {
+			return
+		}
 		seen[key] = true
 		last := r.tried[key]
 		if at := r.results[key].at; at.After(last) {

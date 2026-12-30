@@ -40,6 +40,7 @@ type (
 	}
 	reachTarget struct {
 		name     string
+		names    []string
 		settings sshconfig.Settings
 	}
 	reachMsg struct {
@@ -86,7 +87,8 @@ func (m *model) refuseLoop(s sshconfig.Settings) bool {
 func (m *model) hostTargets(hosts ...int) []reachTarget {
 	out := make([]reachTarget, 0, len(hosts))
 	for _, i := range hosts {
-		out = append(out, reachTarget{m.survey.Hosts[i].Name, m.survey.Settings[i]})
+		h := m.survey.Hosts[i]
+		out = append(out, reachTarget{name: h.Name, names: h.Names(), settings: m.survey.Settings[i]})
 	}
 	return out
 }
@@ -101,8 +103,14 @@ func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	loop := m.jumpLoop()
 	behind := map[string][]reachTarget{}
 	var now []tea.Cmd
+	vpnSkipped := false
 	for _, t := range hosts {
 		if r.waiting[t.name] {
+			continue
+		}
+		if req, blocked := m.vpnBlocked(t.names, t.settings); blocked {
+			r.skipped = i18n.Tf("Connect VPN %s first.", req.Name)
+			vpnSkipped = true
 			continue
 		}
 		dest := sshconfig.FirstHop(t.settings.ProxyJump)
@@ -128,13 +136,22 @@ func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	for _, list := range behind {
 		now = append(now, m.reachCommand(list[0], list[1:], false))
 	}
+	if vpnSkipped {
+		if cmd := m.checkVPNs(false); cmd != nil {
+			now = append(now, cmd)
+		}
+	}
 	if len(now) == 0 {
 		if len(r.waiting) == 0 && r.skipped != "" {
 			m.say(r.skipped, true)
 		}
 		return nil
 	}
-	m.sayWaiting()
+	if len(r.waiting) > 0 {
+		m.sayWaiting()
+	} else if r.skipped != "" {
+		m.say(r.skipped, true)
+	}
 	return tea.Batch(now...)
 }
 
@@ -213,11 +230,23 @@ func (m *model) sayWaiting() {
 // reachText describes what is known about a host and why. Both are "" if it was
 // not checked.
 func (m *model) reachText(host reachTarget) (text, why string, look lipgloss.Style) {
+	if req, blocked := m.vpnBlocked(host.names, host.settings); blocked {
+		why = i18n.Tf("Needs VPN %s", req.Name)
+		if req.Via != "" {
+			why = i18n.Tf("Needs VPN %s (via %s)", req.Name, req.Via)
+		}
+		return i18n.T("VPN disconnected"), why, draw.Warn
+	}
 	if m.reach.waiting[host.name] {
 		return i18n.T("checking …"), "", draw.Dim
 	}
 	r, ok := m.reach.results[host.target()]
 	if !ok {
+		if dest := sshconfig.FirstHop(host.settings.ProxyJump); dest != "" {
+			if b, known := m.bastion(dest); known && m.control.CanShare(b.Settings) && !m.open.bastions[b.Dest] {
+				return i18n.Tf("%s disconnected (b)", b.Name), "", draw.Dim
+			}
+		}
 		return "", "", draw.Dim
 	}
 	at := " (" + i18n.Clock(r.at) + ")"
@@ -247,8 +276,11 @@ func reachReason(err error) string {
 }
 
 // reachMark is shown in front of every host: a dot if it answers, a circle if
-// not, so that the two also differ without colours.
+// not, a diamond if its VPN is disconnected, so that they differ without colours.
 func (m *model) reachMark(host reachTarget) (string, lipgloss.Style) {
+	if _, blocked := m.vpnBlocked(host.names, host.settings); blocked {
+		return draw.VPNMark, draw.Warn
+	}
 	if m.reach.waiting[host.name] {
 		return "… ", draw.Dim
 	}

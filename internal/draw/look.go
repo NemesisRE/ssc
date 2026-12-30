@@ -39,6 +39,7 @@ var (
 	Accent   lipgloss.Style
 	Good     lipgloss.Style
 	Bad      lipgloss.Style
+	Warn     lipgloss.Style
 	Jump     lipgloss.Style // jump hosts
 	Active   lipgloss.Style // the current view
 	Selected lipgloss.Style
@@ -71,6 +72,7 @@ func Use(newStyle, scheme string, icons bool) {
 	Accent = Base.Foreground(lipgloss.Color(s.Accent))
 	Good = Base.Foreground(lipgloss.Color(s.Good))
 	Bad = Base.Foreground(lipgloss.Color(s.Bad))
+	Warn = Base.Foreground(Palette[3])
 	Jump = Base.Foreground(Palette[0])
 	Active = Accent.Bold(true).Underline(true)
 	Selected = lipgloss.NewStyle().Foreground(Background).Background(Accent.GetForeground())
@@ -85,6 +87,7 @@ const (
 	IconPattern = "\U000f06c4"
 	IconBastion = "\U000f099d"
 	IconTunnel  = "\U000f183d"
+	IconVPN     = "\U000f0582"
 	IconCheck   = "\U000f05e0"
 	IconProblem = "\U000f0026"
 	IconMessage = "\U000f009c"
@@ -114,6 +117,9 @@ const (
 	ArrowLeft  = "\ue0b2"
 	roundLeft  = "\ue0b6"
 	roundRight = "\ue0b4"
+
+	// VPNMark shows without colours that a required VPN is disconnected.
+	VPNMark = "◆ "
 )
 
 // Icon returns a symbol with a space behind it, or nothing without a Nerd Font.

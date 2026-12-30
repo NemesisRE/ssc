@@ -86,6 +86,9 @@ func (m *model) askList(name string, then func(at int) tea.Cmd) tea.Cmd {
 func (m *model) shared(host int) (hostlist.Host, error) {
 	h, s := m.survey.Hosts[host], m.survey.Settings[host]
 	out := hostlist.Host{Name: s.HostName, User: otherUser(s), Tags: slices.Clone(m.ownTags(host))}
+	if m.vpns.store != nil {
+		out.VPN = m.vpns.store.HostVPN(h.Names())
+	}
 	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
 		full := func(n string) bool { _, err := netip.ParseAddr(n); return err != nil && strings.Contains(n, ".") }
 		out.Name = slices.MaxFunc(h.Names(), func(a, b string) int { // the longest full name, or the first of the others
@@ -177,20 +180,23 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
 		portIn  = newExample(i18n.T("Port"), "22", port)
 		tagsIn  = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
+		vpnIn   = newExample(i18n.T("VPN"), "corp", v.VPN)
 	)
 	jumpTo.note = i18n.T("Empty leaves it to the domain of a jump host. \"none\" always goes directly.")
+	vpnIn.note = i18n.T("Name of a VPN that is needed to reach this host.")
 	who := func() string { return strings.TrimSpace(user.value()) }
 	if old == nil && v.User != "" { // can be personal, so it never goes along unasked
 		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
 		who = func() string { return []string{"", v.User}[user.chosen] }
 	}
-	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn}
+	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, vpnIn}
 	var change hostlist.Change
 	f.read = func() func() (*edit.Plan, error) {
 		c, err := m.listChange(now, old, hostlist.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
 			Aliases: edit.SplitNames(alias.value()),
 			Jump:    readJump(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
+			VPN: strings.TrimSpace(vpnIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c
 		return func() (*edit.Plan, error) { return editPreview(c), err }
@@ -218,7 +224,7 @@ func splitTags(text string) []string {
 	return out
 }
 
-// listChange puts the values of the form together. A jump host that the list
+// listChange puts the values of the form together. A jump host or VPN that the list
 // does not know yet comes along, because nobody else could use the host.
 func (m *model) listChange(l hostlist.List, old *hostlist.Host, now hostlist.Host, port string) (hostlist.Change, error) {
 	c := hostlist.Change{Old: old, New: &now}
@@ -234,9 +240,22 @@ func (m *model) listChange(l hostlist.List, old *hostlist.Host, now hostlist.Hos
 			return c, err
 		}
 	}
+	if now.VPN != "" && !l.HasVPN(now.VPN) {
+		if c.VPN, err = m.vpnFor(now.VPN); err != nil {
+			return c, err
+		}
+	}
 	// The same check as when saving, on the last known state.
 	d := hostlist.Draft{Base: l}
 	return c, d.Add(c)
+}
+
+// vpnFor describes a VPN from the combined lists or local store for a list.
+func (m *model) vpnFor(name string) (*hostlist.VPN, error) {
+	if v, ok := m.vpnCatalog().VPNs[strings.ToLower(name)]; ok {
+		return &v, nil
+	}
+	return nil, errors.New(i18n.Tf("Neither the list nor your VPNs have %s.", name))
 }
 
 // jumpFor describes a jump host of the user's config for a list.

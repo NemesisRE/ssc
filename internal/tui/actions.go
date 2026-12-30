@@ -50,7 +50,7 @@ func (m *model) actions() []action {
 		tabHosts: i18n.T("connect"), tabBastions: i18n.T("connect or disconnect"), tabTunnels: i18n.T("start or stop"),
 		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
 		tabList: i18n.T("edit"), tabCleanup: i18n.T("decide what to do"), tabArchive: i18n.T("bring back"),
-		tabSnippets: i18n.T("run on the selected hosts"), tabResults: i18n.T("show the output"),
+		tabSnippets: i18n.T("run on the selected hosts"), tabVPNs: i18n.T("check connection"), tabResults: i18n.T("show the output"),
 	}[m.tab]
 	marked, _ := m.markedRows()
 	if len(marked) > 0 {
@@ -96,6 +96,9 @@ func (m *model) actions() []action {
 	letter(m.tab == tabSnippets, 'n', false, i18n.T("new"))
 	letter(m.tab == tabSnippets, 'e', true, i18n.T("edit"))
 	letter(m.tab == tabSnippets, 'D', true, i18n.T("delete"))
+	letter(m.tab == tabVPNs, 'n', false, i18n.T("new"))
+	letter(m.tab == tabVPNs, 'e', true, i18n.T("edit"))
+	letter(m.tab == tabVPNs, 'D', true, i18n.T("delete"))
 	letter(m.tab == tabResults && m.runs.going(), 'D', true, i18n.T("stop"))
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
 	if (m.tab.marks() || m.tab.picks()) && selected {
@@ -107,8 +110,9 @@ func (m *model) actions() []action {
 	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
+	rare(hosts || m.tab == tabBastions, 'N', i18n.T("VPN"))
 	letter(hosts, 'J', true, i18n.T("run a snippet"))
-	letter(hosts || m.tab == tabCleanup || m.tab.picks(), 'p', true, i18n.T("check connection"))
+	letter(hosts || m.tab == tabCleanup || m.tab.picks() || m.tab == tabVPNs, 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
 	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))
 	every(':', false, i18n.T("commands"))
@@ -116,10 +120,10 @@ func (m *model) actions() []action {
 	letter(hosts, 'T', true, i18n.T("tunnel"))
 	letter(m.tab == tabCleanup, 'x', true, i18n.T("archive"))
 	rare(hosts, 'x', i18n.T("archive"))
-	letter((hosts || m.tab == tabTunnels || m.tab == tabSnippets) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))
+	letter((hosts || m.tab == tabTunnels || m.tab == tabSnippets || m.tab == tabVPNs) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
-	quiet(hosts || m.tab == tabCleanup, 'P', i18n.T("check all connections"))
+	quiet(hosts || m.tab == tabCleanup || m.tab == tabVPNs, 'P', i18n.T("check all connections"))
 	quiet(m.tab.marks() && m.filtered(), 'F', i18n.T("clear filter"))
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
@@ -136,6 +140,7 @@ func (m *model) actions() []action {
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
+	every('6', true, i18n.Tf("view: %s", i18n.T("VPNs")))
 	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
 	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
 	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
@@ -150,7 +155,7 @@ func (m *model) actions() []action {
 		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
 	}
 	for i := range out {
-		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "p", "x", "J"}, a.name) {
+		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "N", "p", "x", "J"}, a.name) {
 			a.many, a.text = true, a.text+" ("+strconv.Itoa(len(marked))+")"
 		}
 	}
@@ -207,7 +212,7 @@ func (m *model) keysMenu() *menu {
 		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
 		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
 		{name: i18n.T("Tab"), text: i18n.T("next view, with Shift the one before")},
-		{name: "1-" + string(tabKey(tabSnippets)) + ", 0", text: i18n.T("open a view")},
+		{name: "1-" + string(tabKey(tabVPNs)) + ", 0", text: i18n.T("open a view")},
 		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
 	nameWidth := 0

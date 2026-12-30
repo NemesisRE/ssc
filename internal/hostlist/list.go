@@ -25,6 +25,7 @@ const version = 1
 // List is what a file contains.
 type List struct {
 	Version   int        `yaml:"version"`
+	VPNs      []VPN      `yaml:"vpns,omitempty"`
 	JumpHosts []JumpHost `yaml:"jump_hosts,omitempty"`
 	Hosts     []Host     `yaml:"hosts,omitempty"`
 	Tunnels   []Tunnel   `yaml:"tunnels,omitempty"`
@@ -34,6 +35,11 @@ type List struct {
 	// repository. They are never written into the list.
 	Borrowed []Borrowed `yaml:"-"`
 	near     []Borrowed // all that these files have
+
+	// BorrowedVPNs are VPNs that its entries need from other files of the same
+	// repository. They are never written into the list.
+	BorrowedVPNs []BorrowedVPN `yaml:"-"`
+	nearVPNs     []BorrowedVPN // all that these files have
 }
 
 // JumpHost is a way to other hosts.
@@ -41,6 +47,7 @@ type JumpHost struct {
 	Name    string `yaml:"name"`
 	Address string `yaml:"address"`
 	Port    int    `yaml:"port,omitempty"`
+	VPN     string `yaml:"vpn,omitempty"`
 
 	// Domains are domains with everything below, also hosts that are not listed. Each
 	// can have a user and a port, see Domain.
@@ -55,6 +62,7 @@ type Host struct {
 	Port    int      `yaml:"port,omitempty"`
 	User    string   `yaml:"user,omitempty"` // only for one that everybody shares
 	Jump    string   `yaml:"jump,omitempty"`
+	VPN     string   `yaml:"vpn,omitempty"`
 	Tags    []string `yaml:"tags,omitempty,flow"`
 }
 
@@ -118,6 +126,7 @@ func (j JumpHost) check() []error {
 	c.want(validName.MatchString(j.Name) && !strings.EqualFold(j.Name, NoJump), "name", j.Name)
 	c.want(isAddress(j.Address), "address", j.Address)
 	c.want(validPort(j.Port), "port", fmt.Sprint(j.Port))
+	c.want(j.VPN == "" || validName.MatchString(j.VPN), "vpn", j.VPN)
 	for _, d := range j.Domains {
 		c.want(ParseDomain(d).valid(), "domains", d)
 	}
@@ -135,6 +144,7 @@ func (h Host) Check() []error {
 	c.want(validPort(h.Port), "port", fmt.Sprint(h.Port))
 	c.want(h.User == "" || validUser.MatchString(h.User), "user", h.User)
 	c.want(h.Jump == "" || validName.MatchString(h.Jump), "jump", h.Jump)
+	c.want(h.VPN == "" || validName.MatchString(h.VPN), "vpn", h.VPN)
 	for _, t := range h.Tags {
 		c.want(tags.Valid(t), "tags", t)
 	}
@@ -186,22 +196,38 @@ type Combined struct {
 	List
 	From       map[string]string // host in lower case -> source that named it first
 	TunnelFrom map[string]string // the same for tunnels
+	VPNFrom    map[string]string // the same for VPNs
 	jumps      map[string]string // the same for jump hosts
 	domains    []route           // of all jump hosts
 	order      []string          // names of the sources
 	Notes      []string          // what the lists disagree about
 	Lacks      []string          // jump hosts that hosts need, but no list has
+	LacksVPNs  []string          // VPNs that jump hosts or hosts need, but no list has
 }
 
 // Combine merges lists. The first one that sets a value wins. own tells whether
 // the user's config has a name.
 func Combine(lists []Named, own func(name string) bool) Combined {
-	out := Combined{Version: version, From: map[string]string{}, TunnelFrom: map[string]string{}, jumps: map[string]string{}}
+	out := Combined{Version: version, From: map[string]string{}, TunnelFrom: map[string]string{}, VPNFrom: map[string]string{}, jumps: map[string]string{}}
 	note := func(text string) { out.Notes = append(out.Notes, text) }
-	jumps, hosts, domains := map[string]int{}, map[string]int{}, map[string]route{}
+	vpns, jumps, hosts, domains := map[string]int{}, map[string]int{}, map[string]int{}, map[string]route{}
 	for _, src := range lists {
 		out.order = append(out.order, src.Name)
 		foreign := map[string]bool{} // names that mean another machine here
+		borrowedVPNs, unclearVPNs := src.borrowedVPNs(lists)
+		for _, b := range unclearVPNs {
+			note(i18n.Tf("The VPN %s is another one in %s than in %s, so ssc uses neither.", b.Name, b.File, b.Other))
+		}
+		for _, v := range slices.Concat(src.List.VPNs, borrowedVPNs) {
+			key := strings.ToLower(v.Name)
+			if at, ok := vpns[key]; !ok {
+				vpns[key], out.VPNFrom[key] = len(out.VPNs), src.Name
+				v.Subnets = slices.Clone(v.Subnets)
+				out.VPNs = append(out.VPNs, v)
+			} else if !out.VPNs[at].sameChecks(v) {
+				note(i18n.Tf("The VPN %s is another one in %s than in %s, which wins.", v.Name, src.Name, out.VPNFrom[key]))
+			}
+		}
 		borrowed, unclear := src.borrowed(lists)
 		for _, b := range unclear {
 			if !own(b.Name) {
@@ -212,14 +238,21 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 		for _, j := range slices.Concat(src.List.JumpHosts, borrowed) {
 			key := strings.ToLower(j.Name)
 			at, ok := jumps[key]
-			if !ok {
+			switch {
+			case !ok:
 				at = len(out.JumpHosts)
 				jumps[key], out.jumps[key] = at, src.Name
-				out.JumpHosts = append(out.JumpHosts, JumpHost{Name: j.Name, Address: j.Address, Port: j.Port})
-			} else if !out.JumpHosts[at].sameMachine(j) {
+				out.JumpHosts = append(out.JumpHosts, JumpHost{Name: j.Name, Address: j.Address, Port: j.Port, VPN: j.VPN})
+			case !out.JumpHosts[at].sameMachine(j):
 				foreign[key] = true
 				note(i18n.Tf("The jump host %s is another one in %s than in %s. Hosts behind it are missing from %s.", j.Name, src.Name, out.jumps[key], src.Name))
 				continue
+			case j.VPN != "":
+				if out.JumpHosts[at].VPN == "" {
+					out.JumpHosts[at].VPN = j.VPN
+				} else if !strings.EqualFold(out.JumpHosts[at].VPN, j.VPN) {
+					note(i18n.Tf("%s: %s is %q in %s, %q from another list wins.", j.Name, "VPN", j.VPN, src.Name, out.JumpHosts[at].VPN))
+				}
 			}
 			for _, text := range j.Domains {
 				d := ParseDomain(text)
@@ -255,7 +288,7 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 				}
 				return cmp.Or(first, second)
 			}
-			o.Address, o.User, o.Jump = keep("HostName", o.Address, h.Address), keep("User", o.User, h.User), keep("ProxyJump", o.Jump, h.Jump)
+			o.Address, o.User, o.Jump, o.VPN = keep("HostName", o.Address, h.Address), keep("User", o.User, h.User), keep("ProxyJump", o.Jump, h.Jump), keep("VPN", o.VPN, h.VPN)
 			if o.Port != 0 && h.Port != 0 {
 				keep("Port", fmt.Sprint(o.Port), fmt.Sprint(h.Port))
 			}
@@ -268,6 +301,18 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 			}
 		}
 	}
+	lackVPN := func(name string) {
+		if name == "" {
+			return
+		}
+		low := strings.ToLower(name)
+		if _, ok := vpns[low]; !ok && !slices.Contains(out.LacksVPNs, low) {
+			out.LacksVPNs = append(out.LacksVPNs, low)
+		}
+	}
+	for _, j := range out.JumpHosts {
+		lackVPN(j.VPN)
+	}
 	out.Hosts = slices.DeleteFunc(out.Hosts, func(h Host) bool {
 		_, known := jumps[strings.ToLower(h.Jump)]
 		_, isJump := jumps[strings.ToLower(h.Name)]
@@ -277,6 +322,9 @@ func Combine(lists []Named, own func(name string) bool) Combined {
 				out.Lacks = append(out.Lacks, strings.ToLower(h.Jump))
 			}
 			return true
+		}
+		if !isJump {
+			lackVPN(h.VPN)
 		}
 		return isJump
 	})
@@ -484,10 +532,12 @@ func (l List) shortNames(own func(string) bool) map[string]string {
 }
 
 // Changes describes in lines what is new, different or gone.
-type Changes struct{ Jumps, Hosts, Tunnels, Snippets []string }
+type Changes struct{ VPNs, Jumps, Hosts, Tunnels, Snippets []string }
 
-// All returns all lines. Jump hosts come first: a wrong one can do the most harm.
-func (c Changes) All() []string { return slices.Concat(c.Jumps, c.Hosts, c.Tunnels, c.Snippets) }
+// All returns all lines. VPNs and jump hosts come first: a wrong one can do the most harm.
+func (c Changes) All() []string {
+	return slices.Concat(c.VPNs, c.Jumps, c.Hosts, c.Tunnels, c.Snippets)
+}
 
 // None reports that everything stays as it is.
 func (c Changes) None() bool { return len(c.All()) == 0 }
@@ -495,6 +545,17 @@ func (c Changes) None() bool { return len(c.All()) == 0 }
 // Diff describes what changes from old to l.
 func (l List) Diff(old List) Changes {
 	var out Changes
+	describeVPN := func(v BorrowedVPN) string {
+		if v.Other != "" {
+			return i18n.Tf("another one in %s than in %s, so ssc uses neither", v.File, v.Other)
+		}
+		text := v.describe()
+		if v.File != "" {
+			text += ", " + i18n.Tf("from %s", v.File)
+		}
+		return text
+	}
+	out.VPNs = diff(old.allVPNs(), l.allVPNs(), func(v BorrowedVPN) string { return v.Name }, describeVPN)
 	describe := func(j Borrowed) string {
 		if j.Other != "" {
 			return i18n.Tf("another one in %s than in %s, so ssc uses neither", j.File, j.Other)
@@ -502,6 +563,9 @@ func (l List) Diff(old List) Changes {
 		text := j.Address
 		if j.Port != 0 {
 			text += fmt.Sprintf(":%d", j.Port)
+		}
+		if j.VPN != "" {
+			text += ", VPN " + j.VPN
 		}
 		if len(j.Domains) > 0 {
 			var domains []string
@@ -530,11 +594,21 @@ func (l List) Diff(old List) Changes {
 		}
 		add("User", h.User)
 		add("ProxyJump", h.Jump)
+		add("VPN", h.VPN)
 		return strings.Join(append(parts, h.Tags...), ", ")
 	})
 	out.Tunnels = diff(old.Tunnels, l.Tunnels, func(t Tunnel) string { return t.Name }, Tunnel.describe)
 	out.Snippets = diffSnippets(old.Snippets, l.Snippets)
 	return out
+}
+
+// allVPNs returns all VPNs of the list, those of other files last.
+func (l List) allVPNs() []BorrowedVPN {
+	var out []BorrowedVPN
+	for _, v := range l.VPNs {
+		out = append(out, BorrowedVPN{VPN: v})
+	}
+	return append(out, l.BorrowedVPNs...)
 }
 
 // ways returns all jump hosts of the list, those of other files last.

@@ -120,6 +120,11 @@ func (m *model) askDeleteHost(h sshconfig.Host) tea.Cmd {
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
 		}
+		if m.vpns.store != nil && m.vpns.store.HostVPN(h.Names()) != "" {
+			if err := m.vpns.store.SetHostVPN(h.Names(), ""); err != nil {
+				return i18n.Tf("The VPNs could not be saved: %v", err)
+			}
+		}
 		return i18n.Tf("%s deleted", h.Name)
 	})
 }
@@ -217,6 +222,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		}
 		if h != nil {
 			m.moveTags(h.Names(), saved)
+			m.moveVPN(h.Names(), saved)
 		}
 		if !bastion {
 			m.reveal(saved)

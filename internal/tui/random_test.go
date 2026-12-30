@@ -27,6 +27,7 @@ import (
 var fixedNames = strings.Fields("Host HostName archive shared file Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
+	"corp vpns " + // for the VPNs
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
 	"address host jump port source state target user") // the columns for the search
@@ -55,7 +56,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
+		"ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
@@ -93,6 +94,7 @@ Host web[1-3].example.com *.example.net
 		m.own.Lists = []config.List{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
 		m.openLists()
 		m.Update(listsMsg{found: map[string]fetched{"infra": {list: hostlist.List{
+			VPNs:      []hostlist.VPN{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
 			JumpHosts: []hostlist.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
 			Hosts:     []hostlist.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
 			Tunnels:   []hostlist.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
@@ -108,6 +110,7 @@ Host web[1-3].example.com *.example.net
 		}
 		m.openArchive()
 		addSnippets(t, m)
+		addVPNs(t, m)
 		if seed%2 == 0 {
 			someResults(m)
 		}

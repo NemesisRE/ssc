@@ -140,6 +140,15 @@ func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 		m.say(m.whyNotShared(), true)
 		return nil
 	}
+	if req, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked {
+		return m.confirmVPN(b.Name, req, i18n.T("Connect anyway"), func() tea.Cmd {
+			return m.openBastionNow(b)
+		})
+	}
+	return m.openBastionNow(b)
+}
+
+func (m *model) openBastionNow(b sshconfig.Bastion) tea.Cmd {
 	login := &terminal.Program{Cmd: m.control.OpenBastion(m.ctx, b), Detach: true}
 	if m.control.Children {
 		login.Ready = func() bool { return m.control.BastionOpen(m.ctx, b) }
@@ -179,10 +188,12 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 		return quietly(i18n.Tf("Tunnel %s stopped", host), func() error { return m.control.CloseTunnel(m.ctx, host) })
 	}
 	var settings sshconfig.Settings
+	var names []string
 	for _, i := range m.tunnels() {
 		if m.survey.Hosts[i].Name != host {
 			continue
 		}
+		names = m.survey.Hosts[i].Names()
 		settings = m.survey.Settings[i]
 		if m.refuseLoop(settings) {
 			return nil
@@ -196,6 +207,15 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 			return nil
 		}
 	}
+	if req, blocked := m.vpnBlocked(names, settings); blocked {
+		return m.confirmVPN(host, req, i18n.T("Start anyway"), func() tea.Cmd {
+			return m.openTunnelNow(host, settings)
+		})
+	}
+	return m.openTunnelNow(host, settings)
+}
+
+func (m *model) openTunnelNow(host string, settings sshconfig.Settings) tea.Cmd {
 	started := i18n.Tf("Tunnel %s is running", host)
 	if m.control.Children {
 		m.say(i18n.Tf("Starting tunnel %s …", host), false)
