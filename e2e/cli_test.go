@@ -2,7 +2,6 @@
 package e2e
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
-
-	"github.com/NemesisRE/ssc/internal/cli"
 )
 
 // tests removes what the tests share when they are done.
@@ -30,9 +27,6 @@ func TestMain(m *testing.M) {
 		os.Exit(runAndNoteEnd(file))
 	}
 	testscript.Main(tests{m}, map[string]func(){
-		"ssc": func() {
-			os.Exit(cli.Run(context.Background(), "v0.0.0-test", os.Args[1:], os.Stdout, os.Stderr))
-		},
 		"fake-editor": fakeEditor,
 	})
 }
@@ -40,9 +34,13 @@ func TestMain(m *testing.M) {
 // TestScripts runs testdata/script/*.txtar on Linux, macOS and Windows, with
 // the ssh of that system. @WORK@ in a config becomes the script's directory.
 func TestScripts(t *testing.T) {
+	ssc := program(t)
 	testscript.Run(t, testscript.Params{
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
+			env.Setenv("PATH", filepath.Dir(ssc)+string(os.PathListSeparator)+env.Getenv("PATH"))
+			env.Setenv("SSC", ssc)
+			env.Setenv("GOCOVERDIR", os.Getenv("GOCOVERDIR"))
 			env.Setenv("SSC_LANG", "en")
 			env.Setenv("XDG_STATE_HOME", filepath.Join(env.WorkDir, "state"))
 			// testscript starts with an almost empty environment, but the ssh of

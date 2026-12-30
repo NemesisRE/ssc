@@ -251,7 +251,7 @@ func program(t *testing.T) string {
 		if programs.dir, programs.err = os.MkdirTemp("", "ssc-e2e"); programs.err != nil {
 			return
 		}
-		args := []string{"build", "-o", filepath.Join(programs.dir, name)}
+		args := []string{"build", "-ldflags", "-X main.version=v0.0.0-test", "-o", filepath.Join(programs.dir, name)}
 		if os.Getenv("GOCOVERDIR") != "" {
 			args = append(args, "-cover", "-coverpkg=github.com/NemesisRE/ssc/...")
 		}

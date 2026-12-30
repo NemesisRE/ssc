@@ -2,6 +2,7 @@ package diagnose
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -221,5 +222,124 @@ func TestJudgeAnswer(t *testing.T) {
 	r := New(Way{Settings: sshconfig.Settings{HostName: "db$(id)", Port: "22"}, Jump: &Jump{}})
 	if r.askJump(context.Background()) != unknown {
 		t.Error("such a name must not reach a shell")
+	}
+}
+
+// behind returns the way to a host behind a jump host that wants the key of the user.
+func (s server) behind(t *testing.T, target string, right bool) Way {
+	t.Helper()
+	host, number, err := net.SplitHostPort(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := os.ReadFile(s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := "me"
+	if !right {
+		user = "me\n  PubkeyAuthentication no"
+	}
+	write(t, s.config, fmt.Sprintf("Host app\n  HostName %s\n  Port %s\n  ProxyJump web\n%s", host, number, strings.Replace(string(config), "User me", "User "+user, 1)))
+	ssh := sshconfig.Resolver{Config: s.config}
+	return Way{
+		Host: "app", Settings: ssh.Resolve(t.Context(), "app"), Checker: reach.Checker{SSH: ssh, Timeout: reach.Timeout},
+		Jump: &Jump{Name: "web", Dest: "web", Settings: ssh.Resolve(t.Context(), "web")},
+	}
+}
+
+// Behind a jump host, it has to be clear which of the two is the problem.
+func TestBehindJumpHost(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := l.Addr().String()
+	_ = l.Close()
+	target := serve(t, false, nil, true)
+	open := fmt.Sprintf("127.0.0.1:%d", target.port)
+
+	for name, c := range map[string]struct {
+		target string
+		right  bool
+		states string
+		step   int
+		text   string
+	}{
+		"works":               {target: open, right: true, states: "ggggno"},
+		"port closed":         {target: closed, right: true, states: "gggboo", step: port, text: closed + " refuses the connection"},
+		"no login on the way": {target: open, right: false, states: "gboooo", step: jump, text: "web: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gate := serve(t, false, nil, true)
+			gate.trust(t, gate.host.PublicKey())
+			r := New(gate.behind(t, c.target, c.right))
+			follow(t, r)
+			if got := states(r); got != c.states || !strings.Contains(r.Steps[c.step].Text, c.text) {
+				t.Errorf("%s: %+v", got, r.Steps)
+			}
+			if r.Steps[c.step].State == Bad && r.Steps[c.step].Advice == "" {
+				t.Error("no advice")
+			}
+		})
+	}
+}
+
+// If the login to the jump host can be kept, only that login is missing. Before it, ssc
+// looks at what needs no login.
+func TestJumpHostWithoutLogin(t *testing.T) {
+	s := serve(t, false, nil, true)
+	w := s.behind(t, "192.0.2.1:22", true)
+	w.Jump.Shared = true
+	check := func(want string, offer Offer, ofJump bool, text string) {
+		t.Helper()
+		r := New(w)
+		follow(t, r)
+		if got := states(r); got != want || r.Offer != offer || r.OfJump != ofJump || !strings.Contains(r.Steps[jump].Text, text) {
+			t.Errorf("%s, offer %d: %+v", got, r.Offer, r.Steps)
+		}
+	}
+	check("gnoooo", CompareKey, true, "not known yet")
+	other, _ := sshtest.Key(t, "")
+	s.trust(t, other.PublicKey())
+	check("gboooo", CompareKey, true, "has changed")
+	write(t, s.known, fmt.Sprintf("@revoked * %s", gossh.MarshalAuthorizedKey(s.host.PublicKey())))
+	check("gboooo", CompareKey, true, "is revoked")
+	s.trust(t, s.host.PublicKey())
+	check("gnoooo", Connect, false, "is not connected")
+	w.Jump.Settings.Port = "1"
+	check("gboooo", Nothing, false, "refuses the connection")
+}
+
+func TestBrokenConfig(t *testing.T) {
+	r := New(Way{Host: "x", Settings: sshconfig.Settings{Err: errors.New("config line 1: Bad option\nterminating, 1 bad options")}})
+	if follow(t, r); states(r) != "booooo" || r.Steps[config].Text != "terminating, 1 bad options" {
+		t.Errorf("%+v", r.Steps)
+	}
+}
+
+// Each reason leads to other advice, so none may be taken for another one.
+func TestReasons(t *testing.T) {
+	s := sshconfig.Settings{HostName: "db", Port: "22"}
+	for _, c := range []struct {
+		err          error
+		text, advice string
+	}{
+		{reach.ErrForbidden, "gate does not allow connections to db:22", "AllowTcpForwarding"},
+		{errors.New("open failed: administratively prohibited"), "gate does not allow", "administrator"},
+		{reach.ErrNoAnswer, "no answer from db:22", "firewall drops"},
+		{errors.New("dial tcp 192.0.2.1:22: i/o timeout"), "no answer from db:22", "firewall drops"},
+		{errors.New("connect: No route to host"), "no way through the network", "route"},
+		{errors.New("dial tcp: lookup db: no such host"), "gate does not know the name db", "DNS server of gate"},
+	} {
+		text, advice := explain(classify(c.err), s, "gate")
+		if !strings.Contains(text, c.text) || !strings.Contains(advice, c.advice) || strings.Contains(advice, "VPN") {
+			t.Errorf("%v: %q, %q", c.err, text, advice)
+		}
+	}
+	// From this computer, the VPN can be the reason as well.
+	if _, advice := explain(silent, s, ""); !strings.Contains(advice, "VPN") {
+		t.Errorf("%q", advice)
 	}
 }
