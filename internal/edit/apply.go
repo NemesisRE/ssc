@@ -58,6 +58,8 @@ type Plan struct {
 	Changes   []FileChange
 	Names     []string // hosts that may get other settings
 	Wide      bool     // any host may get other settings
+
+	first, last int // the lines of a changed block, 0 for a new one
 }
 
 // FileChange is the new content of one file.

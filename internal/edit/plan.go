@@ -333,6 +333,7 @@ func (e Editor) change(ctx context.Context, b sshconfig.Block, do func(*text, sp
 	p := &Plan{}
 	if s.end > s.start {
 		p.Preview, p.Syntax = t.show(s), true
+		p.first, p.last = s.start+1, s.end
 	}
 	c.after = t.bytes()
 	p.Changes = []FileChange{c}

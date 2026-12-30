@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,45 @@ func TestLineNumbers(t *testing.T) {
 	if got := c.Diff(); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
+}
+
+func TestBlockDiff(t *testing.T) {
+	e, _ := setup(t)
+	check := func(p *Plan, err error, want ...string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range p.BlockDiff() {
+			got = append(got, fmt.Sprintf("%c%d,%d %s", l.Op, l.Old, l.New, l.Text))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+	edit := func(name string, change func(*Entry)) (*Plan, error) {
+		h, _ := e.host(t, name)
+		b := e.Blocks(h)[0]
+		v, err := e.Read(ctx, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(&v)
+		return e.EditHost(ctx, h, b, v)
+	}
+	p, err := edit("gate", func(v *Entry) { v.User = "root" })
+	check(p, err, " 3,3 Host gate gate.example.com", " 4,4 \tHostName gate.example.com   # the bastion", "-5,0 \tUser me", "+0,5 \tUser root", " 6,6 \tProxyJump none")
+	// The first and the last line of the block, but nothing of its neighbours.
+	p, err = edit("db01", func(v *Entry) { v.Aliases, v.More = "db", "LocalForward 5432 localhost:5432" })
+	check(p, err, "-9,0 Host db01 db01.example.com", "+0,9 Host db01 db01.example.com db", " 10,10   HostName db01.example.com", " 11,11   # keep this comment", " 12,12   LocalForward 5432 localhost:5432", "-13,0   ServerAliveInterval 7")
+	p, err = edit("gate", func(*Entry) {})
+	check(p, err)
+	p, err = e.NewHost(ctx, Entry{Address: "new.example.com"}, false)
+	check(p, err)
+	h, _ := e.host(t, "db01")
+	p, err = e.DeleteHost(ctx, h)
+	check(p, err)
 }
 
 func TestOrigin(t *testing.T) {

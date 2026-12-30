@@ -375,7 +375,11 @@ func (m *model) formLines() (lines []string, at []int) {
 		if len(files) > 0 {
 			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
 		}
-		for _, l := range draw.Preview(f.preview, draw.Good, full-len(noMarker)) {
+		rows := draw.Preview(f.preview, draw.Good, full-len(noMarker))
+		if changed := f.preview.BlockDiff(); len(changed) > 0 {
+			rows = draw.Diff(changed)
+		}
+		for _, l := range rows {
 			lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
 		}
 	}

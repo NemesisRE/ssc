@@ -167,6 +167,33 @@ func (c FileChange) Diff() []DiffLine {
 	return out
 }
 
+// BlockDiff compares a changed block before and after, with all of its lines. It is empty
+// for a new block, and as long as nothing differs.
+func (p *Plan) BlockDiff() []DiffLine {
+	if p.first == 0 || len(p.Changes) != 1 {
+		return nil
+	}
+	var out []DiffLine
+	after, changed := 0, false
+	for _, l := range Compare(splitLines(p.Changes[0].before), splitLines(p.Changes[0].after)) {
+		after = max(after, l.New)
+		at := after
+		if l.Op == '-' {
+			at++ // it was in front of the next line
+			if after == p.last {
+				at = after
+			}
+		}
+		if at >= p.first && at <= p.last {
+			out, changed = append(out, l), changed || l.Op != ' '
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return out
+}
+
 func splitLines(data []byte) []string {
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	if text = strings.TrimSuffix(text, "\n"); text == "" {

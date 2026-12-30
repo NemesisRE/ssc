@@ -106,9 +106,17 @@ func TestCreateEditDelete(t *testing.T) {
 		t.Fatalf("selected %q, status %q", current(m), m.status)
 	}
 	typed(m, "t", "n", "Env::Prod", "enter", "esc")
-	typed(m, "e", "tab") // the short name
+	typed(m, "e")
+	if s := screen(m); strings.Contains(s, " ⋮ ") || !strings.Contains(s, "Host web01 web01.example.com") {
+		t.Errorf("nothing to compare yet:\n%s", s)
+	}
+	typed(m, "tab") // the short name
 	m.form.fields[1].text, m.form.fields[1].pos = nil, 0
-	typed(m, "www", "enter")
+	typed(m, "www")
+	if s := screen(m); !strings.Contains(s, "│Host web01 web01.example.com") || !strings.Contains(s, "│Host www web01.example.com") {
+		t.Errorf("the entry before and after is missing:\n%s", s)
+	}
+	typed(m, "enter")
 	if current(m) != "www" || len(m.tagsOf(m.visible(tabHosts)[m.cursor[tabHosts]])) != 1 {
 		t.Errorf("selected %q, status %q", current(m), m.status)
 	}

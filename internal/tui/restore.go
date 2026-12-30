@@ -94,7 +94,7 @@ func (m *model) askRestore(at string, files []edit.BackupFile, back *menu) tea.C
 			d.items = append(d.items, menuItem{heading: true, label: i18n.T("This file goes away, it did not exist yet.")})
 		}
 		for _, l := range draw.Diff(lines) {
-			d.items = append(d.items, menuItem{heading: true, pieces: l})
+			d.items = append(d.items, menuItem{heading: true, pieces: draw.OnBack(l, draw.Panel)})
 		}
 	}
 	return nil
