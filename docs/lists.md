@@ -185,7 +185,7 @@ add:
 check-ssc-lists:
   image: alpine:3
   before_script:
-    - wget -qO /tmp/ssc.tar.gz https://github.com/NemesisRE/ssc/releases/download/preview/ssc_preview_linux_amd64.tar.gz
+    - wget -qO /tmp/ssc.tar.gz https://github.com/NemesisRE/ssc/releases/download/v1.0.0/ssc_1.0.0_linux_amd64.tar.gz
     - tar -xzf /tmp/ssc.tar.gz -C /tmp ssc
   script:
     - /tmp/ssc check-list ./*.yaml

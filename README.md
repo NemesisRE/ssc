@@ -112,8 +112,8 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 ## Install
 
 Download the file for your system from the
-[releases](https://github.com/NemesisRE/ssc/releases), or build it. `Preview` there is
-always the newest commit.
+[latest release](https://github.com/NemesisRE/ssc/releases/latest), or build it. The
+[preview](https://github.com/NemesisRE/ssc/releases/tag/preview) is always the newest commit.
 
 ```bash
 git clone https://github.com/NemesisRE/ssc
