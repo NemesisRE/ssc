@@ -377,23 +377,22 @@ func Code(command string, width int) [][]Piece {
 }
 
 func code(mark, command string, width int) [][]Piece {
-	look := Line
-	switch mark {
-	case hostlist.OldMark:
-		look = Bad
-	case hostlist.NewMark:
-		look = Good
-	}
-	goesOn := strings.Replace(mark, "│", "┆", 1)
 	var out [][]Piece
 	for _, l := range Shell(command) {
-		for i, part := range Wrap(l, width-ansi.StringWidth(mark)) {
-			before := mark
-			if i > 0 {
-				before = goesOn
-			}
-			out = append(out, append([]Piece{{Text: before, Style: look}}, part...))
+		out = append(out, codeLine(mark, l, Line, width)...)
+	}
+	return out
+}
+
+func codeLine(mark string, l []Piece, look lipgloss.Style, width int) [][]Piece {
+	goesOn := strings.Replace(mark, "│", "┆", 1)
+	var out [][]Piece
+	for i, part := range Wrap(l, width-ansi.StringWidth(mark)) {
+		before := mark
+		if i > 0 {
+			before = goesOn
 		}
+		out = append(out, append([]Piece{{Text: before, Style: look}}, part...))
 	}
 	return out
 }
@@ -405,16 +404,33 @@ func Lines(lines []string, plain lipgloss.Style, width int) [][]Piece {
 	for i := 0; i < len(lines); i++ {
 		mark, command := hostlist.Code(lines[i])
 		if mark == "" {
-			out = append(out, plainLine(lines[i], plain))
+			// The title of a snippet is no change by itself, its command comes below.
+			title := false
+			if i+1 < len(lines) {
+				next, _ := hostlist.Code(lines[i+1])
+				title = next != ""
+			}
+			out = append(out, changeLine(lines[i], plain, title)...)
 			continue
 		}
-		for i+1 < len(lines) {
-			next, more := hostlist.Code(lines[i+1])
-			if next != mark {
-				break
+		block := func(mark, command string) string {
+			for i+1 < len(lines) {
+				next, more := hostlist.Code(lines[i+1])
+				if next != mark {
+					break
+				}
+				command += "\n" + more
+				i++
 			}
-			command += "\n" + more
-			i++
+			return command
+		}
+		command = block(mark, command)
+		if mark == hostlist.OldMark && i+1 < len(lines) {
+			if next, now := hostlist.Code(lines[i+1]); next == hostlist.NewMark {
+				i++
+				out = append(out, codeDiff(command, block(next, now), width)...)
+				continue
+			}
 		}
 		out = append(out, code(mark, command, width)...)
 	}

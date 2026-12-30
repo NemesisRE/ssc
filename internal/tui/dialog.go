@@ -473,7 +473,7 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		label := sshconfig.Clean(it.label)
 		switch {
 		case it.pieces != nil:
-			lines = append(lines, line(it.pieces, plain, d.side))
+			lines = append(lines, line(it.pieces, plain.Background(draw.Edge(it.pieces, draw.Panel)), d.side))
 			continue
 		case it.heading:
 			lines = append(lines, draw.Dim.Background(draw.Panel).Render(m.window(label, d.side, b.width)))

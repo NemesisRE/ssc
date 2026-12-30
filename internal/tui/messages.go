@@ -156,7 +156,9 @@ func (n message) describe(width int, title func(symbol, text string), add func(s
 		add("")
 	}
 	for _, l := range draw.Lines(more, look, width) {
-		add(draw.Render(l, draw.Width(l)))
+		for _, part := range draw.WrapRow(l, width) {
+			add(part)
+		}
 	}
 	if n.problem != nil {
 		title(draw.IconFile, i18n.T("Defined in"))

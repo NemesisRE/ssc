@@ -25,9 +25,12 @@ add the line, or to create the file if you have none. It leaves files alone that
 ## Restore a backup
 
 `B` lists the files as they were before each change, the newest first. Versions that are
-the same as now are left out. `Enter` or `V` shows what changes: what comes back is green
-with a `+`, what goes away is red with a `-`. If a change went to several files, you can
+the same as now are left out. `Enter` or `V` shows what changes: what comes back is on
+green, what goes away on red, and what differs within a line stands out. On the left are
+the numbers of the line, now and after restoring. If a change went to several files, you can
 restore them together or one of them.
+
+<img src="images/restore.png" alt="A comparison before restoring: line numbers, removed lines on red, new ones on green" width="750">
 
 Everything that has changed in the file since then goes away too. The present version
 gets a backup of its own, so you can take this step back as well. As after every change,

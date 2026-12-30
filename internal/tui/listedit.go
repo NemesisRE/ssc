@@ -404,7 +404,9 @@ func (m *model) draftDetail(title func(symbol, text string), add func(string)) {
 	}
 	lines := l.draft().Diff().All()
 	for _, line := range draw.Lines(lines[:min(len(lines), maxDraftLines)], draw.Good, m.detailInner()) {
-		add(draw.Render(line, draw.Width(line)))
+		for _, part := range draw.WrapRow(line, m.detailInner()) {
+			add(part)
+		}
 	}
 	if more := len(lines) - maxDraftLines; more > 0 {
 		add(draw.Dim.Render(i18n.Tf("%d more", more)))

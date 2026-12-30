@@ -25,6 +25,8 @@ var (
 	Palette    []color.Color
 
 	frameColour color.Color
+	added       tint
+	removed     tint
 )
 
 // The styles of the current look.
@@ -56,6 +58,7 @@ func Use(newStyle, scheme string, icons bool) {
 	Background, Panel, Raised = lipgloss.Color(s.Background), lipgloss.Color(s.Panel), lipgloss.Color(s.Raised)
 	Foreground, frameColour = lipgloss.Color(s.Foreground), lipgloss.Color(s.Line)
 	CursorBack = lipgloss.Color(s.CursorRow())
+	added, removed = newTint(s.Added()), newTint(s.Removed())
 	Palette = nil
 	for _, c := range s.Palette {
 		Palette = append(Palette, lipgloss.Color(c))
