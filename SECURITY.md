@@ -13,7 +13,7 @@ GitHub signs where every file of a release and of the preview comes from. With t
 file and that nobody has changed it since:
 
 ```bash
-gh attestation verify ssc_preview_linux_amd64.tar.gz --repo NemesisRE/ssc
+gh attestation verify ssc_1.0.0_linux_amd64.tar.gz --repo NemesisRE/ssc
 ```
 
 This does not prove that the code is free of mistakes. `checksums.txt` only finds damaged
