@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.4.2
-	charm.land/cvt v1.0.1
+	charm.land/cvt v1.1.0
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/charmbracelet/ultraviolet v0.0.0-20261229074204-f495e02b24d4
