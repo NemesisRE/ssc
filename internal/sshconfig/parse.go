@@ -7,11 +7,18 @@ package sshconfig
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"hash"
 	"os"
 	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 // maxIncludeDepth is OpenSSH's own limit for nested Include directives.
@@ -58,6 +65,7 @@ type Config struct {
 	Files    []string
 	Blocks   []Block
 	Problems []Problem
+	Digest   string // changes with the content of any of the files
 
 	includes  []string // absolute patterns of the Includes that always apply
 	finalPass bool     // "Match final all" makes ssh read the config twice for every host
@@ -84,6 +92,7 @@ func DefaultPath() (string, error) {
 type loader struct {
 	cfg  *Config
 	home string
+	read hash.Hash // of everything that was read
 }
 
 // Load reads path and all files it includes. A missing main file is an error
@@ -93,10 +102,11 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{cfg: &Config{Path: path}, home: home}
+	l := &loader{cfg: &Config{Path: path}, home: home, read: sha256.New()}
 	if err := l.file(path, 0, nil); err != nil {
 		return nil, err
 	}
+	l.cfg.Digest = hex.EncodeToString(l.read.Sum(nil))
 	l.cfg.Problems = append(l.cfg.Problems, checkBlocks(l.cfg.Blocks)...)
 	l.cfg.Problems = append(l.cfg.Problems, checkFiles(l.cfg.Files)...)
 	return l.cfg, nil
@@ -104,11 +114,11 @@ func Load(path string) (*Config, error) {
 
 // file parses one file. outer is the block that contains the Include, if any.
 func (l *loader) file(path string, depth int, outer *Block) error {
-	f, err := os.Open(path) //nolint:gosec // reading the configuration the user points at is the purpose
+	data, err := xdg.ReadFile(path)
+	_, _ = fmt.Fprintf(l.read, "%q %q %v\n", path, data, err)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
 	l.cfg.Files = append(l.cfg.Files, path)
 
 	// Options before the first Host line belong to the including block. If that
@@ -116,7 +126,7 @@ func (l *loader) file(path string, depth int, outer *Block) error {
 	current := -1
 	always := outer == nil || appliesToAll(*outer)
 	enclosing := outer
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for n := 1; sc.Scan(); n++ {
 		line := sc.Text()

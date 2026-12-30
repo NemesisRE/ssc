@@ -84,6 +84,8 @@ type model struct {
 	guesses guesses
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
+	tagFile string
+	watch   watch
 	// settings is ssc's own config file, empty if there is no place for it.
 	settings    string
 	settingsErr string
@@ -151,7 +153,8 @@ type (
 	surveyMsg struct {
 		survey *sshconfig.Survey
 		err    error
-		reload bool
+		reload bool // the user asked for it
+		quiet  bool // somebody else has changed the config, see look
 	}
 	sessionMsg struct {
 		program string // ssh if empty
@@ -239,6 +242,7 @@ func newModel(ctx context.Context, path string, r sshconfig.Resolver) *model {
 // openTags reads the tag file. If that fails, tags are off: saving would
 // otherwise overwrite a file that ssc does not understand.
 func (m *model) openTags(file string) {
+	m.tagFile = file
 	store, err := tags.Open(file)
 	if err != nil {
 		m.tags, m.tagsErr = nil, i18n.Tf("The tags cannot be read: %v", err)
@@ -248,7 +252,7 @@ func (m *model) openTags(file string) {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.load(false), tick(), m.fetchAllLists(false), m.checkUpdates())
+	return tea.Batch(m.load(false), tick(), m.lookSoon(), m.fetchAllLists(false), m.checkUpdates())
 }
 
 func (m *model) load(reload bool) tea.Cmd {
@@ -296,7 +300,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.say(text, true)
 		}
-		cmd := m.refresh(msg.done)
+		cmd := tea.Batch(m.refresh(msg.done), m.look(false)) // nothing was read during the session
 		goOn := m.why
 		if m.why = nil; msg.err != nil {
 			return m, tea.Batch(cmd, m.afterFailure(msg.host))
@@ -305,6 +309,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, goOn())
 		}
 		return m, cmd
+	case lookMsg:
+		return m, m.look(true)
+	case lookedMsg:
+		return m, m.lookedAt(msg)
 	case keysMsg:
 		m.gotKeys(msg)
 	case sameKeysMsg:
@@ -432,6 +440,10 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	// Keep the selected host selected, even if the list has changed.
 	keep, had := m.selectedHost()
 	suspect := m.suspectKey()
+	problems := 0
+	if m.survey != nil {
+		problems = len(m.survey.Problems)
+	}
 	m.survey, m.cleanup.rows = msg.survey, nil // the rows are places in the old one
 	m.findRepeats()
 	m.keepMarks(tabHosts, m.hosts())
@@ -455,6 +467,8 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		m.say(m.archive.err, true)
 	case m.snippets.err != "":
 		m.say(m.snippets.err, true)
+	case msg.quiet && n <= problems:
+		m.say(i18n.T("The SSH config has changed, ssc has read it again."), false)
 	case n > 0:
 		m.say(i18n.Count(n, "%d problem in your SSH config, details with 0", "%d problems in your SSH config, details with 0", n), true)
 	case msg.reload:

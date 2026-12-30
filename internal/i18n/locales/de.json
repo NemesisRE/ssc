@@ -673,6 +673,7 @@
   "Target": "Ziel",
   "Target: %s": "Ziel: %s",
   "The Git server does not answer.": "Der Git-Server antwortet nicht.",
+  "The SSH config has changed, ssc has read it again.": "Die SSH-Config wurde geändert, ssc hat sie neu eingelesen.",
   "The SSH files do not fit the lists": "Die SSH-Dateien passen nicht zu den Listen",
   "The SSH files fit the lists again": "Die SSH-Dateien passen wieder zu den Listen",
   "The address must be a name or an IP address, without spaces.": "Die Adresse muss ein Name oder eine IP ohne Leerzeichen sein.",

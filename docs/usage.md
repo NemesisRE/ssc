@@ -137,6 +137,19 @@ The number `(1/3)` beside the jump hosts and the tunnels says that one of three 
 Messages appear behind the keys in the last line. They disappear after some seconds, errors after
 twenty.
 
+### ssc in several windows
+
+You can open ssc as often as you like. If you add or change something in one window, the
+others show it after about two seconds: hosts, tags, snippets, the archive, shared lists and
+settings. This also works for changes with an editor or by chezmoi. The cursor and the selection
+stay on their hosts.
+
+- A window with an open session reads everything again when the session ends.
+- A window with an open menu or form waits until you close it.
+- Sorting, search and filter belong to each window.
+
+`r` reads the config again at once.
+
 ## Keyboards without Latin letters
 
 The keys are the same in every language. On a keyboard without Latin letters, the place of
