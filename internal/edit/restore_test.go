@@ -88,3 +88,30 @@ func TestRestore(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// In the folder, the user can have files of their own.
+func TestBackupsOfOthers(t *testing.T) {
+	e, file := setup(t)
+	if list, err := e.Backups(); err != nil || len(list) != 0 {
+		t.Errorf("there is no folder yet: %+v, %v", list, err)
+	}
+	h, _ := e.host(t, "db01")
+	p, err := e.DeleteHost(ctx, h)
+	_, res := e.must(t, p, err)
+	folder := filepath.Dir(res.Backups[0])
+	stamp := strings.TrimPrefix(filepath.Base(res.Backups[0]), "config.d_10-work.conf")
+	put(t, filepath.Join(folder, "notes"), "mine")
+	put(t, filepath.Join(folder, "config.before-the-update"), "mine")
+	put(t, filepath.Join(folder, "config.d_zz-ssc-shared-01-file-x.conf"+stamp), "comes from its list")
+	if err := os.Mkdir(filepath.Join(folder, "config"+stamp), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	list, err := e.Backups()
+	if err != nil || len(list) != 1 || len(list[0].Files) != 1 || list[0].Files[0].Path != file {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	put(t, file, work) // by hand, in the meantime
+	if _, err := e.Restore(ctx, list[0].Files); err == nil {
+		t.Error("there is nothing to bring back")
+	}
+}

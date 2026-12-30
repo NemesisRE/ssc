@@ -331,6 +331,53 @@ func TestFixPattern(t *testing.T) {
 	}
 }
 
+func TestDeletePattern(t *testing.T) {
+	e, file := setup(t)
+	p, err := e.DeletePattern(ctx, e.blockOf(t, "*.example.com"))
+	e, res := e.must(t, p, err)
+	if got := get(t, file); got != strings.TrimSuffix(work, "\nHost *.example.com\n  ProxyJump gate\n") {
+		t.Errorf("got\n%s", got)
+	}
+	// Whoever loses its jump host has to be named.
+	if _, s := e.host(t, "db01"); s.ProxyJump != "" || !slices.Equal(res.Changed, []string{"db01"}) {
+		t.Errorf("changed %q, settings %+v", res.Changed, s)
+	}
+}
+
+// The form does not show the address of a pattern, so an edit must not lose it.
+func TestEditPatternKeepsTheAddress(t *testing.T) {
+	e, file := setup(t)
+	put(t, file, "Host db-*\n  HostName %h.example.com\n  User x\n")
+	e = editor(t, e.Path)
+	p, err := e.EditPattern(ctx, e.blockOf(t, "db-*"), Entry{Name: "db-*", User: "y"})
+	e.must(t, p, err)
+	if got := get(t, file); got != "Host db-*\n  HostName %h.example.com\n  User y\n" {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+// Without a second pass, a pattern knows only the full name. The short one has to get
+// everything that decides about the connection.
+func TestShortNameGetsEverything(t *testing.T) {
+	e, file := setup(t)
+	put(t, e.Path, strings.Replace(get(t, e.Path), "Match final all\n", "", 1))
+	put(t, file, "Host gate\n  HostName 192.0.2.1\nHost *.example.com\n  User admin\n  Port 2200\n  ForwardAgent yes\n  ProxyJump gate\n")
+	e = editor(t, e.Path)
+	p, err := e.NewHost(ctx, Entry{Address: "web.example.com"}, false)
+	e, _ = e.must(t, p, err)
+	if _, s := e.host(t, "web"); s.User != "admin" || s.Port != "2200" || !s.ForwardAgent || s.ProxyJump != "gate" {
+		t.Errorf("settings %+v", s)
+	}
+	// "direct" in the form means that no pattern may add a jump host.
+	p, err = e.NewHost(ctx, Entry{Address: "lan.example.com", Jump: "direct"}, false)
+	e, _ = e.must(t, p, err)
+	for _, name := range []string{"lan", "lan.example.com"} {
+		if s := e.Resolver.Resolve(ctx, name); len(sshconfig.JumpHosts(s.ProxyJump)) != 0 {
+			t.Errorf("%s goes through %s", name, s.ProxyJump)
+		}
+	}
+}
+
 func TestTunnel(t *testing.T) {
 	e, file := setup(t)
 	p, _, err := e.NewTunnel(ctx, Tunnel{Host: "db01", Kind: sshconfig.LocalForward, Listen: "8080", Target: "localhost:80"})
@@ -389,6 +436,31 @@ func TestTunnel(t *testing.T) {
 	}
 }
 
+// The suggested name of a second tunnel must not hide the first one.
+func TestSecondTunnel(t *testing.T) {
+	e, _ := setup(t)
+	for _, want := range []string{"gate-8080", "gate-8080-2", "gate-8080-3"} {
+		p, name, err := e.NewTunnel(ctx, Tunnel{Host: "gate", Kind: sshconfig.LocalForward, Listen: "8080", Target: "localhost:80"})
+		if e, _ = e.must(t, p, err); name != want {
+			t.Errorf("got %s, want %s", name, want)
+		}
+	}
+	// Only the case is different.
+	h, _ := e.host(t, "gate-8080")
+	list, blocks := e.ReadTunnels(h)
+	change := list[0]
+	change.Name, change.Listen = "Gate-8080", "8081"
+	p, err := e.EditTunnel(ctx, h, blocks[0], list[0], &change)
+	e, _ = e.must(t, p, err)
+	if _, s := e.host(t, "Gate-8080"); len(s.Forwards) != 1 || s.Forwards[0].Listen != "8081" {
+		t.Errorf("%+v", s)
+	}
+	change.Target = "nonsense"
+	if _, err := e.EditTunnel(ctx, h, blocks[0], list[0], &change); err == nil {
+		t.Error("a target without a port")
+	}
+}
+
 func TestSetup(t *testing.T) {
 	e, _ := setup(t)
 	if p, err := e.Setup(ctx); p != nil || err != nil {
@@ -430,12 +502,7 @@ func TestFilesOfOthers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake chezmoi is a shell script")
 	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \"$3\" in\n*/config) echo /src/private_config.tmpl;;\n*/config.override) echo /src/create_private_config.override;;\n*) exit 1;;\nesac\n"
-	if err := os.WriteFile(filepath.Join(bin, "chezmoi"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	chezmoi(t, "case \"$3\" in\n*/config) echo /src/private_config.tmpl;;\n*/config.override) echo /src/create_private_config.override;;\n*) exit 1;;\nesac")
 	folder := filepath.Dir(e.Path)
 	if err := e.Editable(ctx, e.Path); err == nil {
 		t.Error("chezmoi would overwrite this file")

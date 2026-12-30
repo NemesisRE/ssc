@@ -13,6 +13,24 @@ stdout '(?m)^hostname 192\.0\.2\.1\r?$'
 ! exec ssc ssh -F config -o BatchMode=yes closed true
 ! exists state/ssc/connections.jsonl
 
+# If ssh does not start, ssc says why, with the exit code that ssh has for its own errors.
+[unix] mkdir empty
+[unix] cd empty
+[unix] symlink ssc -> $SSC
+[unix] cp ../notes ssh
+[unix] chmod 755 ssh
+[unix] env PATH=$WORK/empty
+[unix] ! exec ssc ssh -F ../config web01
+[unix] stderr 'ssc: .*exec format error'
+[unix] rm ssh
+[unix] ! exec ssc ssh -F ../config web01
+[unix] stderr 'ssc: .*"ssh": executable file not found'
+[unix] symlink ssh -> $SSC
+[unix] ! exec ssc ssh -F ../config web01
+[unix] stderr 'the ssh in PATH is ssc itself'
+
+-- notes --
+this is no program
 -- config --
 Host web01
   HostName 192.0.2.1
