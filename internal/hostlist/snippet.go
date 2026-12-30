@@ -117,7 +117,7 @@ func diffSnippets(old, now []Snippet) []string {
 		at := find(old, s.Name)
 		switch {
 		case at < 0:
-			out = append(append(out, s.title("+")), s.lines(CodeMark)...)
+			out = append(append(out, s.title("+")), s.lines(NewMark)...)
 		case old[at] == s:
 		case old[at].Command == s.Command: // the command is worth reading again anyway
 			out = append(append(out, s.title("~")), s.lines(CodeMark)...)
