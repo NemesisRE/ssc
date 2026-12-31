@@ -161,7 +161,7 @@ func (n message) describe(width int, title func(symbol, text string), add func(s
 		}
 	}
 	if n.problem != nil {
-		title(draw.IconFile, i18n.T("Defined in"))
+		title(draw.IconFile, i18n.T("Source"))
 		add(draw.Dim.Render(sshconfig.Clean(n.problem.Where())))
 	}
 }

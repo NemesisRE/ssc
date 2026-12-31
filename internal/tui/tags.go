@@ -7,10 +7,14 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/natural"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
 )
 
@@ -176,18 +180,120 @@ func (m *model) saveTags(names, list []string, done string) {
 	m.sayDone(done, changes)
 }
 
-// tagSummary is the first tag and the number of further ones.
-func (m *model) tagSummary(host int) string { return summary(m.tagsOf(host)) }
-
-func summary(list []string) string {
+// tagText cleans and joins the values of all tags for table cells and sorting.
+func tagText(list []string) string {
 	if len(list) == 0 {
 		return ""
 	}
-	text := tags.Parse(list[0]).Value
-	if len(list) > 1 {
-		text += " +" + strconv.Itoa(len(list)-1)
+	parts := make([]string, len(list))
+	for i, raw := range list {
+		parts[i] = sshconfig.Clean(tags.Parse(raw).Value)
 	}
-	return text
+	return strings.Join(parts, ", ")
+}
+
+// compactTagWidth returns the width of a tag cell collapsed to its first value and count.
+func compactTagWidth(cell string) int {
+	first, rest, more := strings.Cut(cell, ", ")
+	if !more {
+		return ansi.StringWidth(cell)
+	}
+	return ansi.StringWidth(first) + len(" +") + len(strconv.Itoa(strings.Count(rest, ", ")+1))
+}
+
+// cellTags returns the raw tags behind a table cell that renders each tag in its group color.
+func (m *model) cellTags(row, column int) ([]string, bool) {
+	if column != 3 {
+		return nil, false
+	}
+	switch m.tab {
+	case tabHosts:
+		return m.tagsOf(row), true
+	case tabArchive:
+		return m.archive.hosts[row].Tags, true
+	}
+	return nil, false
+}
+
+// tagPieces fits as many complete tag values as possible into room, with "+N" for the rest.
+func tagPieces(list []string, room int) []draw.Piece {
+	if len(list) == 0 || room <= 0 {
+		return nil
+	}
+	vals := make([]string, len(list))
+	styles := make([]lipgloss.Style, len(list))
+	total := 0
+	for i, raw := range list {
+		t := tags.Parse(raw)
+		vals[i] = sshconfig.Clean(t.Value)
+		styles[i] = draw.TagStyle(t)
+		total += ansi.StringWidth(vals[i])
+		if i > 0 {
+			total += 2
+		}
+	}
+	build := func(n int, suffix string) []draw.Piece {
+		out := make([]draw.Piece, 0, n*2)
+		for i := range n {
+			if i > 0 {
+				out = append(out, draw.Piece{Text: ", ", Style: draw.Dim})
+			}
+			out = append(out, draw.Piece{Text: vals[i], Style: styles[i]})
+		}
+		if suffix != "" {
+			out = append(out, draw.Piece{Text: suffix, Style: draw.Dim})
+		}
+		return out
+	}
+	if total <= room {
+		return build(len(list), "")
+	}
+	if len(list) == 1 {
+		return []draw.Piece{{Text: ansi.Truncate(vals[0], room, "…"), Style: styles[0]}}
+	}
+	prefix := 0
+	fit := 0
+	for i, v := range vals[:len(vals)-1] {
+		if i > 0 {
+			prefix += 2
+		}
+		prefix += ansi.StringWidth(v)
+		suffix := " +" + strconv.Itoa(len(list)-(i+1))
+		if prefix+len(suffix) <= room {
+			fit = i + 1
+		} else {
+			break
+		}
+	}
+	if fit > 0 {
+		return build(fit, " +"+strconv.Itoa(len(list)-fit))
+	}
+	suffix := " +" + strconv.Itoa(len(list)-1)
+	if keep := room - len(suffix); keep >= 2 {
+		return []draw.Piece{
+			{Text: ansi.Truncate(vals[0], keep, "…"), Style: styles[0]},
+			{Text: suffix, Style: draw.Dim},
+		}
+	}
+	return []draw.Piece{{Text: ansi.Truncate(vals[0], room, "…"), Style: styles[0]}}
+}
+
+// tagCell renders a host or archive tag column cell padded with the column gap.
+func tagCell(list []string, room int, broken, current bool) string {
+	pieces := tagPieces(list, room)
+	for i := range pieces {
+		if broken {
+			pieces[i].Style = draw.Bad
+		}
+		if current {
+			pieces[i].Style = draw.OnCursor(pieces[i].Style)
+		}
+	}
+	pad := draw.Base
+	if current {
+		pad = draw.OnCursor(pad)
+	}
+	return draw.Render(pieces, room) + pad.Render(strings.Repeat(" ", max(0, room-draw.Width(pieces))+columnGap))
 }
 
 // filterTab is the view whose filter shows now. Those without one show that of the hosts.

@@ -836,7 +836,7 @@ func TestRowMenuAndCommands(t *testing.T) {
 		t.Errorf("the hosts of a pattern are missing:\n%s", s)
 	}
 	typed(m, "1", "up")
-	if s := screen(m); !strings.Contains(s, "Set by a pattern") || !strings.Contains(s, "ProxyJump Host *.example.com") {
+	if s := screen(m); !strings.Contains(s, "Patterns") || !strings.Contains(s, "ProxyJump Host *.example.com") {
 		t.Errorf("the origin of a value is missing:\n%s", s)
 	}
 }

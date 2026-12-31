@@ -76,7 +76,7 @@ func sourceOf(h archive.Host) string {
 }
 
 func archivedCells(h archive.Host) []string {
-	return []string{h.Name, h.Address, valueLabel(jumpField, cmp.Or(h.Jump, noJump)), summary(h.Tags), h.User, sourceOf(h), i18n.DateTime(h.Archived)}
+	return []string{h.Name, h.Address, valueLabel(jumpField, cmp.Or(h.Jump, noJump)), tagText(h.Tags), h.User, sourceOf(h), i18n.DateTime(h.Archived)}
 }
 
 func archivedStyle(h archive.Host, column int) lipgloss.Style {
@@ -86,10 +86,6 @@ func archivedStyle(h archive.Host, column int) lipgloss.Style {
 			return draw.ColourOf(sshconfig.FirstHop(h.Jump))
 		}
 		return draw.Dim
-	case 3:
-		if len(h.Tags) > 0 {
-			return draw.TagStyle(tags.Parse(h.Tags[0]))
-		}
 	case 5, 6:
 		return draw.Dim
 	}

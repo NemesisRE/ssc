@@ -479,7 +479,7 @@ func (m *model) keyRowDetail(r keyRow, title func(symbol, s string), add func(st
 	for _, h := range r.hosts {
 		add(draw.Base.Render(sshconfig.Clean(h)))
 	}
-	title(draw.IconFile, i18n.T("Defined in"))
+	title(draw.IconFile, i18n.T("Source"))
 	add(draw.Dim.Render(sshconfig.Clean(r.File) + ":" + strconv.Itoa(r.Number)))
 }
 
