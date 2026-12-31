@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -14,6 +15,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 )
 
 // form asks for several values and shows what they lead to in the SSH config.
@@ -39,7 +41,17 @@ type form struct {
 	err     string
 	failed  bool // err is the answer to saving, not only a hint while typing
 	saving  bool
+	live    bool      // changes apply immediately without a save/replan step
+	drop    *formDrop // open dropdown for a choice or tag suggestion field
 }
+
+type formDrop struct {
+	field  int
+	cursor int
+	scroll int
+}
+
+const dropMaxRows = 6
 
 // input is one line of text.
 type input struct {
@@ -51,9 +63,12 @@ type input struct {
 	code    bool // a command, with colours and several lines
 	example bool // the hint is a value that the user can take over, not an explanation
 
-	choices []string // fixed values instead of a text, the first is "not set"
-	chosen  int
-	note    string // explains the field while it is selected
+	choices  []string // fixed values instead of a text, the first is "not set"
+	chosen   int
+	dropdown bool            // render choices as a compact dropdown instead of inline boxes
+	onChange func(int)       // called immediately when a choice changes
+	suggest  func() []string // comma-separated tag suggestions for autocomplete and checklist
+	note     string          // explains the field while it is selected
 
 	// In a form for several hosts an empty field changes nothing.
 	removes bool // Backspace in the empty field removes the value from all of them
@@ -74,12 +89,105 @@ func newExample(label, example, value string) *input {
 	return in
 }
 
-// offers reports whether → takes over the hint.
+// offers reports whether → takes over the hint or completes a tag.
 func (f *input) offers() bool {
-	return f.example && f.hint != "" && len(f.text) == 0 && f.choices == nil
+	if f.example && f.hint != "" && len(f.text) == 0 && f.choices == nil && !f.locked {
+		return true
+	}
+	_, suffix := f.tagCompletion()
+	return suffix != ""
 }
 
 func (f *input) value() string { return string(f.text) }
+
+// tagParts splits a comma-separated tag field into complete preceding tags and
+// the trimmed current trailing token.
+func (f *input) tagParts() (before []string, current string) {
+	val := f.value()
+	if head, tail, ok := strings.CutLast(val, ","); ok {
+		return splitTags(head), strings.TrimSpace(tail)
+	}
+	return nil, strings.TrimSpace(val)
+}
+
+func (f *input) tagCompletion() (full, suffix string) {
+	if f.locked || f.suggest == nil || f.pos != len(f.text) {
+		return "", ""
+	}
+	before, prefix := f.tagParts()
+	if prefix == "" {
+		return "", ""
+	}
+	low := strings.ToLower(prefix)
+	for _, c := range f.suggest() {
+		if containsFold(before, c) {
+			continue
+		}
+		if len(c) > len(prefix) && strings.HasPrefix(strings.ToLower(c), low) {
+			return c, c[len(prefix):]
+		}
+	}
+	return "", ""
+}
+
+func (f *input) applyCompletion() {
+	full, _ := f.tagCompletion()
+	if full == "" {
+		return
+	}
+	before, _ := f.tagParts()
+	next := strings.Join(append(before, full), ", ")
+	f.text = []rune(next)
+	f.pos = len(f.text)
+	f.removed = false
+}
+
+func (f *input) tagSuggestions() []string {
+	if f.locked || f.suggest == nil {
+		return nil
+	}
+	before, current := f.tagParts()
+	low := strings.ToLower(current)
+	var out []string
+	for _, c := range f.suggest() {
+		if containsFold(before, c) || (low != "" && strings.EqualFold(c, current)) {
+			continue
+		}
+		if low == "" || strings.Contains(strings.ToLower(c), low) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (f *input) hasTag(tag string) bool {
+	return containsFold(splitTags(f.value()), tag)
+}
+
+func (f *input) addTag(tag string) {
+	before, current := f.tagParts()
+	list := before
+	if current != "" && containsFold(f.suggest(), current) {
+		list = append(list, current)
+	}
+	if next, err := tags.Add(list, tag, true); err == nil {
+		f.text = []rune(strings.Join(next, ", "))
+		f.pos = len(f.text)
+		f.removed = false
+	}
+}
+
+func (f *input) toggleTag(tag string) {
+	list := splitTags(f.value())
+	if containsFold(list, tag) {
+		list = tags.Remove(list, tag)
+	} else if next, err := tags.Add(list, tag, true); err == nil {
+		list = next
+	}
+	f.text = []rune(strings.Join(list, ", "))
+	f.pos = len(f.text)
+	f.removed = false
+}
 
 // paste inserts what comes from the clipboard. A command stays as it is: its field shows
 // every character, and hostlist.Snippet refuses those that do not belong there.
@@ -110,6 +218,9 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 		return false
 	}
 	if f.choices != nil {
+		if f.dropdown {
+			return false
+		}
 		return f.choose(msg, name)
 	}
 	if f.code && slices.Contains(newLineKeys, name) {
@@ -134,8 +245,12 @@ func (f *input) key(msg tea.KeyPressMsg, name string) bool {
 	case "left":
 		f.pos = max(0, f.pos-1)
 	case "right":
-		if f.offers() {
+		if f.example && f.hint != "" && len(f.text) == 0 && f.choices == nil {
 			f.insert(sshconfig.Clean(f.hint))
+			return true
+		}
+		if full, _ := f.tagCompletion(); full != "" {
+			f.applyCompletion()
 			return true
 		}
 		f.pos = min(len(f.text), f.pos+1)
@@ -213,6 +328,9 @@ func (m *model) openForm(f *form) tea.Cmd {
 // replan computes the preview for the current values.
 func (m *model) replan() tea.Cmd {
 	f := m.form
+	if f == nil || f.read == nil {
+		return nil
+	}
 	f.seq++
 	seq, plan := f.seq, f.read()
 	return func() tea.Msg {
@@ -239,6 +357,10 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	if f.saving {
 		return nil
 	}
+	if f.drop != nil {
+		return m.dropKey(name)
+	}
+	cur := f.fields[f.cursor]
 	switch name {
 	case "esc":
 		m.form = nil
@@ -247,10 +369,109 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		f.cursor = (f.cursor + 1) % len(f.fields)
 	case "shift+tab", "up", "ctrl+p":
 		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
+	case "ctrl+t":
+		if cur.suggest != nil && !cur.locked && len(cur.suggest()) > 0 {
+			f.drop = &formDrop{field: f.cursor}
+		}
 	case "enter":
+		if f.live {
+			if cur.choices != nil && cur.dropdown && !cur.locked {
+				f.drop = &formDrop{field: f.cursor, cursor: cur.chosen}
+				ensureDropScroll(f.drop, len(cur.choices))
+			}
+			return nil
+		}
 		return m.saveForm()
 	default:
-		if f.fields[f.cursor].key(msg, name) {
+		if cur.choices != nil && cur.dropdown && !cur.locked && msg.Code == tea.KeySpace {
+			f.drop = &formDrop{field: f.cursor, cursor: cur.chosen}
+			ensureDropScroll(f.drop, len(cur.choices))
+			return nil
+		}
+		if cur.key(msg, name) {
+			if cur.onChange != nil {
+				cur.onChange(cur.chosen)
+			}
+			return m.replan()
+		}
+	}
+	return nil
+}
+
+func ensureDropScroll(d *formDrop, total int) {
+	if total <= dropMaxRows {
+		d.scroll = 0
+		return
+	}
+	if d.cursor < d.scroll {
+		d.scroll = d.cursor
+	}
+	if d.cursor >= d.scroll+dropMaxRows {
+		d.scroll = d.cursor - dropMaxRows + 1
+	}
+	d.scroll = max(0, min(d.scroll, total-dropMaxRows))
+}
+
+func (f *form) dropItems(field int) []string {
+	in := f.fields[field]
+	if in.choices != nil {
+		out := make([]string, len(in.choices))
+		for i := range in.choices {
+			out[i] = in.choiceLabel(i)
+		}
+		return out
+	}
+	if in.suggest != nil {
+		return in.suggest()
+	}
+	return nil
+}
+
+func (m *model) dropKey(name string) tea.Cmd {
+	f := m.form
+	d := f.drop
+	in := f.fields[d.field]
+	items := f.dropItems(d.field)
+	switch name {
+	case "esc":
+		f.drop = nil
+	case "tab":
+		f.drop = nil
+		f.cursor = (f.cursor + 1) % len(f.fields)
+	case "shift+tab":
+		f.drop = nil
+		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
+	case "up", "ctrl+p":
+		if len(items) > 0 {
+			d.cursor = max(0, d.cursor-1)
+			ensureDropScroll(d, len(items))
+		}
+	case "down", "ctrl+n":
+		if len(items) > 0 {
+			d.cursor = min(len(items)-1, d.cursor+1)
+			ensureDropScroll(d, len(items))
+		}
+	case "enter":
+		if in.choices != nil && len(items) > 0 {
+			in.chosen = d.cursor
+			f.drop = nil
+			if in.onChange != nil {
+				in.onChange(in.chosen)
+			}
+			return m.replan()
+		}
+		f.drop = nil
+	case "space", " ":
+		if in.choices != nil && len(items) > 0 {
+			in.chosen = d.cursor
+			f.drop = nil
+			if in.onChange != nil {
+				in.onChange(in.chosen)
+			}
+			return m.replan()
+		}
+		if in.suggest != nil && len(items) > 0 {
+			in.toggleTag(items[d.cursor])
 			return m.replan()
 		}
 	}
@@ -352,10 +573,13 @@ func (m *model) labelWidth() int {
 	return min(width, full/2-4)
 }
 
-// formLines returns the visible lines and the line of each field in them.
-func (m *model) formLines() (lines []string, at []int) {
+// formLines returns the visible lines, the line of each field in them, and extra
+// click zones relative to the form's top-left inner corner.
+func (m *model) formLines() (lines []string, at []int, extra []zone) {
 	f, width := m.form, m.labelWidth()
 	_, _, full, height := m.formArea()
+	valueX := width + 4
+	valueWidth := max(1, full-width-6)
 	lines = append(lines, draw.Heading.Render(m.fit(f.title, full)), "")
 	at = make([]int, len(f.fields))
 	for i, in := range f.fields {
@@ -364,11 +588,133 @@ func (m *model) formLines() (lines []string, at []int) {
 		if i == f.cursor {
 			mark, label = draw.Marker(), draw.Accent
 		}
-		value := in.render(i == f.cursor, full-width-6)
-		if in.choices != nil && !in.locked {
-			value = draw.Render(m.choicePieces(i), full-width-6)
+		var value string
+		switch {
+		case in.choices != nil && in.dropdown && !in.locked:
+			arrow := " ▾"
+			if f.drop != nil && f.drop.field == i {
+				arrow = " ▴"
+			}
+			text := ansi.Truncate(in.choiceLabel(in.chosen), max(1, valueWidth-ansi.StringWidth(arrow)), "…") + arrow
+			look := draw.Strong
+			if i == f.cursor {
+				look = draw.OnCursor(draw.Accent.Bold(true))
+			}
+			value = look.Render(text)
+			idx := i
+			extra = append(extra, zone{y: at[i], from: valueX, to: full, click: func() tea.Cmd {
+				if f.drop != nil && f.drop.field == idx {
+					f.drop = nil
+					return nil
+				}
+				f.cursor = idx
+				f.drop = &formDrop{field: idx, cursor: in.chosen}
+				ensureDropScroll(f.drop, len(in.choices))
+				return nil
+			}})
+		case in.choices != nil && !in.locked:
+			value = draw.Render(m.choicePieces(i), valueWidth)
+		default:
+			value = in.render(i == f.cursor, valueWidth)
 		}
 		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
+
+		if f.drop != nil && f.drop.field == i {
+			items := f.dropItems(i)
+			ensureDropScroll(f.drop, len(items))
+			end := min(len(items), f.drop.scroll+dropMaxRows)
+			indent := strings.Repeat(" ", valueX)
+			for idx := f.drop.scroll; idx < end; idx++ {
+				rowY := len(lines)
+				var selected bool
+				var marker string
+				if in.choices != nil {
+					selected = idx == in.chosen
+					marker = radioMark(selected)
+				} else {
+					selected = in.hasTag(items[idx])
+					if tags.Parse(items[idx]).Scoped {
+						marker = radioMark(selected)
+					} else {
+						marker = pickMark(selected)
+					}
+				}
+				text := ansi.Truncate(marker+sshconfig.Clean(items[idx]), max(1, valueWidth-2), "…")
+				look := draw.Dim
+				if selected {
+					look = draw.Accent
+				}
+				if idx == f.drop.cursor {
+					look = draw.OnCursor(look.Bold(selected))
+				}
+				lines = append(lines, indent+draw.Dim.Render("│ ")+look.Render(text))
+				itemIdx := idx
+				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
+					if in.choices != nil {
+						in.chosen = itemIdx
+						f.drop = nil
+						if in.onChange != nil {
+							in.onChange(in.chosen)
+						}
+					} else {
+						f.drop.cursor = itemIdx
+						in.toggleTag(items[itemIdx])
+					}
+					return m.replan()
+				}})
+			}
+			if len(items) > dropMaxRows {
+				hint := ""
+				if f.drop.scroll > 0 {
+					hint += "↑ "
+				}
+				if end < len(items) {
+					hint += "↓ "
+				}
+				hint = strings.TrimSpace(hint)
+				lines = append(lines, indent+draw.Faint.Render("│ "+hint))
+			}
+		} else if i == f.cursor && in.suggest != nil && !in.locked {
+			if sugs := in.tagSuggestions(); len(sugs) > 0 {
+				rowY := len(lines)
+				indent := strings.Repeat(" ", valueX)
+				var pieces []draw.Piece
+				pieces = append(pieces, draw.Piece{Text: "│ ", Style: draw.Faint})
+				used := 2
+				btn := "▾"
+				room := valueWidth - ansi.StringWidth(btn) - 1
+				for j, s := range sugs {
+					chip := sshconfig.Clean(s)
+					sep := ""
+					if j > 0 {
+						sep = "  "
+					}
+					w := ansi.StringWidth(sep) + ansi.StringWidth(chip)
+					if used+w > room {
+						break
+					}
+					if sep != "" {
+						pieces = append(pieces, draw.Piece{Text: sep})
+					}
+					tag := s
+					pieces = append(pieces, draw.Piece{Text: chip, Style: draw.Dim, Click: func() tea.Cmd {
+						in.addTag(tag)
+						return m.replan()
+					}})
+					used += w
+				}
+				if used > 2 {
+					pieces = append(pieces, draw.Piece{Text: "  "})
+				}
+				idx := i
+				pieces = append(pieces, draw.Piece{Text: btn, Style: draw.Accent, Click: func() tea.Cmd {
+					f.drop = &formDrop{field: idx}
+					return nil
+				}})
+				lines = append(lines, indent+draw.Render(pieces, valueWidth))
+				extra = append(extra, m.zonesOf(strip{x: valueX, y: rowY, pieces: pieces})...)
+			}
+		}
 	}
 	wrap := func(text string, look lipgloss.Style) {
 		// Paths break between folders, not at a hyphen within a file name.
@@ -426,8 +772,11 @@ func (m *model) formLines() (lines []string, at []int) {
 		for i := range at {
 			at[i] -= from
 		}
+		for i := range extra {
+			extra[i].y -= from
+		}
 	}
-	return lines[:min(len(lines), height)], at
+	return lines[:min(len(lines), height)], at, extra
 }
 
 func (f *input) render(focus bool, width int) string {
@@ -453,14 +802,22 @@ func (f *input) render(focus bool, width int) string {
 	// Keep the cursor visible in a long text.
 	from := max(0, f.pos-width+1)
 	before := sshconfig.Clean(string(f.text[from:f.pos]))
-	under, after := " ", ""
+	under, after, ghost := " ", "", ""
 	if f.pos < len(f.text) {
 		under = sshconfig.Clean(string(f.text[f.pos]))
 		after = ansi.Truncate(sshconfig.Clean(string(f.text[f.pos+1:])), max(0, width-ansi.StringWidth(before)-1), "")
+	} else if len(f.text) > 0 {
+		if _, suffix := f.tagCompletion(); suffix != "" {
+			r, size := utf8.DecodeRuneInString(suffix)
+			under = sshconfig.Clean(string(r))
+			ghost = ansi.Truncate(sshconfig.Clean(suffix[size:]), max(0, width-ansi.StringWidth(before)-ansi.StringWidth(under)), "…")
+		}
 	}
 	out := draw.Strong.Render(before) + draw.Selected.Render(under) + draw.Strong.Render(after)
 	if len(f.text) == 0 {
 		out += draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
+	} else if ghost != "" {
+		out += draw.Faint.Render(ghost)
 	}
 	return out
 }
@@ -496,7 +853,7 @@ func (m *model) formArea() (x, y, width, height int) {
 }
 
 func (m *model) renderForm(screen string) string {
-	lines, _ := m.formLines()
+	lines, _, _ := m.formLines()
 	x, y, width, height := m.formArea()
 	for len(lines) < height {
 		lines = append(lines, "")
@@ -508,17 +865,31 @@ func (m *model) renderForm(screen string) string {
 }
 
 func (m *model) formZones() []zone {
-	_, at := m.formLines()
+	_, at, extra := m.formLines()
 	left, top, width, height := m.formArea()
 	var out []zone
+	for _, z := range extra {
+		if z.y < 0 || z.y >= height {
+			continue
+		}
+		z.y += top
+		z.from += left
+		z.to += left
+		out = append(out, z)
+	}
 	for i, y := range at {
 		if y < 0 || y >= height {
 			continue
 		}
-		if m.form.fields[i].choices != nil && !m.form.fields[i].locked {
+		if in := m.form.fields[i]; in.choices != nil && !in.dropdown && !in.locked {
 			out = append(out, m.zonesOf(strip{x: left + m.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
 		}
-		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd { m.form.cursor = i; return nil }})
+		idx := i
+		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd {
+			m.form.drop = nil
+			m.form.cursor = idx
+			return nil
+		}})
 	}
 	return out
 }

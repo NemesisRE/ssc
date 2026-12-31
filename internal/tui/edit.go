@@ -222,6 +222,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		}
 		tagsIn = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", initialTags)
 		tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
+		tagsIn.suggest = func() []string { return m.suggestTags(nil) }
 		f.fields = append(f.fields, tagsIn)
 	}
 	if !several && m.vpns.store != nil {
@@ -242,7 +243,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 				vpnChosen = idx + 1
 			}
 		}
-		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, chosen: vpnChosen, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, chosen: vpnChosen, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
 		f.fields = append(f.fields, vpnIn)
 	}
 	parseTags := func() ([]string, error) {

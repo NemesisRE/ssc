@@ -661,7 +661,7 @@ func (m *model) command(name string) tea.Cmd {
 			m.openMenu(m.listMenu())
 		}
 	case ",":
-		m.openMenu(m.settingsMenu())
+		m.openForm(m.settingsForm(0))
 	case "q":
 		return m.quit()
 	case "a":

@@ -54,7 +54,9 @@ Host web01
 	// The other way round, and something that is not in the SSH config.
 	busy.send(",")
 	busy.sees("Settings")
-	busy.pick("Titles in the frames")
+	busy.send(enter) // open Theme dropdown
+	busy.sees("Frames")
+	busy.send(down, enter) // Plain -> Titles in the frames
 	busy.esc()
 	idle.sees("╭")
 	writer.sees("╭")

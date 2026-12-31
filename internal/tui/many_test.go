@@ -129,7 +129,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	focus("Tags")
 	typed(m, "ENV::prod, SVC:web")
 	focus("VPN")
-	typed(m, "right", "right") // unchanged -> not set -> corp
+	typed(m, " ", "down", "down", "enter") // unchanged -> not set -> corp
 	settle(m, m.replan())
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error: %s", m.form.err)
@@ -154,7 +154,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	focus("Tags")
 	typed(m, "backspace") // remove tags from both
 	focus("VPN")
-	typed(m, "right") // unchanged -> not set (remove VPN)
+	typed(m, " ", "down", "enter") // unchanged -> not set (remove VPN)
 	settle(m, m.replan())
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error for Tags/VPN only: %s", m.form.err)
@@ -173,7 +173,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 		t.Fatalf("expected Ctrl+Z to restore VPN, got %q", got)
 	}
 
-	// Diverging Tags and VPN must lock those fields in multi-edit.
+	// Diverging Tags and VPN must lock those fields in multi-edit and block dropdowns.
 	if err := m.tags.Set([]string{"web1"}, []string{"only-one"}); err != nil {
 		t.Fatal(err)
 	}
@@ -183,13 +183,14 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	typed(m, "e")
 	focus("Tags")
 	typed(m, "bad", "backspace")
-	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" {
-		t.Fatal("differing Tags field must be locked")
+	press(m, "ctrl+t")
+	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" || m.form.drop != nil {
+		t.Fatal("differing Tags field must stay locked and refuse dropdown")
 	}
 	focus("VPN")
-	typed(m, "right")
-	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].chosen != 0 {
-		t.Fatal("differing VPN field must be locked")
+	typed(m, " ")
+	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].chosen != 0 || m.form.drop != nil {
+		t.Fatal("differing VPN field must stay locked and refuse dropdown")
 	}
 }
 
@@ -273,7 +274,7 @@ func TestEditManyEdgeCases(t *testing.T) {
 	focus(m, "Tags")
 	typed(m, "SVC:web")
 	focus(m, "VPN")
-	typed(m, "right", "right") // unchanged -> not set -> corp
+	typed(m, " ", "down", "down", "enter") // unchanged -> not set -> corp
 	settle(m, m.replan())
 	typed(m, "enter", "down", "enter")
 	if !strings.Contains(m.status, "The VPNs could not be saved") {

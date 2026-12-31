@@ -3,8 +3,6 @@ package tui
 import (
 	"slices"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -30,59 +28,146 @@ func styleName(id string) string {
 	return i18n.T("Plain")
 }
 
-// settingsMenu changes ssc's own settings. A change shows at once.
-func (m *model) settingsMenu() *menu {
-	d := &menu{title: i18n.T("Settings"), stay: true, reopen: m.settingsMenu}
-	group := func(title string) { d.items = append(d.items, menuItem{label: title, heading: true}) }
-	add := func(on bool, label, key string, value any) {
-		d.items = append(d.items, choice(on, label, func() tea.Cmd {
-			m.set(key, value)
-			return nil
-		}))
+// settingsForm changes ssc's own settings in a compact form. Changes apply at once.
+func (m *model) settingsForm(cursor int) *form {
+	f := &form{title: i18n.T("Settings"), live: true, cursor: cursor}
+
+	styles := theme.Styles()
+	styleLabels := make([]string, len(styles))
+	styleChosen := 0
+	for i, id := range styles {
+		styleLabels[i] = styleName(id)
+		if id == draw.Style {
+			styleChosen = i
+		}
 	}
-	group(i18n.T("Theme"))
-	for _, id := range theme.Styles() {
-		add(id == draw.Style, styleName(id), "theme", id)
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Theme"),
+		choices:  styleLabels,
+		chosen:   styleChosen,
+		dropdown: true,
+		onChange: func(c int) { m.set("theme", styles[c]) },
+	})
+
+	var schemeIDs, schemeLabels []string
+	schemeChosen := 0
+	currentScheme := theme.Find(m.own.ColorTheme).ID
+	for _, light := range []bool{false, true} {
+		for _, s := range theme.Schemes() {
+			if s.Light != light {
+				continue
+			}
+			if s.ID == currentScheme {
+				schemeChosen = len(schemeIDs)
+			}
+			schemeIDs = append(schemeIDs, s.ID)
+			schemeLabels = append(schemeLabels, s.Name)
+		}
 	}
-	group(i18n.T("Icons and arrows, need a Nerd Font"))
-	add(!draw.NerdFont, i18n.T("off"), "nerd_font", false)
-	add(draw.NerdFont, i18n.T("on"), "nerd_font", true)
-	group(i18n.T("Check by itself which hosts can be reached"))
-	add(!m.own.ChecksReachability(), i18n.T("off"), "check_reachability", false)
-	add(m.own.ChecksReachability(), i18n.T("on"), "check_reachability", true)
-	group(i18n.T("Ask GitHub once a day for a new version"))
-	add(!m.own.ChecksUpdates(), i18n.T("off"), "check_updates", false)
-	add(m.own.ChecksUpdates(), i18n.T("on"), "check_updates", true)
-	group(i18n.T("Suggest hosts to clean up without an answer or a connection for"))
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Colors"),
+		choices:  schemeLabels,
+		chosen:   schemeChosen,
+		dropdown: true,
+		onChange: func(c int) { m.set("color_theme", schemeIDs[c]) },
+	})
+
+	onOff := []string{i18n.T("off"), i18n.T("on")}
+	boolIdx := func(on bool) int {
+		if on {
+			return 1
+		}
+		return 0
+	}
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Icons"),
+		choices:  onOff,
+		chosen:   boolIdx(draw.NerdFont),
+		note:     i18n.T("Icons and arrows, need a Nerd Font"),
+		onChange: func(c int) { m.set("nerd_font", c == 1) },
+	})
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Reachability"),
+		choices:  onOff,
+		chosen:   boolIdx(m.own.ChecksReachability()),
+		note:     i18n.T("Check by itself which hosts can be reached"),
+		onChange: func(c int) { m.set("check_reachability", c == 1) },
+	})
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Updates"),
+		choices:  onOff,
+		chosen:   boolIdx(m.own.ChecksUpdates()),
+		note:     i18n.T("Ask GitHub once a day for a new version"),
+		onChange: func(c int) { m.set("check_updates", c == 1) },
+	})
+
 	days := []int{30, 90, 180, 365}
 	if now := m.own.UnusedAfter(); !slices.Contains(days, now) {
 		days = append(days, now)
 	}
-	for _, n := range days {
-		add(n == m.own.UnusedAfter(), i18n.Count(n, "%d day", "%d days", n), "unused_after_days", n)
+	dayLabels := make([]string, len(days))
+	dayChosen := 0
+	for i, n := range days {
+		dayLabels[i] = i18n.Count(n, "%d day", "%d days", n)
+		if n == m.own.UnusedAfter() {
+			dayChosen = i
+		}
 	}
-	group(i18n.T("Time that a snippet may take on a host"))
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Clean up"),
+		choices:  dayLabels,
+		chosen:   dayChosen,
+		dropdown: true,
+		note:     i18n.T("Suggest hosts to clean up without an answer or a connection for"),
+		onChange: func(c int) { m.set("unused_after_days", days[c]) },
+	})
+
 	seconds, limit := []int{30, 60, 300, 900}, int(m.own.SnippetTimeout().Seconds())
 	if !slices.Contains(seconds, limit) {
 		seconds = append(seconds, limit)
 	}
-	for _, n := range seconds {
-		add(n == limit, limitText(n), "snippet_timeout", n)
-	}
-	for _, light := range []bool{false, true} {
-		group(map[bool]string{false: i18n.T("Dark colors"), true: i18n.T("Light colors")}[light])
-		for _, s := range theme.Schemes() {
-			if s.Light == light {
-				add(s.ID == theme.Find(m.own.ColorTheme).ID, s.Name, "color_theme", s.ID)
-			}
+	secLabels := make([]string, len(seconds))
+	secChosen := 0
+	for i, n := range seconds {
+		secLabels[i] = limitText(n)
+		if n == limit {
+			secChosen = i
 		}
 	}
-	group(i18n.T("Language"))
-	add(m.own.Language == "", i18n.T("Same as the system"), "language", "")
-	for _, lang := range i18n.Languages() {
-		add(m.own.Language == lang, i18n.Name(lang), "language", lang)
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Snippet timeout"),
+		choices:  secLabels,
+		chosen:   secChosen,
+		dropdown: true,
+		note:     i18n.T("Time that a snippet may take on a host"),
+		onChange: func(c int) { m.set("snippet_timeout", seconds[c]) },
+	})
+
+	langIDs := append([]string{""}, i18n.Languages()...)
+	langLabels := make([]string, len(langIDs))
+	langChosen := 0
+	for i, lang := range langIDs {
+		if lang == "" {
+			langLabels[i] = i18n.T("Same as the system")
+		} else {
+			langLabels[i] = i18n.Name(lang)
+		}
+		if lang == m.own.Language {
+			langChosen = i
+		}
 	}
-	return d
+	langIdx := len(f.fields)
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Language"),
+		choices:  langLabels,
+		chosen:   langChosen,
+		dropdown: true,
+		onChange: func(c int) {
+			m.set("language", langIDs[c])
+			m.form = m.settingsForm(langIdx)
+		},
+	})
+	return f
 }
 
 // set changes a setting now and in the file.
