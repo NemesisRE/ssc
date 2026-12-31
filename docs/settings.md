@@ -69,6 +69,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | Tags | `$XDG_DATA_HOME/ssc/tags.json` | `~/.local/share`, on Windows `%APPDATA%` |
 | [Archived hosts](cleanup.md#archive), and what stays | `$XDG_DATA_HOME/ssc/archive.yaml` | as above |
 | Your own [snippets](snippets.md) | `$XDG_DATA_HOME/ssc/snippets.yaml` | as above |
+| Your own [VPNs](lists.md#vpns) and host assignments | `$XDG_DATA_HOME/ssc/vpns.yaml` | as above |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
