@@ -72,3 +72,27 @@ func TestShortNameFileNeedsAnInclude(t *testing.T) {
 		}
 	}
 }
+
+func TestIncludedPathNormalized(t *testing.T) {
+	dir := t.TempDir()
+	override := filepath.Join(dir, "config.override")
+	if err := os.WriteFile(override, []byte("Host *\n  Port 2022\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "config")
+	include := filepath.ToSlash(dir) + "//config.override"
+	if err := os.WriteFile(cfgPath, []byte("Include \""+include+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.Included("config.override")
+	if got != override {
+		t.Fatalf("Included = %q, want %q", got, override)
+	}
+	if len(cfg.Blocks) != 1 || cfg.Blocks[0].File != got {
+		t.Fatalf("Blocks = %+v, want File %q", cfg.Blocks, got)
+	}
+}

@@ -1044,7 +1044,7 @@ func (e Editor) Setup(ctx context.Context) (*Plan, error) {
 func (e Editor) Global() (string, *sshconfig.Block) {
 	path := e.Survey.Config.Included("config.override")
 	for _, b := range e.Survey.Config.Blocks {
-		if path != "" && b.File == path && !b.Match && slices.Equal(b.Patterns, []string{"*"}) {
+		if path != "" && filepath.Clean(b.File) == filepath.Clean(path) && !b.Match && slices.Equal(b.Patterns, []string{"*"}) {
 			return path, &b
 		}
 	}

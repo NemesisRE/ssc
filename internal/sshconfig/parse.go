@@ -217,7 +217,7 @@ func (l *loader) expand(arg string) string {
 	case strings.HasPrefix(arg, "~/"), runtime.GOOS == "windows" && strings.HasPrefix(arg, `~\`):
 		return filepath.Join(l.home, arg[2:])
 	case filepath.IsAbs(arg):
-		return arg
+		return filepath.Clean(arg)
 	}
 	return filepath.Join(l.home, ".ssh", arg)
 }
