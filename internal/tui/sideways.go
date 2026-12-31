@@ -25,9 +25,6 @@ func (m *model) table() table {
 	t := table{room: m.listInner() - ansi.StringWidth(m.beforeRow()), from: -1}
 	t.room -= ansi.StringWidth(draw.CursorEnd())
 	full := fullColumnWidths(head, rows)
-	if len(full) > 0 && m.hasAnyFavorite(m.tab) {
-		full[0] += ansi.StringWidth(draw.FavMark)
-	}
 	t.widths = fitColumnWidths(full, m.columnCaps(head, rows), t.room)
 	fixed := 0
 	if first := full[0] + columnGap; first <= t.room/2 {
