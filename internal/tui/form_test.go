@@ -1274,7 +1274,13 @@ func TestFormVPNDropdown(t *testing.T) {
 			if m.form.drop == nil || m.form.drop.field != vpnIdx {
 				t.Fatal("expected click on choice dropdown header to open it")
 			}
-			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
+			_, atOpen, extraOpen := m.formLines()
+			for _, zo := range extraOpen {
+				if zo.y == atOpen[vpnIdx] {
+					m.Update(tea.MouseClickMsg{X: left + zo.from, Y: top + zo.y, Button: tea.MouseLeft})
+					break
+				}
+			}
 			if m.form.drop != nil {
 				t.Fatal("expected second click on choice dropdown header to close it")
 			}
@@ -1286,6 +1292,11 @@ func TestFormVPNDropdown(t *testing.T) {
 	m.moveDrop(0)
 	m.moveDrop(1)
 	m.openDrop(0)
+	m.form.drop = &formDrop{field: 0}
+	m.moveDrop(1)
+	m.form.drop = &formDrop{field: vpnIdx, cursor: 0}
+	m.moveDrop(-1)
+	m.form.drop = nil
 
 	// Ctrl+S saves even while a dropdown is open.
 	typed(m, "enter", "down", "down", "enter", "enter", "ctrl+s")
