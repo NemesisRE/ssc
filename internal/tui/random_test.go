@@ -24,7 +24,7 @@ import (
 
 // fixedNames are the same in every language: from the config of the test, options of ssh, themes.
 // The others are parts of file names. local is what a narrow field shows of localhost.
-var fixedNames = strings.Fields("Host HostName archive shared file Compression ForwardAgent IdentitiesOnly LocalForward ProxyJump ServerAliveInterval " +
+var fixedNames = strings.Fields("Host HostName archive shared file Compression ConnectTimeout ForwardAgent IdentitiesOnly LocalForward LogLevel ProxyJump ServerAliveInterval " +
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
 	"corp vpns " + // for the VPNs

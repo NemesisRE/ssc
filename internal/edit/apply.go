@@ -57,6 +57,7 @@ type Plan struct {
 	Changes   []FileChange
 	Names     []string // hosts that may get other settings
 	Wide      bool     // any host may get other settings
+	ShowDiff  bool     // show a line-by-line diff of each changed file instead of only the new blocks
 
 	first, last int // the lines of a changed block, 0 for a new one
 }

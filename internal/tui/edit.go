@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +13,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 )
 
 func (m *model) editor() edit.Editor {
@@ -102,11 +104,35 @@ func (m *model) confirm(title, yes string, p *edit.Plan, err error, saved func()
 		{label: yes, enter: yes, run: func() tea.Cmd { return m.apply(p, saved) }},
 		{heading: true},
 	}}
-	for _, c := range p.Changes {
-		d.items = append(d.items, menuItem{label: c.Path, heading: true})
-	}
-	for _, l := range draw.Preview(p, draw.Dim, m.dialogWidth()) {
-		d.items = append(d.items, menuItem{pieces: append([]draw.Piece{{Text: draw.ConfigIndent}}, l...), heading: true})
+	if p.ShowDiff && len(p.Changes) > 0 {
+		for _, c := range p.Changes {
+			lines := c.Diff()
+			count := func(op byte) string {
+				n := 0
+				for _, l := range lines {
+					if l.Op == op {
+						n++
+					}
+				}
+				return strconv.Itoa(n)
+			}
+			d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{
+				{Text: m.shortPath(c.Path) + "  ", Style: draw.Heading},
+				{Text: "+" + count('+'), Style: draw.Good},
+				{Text: " "},
+				{Text: "-" + count('-'), Style: draw.Bad},
+			}})
+			for _, l := range draw.Diff(lines) {
+				d.items = append(d.items, menuItem{heading: true, pieces: draw.OnBack(l, draw.Panel)})
+			}
+		}
+	} else {
+		for _, c := range p.Changes {
+			d.items = append(d.items, menuItem{label: c.Path, heading: true})
+		}
+		for _, l := range draw.Preview(p, draw.Dim, m.dialogWidth()) {
+			d.items = append(d.items, menuItem{pieces: append([]draw.Piece{{Text: draw.ConfigIndent}}, l...), heading: true})
+		}
 	}
 	m.openMenu(d)
 	return nil
@@ -174,6 +200,10 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		domains = newExample(i18n.T("Domains behind it"), "*.example.com", "")
 		more    = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
+	var (
+		tagsIn *input
+		vpnIn  *input
+	)
 	if !several {
 		f.fields = append(f.fields, addr, short, alias)
 	}
@@ -185,6 +215,46 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		f.fields = append(f.fields, domains)
 	}
 	f.fields = append(append(f.fields, extra.inputs...), more)
+	if !several && !bastion && m.tags != nil {
+		initialTags := ""
+		if h != nil {
+			initialTags = strings.Join(m.tags.Get(h.Names()), ", ")
+		}
+		tagsIn = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", initialTags)
+		tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
+		f.fields = append(f.fields, tagsIn)
+	}
+	if !several && m.vpns.store != nil {
+		currentVPN := ""
+		if h != nil {
+			currentVPN = m.vpns.store.HostVPN(h.Names())
+		}
+		vpnChoices := []string{i18n.T("none")}
+		for _, r := range m.vpnRows() {
+			vpnChoices = append(vpnChoices, r.Name)
+		}
+		if currentVPN != "" && !containsFold(vpnChoices[1:], currentVPN) {
+			vpnChoices = append(vpnChoices, currentVPN)
+		}
+		vpnChosen := 0
+		if currentVPN != "" {
+			if idx := slices.IndexFunc(vpnChoices[1:], func(o string) bool { return strings.EqualFold(o, currentVPN) }); idx >= 0 {
+				vpnChosen = idx + 1
+			}
+		}
+		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, chosen: vpnChosen, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		f.fields = append(f.fields, vpnIn)
+	}
+	parseTags := func() ([]string, error) {
+		var out []string
+		for _, t := range splitTags(tagsIn.value()) {
+			var err error
+			if out, err = tags.Add(out, t, false); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{
 			Name: short.value(), Address: addr.value(), Aliases: alias.value(), Jump: jumpTo.value(), User: user.value(),
@@ -193,6 +263,11 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		var err error
 		if n.More, err = extra.join(more.value()); err != nil {
 			return func() (*edit.Plan, error) { return nil, err }
+		}
+		if tagsIn != nil {
+			if _, err = parseTags(); err != nil {
+				return func() (*edit.Plan, error) { return nil, err }
+			}
 		}
 		if h == nil {
 			return func() (*edit.Plan, error) { return e.NewHost(m.ctx, n, bastion) }
@@ -225,8 +300,34 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			m.moveVPN(h.Names(), saved)
 			m.moveFavorite(h.Names(), saved)
 		}
+		names := []string{saved}
+		if at := slices.IndexFunc(m.survey.Hosts, func(o sshconfig.Host) bool { return containsFold(o.Names(), saved) }); at >= 0 {
+			names = m.survey.Hosts[at].Names()
+		}
+		var saveErr string
+		if tagsIn != nil && m.tags != nil {
+			if wantTags, err := parseTags(); err == nil && !slices.Equal(m.tags.Get(names), wantTags) {
+				if err := m.tags.Set(names, wantTags); err != nil {
+					saveErr = i18n.Tf("The tags could not be saved: %v", err)
+				}
+			}
+		}
+		if vpnIn != nil && m.vpns.store != nil {
+			wantVPN := ""
+			if vpnIn.chosen > 0 {
+				wantVPN = vpnIn.choices[vpnIn.chosen]
+			}
+			if !strings.EqualFold(m.vpns.store.HostVPN(names), wantVPN) {
+				if err := m.vpns.store.SetHostVPN(names, wantVPN); err != nil {
+					saveErr = i18n.Tf("The VPNs could not be saved: %v", err)
+				}
+			}
+		}
 		if !bastion {
 			m.reveal(saved)
+		}
+		if saveErr != "" {
+			return saveErr
 		}
 		if h == nil {
 			m.steps.title = i18n.Tf("%s created", saved)

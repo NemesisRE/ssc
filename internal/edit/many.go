@@ -14,6 +14,11 @@ import (
 // so that the patterns provide it.
 type Setting struct{ Key, Value string }
 
+// MoreKey identifies the combined "Further options" field in EditHosts.
+const MoreKey = "*"
+
+var switchFields = []string{"ForwardAgent", "Compression", "IdentitiesOnly", "ServerAliveInterval"}
+
 // Skipped is a host that a change for several hosts has to leave out.
 type Skipped struct {
 	Name string
@@ -25,10 +30,24 @@ type Skipped struct {
 func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings []Setting) (*Plan, []Skipped, error) {
 	settings = slices.Clone(settings)
 	var check Entry
+	var wantMore []string
 	for i := range settings {
 		s := &settings[i]
 		s.Value = strings.TrimSpace(s.Value)
 		switch s.Key {
+		case MoreKey:
+			check.More = s.Value
+			if s.Value != "" {
+				var err error
+				if wantMore, err = splitMore(s.Value); err != nil {
+					return nil, nil, err
+				}
+				for _, o := range wantMore {
+					if key, _ := sshconfig.SplitLine(o); containsFold(switchFields, key) {
+						return nil, nil, errors.New(i18n.Tf("%s has a field of its own", key))
+					}
+				}
+			}
 		case "ProxyJump":
 			s.Value = Entry{Jump: s.Value}.trim().Jump
 			check.Jump = s.Value
@@ -71,7 +90,7 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 			break
 		}
 	}
-	p := &Plan{Syntax: true}
+	p := &Plan{Syntax: true, ShowDiff: true}
 	var blocks []sshconfig.Block
 	for _, h := range hosts {
 		p.Names = append(p.Names, h.Names()...)
@@ -80,8 +99,18 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 			blocks = append(blocks, b)
 		}
 	}
+	known := slices.Concat(ownFields, switchFields)
 	err := e.changeBlocks(ctx, p, blocks, func(_ string, t *text, s span) {
 		for _, o := range settings {
+			if o.Key == MoreKey {
+				for _, old := range t.others(s, known) {
+					s = t.remove(s, old)
+				}
+				for _, next := range wantMore {
+					s = t.add(s, next)
+				}
+				continue
+			}
 			s = t.set(s, o.Key, o.Value)
 		}
 		p.Preview = strings.TrimSuffix(t.show(s)+"\n\n"+p.Preview, "\n\n")
