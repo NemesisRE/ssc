@@ -344,18 +344,39 @@ func (m *model) hints(room int) (line, rest []hint) {
 	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
 	switch {
 	case m.form != nil:
+		if d := m.form.drop; d != nil {
+			if m.form.fields[d.field].choices != nil {
+				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
+				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
+				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
+			} else {
+				add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("select"))
+				add(true, enterKey, i18n.T("Enter"), i18n.T("close"))
+				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
+				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
+			}
+			break
+		}
 		enter, esc := i18n.T("save"), i18n.T("cancel")
 		if m.form.step {
 			enter, esc = i18n.T("continue"), i18n.T("back")
 		}
+		cur := m.form.fields[m.form.cursor]
 		add(true, enterKey, i18n.T("Enter"), enter)
 		add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
-		if m.form.fields[m.form.cursor].choices != nil {
-			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
+		if cur.choices != nil && !cur.locked {
+			label := i18n.T("change")
+			if cur.dropdown {
+				label = i18n.T("select")
+			}
+			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), label)
+		}
+		if cur.suggest != nil && !cur.locked {
+			add(true, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, i18n.T("Ctrl")+"+T", i18n.T("suggestions"))
 		}
 		add(true, escKey, i18n.T("Esc"), esc)
 		// Last, so that the others stay in place while it comes and goes.
-		add(m.form.fields[m.form.cursor].offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
+		add(cur.offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
 	case m.menu != nil:
 		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:

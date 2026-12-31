@@ -135,6 +135,9 @@ func depth(m *model) int {
 	switch {
 	case m.form != nil:
 		d, n = m.form.back, 1
+		if m.form.drop != nil {
+			n++
+		}
 	case m.menu == nil && m.prompt != nil:
 		d, n = m.prompt.back, 1
 	}

@@ -100,8 +100,8 @@ func (f *input) choose(msg tea.KeyPressMsg, name string) bool {
 	return true
 }
 
-// choiceText names a value, with a mark that also works without colours.
-func (f *input) choiceText(c int) string {
+// choiceLabel returns the display text of a choice without its selection box.
+func (f *input) choiceLabel(c int) string {
 	text := f.choices[c]
 	switch {
 	case f.keeps && c == 0:
@@ -113,14 +113,19 @@ func (f *input) choiceText(c int) string {
 			text += " (" + f.hint + ")"
 		}
 	}
-	return pickMark(c == f.chosen) + sshconfig.Clean(text)
+	return sshconfig.Clean(text)
+}
+
+// choiceText names a value, with a mark that also works without colours.
+func (f *input) choiceText(c int) string {
+	return pickMark(c == f.chosen) + f.choiceLabel(c)
 }
 
 // choiceWidths returns the widths of the columns that the values of all fields share.
 func (f *form) choiceWidths() []int {
 	var out []int
 	for _, in := range f.fields {
-		if in.locked {
+		if in.locked || in.dropdown {
 			continue
 		}
 		for c := range in.choices {

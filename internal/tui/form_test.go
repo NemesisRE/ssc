@@ -1012,7 +1012,7 @@ func TestPathsBreakBetweenFolders(t *testing.T) {
 	for _, dir := range []string{"/very/long/", `C:\very\long\`} {
 		for n := range 60 {
 			m.form.info = "Entry in " + dir + strings.Repeat("x", n+20) + dir[len(dir)-1:] + "config.d" + dir[len(dir)-1:] + "00-ssc-hosts.conf:"
-			lines, _ := m.formLines()
+			lines, _, _ := m.formLines()
 			if s := ansi.Strip(strings.Join(lines, "\n")); !strings.Contains(s, "00-ssc-hosts.conf:") {
 				t.Fatalf("the file name is torn apart:\n%s", s)
 			}
@@ -1074,7 +1074,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	}
 	typed(m, "ctrl+u", "ENV::prod, SVC:db")
 	focusField("VPN")
-	typed(m, "right") // none -> corp
+	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error: %s", m.form.err)
@@ -1104,7 +1104,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	focusField("Tags")
 	typed(m, "SVC:web")
 	focusField("VPN")
-	typed(m, "right") // none -> corp
+	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	typed(m, "enter")
 	if got := m.tags.Get([]string{"web09", "web09.example.com"}); !slices.Equal(got, []string{"SVC:web"}) {
@@ -1166,10 +1166,163 @@ func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
 	focusField("Tags")
 	typed(m, "SVC:db")
 	focusField("VPN")
-	typed(m, "right") // none -> corp
+	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	typed(m, "enter")
 	if !strings.Contains(m.status, "The VPNs could not be saved") {
 		t.Fatalf("expected VPN save error in status, got %q", m.status)
+	}
+}
+
+func TestFormVPNDropdown(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	addVPNs(t, m)
+	m.vpns.path = ""
+	m.lists.combined.VPNs = []hostlist.VPN{
+		{Name: "very-long-vpn-alpha"},
+		{Name: "beta"},
+		{Name: "gamma"},
+		{Name: "delta"},
+		{Name: "epsilon"},
+		{Name: "zeta"},
+		{Name: "eta"},
+	}
+
+	m.selectHost("db01")
+	typed(m, "e")
+	widthsWithVPN := m.form.choiceWidths()
+	var vpnIdx int
+	for i, f := range m.form.fields {
+		if f.label == "VPN" {
+			vpnIdx = i
+			break
+		}
+	}
+	// Long VPN names in a dropdown must not widen horizontal switch columns.
+	if len(widthsWithVPN) == 0 || widthsWithVPN[0] >= len("very-long-vpn-alpha") {
+		t.Fatalf("expected dropdown VPN excluded from choiceWidths, got %v", widthsWithVPN)
+	}
+	m.form.cursor = vpnIdx
+	closed := ansi.Strip(screen(m))
+	if !strings.Contains(closed, "none ▾") {
+		t.Fatalf("expected compact closed VPN dropdown arrow:\n%s", closed)
+	}
+
+	// Open with Space, scroll past dropMaxRows, and cancel with Esc.
+	typed(m, " ")
+	if m.form.drop == nil || m.form.drop.field != vpnIdx {
+		t.Fatal("expected Space to open VPN dropdown")
+	}
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "none ▴") || !strings.Contains(s, "↓") {
+		t.Fatalf("expected open scrollable VPN dropdown:\n%s", s)
+	}
+	for range 7 {
+		typed(m, "down")
+	}
+	if m.form.drop.scroll == 0 {
+		t.Fatal("expected dropdown to scroll past dropMaxRows")
+	}
+	typed(m, "esc")
+	if m.form == nil || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
+		t.Fatalf("expected Esc to close dropdown without changing selection: form=%v drop=%v chosen=%d", m.form != nil, m.form.drop, m.form.fields[vpnIdx].chosen)
+	}
+
+	// Select via keyboard (choices are sorted alphabetically after "none").
+	typed(m, " ", "down", "down", "enter")
+	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "corp" {
+		t.Fatalf("expected corp selected, got chosen=%d choices=%v", m.form.fields[vpnIdx].chosen, m.form.fields[vpnIdx].choices)
+	}
+
+	// Select via mouse click on dropdown row ("none").
+	typed(m, " ")
+	clicked := false
+	_, at, extra := m.formLines()
+	left, top, _, _ := m.formArea()
+	for _, z := range extra {
+		if z.y == at[vpnIdx]+1 {
+			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
+			clicked = true
+			break
+		}
+	}
+	if !clicked || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
+		t.Fatalf("expected mouse click to select first VPN dropdown item: clicked=%v drop=%v chosen=%d", clicked, m.form.drop, m.form.fields[vpnIdx].chosen)
+	}
+}
+
+func TestFormTagAutocompleteAndDropdown(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.selectHost("db01")
+	typed(m, "e")
+	var tagsIdx int
+	for i, f := range m.form.fields {
+		if f.label == "Tags" {
+			tagsIdx = i
+			break
+		}
+	}
+	m.form.cursor = tagsIdx
+	tagsIn := m.form.fields[tagsIdx]
+
+	// Inline completion with →.
+	typed(m, "ENV::p")
+	if full, suffix := tagsIn.tagCompletion(); full != "ENV::prod" || suffix != "rod" {
+		t.Fatalf("expected completion ENV::prod (rod), got %q (%q)", full, suffix)
+	}
+	if !tagsIn.offers() {
+		t.Fatal("expected offers() true while tag completion is available")
+	}
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "rod") || !strings.Contains(s, "take over") {
+		t.Fatalf("expected inline completion suffix and hint:\n%s", s)
+	}
+	typed(m, "right")
+	if tagsIn.value() != "ENV::prod" {
+		t.Fatalf("expected → to complete to ENV::prod, got %q", tagsIn.value())
+	}
+
+	// Click the first suggestion chip (ENV::staging) after typing a comma: replaces scoped ENV::prod.
+	typed(m, ", ")
+	clickChip := func() bool {
+		_, at, extra := m.formLines()
+		left, top, _, _ := m.formArea()
+		for _, z := range extra {
+			if z.y == at[tagsIdx]+1 {
+				m.Update(tea.MouseClickMsg{X: left + z.from + 2, Y: top + z.y, Button: tea.MouseLeft})
+				return true
+			}
+		}
+		return false
+	}
+	if !clickChip() || tagsIn.value() != "ENV::staging" {
+		t.Fatalf("expected clicking ENV::staging chip to replace ENV::prod, got %q", tagsIn.value())
+	}
+	typed(m, ", svc")
+	if !clickChip() || tagsIn.value() != "ENV::staging, SVC:web" {
+		t.Fatalf("expected clicking SVC:web chip to append tag, got %q", tagsIn.value())
+	}
+
+	// Open multi-select checklist dropdown with Ctrl+T, toggle a tag on and off, and close with Esc.
+	typed(m, "ctrl+u")
+	if cmd := press(m, "ctrl+t"); cmd != nil {
+		settle(m, cmd)
+	}
+	if m.form.drop == nil || m.form.drop.field != tagsIdx {
+		t.Fatal("expected Ctrl+T to open tag checklist dropdown")
+	}
+	typed(m, " ") // select first standard tag (ENV::prod)
+	if !tagsIn.hasTag("ENV::prod") {
+		t.Fatalf("expected Space to add ENV::prod, got %q", tagsIn.value())
+	}
+	typed(m, "down", " ") // select ENV::staging (replaces scoped ENV::prod)
+	if tagsIn.hasTag("ENV::prod") || !tagsIn.hasTag("ENV::staging") {
+		t.Fatalf("expected scoped tag replacement in checklist, got %q", tagsIn.value())
+	}
+	typed(m, " ") // toggle ENV::staging off
+	if tagsIn.value() != "" {
+		t.Fatalf("expected Space to remove ENV::staging, got %q", tagsIn.value())
+	}
+	typed(m, "esc")
+	if m.form == nil || m.form.drop != nil {
+		t.Fatalf("expected Esc to close tag dropdown without closing form: form=%v drop=%v", m.form != nil, m.form.drop)
 	}
 }

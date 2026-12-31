@@ -235,6 +235,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		tagsIn = add(i18n.T("Tags"), val, same)
 		if same {
 			tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
+			tagsIn.suggest = func() []string { return m.suggestTags(nil) }
 		}
 	}
 	if m.vpns.store != nil {
@@ -245,7 +246,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		for _, r := range m.vpnRows() {
 			vpnChoices = append(vpnChoices, r.Name)
 		}
-		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, keeps: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, keeps: true, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
 		if same {
 			vpnIn.hint = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
 		} else {

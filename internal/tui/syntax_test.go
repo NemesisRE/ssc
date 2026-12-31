@@ -13,7 +13,7 @@ func TestPreviewsHaveColours(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	keyword := draw.Base.Foreground(draw.Palette[3]).Render("yes")
 	typed(m, "n", "web01.example.com", "tab", "tab", "tab", "tab", "tab", "tab", "tab", "right")
-	if lines, _ := m.formLines(); !strings.Contains(strings.Join(lines, "\n"), keyword) || !m.form.preview.Syntax {
+	if lines, _, _ := m.formLines(); !strings.Contains(strings.Join(lines, "\n"), keyword) || !m.form.preview.Syntax {
 		t.Errorf("the form has no colours:\n%s", strings.Join(lines, "\n"))
 	}
 	typed(m, "esc")
