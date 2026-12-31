@@ -27,11 +27,23 @@ const (
 	Down
 )
 
+// CheckKind identifies which kind of check confirmed a VPN is Up.
+type CheckKind int
+
+// Possible check kinds that can succeed.
+const (
+	CheckNone CheckKind = iota
+	CheckSubnet
+	CheckDNS
+	CheckProbe
+)
+
 // Result is the outcome of checking a VPN.
 type Result struct {
 	State  State
-	Via    string // which check matched when Up
-	Reason string // why it is Down, if any detail is useful
+	Kind   CheckKind // which check matched when Up
+	Via    string    // which check matched when Up
+	Reason string    // why it is Down, if any detail is useful
 }
 
 // Checker evaluates VPN definitions using portable checks (subnets, DNS, TCP probe).
@@ -65,7 +77,7 @@ func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
 				}
 				for _, addr := range addrs {
 					if prefix.Contains(addr) {
-						return Result{State: Up, Via: i18n.Tf("subnet %s (%s)", raw, addr)}
+						return Result{State: Up, Kind: CheckSubnet, Via: i18n.Tf("subnet %s (%s)", raw, addr)}
 					}
 				}
 			}
@@ -80,7 +92,7 @@ func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
 		addrs, err := lookupFn(lctx, v.DNS)
 		cancel()
 		if err == nil && len(addrs) > 0 {
-			return Result{State: Up, Via: i18n.Tf("DNS %s", v.DNS)}
+			return Result{State: Up, Kind: CheckDNS, Via: i18n.Tf("DNS %s", v.DNS)}
 		}
 	}
 	if v.Probe != "" {
@@ -94,7 +106,7 @@ func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
 		cancel()
 		if err == nil {
 			_ = conn.Close()
-			return Result{State: Up, Via: i18n.Tf("probe %s", v.Probe)}
+			return Result{State: Up, Kind: CheckProbe, Via: i18n.Tf("probe %s", v.Probe)}
 		}
 	}
 	return Result{State: Down}

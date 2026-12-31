@@ -81,7 +81,7 @@ func TestSearchSnippets(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	addSnippets(t, m)
 	m.tab = tabSnippets
-	for query, want := range map[string]int{"reboot": 1, "HOME": 1, "host=reboot": 1, "host=HOME": 0, "source=own": 2, "source=list": 0} {
+	for query, want := range map[string]int{"reboot": 1, "HOME": 1, "host=reboot": 1, "host=HOME": 0, "source=local": 2, "source=list": 0} {
 		if m.query = query; m.rowCount() != want {
 			t.Errorf("%q finds %d instead of %d", query, m.rowCount(), want)
 		}

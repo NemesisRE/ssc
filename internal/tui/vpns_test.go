@@ -446,14 +446,14 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	}
 	press(m, "6")
 	m.Update(vpnsCheckedMsg{
-		results: map[string]vpn.Result{"corp": {State: vpn.Up, Via: "subnet 192.0.2.0/24 (192.0.2.10)"}},
+		results: map[string]vpn.Result{"corp": {State: vpn.Up, Kind: vpn.CheckSubnet, Via: "subnet 192.0.2.0/24 (192.0.2.10)"}},
 		loud:    true,
 	})
 	if !strings.Contains(m.status, "1 of 1 VPNs connected") || m.vpnUpCount() != 1 {
 		t.Fatalf("unexpected loud up status=%q upCount=%d", m.status, m.vpnUpCount())
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "subnet 192.0.2.0/24") || !strings.Contains(s, "db01") || !strings.Contains(s, draw.StateMark(true)) {
-		t.Fatalf("expected up details with Via and affected host:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Matched: subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "local") || !strings.Contains(s, "db01") {
+		t.Fatalf("expected up details with Matched, highlighted check, local source, and affected host:\n%s", s)
 	}
 
 	// Edit corp -> corp2 (propagates to db01).
