@@ -152,6 +152,9 @@ func (m *model) choicePieces(i int) []draw.Piece {
 		}
 		click := func() tea.Cmd {
 			m.form.cursor, in.chosen = i, c
+			if in.onChange != nil {
+				in.onChange(in.chosen)
+			}
 			return m.replan()
 		}
 		box := pickMark(c == in.chosen)

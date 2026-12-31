@@ -79,7 +79,7 @@ func TestMenusOpenAtTheBottom(t *testing.T) {
 	for _, height := range []int{minHeight, 24, 50} {
 		m := start(t, 100, height)
 		var size [2]int
-		for _, keys := range [][]string{{":"}, {"esc", ":", "sort"}, {"esc", "f"}, {"esc", "m"}, {"esc", ","}} {
+		for _, keys := range [][]string{{":"}, {"esc", ":", "sort"}, {"esc", "f"}, {"esc", "m"}} {
 			press(m, keys...)
 			lines := strings.Split(screen(m), "\n")
 			// Always the same size, whatever is in it.

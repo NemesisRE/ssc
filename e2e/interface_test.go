@@ -119,9 +119,12 @@ func TestFromNothing(t *testing.T) {
 	term.esc()
 	term.send(",")
 	term.sees("Settings")
-	term.pick("Deutsch")
-	term.sees("Einstellungen", "1 von 2")
+	term.send("\x1b[Z", enter) // Shift+Tab wraps to Language, Enter opens dropdown
+	term.sees("Deutsch")
+	term.send(up, enter)
+	term.sees("Einstellungen", "Deutsch")
 	term.esc()
+	term.sees("1 von 2")
 	term.send("q")
 	term.exits()
 	if got := read(t, filepath.Join(dir, "settings", "ssc", "config.yaml")); !strings.Contains(got, "language: de") {

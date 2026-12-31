@@ -1213,8 +1213,8 @@ func TestFormVPNDropdown(t *testing.T) {
 	if m.form.drop == nil || m.form.drop.field != vpnIdx {
 		t.Fatal("expected Space to open VPN dropdown")
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "none ▴") || !strings.Contains(s, "↓") {
-		t.Fatalf("expected open scrollable VPN dropdown:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "none ▴") || !strings.Contains(s, radioMark(true)+"none") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"none") || !strings.Contains(s, "↓") {
+		t.Fatalf("expected open scrollable VPN dropdown with radio marks:\n%s", s)
 	}
 	for range 7 {
 		typed(m, "down")
@@ -1264,7 +1264,7 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	m.form.cursor = tagsIdx
 	tagsIn := m.form.fields[tagsIdx]
 
-	// Inline completion with →.
+	// Inline completion with → renders seamlessly with no gap before the suffix.
 	typed(m, "ENV::p")
 	if full, suffix := tagsIn.tagCompletion(); full != "ENV::prod" || suffix != "rod" {
 		t.Fatalf("expected completion ENV::prod (rod), got %q (%q)", full, suffix)
@@ -1272,8 +1272,8 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	if !tagsIn.offers() {
 		t.Fatal("expected offers() true while tag completion is available")
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "rod") || !strings.Contains(s, "take over") {
-		t.Fatalf("expected inline completion suffix and hint:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "ENV::prod") || strings.Contains(s, "ENV::p rod") || !strings.Contains(s, "take over") {
+		t.Fatalf("expected seamless inline completion and hint:\n%s", s)
 	}
 	typed(m, "right")
 	if tagsIn.value() != "ENV::prod" {
@@ -1301,7 +1301,7 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 		t.Fatalf("expected clicking SVC:web chip to append tag, got %q", tagsIn.value())
 	}
 
-	// Open multi-select checklist dropdown with Ctrl+T, toggle a tag on and off, and close with Esc.
+	// Open multi-select checklist dropdown with Ctrl+T, toggle a tag on and off, and verify mixed radio/checkbox marks.
 	typed(m, "ctrl+u")
 	if cmd := press(m, "ctrl+t"); cmd != nil {
 		settle(m, cmd)
@@ -1312,6 +1312,9 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	typed(m, " ") // select first standard tag (ENV::prod)
 	if !tagsIn.hasTag("ENV::prod") {
 		t.Fatalf("expected Space to add ENV::prod, got %q", tagsIn.value())
+	}
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, radioMark(true)+"ENV::prod") || !strings.Contains(s, radioMark(false)+"ENV::staging") || !strings.Contains(s, pickMark(false)+"SVC:web") {
+		t.Fatalf("expected radio marks for scoped tags and checkboxes for non-scoped tags:\n%s", s)
 	}
 	typed(m, "down", " ") // select ENV::staging (replaces scoped ENV::prod)
 	if tagsIn.hasTag("ENV::prod") || !tagsIn.hasTag("ENV::staging") {

@@ -180,7 +180,7 @@ func TestVimMoves(t *testing.T) {
 	if m.query != "j" {
 		t.Errorf("letters are text in the search, got %q", m.query)
 	}
-	press(m, "esc", ",")
+	press(m, "esc", "m")
 	if press(m, "G"); m.menu.cursor == 0 {
 		t.Error("G must lead to the end of a menu")
 	}

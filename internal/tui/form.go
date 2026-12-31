@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -40,6 +41,7 @@ type form struct {
 	err     string
 	failed  bool // err is the answer to saving, not only a hint while typing
 	saving  bool
+	live    bool      // changes apply immediately without a save/replan step
 	drop    *formDrop // open dropdown for a choice or tag suggestion field
 }
 
@@ -64,6 +66,7 @@ type input struct {
 	choices  []string // fixed values instead of a text, the first is "not set"
 	chosen   int
 	dropdown bool            // render choices as a compact dropdown instead of inline boxes
+	onChange func(int)       // called immediately when a choice changes
 	suggest  func() []string // comma-separated tag suggestions for autocomplete and checklist
 	note     string          // explains the field while it is selected
 
@@ -325,6 +328,9 @@ func (m *model) openForm(f *form) tea.Cmd {
 // replan computes the preview for the current values.
 func (m *model) replan() tea.Cmd {
 	f := m.form
+	if f == nil || f.read == nil {
+		return nil
+	}
 	f.seq++
 	seq, plan := f.seq, f.read()
 	return func() tea.Msg {
@@ -368,6 +374,13 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			f.drop = &formDrop{field: f.cursor}
 		}
 	case "enter":
+		if f.live {
+			if cur.choices != nil && cur.dropdown && !cur.locked {
+				f.drop = &formDrop{field: f.cursor, cursor: cur.chosen}
+				ensureDropScroll(f.drop, len(cur.choices))
+			}
+			return nil
+		}
 		return m.saveForm()
 	default:
 		if cur.choices != nil && cur.dropdown && !cur.locked && msg.Code == tea.KeySpace {
@@ -376,6 +389,9 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			return nil
 		}
 		if cur.key(msg, name) {
+			if cur.onChange != nil {
+				cur.onChange(cur.chosen)
+			}
 			return m.replan()
 		}
 	}
@@ -439,6 +455,9 @@ func (m *model) dropKey(name string) tea.Cmd {
 		if in.choices != nil && len(items) > 0 {
 			in.chosen = d.cursor
 			f.drop = nil
+			if in.onChange != nil {
+				in.onChange(in.chosen)
+			}
 			return m.replan()
 		}
 		f.drop = nil
@@ -446,6 +465,9 @@ func (m *model) dropKey(name string) tea.Cmd {
 		if in.choices != nil && len(items) > 0 {
 			in.chosen = d.cursor
 			f.drop = nil
+			if in.onChange != nil {
+				in.onChange(in.chosen)
+			}
 			return m.replan()
 		}
 		if in.suggest != nil && len(items) > 0 {
@@ -605,12 +627,19 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 			for idx := f.drop.scroll; idx < end; idx++ {
 				rowY := len(lines)
 				var selected bool
+				var marker string
 				if in.choices != nil {
 					selected = idx == in.chosen
+					marker = radioMark(selected)
 				} else {
 					selected = in.hasTag(items[idx])
+					if tags.Parse(items[idx]).Scoped {
+						marker = radioMark(selected)
+					} else {
+						marker = pickMark(selected)
+					}
 				}
-				text := ansi.Truncate(pickMark(selected)+sshconfig.Clean(items[idx]), max(1, valueWidth-2), "…")
+				text := ansi.Truncate(marker+sshconfig.Clean(items[idx]), max(1, valueWidth-2), "…")
 				look := draw.Dim
 				if selected {
 					look = draw.Accent
@@ -624,6 +653,9 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 					if in.choices != nil {
 						in.chosen = itemIdx
 						f.drop = nil
+						if in.onChange != nil {
+							in.onChange(in.chosen)
+						}
 					} else {
 						f.drop.cursor = itemIdx
 						in.toggleTag(items[itemIdx])
@@ -770,18 +802,22 @@ func (f *input) render(focus bool, width int) string {
 	// Keep the cursor visible in a long text.
 	from := max(0, f.pos-width+1)
 	before := sshconfig.Clean(string(f.text[from:f.pos]))
-	under, after := " ", ""
+	under, after, ghost := " ", "", ""
 	if f.pos < len(f.text) {
 		under = sshconfig.Clean(string(f.text[f.pos]))
 		after = ansi.Truncate(sshconfig.Clean(string(f.text[f.pos+1:])), max(0, width-ansi.StringWidth(before)-1), "")
+	} else if len(f.text) > 0 {
+		if _, suffix := f.tagCompletion(); suffix != "" {
+			r, size := utf8.DecodeRuneInString(suffix)
+			under = sshconfig.Clean(string(r))
+			ghost = ansi.Truncate(sshconfig.Clean(suffix[size:]), max(0, width-ansi.StringWidth(before)-ansi.StringWidth(under)), "…")
+		}
 	}
 	out := draw.Strong.Render(before) + draw.Selected.Render(under) + draw.Strong.Render(after)
 	if len(f.text) == 0 {
 		out += draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width-1, "…"))
-	} else if f.pos == len(f.text) {
-		if _, suffix := f.tagCompletion(); suffix != "" {
-			out += draw.Faint.Render(ansi.Truncate(sshconfig.Clean(suffix), max(0, width-ansi.StringWidth(before)-1), "…"))
-		}
+	} else if ghost != "" {
+		out += draw.Faint.Render(ghost)
 	}
 	return out
 }

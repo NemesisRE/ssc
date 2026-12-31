@@ -357,11 +357,25 @@ func (m *model) hints(room int) (line, rest []hint) {
 			}
 			break
 		}
+		cur := m.form.fields[m.form.cursor]
+		if m.form.live {
+			if cur.choices != nil && cur.dropdown && !cur.locked {
+				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
+				add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
+				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
+			} else {
+				add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
+				if cur.choices != nil && !cur.locked {
+					add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
+				}
+				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
+			}
+			break
+		}
 		enter, esc := i18n.T("save"), i18n.T("cancel")
 		if m.form.step {
 			enter, esc = i18n.T("continue"), i18n.T("back")
 		}
-		cur := m.form.fields[m.form.cursor]
 		add(true, enterKey, i18n.T("Enter"), enter)
 		add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
 		if cur.choices != nil && !cur.locked {

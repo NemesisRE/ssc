@@ -100,6 +100,15 @@ func pickMark(picked bool) string {
 	return "□ "
 }
 
+// radioMark marks a single-select option (like a radio button). It also works
+// without colours and in the current row.
+func radioMark(picked bool) string {
+	if picked {
+		return "◉ "
+	}
+	return "○ "
+}
+
 // pickLook gives the box its colour.
 func pickLook(picked bool) lipgloss.Style {
 	if picked {

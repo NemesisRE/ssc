@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -419,35 +420,68 @@ func TestSettingsMenu(t *testing.T) {
 	t.Setenv("SSC_LANG", "")
 	t.Setenv("LC_ALL", "C")
 	m.settings = filepath.Join(t.TempDir(), "ssc", "config.yaml")
-	choose := func(label string) {
+	focus := func(label string) int {
 		t.Helper()
-		for i, it := range m.menu.items {
-			if strings.HasSuffix(it.label, label) && !it.heading {
-				m.menu.cursor = i
-				press(m, "enter")
-				if m.statusBad || !strings.HasPrefix(m.menu.items[m.menu.cursor].label, pickMark(true)) {
-					t.Errorf("%s: status %q", label, m.status)
-				}
-				return
+		for i, f := range m.form.fields {
+			if f.label == label {
+				m.form.cursor = i
+				return i
 			}
 		}
-		t.Fatalf("no entry %q", label)
+		t.Fatalf("no field %q", label)
+		return -1
+	}
+	choose := func(field, option string) {
+		t.Helper()
+		idx := focus(field)
+		in := m.form.fields[idx]
+		at := slices.Index(in.choices, option)
+		if at < 0 {
+			t.Fatalf("no choice %q in %q (have %v)", option, field, in.choices)
+		}
+		if in.dropdown {
+			press(m, "enter")
+			if m.form.drop == nil || m.form.drop.field != idx {
+				t.Fatalf("expected dropdown open for %q", field)
+			}
+			m.form.drop.cursor = at
+			ensureDropScroll(m.form.drop, len(in.choices))
+			press(m, "enter")
+		} else {
+			for range len(in.choices) {
+				if in.chosen == at {
+					break
+				}
+				press(m, " ")
+			}
+		}
+		if m.statusBad {
+			t.Errorf("%s=%s: status %q", field, option, m.status)
+		}
+		if m.form.fields[idx].chosen != at {
+			t.Errorf("%s: chosen=%d, want %d", field, m.form.fields[idx].chosen, at)
+		}
 	}
 	press(m, ",")
-	choose("Segments like p10k")
-	choose(" on")
-	choose("Nord")
-	choose("Deutsch")
-	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, Language: "de"}
+	if m.form == nil || !m.form.live {
+		t.Fatal("expected live settings form")
+	}
+	choose("Theme", "Segments like p10k")
+	choose("Colors", "Nord")
+	choose("Icons", "on")
+	choose("Clean up", "180 days")
+	choose("Snippet timeout", "5 minutes")
+	choose("Language", "Deutsch")
+	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, UnusedAfterDays: 180, SnippetSeconds: 300, Language: "de"}
 	if got, err := config.Load(m.settings); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("settings: %+v, %v", got, err)
 	}
 	if draw.Style != "p10k" || !draw.NerdFont || i18n.T("quit") != "beenden" {
 		t.Error("a change must show at once")
 	}
-	choose("Wie das System")
+	choose("Sprache", "Wie das System")
 	press(m, "esc")
-	if i18n.T("quit") != "quit" || m.menu != nil {
+	if i18n.T("quit") != "quit" || m.form != nil {
 		t.Error("the language must follow the system again")
 	}
 }
