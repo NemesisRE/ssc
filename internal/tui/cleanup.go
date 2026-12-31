@@ -403,7 +403,7 @@ func (m *model) describeSuspect(r suspect, title func(symbol, s string), field f
 			add(l)
 		}
 	}
-	title(draw.IconFile, i18n.T("Defined in"))
+	title(draw.IconFile, i18n.T("Source"))
 	h := m.survey.Hosts[r.host]
 	add(draw.Dim.Render(sshconfig.Clean(h.File) + ":" + strconv.Itoa(h.Line)))
 }

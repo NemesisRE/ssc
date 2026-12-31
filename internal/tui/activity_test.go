@@ -40,7 +40,7 @@ func TestCountActivity(t *testing.T) {
 	}
 }
 
-// All names count together, the bars leave room for the rest, and no connection is no section.
+// All names count together, the bars leave room for the rest, and a host without connections still shows the section and its empty chart.
 func TestActivity(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage("en") })
 	m := start(t, 140, 50)
@@ -48,14 +48,6 @@ func TestActivity(t *testing.T) {
 	m.now = func() time.Time { return now }
 	host := &m.survey.Hosts[m.visible(tabHosts)[0]]
 	host.Aliases = []string{"another-name"}
-	if s := screen(m); strings.Contains(s, "Activity") {
-		t.Errorf("no connection yet:\n%s", s)
-	}
-	m.last = state.Log{
-		strings.ToLower(host.Name):       {now.AddDate(0, 0, -20), now.AddDate(0, 0, -1)},
-		strings.ToLower(host.Aliases[0]): {now},
-		"other":                          {now.AddDate(0, 0, -30)},
-	}
 	see := func(want ...string) {
 		t.Helper()
 		s := screen(m)
@@ -65,9 +57,22 @@ func TestActivity(t *testing.T) {
 			}
 		}
 	}
-	see("Activity through ssc", "today, 13:37", "3 since 2026-11-29", "··········          █", "6 weeks", "3 weeks")
+	see("Activity", "never", "Connections   0", "····", "6 weeks", "today")
 	i18n.SetLanguage("de")
-	see("Aktivität über ssc", "heute, 13:37", "3 seit 29.11.2026", "6 Wochen")
+	see("Aktivität", "nie", "Verbindungen  0")
+	i18n.SetLanguage("en")
+
+	m.last = state.Log{"other": {now.AddDate(0, 0, -20)}}
+	see("never", "0 since 2026-12-09", "····", "6 weeks", "today")
+
+	m.last = state.Log{
+		strings.ToLower(host.Name):       {now.AddDate(0, 0, -20), now.AddDate(0, 0, -1)},
+		strings.ToLower(host.Aliases[0]): {now},
+		"other":                          {now.AddDate(0, 0, -30)},
+	}
+	see("Activity", "today, 13:37", "3 since 2026-11-29", "··········          █", "6 weeks", "3 weeks")
+	i18n.SetLanguage("de")
+	see("Aktivität", "heute, 13:37", "3 seit 29.11.2026", "6 Wochen")
 	i18n.SetLanguage("en")
 
 	for height := 50; height > 12; height-- {
@@ -81,10 +86,7 @@ func TestActivity(t *testing.T) {
 	m.height = 50
 
 	m.last = state.Log{strings.ToLower(host.Name): {now.AddDate(-2, 0, 0)}}
-	see("2024-12-29 13:37", "0 in the last year")
-	if strings.Contains(screen(m), "1 year") {
-		t.Error("nothing to draw")
-	}
+	see("2024-12-29 13:37", "0 in the last year", "1 year", "6 months", "today")
 }
 
 func TestPeriod(t *testing.T) {

@@ -256,9 +256,18 @@ func TestTags(t *testing.T) {
 	if got := m.tagsOf(0); strings.Join(got, "|") != "Env::Prod|Service:Web" {
 		t.Fatalf("tags = %q, status %q", got, m.status)
 	}
-	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod +1") {
-		t.Errorf("the table lacks the tags:\n%s", screen)
+	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod, Web") {
+		t.Errorf("the table lacks the tags at width 120:\n%s", screen)
 	}
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod, Web") {
+		t.Errorf("the table lacks the full tags with spare room:\n%s", screen)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 57, Height: 30})
+	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod +1") {
+		t.Errorf("the table should fall back to +1 when tight:\n%s", screen)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 
 	// A second value of a scoped group asks first.
 	press(m, "t", "n", "env::Test", "enter")

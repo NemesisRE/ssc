@@ -3,9 +3,14 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/archive"
+	"github.com/NemesisRE/ssc/internal/draw"
+	"github.com/NemesisRE/ssc/internal/theme"
 )
 
 func TestSideways(t *testing.T) {
@@ -118,5 +123,76 @@ func TestSidewaysInMenu(t *testing.T) {
 	press(m, "left", "left", "left", "left", "left", "left")
 	if s := screen(m); !strings.Contains(s, "begin") {
 		t.Errorf("no way back:\n%s", s)
+	}
+}
+
+func TestFitColumnWidthsAndTags(t *testing.T) {
+	t.Cleanup(func() { draw.Use("", "", false) })
+
+	// Columns expand beyond maxCellWidth into spare space.
+	full := []int{10, 60, 8}
+	got := fitColumnWidths(full, nil, 82) // 10+60+8+4 gaps = 82
+	if got[0] != 10 || got[1] != 60 || got[2] != 8 {
+		t.Errorf("spare room not used: got %v, want %v", got, full)
+	}
+
+	// Caps keep trailing columns visible on medium widths, while spare room expands capped columns.
+	hostFull := []int{10, 15, 6, 30, 5, 10, 4}
+	caps := []int{0, 0, 0, 7, 0, 0, 0}
+	medium := fitColumnWidths(hostFull, caps, 63) // 10+15+6+7+5+10+4+12=69 -> drops LAST(4+2=6) -> 63
+	if medium[5] == 0 || medium[3] != 7 {
+		t.Errorf("tag cap failed to keep SOURCE visible at width 63: %v", medium)
+	}
+	wide := fitColumnWidths(hostFull, caps, 100)
+	if wide[3] != 30 || wide[6] != 4 {
+		t.Errorf("spare room did not expand tags while keeping LAST: %v", wide)
+	}
+
+	// tagPieces and tagCell handle empty, single, fit, partial +N, tiny room, wide runes, broken, current, and retro.
+	if got := tagPieces(nil, 20); got != nil {
+		t.Errorf("empty tags = %v", got)
+	}
+	for _, list := range [][]string{
+		{"ENV::prod"},
+		{"ENV::prod", "SVC:web", "Role:db"},
+		{"ENV::日本語", "SVC:ウェブ"},
+	} {
+		for _, room := range []int{0, 1, 2, 4, 6, 8, 12, 20, 40} {
+			pieces := tagPieces(list, room)
+			if w := draw.Width(pieces); w > room {
+				t.Errorf("tags %v room %d: width %d > %d", list, room, w, room)
+			}
+		}
+	}
+	if s := ansi.Strip(tagCell([]string{"ENV::prod", "SVC:web", "Role:db"}, 11, false, false)); !strings.HasPrefix(s, "prod +2") {
+		t.Errorf("expected compact +2, got %q", s)
+	}
+	if s := ansi.Strip(tagCell([]string{"ENV::prod", "SVC:web", "Role:db"}, 12, false, false)); !strings.HasPrefix(s, "prod, web +1") {
+		t.Errorf("expected partial +1, got %q", s)
+	}
+	if s := ansi.Strip(tagCell([]string{"ENV::prod", "SVC:web", "Role:db"}, 20, false, false)); !strings.HasPrefix(s, "prod, web, db") {
+		t.Errorf("expected all tags, got %q", s)
+	}
+	if s := ansi.Strip(tagCell([]string{"ENV::prod", "SVC:web"}, 6, false, false)); !strings.HasPrefix(s, "pr… +1") {
+		t.Errorf("expected truncated first +1, got %q", s)
+	}
+	if s := ansi.Strip(tagCell([]string{"ENV::prod", "SVC:web"}, 1, false, false)); !strings.HasPrefix(s, "…") {
+		t.Errorf("expected ellipsis in room 1, got %q", s)
+	}
+	if got := tagCell([]string{"ENV::prod", "SVC:web"}, 12, true, false); !strings.Contains(ansi.Strip(got), "prod, web") {
+		t.Errorf("broken tag cell = %q", ansi.Strip(got))
+	}
+	draw.Use(theme.Retro, "", false)
+	if got := tagCell([]string{"ENV::prod", "SVC:web"}, 12, false, true); !strings.Contains(ansi.Strip(got), "prod, web") {
+		t.Errorf("retro current tag cell = %q", ansi.Strip(got))
+	}
+	draw.Use("", "", false)
+
+	// Archive tab renders multiple tags when room allows.
+	m := start(t, 160, 30)
+	m.archive.hosts = []archive.Host{{Name: "old01", Address: "old01.example.com", Tags: []string{"ENV::prod", "SVC:web"}, Archived: time.Date(2026, 12, 29, 10, 0, 0, 0, time.Local)}}
+	m.show(tabArchive)
+	if s := screen(m); !strings.Contains(s, "prod, web") {
+		t.Errorf("archive tab should show multiple tags:\n%s", s)
 	}
 }

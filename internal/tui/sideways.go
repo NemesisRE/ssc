@@ -24,15 +24,8 @@ func (m *model) table() table {
 	head, rows := m.header(m.tab), m.cells(m.tab)
 	t := table{room: m.listInner() - ansi.StringWidth(m.beforeRow()), from: -1}
 	t.room -= ansi.StringWidth(draw.CursorEnd())
-	t.widths = columnWidths(head, rows, t.room)
-
-	full := make([]int, len(head))
-	for i := range head {
-		full[i] = ansi.StringWidth(head[i])
-		for _, row := range rows {
-			full[i] = max(full[i], ansi.StringWidth(row[i]))
-		}
-	}
+	full := fullColumnWidths(head, rows)
+	t.widths = fitColumnWidths(full, m.columnCaps(head, rows), t.room)
 	fixed := 0
 	if first := full[0] + columnGap; first <= t.room/2 {
 		fixed = first
@@ -44,6 +37,21 @@ func (m *model) table() table {
 		t.widths, t.fixed, t.from = full, fixed, stops[at-1]
 	}
 	return t
+}
+
+// columnCaps keeps tag columns compact before spare room is distributed, so many
+// tags do not push later columns out of view.
+func (m *model) columnCaps(head []string, rows [][]string) []int {
+	if m.tab != tabHosts && m.tab != tabArchive {
+		return nil
+	}
+	capWidth := ansi.StringWidth(head[3])
+	for _, row := range rows {
+		capWidth = max(capWidth, compactTagWidth(row[3]))
+	}
+	caps := make([]int, len(head))
+	caps[3] = capWidth
+	return caps
 }
 
 // sidewaysStops returns the first visible cell for every step to the right.

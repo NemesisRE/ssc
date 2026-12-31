@@ -80,23 +80,31 @@ func recently(t, now time.Time) string {
 	return i18n.DateTime(t)
 }
 
-// activityOf returns the connections to a host in words, and as bars with so many rows and
-// an empty line above. All names of the host count together.
-func (m *model) activityOf(host, width, rows int) (count string, chart []string) {
+// activityOf returns the connections to a host in words, their total in the chart, and
+// bars with so many rows plus an empty line above. All names of the host count together.
+func (m *model) activityOf(host, width, rows int) (count string, total int, chart []string) {
 	since, now := m.last.Since(), m.now()
-	a := countActivity(m.last.Times(m.survey.Hosts[host].Names()...), since, now, min(width, activityBars))
-	count = strconv.Itoa(a.total) + " "
-	if daysBefore(since, now) < activityDays {
-		count += i18n.Tf("since %s", i18n.Date(since))
-	} else {
-		count += i18n.T("in the last year")
+	recorded := !since.IsZero()
+	if !recorded {
+		since = now
 	}
-	if rows == 0 || a.total == 0 {
-		return count, nil
+	a := countActivity(m.last.Times(m.survey.Hosts[host].Names()...), since, now, min(width, activityBars))
+	switch {
+	case !recorded:
+		count = "0"
+	case daysBefore(since, now) < activityDays:
+		count = strconv.Itoa(a.total) + " " + i18n.Tf("since %s", i18n.Date(since))
+	default:
+		count = strconv.Itoa(a.total) + " " + i18n.T("in the last year")
+	}
+	// An empty chart too, so that the details of a host without connections have the
+	// same height as the others.
+	if rows <= 0 {
+		return count, a.total, nil
 	}
 	chart = append([]string{""}, draw.Bars(a.unknown, a.bars, rows, draw.Accent)...)
 	bars := a.unknown + len(a.bars)
-	return count, append(chart, draw.Dim.Render(scale(bars, period(bars*a.days), period(bars*a.days/2), i18n.T("today"))))
+	return count, a.total, append(chart, draw.Dim.Render(scale(bars, period(bars*a.days), period(bars*a.days/2), i18n.T("today"))))
 }
 
 // scale writes one text at the start, one in the middle and one at the end.

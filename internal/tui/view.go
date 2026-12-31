@@ -15,7 +15,6 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -633,7 +632,7 @@ func (m *model) readCells(t tab) [][]string {
 	default:
 		for i, h := range m.survey.Hosts {
 			s := m.survey.Settings[i]
-			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), m.tagSummary(i), s.User, m.sourceName(i), m.lastConnected(i)})
+			out = append(out, []string{h.Name, s.HostName, jumpLabel(s), tagText(m.tagsOf(i)), s.User, m.sourceName(i), m.lastConnected(i)})
 		}
 	}
 	for _, row := range out {
@@ -764,6 +763,10 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 			columns.WriteString(m.commandCell(command, room, look))
 			continue
 		}
+		if list, ok := m.cellTags(row, i); ok {
+			columns.WriteString(tagCell(list, room, broken, current))
+			continue
+		}
 		columns.WriteString(look.Render(m.fit(c, room) + strings.Repeat(" ", columnGap)))
 	}
 
@@ -862,10 +865,6 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		switch column {
 		case 2:
 			return m.jumpStyle(m.survey.Settings[row])
-		case 3:
-			if list := m.tagsOf(row); len(list) > 0 {
-				return draw.TagStyle(tags.Parse(list[0]))
-			}
 		case 5, 6:
 			return draw.Dim
 		}
@@ -889,7 +888,9 @@ func (m *model) detail() []string {
 			return lines
 		}
 	}
-	return m.detailWith(1) // something is cut off anyway
+	// Something is cut off anyway. The activity is in the middle, so without it more of the
+	// rest is visible.
+	return m.detailWith(noActivity)
 }
 
 func (m *model) detailWith(bars int) []string {
@@ -939,9 +940,14 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		if s.ForwardAgent {
 			field(i18n.T("Agent"), i18n.T("forwarded"), draw.Bad)
 		}
-		last := m.lastTime(i)
-		if bars == noActivity && !last.IsZero() {
-			field(i18n.T("Last"), recently(last, m.now()), draw.Base)
+		// Aliases, tags and activity are always there, even when empty, so that the details
+		// jump less while the cursor moves through the list.
+		lastText, lastLook := i18n.T("never"), draw.Dim
+		if last := m.lastTime(i); !last.IsZero() {
+			lastText, lastLook = recently(last, m.now()), draw.Base
+		}
+		if bars == noActivity {
+			field(i18n.T("Last"), lastText, lastLook)
 		}
 		if text, why, look := m.reachText(m.hostTargets(i)[0]); text != "" {
 			if !m.reach.waiting[h.Name] {
@@ -957,33 +963,41 @@ func (m *model) describe(bars int) (name string, lines []string) {
 				lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
 			}
 		}
-		title(draw.IconKey, i18n.T("Host key"))
-		lines = append(lines, m.keyLines(h.Name, s)...)
-		if bars != noActivity && !last.IsZero() {
-			count, chart := m.activityOf(i, m.detailInner(), bars)
-			title(draw.IconHistory, i18n.T("Activity through ssc"))
-			field(i18n.T("Last"), recently(last, m.now()), draw.Base)
-			field(i18n.T("Connections"), count, draw.Base)
-			lines = append(lines, chart...)
+		title(draw.IconName, i18n.T("Aliases"))
+		if len(h.Aliases) > 0 {
+			for _, a := range h.Aliases {
+				lines = append(lines, draw.Base.Render(sshconfig.Clean(a)))
+			}
+		} else {
+			lines = append(lines, draw.Dim.Render(i18n.T("None")))
 		}
+		title(draw.IconTag, i18n.T("Tags"))
 		if list := m.tagsOf(i); len(list) > 0 {
-			title(draw.IconTag, i18n.T("Tags"))
 			parts := make([]string, len(list))
 			for i, t := range list {
 				parts[i] = draw.Tag(t)
 			}
 			lines = append(lines, draw.Flow(parts, m.detailInner())...)
+		} else {
+			lines = append(lines, draw.Dim.Render(i18n.T("None")))
 		}
 		if _, lost := hostlist.JoinTags(m.listTags(i), m.ownTags(i)); len(lost) > 0 {
 			lines = append(lines, draw.Bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
-		if len(h.Aliases) > 0 {
-			title(draw.IconName, i18n.T("Also known as"))
-			for _, a := range h.Aliases {
-				lines = append(lines, draw.Base.Render(sshconfig.Clean(a)))
+		if bars != noActivity {
+			count, total, chart := m.activityOf(i, m.detailInner(), bars)
+			countLook := draw.Base
+			if total == 0 {
+				countLook = draw.Dim
 			}
+			title(draw.IconHistory, i18n.T("Activity"))
+			field(i18n.T("Last"), lastText, lastLook)
+			field(i18n.T("Connections"), count, countLook)
+			lines = append(lines, chart...)
 		}
-		title(draw.IconFile, i18n.T("Defined in"))
+		title(draw.IconCommand, i18n.T("Command"))
+		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
+		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		inherited := false
 		for _, o := range m.survey.Config.Origins(h, s) {
@@ -991,13 +1005,13 @@ func (m *model) describe(bars int) (name string, lines []string) {
 				continue
 			}
 			if !inherited {
-				title(draw.IconPattern, i18n.T("Set by a pattern"))
+				title(draw.IconPattern, i18n.T("Patterns"))
 				inherited = true
 			}
 			lines = append(lines, draw.Origin(o, m.detailInner())...)
 		}
-		title(draw.IconApp, i18n.T("Without ssc"))
-		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
+		title(draw.IconKey, i18n.T("Host key"))
+		lines = append(lines, m.keyLines(h.Name, s)...)
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
 		name = sshconfig.Clean(b.Name)
@@ -1056,12 +1070,12 @@ func (m *model) describe(bars int) (name string, lines []string) {
 				lines = append(lines, draw.Bad.Render(i18n.T("Other computers in the network can reach this port.")))
 			}
 		}
-		title(draw.IconFile, i18n.T("Defined in"))
+		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		if t := m.listTunnel(at); t != nil {
 			lines = append(lines, draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(m.lists.combined.TunnelFrom[strings.ToLower(t.Name)]))))
 		}
-		title(draw.IconApp, i18n.T("Without ssc"))
+		title(draw.IconCommand, i18n.T("Command"))
 		lines = append(lines, draw.Accent.Render("ssh -N "+sshconfig.Clean(h.Name)))
 	case m.tab.picks():
 		r := m.imports.rows[i]
@@ -1168,7 +1182,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 				lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
 			}
 		}
-		title(draw.IconFile, i18n.T("Defined in"))
+		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))
 	case m.tab == tabCleanup:
 		r := m.cleanup.rows[i]
@@ -1344,28 +1358,42 @@ func joinCells(cells []string, widths []int) string {
 	return strings.TrimRight(b.String(), " ")
 }
 
-// columnWidths fits the columns into width. If they need more, the last ones
-// are left out first; then the widest one shrinks, so that short columns such
-// as the name stay readable. A left out column has the width 0.
-func columnWidths(head []string, rows [][]string, width int) []int {
-	const (
-		least    = 6
-		keepCols = 3
-	)
+// fullColumnWidths returns the widest cell or header in each column.
+func fullColumnWidths(head []string, rows [][]string) []int {
 	widths := make([]int, len(head))
 	for i, h := range head {
 		widths[i] = ansi.StringWidth(h)
 	}
-	limit := maxCellWidth
-	if len(head) == 2 {
-		limit = width
-	}
 	for _, row := range rows {
 		for i, c := range row {
-			widths[i] = max(widths[i], min(limit, ansi.StringWidth(c)))
+			widths[i] = max(widths[i], ansi.StringWidth(c))
 		}
 	}
-	total := (len(widths) - 1) * columnGap
+	return widths
+}
+
+// fitColumnWidths fits columns into width. Columns start capped by maxCellWidth
+// (or caps[i] when set); if they still need more, the last ones are left out
+// first, then the widest one shrinks. Spare room expands visible columns up to
+// their full width.
+func fitColumnWidths(full, caps []int, width int) []int {
+	const (
+		least    = 6
+		keepCols = 3
+	)
+	widths := make([]int, len(full))
+	limit := maxCellWidth
+	if len(full) == 2 {
+		limit = width
+	}
+	for i, w := range full {
+		capWidth := limit
+		if i < len(caps) && caps[i] > 0 {
+			capWidth = min(capWidth, caps[i])
+		}
+		widths[i] = min(w, capWidth)
+	}
+	total := max(0, len(widths)-1) * columnGap
 	for _, w := range widths {
 		total += w
 	}
@@ -1385,7 +1413,30 @@ func columnWidths(head []string, rows [][]string, width int) []int {
 		}
 		widths[widest]--
 	}
+	for total < width {
+		grew := false
+		for i := range widths {
+			if total >= width {
+				break
+			}
+			if widths[i] > 0 && widths[i] < full[i] {
+				widths[i]++
+				total++
+				grew = true
+			}
+		}
+		if !grew {
+			break
+		}
+	}
 	return widths
+}
+
+// columnWidths fits the columns into width. If they need more, the last ones
+// are left out first; then the widest one shrinks, so that short columns such
+// as the name stay readable. A left out column has the width 0.
+func columnWidths(head []string, rows [][]string, width int) []int {
+	return fitColumnWidths(fullColumnWidths(head, rows), nil, width)
 }
 
 func (m *model) bastionState(b sshconfig.Bastion) string {
