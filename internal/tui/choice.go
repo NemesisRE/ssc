@@ -120,6 +120,9 @@ func (f *input) choiceText(c int) string {
 func (f *form) choiceWidths() []int {
 	var out []int
 	for _, in := range f.fields {
+		if in.locked {
+			continue
+		}
 		for c := range in.choices {
 			if c == len(out) {
 				out = append(out, 0)

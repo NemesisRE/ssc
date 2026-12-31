@@ -1044,3 +1044,70 @@ func TestChoicesAreInColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestHostFormTagsAndVPN(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	addVPNs(t, m)
+
+	focusField := func(label string) {
+		t.Helper()
+		for i, f := range m.form.fields {
+			if f.label == label {
+				m.form.cursor = i
+				return
+			}
+		}
+		t.Fatalf("field %q not found in form", label)
+	}
+
+	// Edit db01: change only Tags and VPN.
+	m.selectHost("db01")
+	typed(m, "e")
+	focusField("Tags")
+	typed(m, "ENV::prod, ENV::dev")
+	settle(m, m.replan())
+	if m.form.err == "" {
+		t.Fatal("expected scoped tag conflict error in hostForm")
+	}
+	typed(m, "ctrl+u", "ENV::prod, SVC:db")
+	focusField("VPN")
+	typed(m, "right") // none -> corp
+	settle(m, m.replan())
+	if m.form.err != "" {
+		t.Fatalf("unexpected form error: %s", m.form.err)
+	}
+	typed(m, "enter")
+	db01Names := []string{"db01", "db01.example.com"}
+	if got := m.tags.Get(db01Names); !slices.Equal(got, []string{"ENV::prod", "SVC:db"}) {
+		t.Fatalf("expected db01 tags [ENV::prod SVC:db], got %v", got)
+	}
+	if got := m.vpns.store.HostVPN(db01Names); got != "corp" {
+		t.Fatalf("expected db01 VPN corp, got %q", got)
+	}
+
+	// Undo reverts Tags and VPN changes.
+	if cmd := press(m, "ctrl+z"); cmd != nil {
+		settle(m, cmd)
+	}
+	if got := m.tags.Get(db01Names); len(got) != 0 {
+		t.Fatalf("expected Ctrl+Z to clear db01 tags, got %v", got)
+	}
+	if got := m.vpns.store.HostVPN(db01Names); got != "" {
+		t.Fatalf("expected Ctrl+Z to clear db01 VPN, got %q", got)
+	}
+
+	// Create a new host with Tags and VPN.
+	typed(m, "n", "web09.example.com")
+	focusField("Tags")
+	typed(m, "SVC:web")
+	focusField("VPN")
+	typed(m, "right") // none -> corp
+	settle(m, m.replan())
+	typed(m, "enter")
+	if got := m.tags.Get([]string{"web09", "web09.example.com"}); !slices.Equal(got, []string{"SVC:web"}) {
+		t.Fatalf("expected web09 tags [SVC:web], got %v", got)
+	}
+	if got := m.vpns.store.HostVPN([]string{"web09", "web09.example.com"}); got != "corp" {
+		t.Fatalf("expected web09 VPN corp, got %q", got)
+	}
+}

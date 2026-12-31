@@ -52,7 +52,7 @@ func TestEditMany(t *testing.T) {
 	}
 	typed(m, "e")
 	s := screen(m)
-	for _, want := range []string{"Edit 2 hosts", "unchanged (different)", "unchanged (direct)", "unchanged (no)"} {
+	for _, want := range []string{"Edit 2 hosts", "different", "unchanged (direct)", "unchanged (no)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -61,21 +61,34 @@ func TestEditMany(t *testing.T) {
 	if m.form == nil || !strings.Contains(m.form.err, "nothing to change") {
 		t.Fatalf("nothing is filled in, status %q", m.status)
 	}
-	// Remove the user, set the key file, turn on compression.
-	typed(m, "tab", "backspace")
-	if !strings.Contains(screen(m), "remove the value") {
-		t.Errorf("not shown\n%s", screen(m))
+	// User and Port differ between web1 and web2, so they must be locked.
+	typed(m, "tab", "x", "backspace")
+	if m.form.fields[1].value() != "" || m.form.fields[1].removed || !m.form.fields[1].locked {
+		t.Fatalf("differing User field must stay locked: %+v", m.form.fields[1])
 	}
-	typed(m, "tab", "tab", "~/.ssh/work", "tab", "tab", "right", "right", "enter")
-	if m.menu == nil || !strings.Contains(screen(m), "Change 2 hosts?") || !strings.Contains(screen(m), "Compression yes") {
-		t.Fatalf("no question, form error %v\n%s", m.form, screen(m))
+	typed(m, "tab", "9", "backspace")
+	if m.form.fields[2].value() != "" || m.form.fields[2].removed || !m.form.fields[2].locked {
+		t.Fatalf("differing Port field must stay locked: %+v", m.form.fields[2])
+	}
+	// Set the key file and turn on compression (both equal on web1 and web2).
+	typed(m, "tab", "~/.ssh/work", "tab", "tab", "right", "right")
+	settle(m, m.replan())
+	if fs := screen(m); !strings.Contains(fs, "⋮  4 │  IdentityFile ~/.ssh/work") || !strings.Contains(fs, "⋮  5 │  Compression yes") {
+		t.Fatalf("expected live diff in manyForm:\n%s", fs)
+	}
+	typed(m, "enter")
+	if cs := screen(m); m.menu == nil || !strings.Contains(cs, "Change 2 hosts?") || !strings.Contains(cs, "+4 -0") || !strings.Contains(cs, "⋮ 13 │  Compression yes") {
+		t.Fatalf("expected diff with +4 -0 in confirm dialog, form error %v\n%s", m.form, cs)
 	}
 	typed(m, "esc")
 	if m.form == nil || m.form.fields[3].value() != "~/.ssh/work" {
 		t.Fatal("Esc has to lead back to the form")
 	}
 	typed(m, "enter", "down", "enter")
-	want := strings.NewReplacer("  User root\n", "  IdentityFile ~/.ssh/work\n  Compression yes\n", "  User admin\n  Port 2222\n", "  Port 2222\n  IdentityFile ~/.ssh/work\n  Compression yes\n").Replace(manyHosts)
+	want := strings.NewReplacer(
+		"  User root\n", "  User root\n  IdentityFile ~/.ssh/work\n  Compression yes\n",
+		"  User admin\n  Port 2222\n", "  User admin\n  Port 2222\n  IdentityFile ~/.ssh/work\n  Compression yes\n",
+	).Replace(manyHosts)
 	if got := file(); got != want {
 		t.Errorf("status %q, got\n%s", m.status, got)
 	}
@@ -90,6 +103,91 @@ func TestEditMany(t *testing.T) {
 	}
 	if typed(m, "esc"); len(m.marked()) != 0 {
 		t.Error("still selected")
+	}
+}
+
+func TestEditManyExtraFieldsAndLock(t *testing.T) {
+	m, file := manyModel(t)
+	addVPNs(t, m)
+	focus := func(label string) {
+		t.Helper()
+		for i, f := range m.form.fields {
+			if f.label == label {
+				m.form.cursor = i
+				return
+			}
+		}
+		t.Fatalf("field %q not found", label)
+	}
+
+	// Select web1 and web2: Further options, Tags, and VPN all match initially (empty).
+	typed(m, "s", "web", "enter", "a", "e")
+	focus("Further options")
+	typed(m, "ConnectTimeout 10")
+	focus("Tags")
+	typed(m, "ENV::prod, SVC:web")
+	focus("VPN")
+	typed(m, "right", "right") // unchanged -> not set -> corp
+	settle(m, m.replan())
+	if m.form.err != "" {
+		t.Fatalf("unexpected form error: %s", m.form.err)
+	}
+	typed(m, "enter")
+	if m.menu == nil || !strings.Contains(screen(m), "Tags: ENV::prod, SVC:web") || !strings.Contains(screen(m), "VPN: corp") {
+		t.Fatalf("expected Tags and VPN summary in confirm dialog:\n%s", screen(m))
+	}
+	typed(m, "down", "enter")
+	if got := file(); strings.Count(got, "ConnectTimeout 10") != 2 {
+		t.Fatalf("expected ConnectTimeout 10 on both hosts:\n%s", got)
+	}
+	if got := strings.Join(m.tags.Get([]string{"web1"}), ","); got != "ENV::prod,SVC:web" {
+		t.Fatalf("expected web1 tags, got %q", got)
+	}
+	if got := m.vpns.store.HostVPN([]string{"web2"}); got != "corp" {
+		t.Fatalf("expected web2 VPN corp, got %q", got)
+	}
+
+	// Editing only Tags and VPN (no SSH changes) works and is undoable with Ctrl+Z.
+	typed(m, "e")
+	focus("Tags")
+	typed(m, "backspace") // remove tags from both
+	focus("VPN")
+	typed(m, "right") // unchanged -> not set (remove VPN)
+	settle(m, m.replan())
+	if m.form.err != "" {
+		t.Fatalf("unexpected form error for Tags/VPN only: %s", m.form.err)
+	}
+	typed(m, "enter", "down", "enter")
+	if len(m.tags.Get([]string{"web1"})) != 0 || m.vpns.store.HostVPN([]string{"web2"}) != "" {
+		t.Fatalf("expected tags and VPN removed: tags=%v vpn=%q", m.tags.Get([]string{"web1"}), m.vpns.store.HostVPN([]string{"web2"}))
+	}
+	if cmd := press(m, "ctrl+z"); cmd != nil {
+		settle(m, cmd)
+	}
+	if got := strings.Join(m.tags.Get([]string{"web1"}), ","); got != "ENV::prod,SVC:web" {
+		t.Fatalf("expected Ctrl+Z to restore tags, got %q", got)
+	}
+	if got := m.vpns.store.HostVPN([]string{"web2"}); got != "corp" {
+		t.Fatalf("expected Ctrl+Z to restore VPN, got %q", got)
+	}
+
+	// Diverging Tags and VPN must lock those fields in multi-edit.
+	if err := m.tags.Set([]string{"web1"}, []string{"only-one"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.vpns.store.SetHostVPN([]string{"web1"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "e")
+	focus("Tags")
+	typed(m, "bad", "backspace")
+	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" {
+		t.Fatal("differing Tags field must be locked")
+	}
+	focus("VPN")
+	typed(m, "right")
+	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].chosen != 0 {
+		t.Fatal("differing VPN field must be locked")
 	}
 }
 

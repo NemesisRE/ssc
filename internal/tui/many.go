@@ -12,6 +12,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // markedHosts returns the rows of the selected hosts in the list of hosts, as markedRows.
@@ -137,14 +138,21 @@ func (m *model) hostsAt(rows []int) (out []sshconfig.Host) {
 }
 
 // common returns the value that all hosts have, or says that they differ.
-func common(rows []int, value func(row int) string) string {
+func common(rows []int, value func(row int) string) (string, bool) {
 	first := value(rows[0])
 	for _, i := range rows[1:] {
 		if value(i) != first {
-			return i18n.T("different")
+			return i18n.T("different"), false
 		}
 	}
-	return first
+	return first, true
+}
+
+func lockField(in *input) {
+	in.locked = true
+	in.removes = false
+	in.hint = i18n.T("different")
+	in.note = i18n.T("The selected hosts have different values here, so this option cannot be changed for all of them.")
 }
 
 // unchanged is the hint of a field for several hosts.
@@ -155,7 +163,7 @@ func unchanged(value string) string {
 	return i18n.Tf("unchanged (%s)", value)
 }
 
-// manyForm changes the settings of several hosts that can sensibly be the same.
+// manyForm changes the settings of several hosts that share the same value.
 func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	hosts, e := m.hostsAt(rows), m.editor()
 	info := i18n.T("Only the fields that you fill in are changed. Backspace in an empty field removes the value, so that your patterns provide it.")
@@ -163,17 +171,24 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		info += " " + stayText(hidden)
 	}
 	f := &form{title: i18n.Count(len(rows), "Edit %d host", "Edit %d hosts", len(rows)), info: info, step: true}
-	add := func(label, value string) {
+	add := func(label, value string, same bool) *input {
 		in := newInput(label, unchanged(value), "")
 		in.removes = true
+		if !same {
+			lockField(in)
+		}
 		f.fields = append(f.fields, in)
+		return in
 	}
 	settings := func(i int) sshconfig.Settings { return m.survey.Settings[i] }
 	keys := []string{"ProxyJump", "User", "Port", "IdentityFile"}
-	add(i18n.T("Jump host"), common(rows, func(i int) string { return jumpLabel(settings(i)) }))
-	add(i18n.T("User"), common(rows, func(i int) string { return settings(i).User }))
-	add(i18n.T("Port"), common(rows, func(i int) string { return settings(i).Port }))
-	add(i18n.T("Key file"), common(rows, func(i int) string {
+	jumpVal, jumpSame := common(rows, func(i int) string { return jumpLabel(settings(i)) })
+	add(i18n.T("Jump host"), jumpVal, jumpSame)
+	userVal, userSame := common(rows, func(i int) string { return settings(i).User })
+	add(i18n.T("User"), userVal, userSame)
+	portVal, portSame := common(rows, func(i int) string { return settings(i).Port })
+	add(i18n.T("Port"), portVal, portSame)
+	keyVal, keySame := common(rows, func(i int) string {
 		for _, b := range e.Blocks(m.survey.Hosts[i])[:min(1, len(e.Blocks(m.survey.Hosts[i])))] {
 			for _, o := range b.Options {
 				if strings.EqualFold(o.Key, "IdentityFile") {
@@ -182,34 +197,112 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			}
 		}
 		return "" // the names that ssh tries by itself say nothing
-	}))
+	})
+	add(i18n.T("Key file"), keyVal, keySame)
 	for _, in := range newSwitches("", nil).inputs {
-		in.hint = common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
+		val, same := common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
+		in.hint = val
 		in.choices, in.keeps = append([]string{""}, in.choices...), true
+		if !same {
+			lockField(in)
+		}
 		keys, f.fields = append(keys, in.label), append(f.fields, in)
 	}
+	moreVal, moreSame := common(rows, func(i int) string {
+		blocks := e.Blocks(m.survey.Hosts[i])
+		if len(blocks) == 0 {
+			return ""
+		}
+		v, err := e.Read(m.ctx, blocks[0])
+		if err != nil {
+			return ""
+		}
+		return newSwitches(v.More, nil).more
+	})
+	moreIn := add(i18n.T("Further options"), moreVal, moreSame)
+	if moreSame {
+		moreIn.note = i18n.T("Separated by semicolons, e.g. ConnectTimeout 10; LogLevel ERROR.")
+	}
+	keys = append(keys, edit.MoreKey)
 
-	read := func() []edit.Setting {
-		var changes []edit.Setting
-		for i, in := range f.fields {
+	var tagsIn, vpnIn *input
+	if m.tags != nil {
+		val, same := common(rows, func(i int) string {
+			list := slices.Clone(m.tags.Get(m.survey.Hosts[i].Names()))
+			slices.SortFunc(list, natural.Compare)
+			return strings.Join(list, ", ")
+		})
+		tagsIn = add(i18n.T("Tags"), val, same)
+		if same {
+			tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
+		}
+	}
+	if m.vpns.store != nil {
+		_, same := common(rows, func(i int) string {
+			return strings.ToLower(m.vpns.store.HostVPN(m.survey.Hosts[i].Names()))
+		})
+		vpnChoices := []string{"", ""}
+		for _, r := range m.vpnRows() {
+			vpnChoices = append(vpnChoices, r.Name)
+		}
+		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, keeps: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		if same {
+			vpnIn.hint = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
+		} else {
+			lockField(vpnIn)
+		}
+		f.fields = append(f.fields, vpnIn)
+	}
+
+	parseTags := func() ([]string, error) {
+		if tagsIn == nil || tagsIn.removed {
+			return nil, nil
+		}
+		var out []string
+		for _, t := range splitTags(tagsIn.value()) {
+			var err error
+			if out, err = tags.Add(out, t, false); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	read := func() (changes []edit.Setting, tagsChanged, vpnChanged bool) {
+		for i, key := range keys {
+			in := f.fields[i]
+			if in.locked {
+				continue
+			}
 			value := strings.TrimSpace(in.value())
 			if in.choices != nil {
 				value = in.choices[in.chosen]
 			}
 			if in.removed || value != "" || in.choices != nil && in.chosen > 0 {
-				changes = append(changes, edit.Setting{Key: keys[i], Value: value})
+				changes = append(changes, edit.Setting{Key: key, Value: value})
 			}
 		}
-		return changes
+		tagsChanged = tagsIn != nil && !tagsIn.locked && (tagsIn.removed || strings.TrimSpace(tagsIn.value()) != "")
+		vpnChanged = vpnIn != nil && !vpnIn.locked && vpnIn.chosen > 0
+		return changes, tagsChanged, vpnChanged
 	}
 	f.read = func() func() (*edit.Plan, error) {
-		changes := read()
+		changes, tagsChanged, vpnChanged := read()
+		var tagErr error
+		if tagsChanged {
+			_, tagErr = parseTags()
+		}
 		return func() (*edit.Plan, error) {
-			if len(changes) == 0 {
+			if tagErr != nil {
+				return nil, tagErr
+			}
+			if len(changes) == 0 && !tagsChanged && !vpnChanged {
 				return nil, errNothing
 			}
+			if len(changes) == 0 {
+				return &edit.Plan{}, nil
+			}
 			p, skipped, err := e.EditHosts(m.ctx, hosts, changes)
-			if err == nil {
+			if err == nil && !tagsChanged && !vpnChanged {
 				err = whyNothing(p, skipped)
 			}
 			return p, err
@@ -217,11 +310,82 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	}
 	here := &menu{title: f.title, open: func() tea.Cmd { return m.openForm(f) }}
 	f.then = func() tea.Cmd {
-		p, skipped, err := e.EditHosts(m.ctx, hosts, read())
-		n := len(hosts) - len(skipped)
-		cmd := m.confirmMany(i18n.Count(n, "Change %d host?", "Change %d hosts?", n), i18n.T("Save"), p, skipped, hidden, err, func() string {
+		changes, tagsChanged, vpnChanged := read()
+		var (
+			p       = &edit.Plan{}
+			skipped []edit.Skipped
+			err     error
+		)
+		if len(changes) > 0 {
+			p, skipped, err = e.EditHosts(m.ctx, hosts, changes)
+		}
+		n := len(hosts)
+		if !tagsChanged && !vpnChanged {
+			n = len(hosts) - len(skipped)
+		}
+		saved := func() string {
+			var saveErr string
+			if tagsChanged && m.tags != nil {
+				if wantTags, parseErr := parseTags(); parseErr == nil {
+					entries := make([]tags.Entry, len(hosts))
+					for i, h := range hosts {
+						entries[i] = tags.Entry{Names: h.Names(), Tags: wantTags}
+					}
+					if err := m.tags.SetAll(entries); err != nil {
+						saveErr = i18n.Tf("The tags could not be saved: %v", err)
+					}
+				}
+			}
+			if vpnChanged && m.vpns.store != nil {
+				wantVPN := vpnIn.choices[vpnIn.chosen]
+				entries := make([]vpn.HostEntry, len(hosts))
+				for i, h := range hosts {
+					entries[i] = vpn.HostEntry{Names: h.Names(), VPN: wantVPN}
+				}
+				if err := m.vpns.store.SetAllHostVPNs(entries); err != nil {
+					saveErr = i18n.Tf("The VPNs could not be saved: %v", err)
+				}
+			}
+			if saveErr != "" {
+				return saveErr
+			}
 			return i18n.Count(n, "%d host saved", "%d hosts saved", n)
-		})
+		}
+		title := i18n.Count(n, "Change %d host?", "Change %d hosts?", n)
+		var cmd tea.Cmd
+		if !tagsChanged && !vpnChanged {
+			cmd = m.confirmMany(title, i18n.T("Save"), p, skipped, hidden, err, saved)
+		} else {
+			cmd = m.confirm(title, i18n.T("Save"), p, err, saved)
+			if err == nil {
+				var notes []string
+				if hidden > 0 {
+					notes = append(notes, stayText(hidden))
+				}
+				if tagsChanged {
+					wantTags, _ := parseTags()
+					val := i18n.T("none")
+					if len(wantTags) > 0 {
+						val = strings.Join(wantTags, ", ")
+					}
+					notes = append(notes, i18n.T("Tags")+": "+val)
+				}
+				if vpnChanged {
+					val := vpnIn.choices[vpnIn.chosen]
+					if val == "" {
+						val = i18n.T("none")
+					}
+					notes = append(notes, i18n.T("VPN")+": "+val)
+				}
+				if len(changes) > 0 && len(skipped) > 0 {
+					notes = append(notes, i18n.T("These stay as they are:"))
+					for _, line := range skippedLines(skipped) {
+						notes = append(notes, "  "+line)
+					}
+				}
+				m.addNotes(notes)
+			}
+		}
 		if m.menu != nil {
 			m.menu.back = here
 		}

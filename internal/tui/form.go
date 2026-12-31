@@ -59,6 +59,7 @@ type input struct {
 	removes bool // Backspace in the empty field removes the value from all of them
 	removed bool
 	keeps   bool // the first of the choices is "unchanged"
+	locked  bool // values differ across selected hosts, so editing is prevented
 }
 
 func newInput(label, hint, value string) *input {
@@ -83,6 +84,9 @@ func (f *input) value() string { return string(f.text) }
 // paste inserts what comes from the clipboard. A command stays as it is: its field shows
 // every character, and hostlist.Snippet refuses those that do not belong there.
 func (f *input) paste(text string) {
+	if f.locked {
+		return
+	}
 	if f.code {
 		f.insert(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")))
 		return
@@ -91,7 +95,7 @@ func (f *input) paste(text string) {
 }
 
 func (f *input) insert(s string) {
-	if f.choices != nil {
+	if f.locked || f.choices != nil {
 		return
 	}
 	r := []rune(s)
@@ -102,6 +106,9 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
+	if f.locked {
+		return false
+	}
 	if f.choices != nil {
 		return f.choose(msg, name)
 	}
@@ -358,7 +365,7 @@ func (m *model) formLines() (lines []string, at []int) {
 			mark, label = draw.Marker(), draw.Accent
 		}
 		value := in.render(i == f.cursor, full-width-6)
-		if in.choices != nil {
+		if in.choices != nil && !in.locked {
 			value = draw.Render(m.choicePieces(i), full-width-6)
 		}
 		lines = append(lines, label.Render(mark+m.fit(in.label, width)+"  ")+value)
@@ -389,19 +396,28 @@ func (m *model) formLines() (lines []string, at []int) {
 			wrap(f.preview.Note, draw.Heading)
 		}
 		lines = append(lines, "")
-		var files []string
-		for _, c := range f.preview.Changes {
-			files = append(files, c.Path)
-		}
-		if len(files) > 0 {
-			wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
-		}
-		rows := draw.Preview(f.preview, draw.Good, full-len(noMarker))
-		if changed := f.preview.BlockDiff(); len(changed) > 0 {
-			rows = draw.Diff(changed)
-		}
-		for _, l := range rows {
-			lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
+		if f.preview.ShowDiff && len(f.preview.Changes) > 0 {
+			for _, c := range f.preview.Changes {
+				wrap(i18n.Tf("Entry in %s:", c.Path), draw.Heading)
+				for _, l := range draw.Diff(c.Diff()) {
+					lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
+				}
+			}
+		} else {
+			var files []string
+			for _, c := range f.preview.Changes {
+				files = append(files, c.Path)
+			}
+			if len(files) > 0 {
+				wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
+			}
+			rows := draw.Preview(f.preview, draw.Good, full-len(noMarker))
+			if changed := f.preview.BlockDiff(); len(changed) > 0 {
+				rows = draw.Diff(changed)
+			}
+			for _, l := range rows {
+				lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
+			}
 		}
 	}
 	// A low window shows the part around the current field.
@@ -415,6 +431,9 @@ func (m *model) formLines() (lines []string, at []int) {
 }
 
 func (f *input) render(focus bool, width int) string {
+	if f.locked {
+		return draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
+	}
 	if f.removed {
 		text := " "
 		if !focus {
@@ -496,7 +515,7 @@ func (m *model) formZones() []zone {
 		if y < 0 || y >= height {
 			continue
 		}
-		if m.form.fields[i].choices != nil {
+		if m.form.fields[i].choices != nil && !m.form.fields[i].locked {
 			out = append(out, m.zonesOf(strip{x: left + m.labelWidth() + 4, y: top + y, pieces: m.choicePieces(i)})...)
 		}
 		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd { m.form.cursor = i; return nil }})

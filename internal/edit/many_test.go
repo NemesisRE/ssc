@@ -102,3 +102,37 @@ func TestDeleteHosts(t *testing.T) {
 		t.Errorf("%d hosts left", len(e.Survey.Hosts))
 	}
 }
+
+func TestEditHostsMore(t *testing.T) {
+	e, file := setup(t)
+	// Reject own fields, switch fields, and invalid syntax.
+	for _, bad := range []string{"Port 22", "Compression yes", "Host evil"} {
+		if _, _, err := e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, bad}}); err == nil {
+			t.Errorf("expected %q to be rejected for MoreKey", bad)
+		}
+	}
+	// Set further options across multiple hosts while preserving own and switch fields.
+	p, skipped, err := e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "ConnectTimeout 10; LogLevel ERROR"}})
+	if err != nil || len(skipped) > 0 {
+		t.Fatal(err, skipped)
+	}
+	e, _ = e.must(t, p, nil)
+	text := get(t, file)
+	if strings.Count(text, "ConnectTimeout 10") != 2 || strings.Count(text, "LogLevel ERROR") != 2 {
+		t.Fatalf("expected further options on both hosts:\n%s", text)
+	}
+	if !strings.Contains(text, "ServerAliveInterval 7") {
+		t.Fatalf("switch option must be preserved:\n%s", text)
+	}
+	// Replace and remove further options.
+	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "LogLevel QUIET"}})
+	e, _ = e.must(t, p, err)
+	if text = get(t, file); strings.Contains(text, "ConnectTimeout") || strings.Count(text, "LogLevel QUIET") != 2 {
+		t.Fatalf("expected ConnectTimeout replaced by LogLevel QUIET:\n%s", text)
+	}
+	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, ""}})
+	e.must(t, p, err)
+	if text = get(t, file); strings.Contains(text, "LogLevel") || !strings.Contains(text, "ServerAliveInterval 7") {
+		t.Fatalf("expected further options removed while switch stays:\n%s", text)
+	}
+}
