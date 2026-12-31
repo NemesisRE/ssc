@@ -117,7 +117,7 @@ func (e Editor) removable(ctx context.Context, hosts []sshconfig.Host) ([]sshcon
 
 // editable leaves out the hosts with a block that ssc must not change.
 func (e Editor) editable(ctx context.Context, hosts []sshconfig.Host, blocks func(sshconfig.Host) []sshconfig.Block) (out []sshconfig.Host, skipped []Skipped) {
-	known := map[string]error{} // asking chezmoi takes a moment
+	known := map[string]error{}
 	for _, h := range hosts {
 		var why error
 		list := blocks(h)

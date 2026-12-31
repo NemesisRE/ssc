@@ -23,23 +23,19 @@ import (
 type Manual struct {
 	Path    string
 	Command []string // the program with its arguments
-	Managed bool     // chezmoi opens its source and writes the file
 
 	before []byte
 	backup string
 }
 
 // Manually prepares to open a file at a line, counted from 1, and makes a backup.
-func (e Editor) Manually(ctx context.Context, path string, line int) (*Manual, error) {
+func (e Editor) Manually(_ context.Context, path string, line int) (*Manual, error) {
 	if sshconfig.IsListFile(path) {
 		return nil, errors.New(i18n.T("This comes from a list, please change it there."))
 	}
-	m := &Manual{Path: path, Managed: managed(ctx, path)}
+	m := &Manual{Path: path}
 	var err error
-	if m.Managed {
-		// What the user writes into the file itself would be lost with the next apply.
-		m.Command = []string{"chezmoi", "edit", "--apply", "--", path}
-	} else if m.Command, err = editorCommand(os.Getenv, exec.LookPath, path, line); err != nil {
+	if m.Command, err = editorCommand(os.Getenv, exec.LookPath, path, line); err != nil {
 		return nil, err
 	}
 	if m.before, err = xdg.ReadFile(path); err != nil {

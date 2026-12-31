@@ -272,8 +272,9 @@ func (n *ShortNames) Enable() error {
 // always applies, or "".
 func (c *Config) Included(name string) string {
 	for _, pattern := range c.includes {
-		if filepath.Base(filepath.FromSlash(pattern)) == name {
-			return filepath.FromSlash(pattern)
+		clean := filepath.Clean(filepath.FromSlash(pattern))
+		if filepath.Base(clean) == name {
+			return clean
 		}
 	}
 	return ""

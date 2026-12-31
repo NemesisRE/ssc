@@ -314,11 +314,6 @@ func (m *model) changeKeys(remove []hostkeys.Line, msg hostKeyMsg, trust bool, d
 			if target, err = msg.place.Target(); err != nil {
 				return err
 			}
-			if !slices.Contains(files, target) {
-				if err := editor.Unmanaged(m.ctx, target); err != nil {
-					return err
-				}
-			}
 		}
 		for _, file := range files {
 			before, err := os.ReadFile(file) //nolint:gosec // a known_hosts file of the user

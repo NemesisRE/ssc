@@ -1039,13 +1039,12 @@ func (e Editor) Setup(ctx context.Context) (*Plan, error) {
 	return p, nil
 }
 
-// Global returns the "Host *" block of config.override. A config that chezmoi
-// manages reads that file for settings of a single computer. The path is empty
-// if the config does not include it.
+// Global returns the "Host *" block of config.override, which holds settings
+// for a single computer. The path is empty if the config does not include it.
 func (e Editor) Global() (string, *sshconfig.Block) {
 	path := e.Survey.Config.Included("config.override")
 	for _, b := range e.Survey.Config.Blocks {
-		if path != "" && b.File == path && !b.Match && slices.Equal(b.Patterns, []string{"*"}) {
+		if path != "" && filepath.Clean(b.File) == filepath.Clean(path) && !b.Match && slices.Equal(b.Patterns, []string{"*"}) {
 			return path, &b
 		}
 	}

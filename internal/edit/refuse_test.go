@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -234,27 +233,4 @@ func TestRewrite(t *testing.T) {
 			t.Errorf("backups beside the file: %q", list)
 		}
 	}
-	if runtime.GOOS == "windows" {
-		return // the fake chezmoi is a shell script
-	}
-	chezmoi(t, "echo /src/private_known_hosts")
-	file := filepath.Join(inside, "known_hosts")
-	if err := e.Rewrite(ctx, file, []byte("mine"), []byte("lost")); err == nil || !strings.Contains(err.Error(), "chezmoi") || get(t, file) != "mine" {
-		t.Errorf("chezmoi would overwrite it: %v", err)
-	}
-	// An editor then has to open the source.
-	m, err := e.Manually(ctx, file, 3)
-	if err != nil || !m.Managed || !slices.Equal(m.Command, []string{"chezmoi", "edit", "--apply", "--", file}) {
-		t.Errorf("%+v, %v", m, err)
-	}
-}
-
-// chezmoi puts a program with this name in front of the others.
-func chezmoi(t *testing.T, script string) {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "chezmoi"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 }

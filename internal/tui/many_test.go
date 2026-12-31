@@ -166,9 +166,9 @@ func TestTagMany(t *testing.T) {
 func TestSkippedLines(t *testing.T) {
 	var list []edit.Skipped
 	for n := range strings.FieldsSeq("web1 db1.with-a-long-name.example.com web2 db2.with-a-long-name.example.com") {
-		list = append(list, edit.Skipped{Name: n, Why: map[bool]string{true: "a list", false: "chezmoi"}[strings.HasPrefix(n, "web")]})
+		list = append(list, edit.Skipped{Name: n, Why: map[bool]string{true: "a list", false: "outside"}[strings.HasPrefix(n, "web")]})
 	}
-	want := "a list\n  web1, web2\nchezmoi\n  db1.with-a-long-name.example.com,\n  db2.with-a-long-name.example.com"
+	want := "a list\n  web1, web2\noutside\n  db1.with-a-long-name.example.com,\n  db2.with-a-long-name.example.com"
 	if got := strings.Join(skippedLines(list), "\n"); got != want {
 		t.Errorf("got\n%s", got)
 	}

@@ -499,14 +499,7 @@ func TestFilesOfOthers(t *testing.T) {
 	if err := e.Editable(ctx, outside); err == nil {
 		t.Error("a file elsewhere must be left alone")
 	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake chezmoi is a shell script")
-	}
-	chezmoi(t, "case \"$3\" in\n*/config) echo /src/private_config.tmpl;;\n*/config.override) echo /src/create_private_config.override;;\n*) exit 1;;\nesac")
 	folder := filepath.Dir(e.Path)
-	if err := e.Editable(ctx, e.Path); err == nil {
-		t.Error("chezmoi would overwrite this file")
-	}
 	for _, name := range []string{"config.override", "config.d/10-work.conf"} {
 		if err := e.Editable(ctx, filepath.Join(folder, name)); err != nil {
 			t.Errorf("%s: %v", name, err)
