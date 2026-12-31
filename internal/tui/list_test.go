@@ -241,7 +241,7 @@ func TestWriteList(t *testing.T) {
 	if m.form.preview == nil || !strings.Contains(m.form.preview.Preview, "User me") {
 		t.Error("the chosen user must go along")
 	}
-	typed(m, "backspace", "enter")
+	typed(m, "backspace", "ctrl+s")
 	if s := screen(m); !strings.Contains(s, "+ gate: gate.example.com:2222") || !strings.Contains(s, "+ web01.example.com: ProxyJump gate") || strings.Contains(read(), "web01") {
 		t.Fatalf("no question:\n%s", s)
 	}
@@ -269,7 +269,7 @@ func TestWriteList(t *testing.T) {
 	if !strings.Contains(m.form.err, "nobody") {
 		t.Errorf("an unknown jump host must be reported: %q", m.form.err)
 	}
-	typed(m, "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "tab", "tab", "tab", "SVC:db", "enter", "down", "enter")
+	typed(m, "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "tab", "tab", "tab", "SVC:db", "ctrl+s", "down", "enter")
 	if got := read(); got != want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n    tags: ['SVC:db']\n" && got != want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n    tags: [SVC:db]\n" {
 		t.Errorf("list is now:\n%s", got)
 	}

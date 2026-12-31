@@ -44,7 +44,7 @@ Host web01
 	writer.sees("New host")
 	writer.send("db01.example.com")
 	writer.sees("Host db01 db01.example.com")
-	writer.send(enter)
+	writer.send(ctrlS)
 	writer.sees("db01 created", "of 2")
 	idle.sees("db01", "of 2")
 

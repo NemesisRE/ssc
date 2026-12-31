@@ -391,17 +391,17 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	}
 
 	// Validation: empty name and missing checks.
-	press(m, "n", "enter")
+	press(m, "n", "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "needs a name") {
 		t.Fatalf("expected missing name error, got form=%+v", m.form)
 	}
-	press(m, "c", "o", "r", "p", "enter")
+	press(m, "c", "o", "r", "p", "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "at least one") {
 		t.Fatalf("expected missing checks error, got form=%+v", m.form)
 	}
 	press(m, "tab", "192.0.2.0/24", "tab", "intranet.example.com", "tab", "192.0.2.1:443")
 	settle(m, m.replan())
-	press(m, "enter")
+	press(m, "ctrl+s")
 	if data, err := os.ReadFile(m.vpns.path); err != nil || !strings.Contains(string(data), "name: corp") {
 		t.Fatalf("saved vpns.yaml err=%v:\n%s", err, data)
 	}
@@ -414,11 +414,11 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 
 	// Duplicate name is refused.
 	m.vpns.checking = false
-	press(m, "n", "C", "O", "R", "P", "tab", "192.0.2.0/24", "enter")
+	press(m, "n", "C", "O", "R", "P", "tab", "192.0.2.0/24", "ctrl+s")
 	if m.form == nil || m.form.err == "" {
 		t.Fatalf("expected duplicate VPN error, got form=%+v status=%q", m.form, m.status)
 	}
-	press(m, "esc")
+	press(m, "esc", "down", "enter")
 
 	// Unknown state before first check result.
 	if st, _ := m.vpnStatus("corp"); st != "not checked" || m.vpnMark("corp") != "· " {
@@ -457,7 +457,7 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	}
 
 	// Edit corp -> corp2 (propagates to db01).
-	press(m, "e", "end", "2", "enter")
+	press(m, "e", "end", "2", "ctrl+s")
 	if data, _ := os.ReadFile(m.vpns.path); !strings.Contains(string(data), "name: corp2") {
 		t.Fatalf("expected renamed corp2 in vpns.yaml:\n%s", data)
 	}
@@ -519,7 +519,7 @@ func TestSharedVPNsAndListEditing(t *testing.T) {
 	if m.form == nil || !strings.Contains(m.form.title, "Edit teamvpn") {
 		t.Fatalf("expected listVPNForm on L for shared VPN, got form=%+v", m.form)
 	}
-	press(m, "tab", "tab", "team.example.com", "enter")
+	press(m, "tab", "tab", "team.example.com", "ctrl+s")
 	if m.menu == nil || !strings.Contains(m.menu.title, "Change the list ops") {
 		t.Fatalf("expected publish dialog after editing shared VPN, got menu=%+v", m.menu)
 	}
@@ -535,7 +535,7 @@ func TestSharedVPNsAndListEditing(t *testing.T) {
 	if m.form == nil || !strings.Contains(m.form.title, "New VPN in the list ops") {
 		t.Fatalf("expected share VPN form, got form=%+v", m.form)
 	}
-	typed(m, "enter", "down", "enter")
+	typed(m, "ctrl+s", "down", "enter")
 	if data, _ := os.ReadFile(ops); !strings.Contains(string(data), "name: corp") {
 		t.Fatalf("expected corp published to ops.yaml:\n%s", data)
 	}
@@ -589,11 +589,11 @@ hosts:
 	}
 	// Create, edit, and delete a draft VPN.
 	press(m, "n", "down", "down", "down", "down", "down", "enter")
-	press(m, "draftvpn", "tab", "192.0.2.0/24", "enter")
+	press(m, "draftvpn", "tab", "192.0.2.0/24", "ctrl+s")
 	if l := m.edited(); len(l.edits) != 1 || len(l.work.VPNs) != 2 {
 		t.Fatalf("expected draftvpn added, edits=%d vpns=%+v", len(l.edits), l.work.VPNs)
 	}
-	press(m, "e", "tab", "tab", "draft.example.com", "enter")
+	press(m, "e", "tab", "tab", "draft.example.com", "ctrl+s")
 	press(m, "D")
 	if l := m.edited(); len(l.work.VPNs) != 1 {
 		t.Fatalf("expected draftvpn deleted, vpns=%+v", l.work.VPNs)
@@ -653,7 +653,7 @@ Host tun01
 	if err := m.vpns.store.SetHostVPN([]string{"db01"}, "corp"); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "e", "tab", "backspace", "2", "enter")
+	typed(m, "e", "tab", "backspace", "2", "ctrl+s")
 	if m.vpns.store.HostVPN([]string{"db02"}) != "corp" || m.vpns.store.HostVPN([]string{"db01"}) != "" {
 		t.Fatalf("rename did not migrate local VPN: %+v (status=%q)", m.vpns.store.AllHostVPNs(), m.status)
 	}

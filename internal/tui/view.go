@@ -372,23 +372,19 @@ func (m *model) hints(room int) (line, rest []hint) {
 			}
 			break
 		}
-		enter, esc := i18n.T("save"), i18n.T("cancel")
 		if m.form.step {
-			enter, esc = i18n.T("continue"), i18n.T("back")
-		}
-		add(true, enterKey, i18n.T("Enter"), enter)
-		add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
-		if cur.choices != nil && !cur.locked {
-			label := i18n.T("change")
-			if cur.dropdown {
-				label = i18n.T("select")
+			add(true, enterKey, i18n.T("Enter"), i18n.T("continue"))
+			add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
+			add(true, escKey, i18n.T("Esc"), i18n.T("back"))
+		} else {
+			add(true, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}, i18n.T("Ctrl")+"+S", i18n.T("save"))
+			add(cur.hasDropdown(), enterKey, i18n.T("Enter"), i18n.T("select"))
+			add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
+			if cur.choices != nil && !cur.dropdown && !cur.locked {
+				add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change"))
 			}
-			add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), label)
+			add(true, escKey, i18n.T("Esc"), i18n.T("cancel"))
 		}
-		if cur.suggest != nil && !cur.locked {
-			add(true, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, i18n.T("Ctrl")+"+T", i18n.T("suggestions"))
-		}
-		add(true, escKey, i18n.T("Esc"), esc)
 		// Last, so that the others stay in place while it comes and goes.
 		add(cur.offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
 	case m.menu != nil:

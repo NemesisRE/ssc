@@ -219,7 +219,7 @@ func TestFavoriteSurvivesHostRename(t *testing.T) {
 	}
 	typed(m, "ctrl+u", "zeta2")
 	settle(m, m.replan())
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if !m.favs.Has(favorites.Host, []string{"zeta2"}) {
 		t.Fatalf("expected favorite moved to zeta2, status=%q", m.status)
 	}

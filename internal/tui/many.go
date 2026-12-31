@@ -170,7 +170,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	if hidden > 0 {
 		info += " " + stayText(hidden)
 	}
-	f := &form{title: i18n.Count(len(rows), "Edit %d host", "Edit %d hosts", len(rows)), info: info, step: true}
+	f := &form{title: i18n.Count(len(rows), "Edit %d host", "Edit %d hosts", len(rows)), info: info}
 	add := func(label, value string, same bool) *input {
 		in := newInput(label, unchanged(value), "")
 		in.removes = true

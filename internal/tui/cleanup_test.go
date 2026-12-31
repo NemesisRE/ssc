@@ -299,7 +299,7 @@ func TestMergeInView(t *testing.T) {
 	if s := screen(m); m.form == nil || !strings.Contains(s, "Merge db1-root into db1") || !strings.Contains(s, "ENV::test") {
 		t.Fatalf("status %q\n%s", m.status, s)
 	}
-	typed(m, "right", "tab", "right", "enter") // the user of db1-root, and its environment
+	typed(m, "right", "tab", "right", "ctrl+s") // the user of db1-root, and its environment
 	if m.form != nil {
 		t.Fatalf("not saved: %s", m.form.err)
 	}

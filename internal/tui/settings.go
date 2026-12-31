@@ -41,13 +41,14 @@ func (m *model) settingsForm(cursor int) *form {
 			styleChosen = i
 		}
 	}
-	f.fields = append(f.fields, &input{
+	themeIn := &input{
 		label:    i18n.T("Theme"),
 		choices:  styleLabels,
 		chosen:   styleChosen,
 		dropdown: true,
 		onChange: func(c int) { m.set("theme", styles[c]) },
-	})
+	}
+	f.fields = append(f.fields, themeIn)
 
 	var schemeIDs, schemeLabels []string
 	schemeChosen := 0
@@ -64,13 +65,14 @@ func (m *model) settingsForm(cursor int) *form {
 			schemeLabels = append(schemeLabels, s.Name)
 		}
 	}
-	f.fields = append(f.fields, &input{
+	colorIn := &input{
 		label:    i18n.T("Colors"),
 		choices:  schemeLabels,
 		chosen:   schemeChosen,
 		dropdown: true,
 		onChange: func(c int) { m.set("color_theme", schemeIDs[c]) },
-	})
+	}
+	f.fields = append(f.fields, colorIn)
 
 	onOff := []string{i18n.T("off"), i18n.T("on")}
 	boolIdx := func(on bool) int {
@@ -79,13 +81,25 @@ func (m *model) settingsForm(cursor int) *form {
 		}
 		return 0
 	}
-	f.fields = append(f.fields, &input{
+	iconsIn := &input{
 		label:    i18n.T("Icons"),
 		choices:  onOff,
 		chosen:   boolIdx(draw.NerdFont),
 		note:     i18n.T("Icons and arrows, need a Nerd Font"),
 		onChange: func(c int) { m.set("nerd_font", c == 1) },
-	})
+	}
+	f.fields = append(f.fields, iconsIn)
+	restoreLook := func() {
+		draw.Use(styles[themeIn.chosen], schemeIDs[colorIn.chosen], iconsIn.chosen == 1)
+	}
+	themeIn.onPreview = func(c int) {
+		draw.Use(styles[c], schemeIDs[colorIn.chosen], iconsIn.chosen == 1)
+	}
+	themeIn.onCancel = restoreLook
+	colorIn.onPreview = func(c int) {
+		draw.Use(styles[themeIn.chosen], schemeIDs[c], iconsIn.chosen == 1)
+	}
+	colorIn.onCancel = restoreLook
 	f.fields = append(f.fields, &input{
 		label:    i18n.T("Reachability"),
 		choices:  onOff,

@@ -56,7 +56,7 @@ func TestOwnSnippets(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "+ reboot-needed") || !strings.Contains(s, "  + │ if true; then") || !strings.Contains(s, "  + │ fi") {
 		t.Fatalf("form:\n%s", s)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	data, err := os.ReadFile(m.snippets.path)
 	if want := "    command: |\n      if true; then\n      echo 'yes'\n      fi\n"; err != nil || !strings.Contains(string(data), want) {
 		t.Fatalf("%v, saved:\n%s", err, data)
@@ -65,17 +65,17 @@ func TestOwnSnippets(t *testing.T) {
 		t.Fatalf("view, status %q:\n%s", m.status, s)
 	}
 	// A second one with the same name, and one with a character that nobody sees.
-	typed(m, "n", "Reboot-needed", "tab", "tab", "uptime", "enter")
+	typed(m, "n", "Reboot-needed", "tab", "tab", "uptime", "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "Reboot-needed") {
 		t.Fatalf("the same name twice, status %q", m.status)
 	}
-	typed(m, "esc", "n", "x", "tab", "tab")
+	typed(m, "esc", "down", "enter", "n", "x", "tab", "tab")
 	m.Update(tea.PasteMsg{Content: "echo \u202e"})
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "U+202E") || !strings.Contains(screen(m), "<U+202E>") {
 		t.Fatalf("an invisible character:\n%s", screen(m))
 	}
-	typed(m, "esc", "e", "end", "2", "enter")
+	typed(m, "esc", "down", "enter", "e", "end", "2", "ctrl+s")
 	if data, _ := os.ReadFile(m.snippets.path); !strings.Contains(string(data), "name: reboot-needed2\n") || strings.Count(string(data), "echo") != 1 {
 		t.Fatalf("changed:\n%s", data)
 	}
@@ -194,7 +194,7 @@ func TestSharedSnippets(t *testing.T) {
 		t.Fatalf("status %q, view:\n%s", m.status, s)
 	}
 	// An own one goes to the list.
-	typed(m, "home", "L", "enter")
+	typed(m, "home", "L", "ctrl+s")
 	if s := screen(m); !strings.Contains(s, "Change the list ops?") || !strings.Contains(s, `│ echo "$HOME"`) {
 		t.Fatalf("question:\n%s", s)
 	}
@@ -211,7 +211,7 @@ func TestSharedSnippets(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "snippet") || m.rowCount() != 2 {
 		t.Fatalf("view of the list:\n%s", s)
 	}
-	typed(m, "e", "tab", "new text", "enter", "end", "D")
+	typed(m, "e", "tab", "new text", "ctrl+s", "end", "D")
 	if l := m.edited(); len(l.edits) != 2 || len(l.work.Snippets) != 1 || l.work.Snippets[0].Description != "new text" {
 		t.Errorf("draft %+v", l.work.Snippets)
 	}

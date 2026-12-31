@@ -59,7 +59,7 @@ Host *
 	term.sees("New snippet")
 	term.send("greet", "\t", "\t", "echo one", "\n", "echo two >&2")
 	term.sees("│ echo one", "│ echo two >&2")
-	term.send(enter)
+	term.send(ctrlS)
 	term.sees("Snippet greet saved")
 	term.send("J")
 	term.pick("greet")

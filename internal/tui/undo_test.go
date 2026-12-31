@@ -63,7 +63,7 @@ func TestUndoDelete(t *testing.T) {
 // TestUndoCreate removes a new host together with the file that ssc has created for it.
 func TestUndoCreate(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "n", "web01.example.com", "enter")
+	typed(m, "n", "web01.example.com", "ctrl+s")
 	if typed(m, "ctrl+z"); m.status != "Undone: web01 created, Ctrl+Y does it again" || strings.Contains(hostNames(m), "web01") {
 		t.Fatalf("hosts %s, status %q", hostNames(m), m.status)
 	}
@@ -106,7 +106,7 @@ func TestUndoLeavesOthersAlone(t *testing.T) {
 func TestUndoRunningTunnel(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	m.selectHost("db01")
-	typed(m, "T", "enter", "8080", "tab", "localhost:80", "enter")
+	typed(m, "T", "enter", "8080", "tab", "localhost:80", "ctrl+s")
 	if len(m.tunnels()) != 1 {
 		t.Fatalf("no tunnel, status %q", m.status)
 	}
@@ -147,7 +147,7 @@ func TestUndoOwnFiles(t *testing.T) {
 		t.Errorf("not in the config again, status %q", m.status)
 	}
 
-	typed(m, "5", "n", "disk", "tab", "tab", "df -h", "enter")
+	typed(m, "5", "n", "disk", "tab", "tab", "df -h", "ctrl+s")
 	typed(m, "D", "down", "enter")
 	if m.rowCount() != 0 {
 		t.Fatalf("not deleted, status %q", m.status)
@@ -164,8 +164,8 @@ func TestUndoDraft(t *testing.T) {
 	m.selectHost("web01")
 	typed(m, "t", "n", "important", "enter", "esc")
 	addList(t, m, filepath.Join(dir, "hosts.yaml"))
-	typed(m, "n", "enter", "db01.example.com", "enter")
-	typed(m, "n", "enter", "db02.example.com", "enter")
+	typed(m, "n", "enter", "db01.example.com", "ctrl+s")
+	typed(m, "n", "enter", "db02.example.com", "ctrl+s")
 	if typed(m, "ctrl+z"); m.rowCount() != 1 {
 		t.Fatalf("%d rows, status %q", m.rowCount(), m.status)
 	}

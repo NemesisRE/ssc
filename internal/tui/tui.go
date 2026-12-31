@@ -437,6 +437,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.menu.step(delta)
 		case m.prompt != nil:
 			m.prompt.step(delta)
+		case m.form != nil && m.form.drop != nil:
+			m.moveDrop(delta)
 		case m.form == nil:
 			m.move(delta)
 		}
@@ -890,6 +892,7 @@ func (m *model) click(x, y int) tea.Cmd {
 		}
 	}
 	if m.form != nil {
+		m.closeDrop(false)
 		return nil
 	}
 	row, ok := m.rowAt(x, y)

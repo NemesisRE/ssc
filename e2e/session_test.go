@@ -269,7 +269,7 @@ tunnels:
 	term.send(enter)
 	term.send(fmt.Sprint(local))
 	term.sees(fmt.Sprintf("LocalForward localhost:%d", local))
-	term.send("\r")
+	term.send(ctrlS)
 	term.sees("hello saved, Enter starts it")
 	if reachable(local) {
 		t.Fatal("the port is open before the tunnel is")
@@ -547,7 +547,7 @@ Host *
 			term.sees("KIND", "gate.example.com")
 			term.send("n\r")
 			term.sees("New host in the list infra")
-			term.send("db02.example.com\r")
+			term.send("db02.example.com" + ctrlS)
 			term.sees("w saves it")
 			term.send("w")
 			term.sees("Save on gate")

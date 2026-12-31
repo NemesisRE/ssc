@@ -41,8 +41,34 @@ type form struct {
 	err     string
 	failed  bool // err is the answer to saving, not only a hint while typing
 	saving  bool
-	live    bool      // changes apply immediately without a save/replan step
-	drop    *formDrop // open dropdown for a choice or tag suggestion field
+	live    bool         // changes apply immediately without a save/replan step
+	drop    *formDrop    // open dropdown for a choice or tag suggestion field
+	initial []fieldState // field values when the form opened, for discard warnings
+}
+
+type fieldState struct {
+	text    string
+	chosen  int
+	removed bool
+}
+
+func (f *form) snapshot() {
+	f.initial = make([]fieldState, len(f.fields))
+	for i, in := range f.fields {
+		f.initial[i] = fieldState{text: in.value(), chosen: in.chosen, removed: in.removed}
+	}
+}
+
+func (f *form) dirty() bool {
+	if f.live || f.step || len(f.initial) != len(f.fields) {
+		return false
+	}
+	for i, in := range f.fields {
+		if in.value() != f.initial[i].text || in.chosen != f.initial[i].chosen || in.removed != f.initial[i].removed {
+			return true
+		}
+	}
+	return false
 }
 
 type formDrop struct {
@@ -63,12 +89,14 @@ type input struct {
 	code    bool // a command, with colours and several lines
 	example bool // the hint is a value that the user can take over, not an explanation
 
-	choices  []string // fixed values instead of a text, the first is "not set"
-	chosen   int
-	dropdown bool            // render choices as a compact dropdown instead of inline boxes
-	onChange func(int)       // called immediately when a choice changes
-	suggest  func() []string // comma-separated tag suggestions for autocomplete and checklist
-	note     string          // explains the field while it is selected
+	choices   []string // fixed values instead of a text, the first is "not set"
+	chosen    int
+	dropdown  bool            // render choices as a compact dropdown instead of inline boxes
+	onChange  func(int)       // called immediately when a choice changes
+	onPreview func(int)       // called while moving inside a choice dropdown without committing
+	onCancel  func()          // called when closing a dropdown without committing
+	suggest   func() []string // comma-separated tag suggestions for autocomplete and checklist
+	note      string          // explains the field while it is selected
 
 	// In a form for several hosts an empty field changes nothing.
 	removes bool // Backspace in the empty field removes the value from all of them
@@ -87,6 +115,16 @@ func newExample(label, example, value string) *input {
 	in := newInput(label, example, value)
 	in.example = true
 	return in
+}
+
+func (f *input) hasDropdown() bool {
+	if f.locked {
+		return false
+	}
+	if f.choices != nil && f.dropdown {
+		return true
+	}
+	return f.suggest != nil && len(f.suggest()) > 0
 }
 
 // offers reports whether → takes over the hint or completes a tag.
@@ -142,39 +180,8 @@ func (f *input) applyCompletion() {
 	f.removed = false
 }
 
-func (f *input) tagSuggestions() []string {
-	if f.locked || f.suggest == nil {
-		return nil
-	}
-	before, current := f.tagParts()
-	low := strings.ToLower(current)
-	var out []string
-	for _, c := range f.suggest() {
-		if containsFold(before, c) || (low != "" && strings.EqualFold(c, current)) {
-			continue
-		}
-		if low == "" || strings.Contains(strings.ToLower(c), low) {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 func (f *input) hasTag(tag string) bool {
 	return containsFold(splitTags(f.value()), tag)
-}
-
-func (f *input) addTag(tag string) {
-	before, current := f.tagParts()
-	list := before
-	if current != "" && containsFold(f.suggest(), current) {
-		list = append(list, current)
-	}
-	if next, err := tags.Add(list, tag, true); err == nil {
-		f.text = []rune(strings.Join(next, ", "))
-		f.pos = len(f.text)
-		f.removed = false
-	}
 }
 
 func (f *input) toggleTag(tag string) {
@@ -321,6 +328,9 @@ type (
 )
 
 func (m *model) openForm(f *form) tea.Cmd {
+	if f.initial == nil {
+		f.snapshot()
+	}
 	m.form, m.menu, m.prompt, m.status = f, nil, nil, ""
 	return m.replan()
 }
@@ -352,6 +362,81 @@ func (m *model) planned(msg planMsg) {
 	}
 }
 
+func (m *model) askDiscard(f *form) {
+	backToForm := &menu{
+		open: func() tea.Cmd {
+			m.menu = nil
+			m.form = f
+			return nil
+		},
+		back: f.back,
+	}
+	m.form = nil
+	m.openMenu(&menu{
+		title:  i18n.T("Discard changes?"),
+		dialog: true,
+		passes: true,
+		back:   backToForm,
+		items: []menuItem{
+			{label: i18n.T("Cancel"), cancel: true},
+			{label: i18n.T("Discard"), run: func() tea.Cmd {
+				return m.goBack(f.back)
+			}},
+		},
+	})
+}
+
+func (m *model) openDrop(field int) {
+	f := m.form
+	if f == nil || field < 0 || field >= len(f.fields) {
+		return
+	}
+	in := f.fields[field]
+	items := f.dropItems(field)
+	if in.locked || len(items) == 0 {
+		return
+	}
+	cursor := 0
+	if in.choices != nil {
+		cursor = in.chosen
+	}
+	f.drop = &formDrop{field: field, cursor: cursor}
+	ensureDropScroll(f.drop, len(items))
+}
+
+func (m *model) closeDrop(commit bool) {
+	f := m.form
+	if f == nil || f.drop == nil {
+		return
+	}
+	in := f.fields[f.drop.field]
+	f.drop = nil
+	if !commit && in.onCancel != nil {
+		in.onCancel()
+	}
+}
+
+func (m *model) moveDrop(delta int) {
+	f := m.form
+	if f == nil || f.drop == nil || delta == 0 {
+		return
+	}
+	d := f.drop
+	items := f.dropItems(d.field)
+	if len(items) == 0 {
+		return
+	}
+	next := max(0, min(len(items)-1, d.cursor+delta))
+	if next == d.cursor {
+		return
+	}
+	d.cursor = next
+	ensureDropScroll(d, len(items))
+	if in := f.fields[d.field]; in.choices != nil && in.onPreview != nil {
+		in.onPreview(d.cursor)
+	}
+}
+
 func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	f := m.form
 	if f.saving {
@@ -363,29 +448,34 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	cur := f.fields[f.cursor]
 	switch name {
 	case "esc":
+		if f.dirty() {
+			m.askDiscard(f)
+			return nil
+		}
 		m.form = nil
 		return m.goBack(f.back)
 	case "tab", "down", "ctrl+n":
 		f.cursor = (f.cursor + 1) % len(f.fields)
 	case "shift+tab", "up", "ctrl+p":
 		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
-	case "ctrl+t":
-		if cur.suggest != nil && !cur.locked && len(cur.suggest()) > 0 {
-			f.drop = &formDrop{field: f.cursor}
+	case "ctrl+s":
+		if !f.live {
+			return m.saveForm()
 		}
 	case "enter":
-		if f.live {
-			if cur.choices != nil && cur.dropdown && !cur.locked {
-				f.drop = &formDrop{field: f.cursor, cursor: cur.chosen}
-				ensureDropScroll(f.drop, len(cur.choices))
-			}
+		if cur.hasDropdown() {
+			m.openDrop(f.cursor)
 			return nil
 		}
-		return m.saveForm()
+		if f.step {
+			return m.saveForm()
+		}
+		if !f.live && len(f.fields) > 1 {
+			f.cursor = (f.cursor + 1) % len(f.fields)
+		}
 	default:
 		if cur.choices != nil && cur.dropdown && !cur.locked && msg.Code == tea.KeySpace {
-			f.drop = &formDrop{field: f.cursor, cursor: cur.chosen}
-			ensureDropScroll(f.drop, len(cur.choices))
+			m.openDrop(f.cursor)
 			return nil
 		}
 		if cur.key(msg, name) {
@@ -434,37 +524,36 @@ func (m *model) dropKey(name string) tea.Cmd {
 	items := f.dropItems(d.field)
 	switch name {
 	case "esc":
-		f.drop = nil
+		m.closeDrop(false)
 	case "tab":
-		f.drop = nil
+		m.closeDrop(false)
 		f.cursor = (f.cursor + 1) % len(f.fields)
 	case "shift+tab":
-		f.drop = nil
+		m.closeDrop(false)
 		f.cursor = (f.cursor + len(f.fields) - 1) % len(f.fields)
 	case "up", "ctrl+p":
-		if len(items) > 0 {
-			d.cursor = max(0, d.cursor-1)
-			ensureDropScroll(d, len(items))
-		}
+		m.moveDrop(-1)
 	case "down", "ctrl+n":
-		if len(items) > 0 {
-			d.cursor = min(len(items)-1, d.cursor+1)
-			ensureDropScroll(d, len(items))
+		m.moveDrop(1)
+	case "ctrl+s":
+		if !f.live {
+			m.closeDrop(false)
+			return m.saveForm()
 		}
 	case "enter":
 		if in.choices != nil && len(items) > 0 {
 			in.chosen = d.cursor
-			f.drop = nil
+			m.closeDrop(true)
 			if in.onChange != nil {
 				in.onChange(in.chosen)
 			}
 			return m.replan()
 		}
-		f.drop = nil
+		m.closeDrop(true)
 	case "space", " ":
 		if in.choices != nil && len(items) > 0 {
 			in.chosen = d.cursor
-			f.drop = nil
+			m.closeDrop(true)
 			if in.onChange != nil {
 				in.onChange(in.chosen)
 			}
@@ -604,16 +693,39 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 			idx := i
 			extra = append(extra, zone{y: at[i], from: valueX, to: full, click: func() tea.Cmd {
 				if f.drop != nil && f.drop.field == idx {
-					f.drop = nil
+					m.closeDrop(false)
 					return nil
 				}
+				m.closeDrop(false)
 				f.cursor = idx
-				f.drop = &formDrop{field: idx, cursor: in.chosen}
-				ensureDropScroll(f.drop, len(in.choices))
+				m.openDrop(idx)
 				return nil
 			}})
 		case in.choices != nil && !in.locked:
 			value = draw.Render(m.choicePieces(i), valueWidth)
+		case in.hasDropdown():
+			arrow := " ▾"
+			if f.drop != nil && f.drop.field == i {
+				arrow = " ▴"
+			}
+			rendered := in.render(i == f.cursor, max(1, valueWidth-2))
+			arrowLook := draw.Dim
+			if i == f.cursor {
+				arrowLook = draw.Accent
+			}
+			arrowFrom := valueX + ansi.StringWidth(rendered)
+			value = rendered + arrowLook.Render(arrow)
+			idx := i
+			extra = append(extra, zone{y: at[i], from: arrowFrom, to: full, click: func() tea.Cmd {
+				if f.drop != nil && f.drop.field == idx {
+					m.closeDrop(false)
+					return nil
+				}
+				m.closeDrop(false)
+				f.cursor = idx
+				m.openDrop(idx)
+				return nil
+			}})
 		default:
 			value = in.render(i == f.cursor, valueWidth)
 		}
@@ -652,7 +764,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
 					if in.choices != nil {
 						in.chosen = itemIdx
-						f.drop = nil
+						m.closeDrop(true)
 						if in.onChange != nil {
 							in.onChange(in.chosen)
 						}
@@ -673,46 +785,6 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				}
 				hint = strings.TrimSpace(hint)
 				lines = append(lines, indent+draw.Faint.Render("│ "+hint))
-			}
-		} else if i == f.cursor && in.suggest != nil && !in.locked {
-			if sugs := in.tagSuggestions(); len(sugs) > 0 {
-				rowY := len(lines)
-				indent := strings.Repeat(" ", valueX)
-				var pieces []draw.Piece
-				pieces = append(pieces, draw.Piece{Text: "│ ", Style: draw.Faint})
-				used := 2
-				btn := "▾"
-				room := valueWidth - ansi.StringWidth(btn) - 1
-				for j, s := range sugs {
-					chip := sshconfig.Clean(s)
-					sep := ""
-					if j > 0 {
-						sep = "  "
-					}
-					w := ansi.StringWidth(sep) + ansi.StringWidth(chip)
-					if used+w > room {
-						break
-					}
-					if sep != "" {
-						pieces = append(pieces, draw.Piece{Text: sep})
-					}
-					tag := s
-					pieces = append(pieces, draw.Piece{Text: chip, Style: draw.Dim, Click: func() tea.Cmd {
-						in.addTag(tag)
-						return m.replan()
-					}})
-					used += w
-				}
-				if used > 2 {
-					pieces = append(pieces, draw.Piece{Text: "  "})
-				}
-				idx := i
-				pieces = append(pieces, draw.Piece{Text: btn, Style: draw.Accent, Click: func() tea.Cmd {
-					f.drop = &formDrop{field: idx}
-					return nil
-				}})
-				lines = append(lines, indent+draw.Render(pieces, valueWidth))
-				extra = append(extra, m.zonesOf(strip{x: valueX, y: rowY, pieces: pieces})...)
 			}
 		}
 	}
@@ -886,7 +958,7 @@ func (m *model) formZones() []zone {
 		}
 		idx := i
 		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd {
-			m.form.drop = nil
+			m.closeDrop(false)
 			m.form.cursor = idx
 			return nil
 		}})
