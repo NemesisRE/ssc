@@ -49,6 +49,7 @@ func start(t *testing.T, width, height int) *model {
 	m := newModel(context.Background(), "/c/config", sshconfig.Resolver{})
 	m.control.Children = false
 	m.openTags(filepath.Join(t.TempDir(), "tags.json"))
+	m.openFavorites(filepath.Join(t.TempDir(), "favorites.json"))
 	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	m.Update(surveyMsg{survey: survey()})
 	return m
@@ -346,9 +347,10 @@ func TestFilter(t *testing.T) {
 	if !strings.Contains(ansi.Strip(m.render()), "# Env: Prod, Test") {
 		t.Error("the active filter must be visible")
 	}
-	press(m, "F")
+	press(m, "f")
+	pickItem(t, m, "Clear filter")
 	if len(m.visible(tabHosts)) != 3 {
-		t.Error("F must clear the filter")
+		t.Error("Clear filter must clear the filter")
 	}
 }
 
@@ -648,7 +650,8 @@ func TestFoundRowStaysSelected(t *testing.T) {
 	m.selectHost("gate")
 	m.filter = map[string][]string{"jump": {noJump}}
 	m.clamp()
-	typed(m, "F")
+	typed(m, "f")
+	pickItem(t, m, "Clear filter")
 	if got := current(m); got != "gate" || m.rowCount() != 3 {
 		t.Errorf("after the filter %q is selected", got)
 	}

@@ -120,6 +120,8 @@ const (
 
 	// VPNMark shows without colours that a required VPN is disconnected.
 	VPNMark = "◆ "
+	// FavMark marks a favorited entry in lists.
+	FavMark = "★ "
 )
 
 // Icon returns a symbol with a space behind it, or nothing without a Nerd Font.

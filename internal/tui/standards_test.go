@@ -28,7 +28,7 @@ var meanings = map[string][]string{
 	"e": {"edit"},
 	"E": {"open in your editor"},
 	"f": {"filter"},
-	"F": {"clear filter"},
+	"F": {"favorite"},
 	"g": {"view: Shared lists"},
 	"H": {"view: Host keys"},
 	"J": {"run a snippet"},

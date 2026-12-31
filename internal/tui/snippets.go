@@ -327,13 +327,22 @@ func (m *model) askSnippet(hosts []string, hidden int) {
 	}
 	d.keys = []menuKey{{key: 'n', text: i18n.T("new snippet"), start: func(int) tea.Cmd { return m.newSnippet() }}}
 	rows := m.snippetRows()
-	for i, r := range rows {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	m.pinFavorites(tabSnippets, order)
+	for pos, idx := range order {
+		r := rows[idx]
 		label := r.Name
+		if m.isFavorite(tabSnippets, idx) {
+			label = draw.FavMark + label
+		}
 		if text := cmp.Or(r.Description, commandText(r.Command)); text != "" {
 			label += ": " + text
 		}
 		if r.Name == m.snippets.last {
-			d.cursor = i
+			d.cursor = pos
 		}
 		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.askRun(r, hosts, hidden) }})
 	}

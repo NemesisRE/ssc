@@ -30,7 +30,7 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression F
 	"corp vpns " + // for the VPNs
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
-	"address host jump port source state target user") // the columns for the search
+	"address host jump port source state target user favorite") // the columns for the search
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 

@@ -175,7 +175,8 @@ func TestKeepSuspects(t *testing.T) {
 	}
 	typed(m, "enter")
 	pickItem(t, m, "Suggest it again")
-	typed(m, "F")
+	typed(m, "f")
+	pickItem(t, m, "Clear filter")
 	if m.rowCount() != 1 {
 		t.Errorf("suggested again:\n%s", rowsText(m))
 	}

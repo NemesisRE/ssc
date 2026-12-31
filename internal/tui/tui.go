@@ -23,6 +23,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/favorites"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
@@ -88,6 +89,9 @@ type model struct {
 	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
 	tagFile string
+	favs    *favorites.Store // nil if the file cannot be read
+	favErr  string
+	favFile string
 	watch   watch
 	steps   steps
 	// settings is ssc's own config file, empty if there is no place for it.
@@ -189,6 +193,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	defer m.endRun()
 	if file, err := tags.DefaultPath(); err == nil {
 		m.openTags(file)
+	}
+	if file, err := favorites.DefaultPath(); err == nil {
+		m.openFavorites(file)
 	}
 	if file, err := archive.DefaultPath(); err == nil {
 		m.archive.path = file
@@ -717,6 +724,14 @@ func (m *model) command(name string) tea.Cmd {
 		if m.survey != nil {
 			return m.openEditor()
 		}
+	case "f":
+		if m.survey != nil && m.tab.hasFilter() {
+			m.openMenu(m.filterMenu())
+		}
+	case "F":
+		if m.survey != nil && m.tab.hasFavorites() {
+			return m.toggleFavorite()
+		}
 	case "d":
 		m.toggleDetails()
 	case "U":
@@ -807,10 +822,6 @@ func (m *model) hostCommand(name string) tea.Cmd {
 			}
 			m.askTunnelKind(h.Name)
 		}
-	case "f":
-		m.openMenu(m.filterMenu())
-	case "F":
-		m.clearFilter()
 	case "o":
 		m.openMenu(m.sortMenu())
 	}
@@ -932,6 +943,14 @@ func (t tab) permanent() bool { return t <= tabSnippets || t == tabMessages }
 // marks reports whether several rows of a view can be selected for a change.
 func (t tab) marks() bool { return t == tabHosts || t == tabCleanup || t == tabArchive }
 
+// hasFavorites reports whether rows of a view can be marked as favorites.
+func (t tab) hasFavorites() bool {
+	return t == tabHosts || t == tabBastions || t == tabTunnels || t == tabSnippets
+}
+
+// hasFilter reports whether a view has a filter menu.
+func (t tab) hasFilter() bool { return t.marks() || t.hasFavorites() }
+
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }
 
@@ -1028,7 +1047,7 @@ func (m *model) findVisible(t tab) []int {
 	}
 	all := m.cells(t)
 	for i, cells := range all {
-		if t.marks() && (m.isHidden(t, i) || !passesFilter(i, wanted, fields)) {
+		if t.marks() && m.isHidden(t, i) || t.hasFilter() && !passesFilter(i, wanted, fields) {
 			continue
 		}
 		text := m.searched(t, i, cells)
@@ -1050,6 +1069,9 @@ func (m *model) findVisible(t tab) []int {
 	}
 	if t.marks() {
 		m.sortRows(t, out, all)
+	}
+	if t.hasFavorites() {
+		m.pinFavorites(t, out)
 	}
 	return out
 }

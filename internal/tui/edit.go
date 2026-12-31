@@ -223,6 +223,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		if h != nil {
 			m.moveTags(h.Names(), saved)
 			m.moveVPN(h.Names(), saved)
+			m.moveFavorite(h.Names(), saved)
 		}
 		if !bastion {
 			m.reveal(saved)
@@ -406,6 +407,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 	f.saved = func() string {
 		if h != nil {
 			m.moveTags(h.Names(), name)
+			m.moveFavorite(h.Names(), name)
 		}
 		m.show(tabTunnels)
 		for pos, i := range m.visible(tabTunnels) {

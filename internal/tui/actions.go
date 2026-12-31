@@ -66,7 +66,7 @@ func (m *model) actions() []action {
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
 	}
-	letter(m.tab.marks(), 'f', false, i18n.T("filter"))
+	letter(m.tab.hasFilter(), 'f', false, i18n.T("filter"))
 	letter(m.tab.marks(), 'o', false, i18n.T("sort"))
 	letter(selected && m.tab == tabTunnels && len(webForwards(m.survey.Settings[m.tunnels()[i]])) > 0, 'O', true, i18n.T("open in the browser"))
 	letter(m.editable(), 'n', false, i18n.T("new"))
@@ -110,6 +110,7 @@ func (m *model) actions() []action {
 	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
 	letter(hosts, 't', true, i18n.T("tags"))
+	letter(m.tab.hasFavorites(), 'F', true, i18n.T("favorite"))
 	rare(hosts || m.tab == tabBastions, 'N', i18n.T("VPN"))
 	letter(hosts, 'J', true, i18n.T("run a snippet"))
 	letter(hosts || m.tab == tabCleanup || m.tab.picks() || m.tab == tabVPNs, 'p', true, i18n.T("check connection"))
@@ -124,7 +125,6 @@ func (m *model) actions() []action {
 	every('q', false, i18n.T("quit"))
 	every('r', false, i18n.T("reload"))
 	quiet(hosts || m.tab == tabCleanup || m.tab == tabVPNs, 'P', i18n.T("check all connections"))
-	quiet(m.tab.marks() && m.filtered(), 'F', i18n.T("clear filter"))
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
@@ -155,7 +155,7 @@ func (m *model) actions() []action {
 		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
 	}
 	for i := range out {
-		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "N", "p", "x", "J"}, a.name) {
+		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"e", "D", "t", "N", "p", "x", "J", "F"}, a.name) {
 			a.many, a.text = true, a.text+" ("+strconv.Itoa(len(marked))+")"
 		}
 	}
