@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -103,7 +102,7 @@ func (e Editor) open(ctx context.Context, path string) (FileChange, *text, error
 }
 
 // Editable tells why ssc must not change a file.
-func (e Editor) Editable(ctx context.Context, path string) error {
+func (e Editor) Editable(_ context.Context, path string) error {
 	folder, err := filepath.Abs(filepath.Dir(e.Path))
 	if err != nil {
 		return err
@@ -118,29 +117,7 @@ func (e Editor) Editable(ctx context.Context, path string) error {
 	if sshconfig.IsListFile(abs) {
 		return errors.New(i18n.T("This comes from a list, please change it there."))
 	}
-	if managed(ctx, abs) {
-		return errors.New(i18n.Tf("chezmoi manages %s, please change it there", path))
-	}
 	return nil
-}
-
-// managed asks chezmoi whether it would overwrite a file. It does not do that
-// with a "create_" file, which it only creates once.
-func managed(ctx context.Context, path string) bool {
-	program, err := exec.LookPath("chezmoi")
-	if err != nil {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, program, "source-path", "--", path).Output() //nolint:gosec // no shell
-	if err != nil {
-		var exit *exec.ExitError
-		// chezmoi fails for files it does not know. If it did not even finish,
-		// better leave the file alone.
-		return !errors.As(err, &exit) || ctx.Err() != nil
-	}
-	return !strings.HasPrefix(filepath.Base(strings.TrimSpace(string(out))), "create_")
 }
 
 // Apply makes the change. If ssh then reports an error, or a host changes that
@@ -305,20 +282,9 @@ func undo(changes []FileChange) error {
 	return errors.Join(errs...)
 }
 
-// Unmanaged fails if chezmoi writes a file.
-func (e Editor) Unmanaged(ctx context.Context, path string) error {
-	if managed(ctx, path) {
-		return errors.New(i18n.Tf("chezmoi manages %s, please change it there", path))
-	}
-	return nil
-}
-
 // Rewrite changes a file that is not part of the config, such as known_hosts, and
 // keeps a backup. It may be in another folder than the config.
-func (e Editor) Rewrite(ctx context.Context, path string, before, after []byte) error {
-	if err := e.Unmanaged(ctx, path); err != nil {
-		return err
-	}
+func (e Editor) Rewrite(_ context.Context, path string, before, after []byte) error {
 	if now, err := xdg.ReadFile(path); err != nil || !bytes.Equal(now, before) {
 		return errors.New(i18n.Tf("%s has changed in the meantime, press r to read it again", path))
 	}

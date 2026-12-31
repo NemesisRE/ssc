@@ -257,10 +257,6 @@ func (m *model) checked(msg checkedMsg) tea.Cmd {
 	}
 	name := baseName(manual.Path)
 	keep := func() bool { // for Ctrl+Z
-		if manual.Managed {
-			m.noUndo(i18n.T("chezmoi manages this file, so ssc does not undo changes in it."))
-			return false
-		}
 		c, err := manual.Change()
 		if err != nil {
 			return false
@@ -286,11 +282,10 @@ func (m *model) checked(msg checkedMsg) tea.Cmd {
 	leave := func() tea.Cmd { keep(); m.say(problem, true); return nil }
 	d := &menu{title: i18n.Tf("ssh cannot use %s like this", name), dialog: true, cancel: leave, items: []menuItem{
 		{label: i18n.T("Open the editor again"), run: func() tea.Cmd { return m.runEditor(manual) }},
+		{label: i18n.T("Take the old version back"), run: func() tea.Cmd { return m.takeBack(manual) }},
+		{label: i18n.T("Leave it like this"), run: leave},
+		{heading: true},
 	}}
-	if !manual.Managed {
-		d.items = append(d.items, menuItem{label: i18n.T("Take the old version back"), run: func() tea.Cmd { return m.takeBack(manual) }})
-	}
-	d.items = append(d.items, menuItem{label: i18n.T("Leave it like this"), run: leave}, menuItem{heading: true})
 	for l := range strings.SplitSeq(msg.err.Error(), "\n") {
 		d.items = append(d.items, menuItem{label: sshconfig.Clean(oneLine(l)), heading: true})
 	}

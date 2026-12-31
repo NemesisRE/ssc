@@ -59,7 +59,6 @@ Good to know:
 - The host leaves your config only together with the step into the archive. Your config gets a
   [backup](ssh-config.md#restore-a-backup) as with every change.
 - A jump host stays as long as other hosts or a pattern need it.
-- Files that chezmoi manages stay as they are.
 - If a pattern such as `Host *.example.com` still fits an archived name, `ssh` can connect without
   the entry. ssc tells you.
 - Tunnels to the same machine have an entry of their own and stay.

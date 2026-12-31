@@ -991,8 +991,6 @@
   "check lists, for example in a pipeline": "Listen prüfen, zum Beispiel in einer Pipeline",
   "check the setup of the SSH config": "Einrichtung der SSH-Config prüfen",
   "checking …": "wird geprüft …",
-  "chezmoi manages %s, please change it there": "chezmoi verwaltet %s, bitte ändere die Datei dort",
-  "chezmoi manages this file, so ssc does not undo changes in it.": "chezmoi verwaltet diese Datei, deshalb macht ssc Änderungen darin nicht rückgängig.",
   "clear": "leeren",
   "clear filter": "Filter löschen",
   "clear the search": "Suche leeren",

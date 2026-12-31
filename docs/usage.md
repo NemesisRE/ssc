@@ -85,7 +85,7 @@ result.
   leaves the file alone and says so.
 - In the view for lists, both keys work on the changes that you have not saved yet. ssc does not
   undo what is saved in a shared list, because others may use it already.
-- Host keys, settings and files that chezmoi manages are left out.
+- Host keys and settings are left out.
 
 ## Search
 
@@ -145,7 +145,7 @@ all changes. Either all of them are made, with one backup, or none.
 
 Hosts that search or filter hide stay as they are, even if they are selected: ssc says how
 many. The question also names the hosts that ssc has to leave out, such as those from a shared
-list or in a file that chezmoi manages. Tags work for them, too. `Esc` clears first the
+list. Tags work for them, too. `Esc` clears first the
 search and then the selection.
 
 ## Windows and messages
@@ -162,7 +162,7 @@ twenty.
 
 You can open ssc as often as you like. If you add or change something in one window, the
 others show it after about two seconds: hosts, tags, snippets, the archive, shared lists and
-settings. This also works for changes with an editor or by chezmoi. The cursor and the selection
+settings. This also works for changes with an editor. The cursor and the selection
 stay on their hosts.
 
 - A window with an open session reads everything again when the session ends.

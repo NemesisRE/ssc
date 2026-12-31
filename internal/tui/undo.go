@@ -15,7 +15,7 @@ import (
 
 // Ctrl+Z takes the last change back, Ctrl+Y makes it again. ssc remembers whole files, as
 // they were before and after each change, until it ends. It never touches a file that is
-// different by now: another window, an editor or chezmoi may have saved it.
+// different by now: another window or an editor may have saved it.
 
 // maxSteps limits how many changes ssc remembers.
 const maxSteps = 100

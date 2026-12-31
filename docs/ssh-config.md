@@ -24,8 +24,7 @@ reports an error or a host changes that you did not edit, ssc puts the old conte
 back. For patterns, the message names how many hosts have changed.
 
 ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers to
-add the line, or to create the file if you have none. It leaves files alone that
-[chezmoi](https://www.chezmoi.io) manages, and files outside of `~/.ssh`.
+add the line, or to create the file if you have none. It leaves files outside of `~/.ssh` alone.
 
 ## Restore a backup
 
@@ -54,9 +53,7 @@ later than before. ssc therefore asks `ssh` for all options of all names with th
 changes in a temporary copy, and shows every difference before it writes. You can then
 move only the entries that stay the same.
 
-`Match` blocks, entries from shared lists and files that chezmoi manages stay where they
-are. If you want to move an entry from chezmoi, take it out of the source yourself,
-otherwise the next `chezmoi apply` brings it back.
+`Match` blocks and entries from shared lists stay where they are.
 
 ## Your own editor
 
@@ -69,9 +66,7 @@ There is a backup of the previous version, as for every change. Afterwards ssc r
 config again. If `ssh` cannot use it, you can open the editor again, take the old version
 back or leave it.
 
-Files that chezmoi manages open with `chezmoi edit --apply`, so that the change goes to
-the source. Files of shared lists do not open, because the next update would
-overwrite them.
+Files of shared lists do not open, because the next update would overwrite them.
 
 ## Short names
 

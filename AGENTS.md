@@ -78,6 +78,5 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   bring host keys along. Everybody decides alone which host to trust.
 - A command from a shared list is code of somebody else: show all of it before it can be used,
   with invisible characters visible, and never start one without a question that names the hosts.
-- Never change a file without a backup in `~/.ssh/config.backup/`, and never one
-  that chezmoi manages.
+- Never change a file without a backup in `~/.ssh/config.backup/`.
 - Say in the pull request what was not tested, for example on real Windows.
