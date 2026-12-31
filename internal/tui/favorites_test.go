@@ -202,3 +202,28 @@ func TestFavoritesBulkFilterAndSearch(t *testing.T) {
 		t.Fatalf("broken favorites file must not be overwritten, got %q", data)
 	}
 }
+
+func TestFavoriteSurvivesHostRename(t *testing.T) {
+	m, _ := realConfig(t, mainText, "Host zeta\n  HostName zeta.example.com\n")
+	m.selectHost("zeta")
+	typed(m, "F")
+	if !m.favs.Has(favorites.Host, []string{"zeta"}) {
+		t.Fatal("expected zeta favorited before rename")
+	}
+	typed(m, "e")
+	for i, f := range m.form.fields {
+		if f.label == "Short name" {
+			m.form.cursor = i
+			break
+		}
+	}
+	typed(m, "ctrl+u", "zeta2")
+	settle(m, m.replan())
+	typed(m, "enter")
+	if !m.favs.Has(favorites.Host, []string{"zeta2"}) {
+		t.Fatalf("expected favorite moved to zeta2, status=%q", m.status)
+	}
+	if m.favs.Has(favorites.Host, []string{"zeta"}) {
+		t.Fatal("expected old zeta favorite entry removed after rename")
+	}
+}
