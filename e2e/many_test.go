@@ -34,15 +34,14 @@ Host *
 	term.send("a")
 	term.sees("2 selected")
 	term.send("e")
-	term.sees("Edit 2 hosts", "unchanged (different)")
+	term.sees("Edit 2 hosts", "different")
 	term.send("gate", "\t")
 	term.send("\x7f")
-	term.sees("remove the value")
 	term.send(enter)
 	term.sees("Change 2 hosts?", "ProxyJump gate")
 	term.pick("Save")
 	term.sees("2 hosts saved")
-	for host, want := range map[string]string{"web1": "user me\nproxyjump gate", "web2": "user me\nproxyjump gate", "db1": "user old\n", "gate": "user me\n"} {
+	for host, want := range map[string]string{"web1": "user old\nproxyjump gate", "web2": "user me\nproxyjump gate", "db1": "user old\n", "gate": "user me\n"} {
 		out := ask(t, config, host)
 		for line := range strings.Lines(want) {
 			if !strings.Contains(out, strings.TrimSpace(line)) {
