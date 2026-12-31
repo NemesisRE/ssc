@@ -239,7 +239,7 @@ func TestEscapeSequencesAreHarmless(t *testing.T) {
 func TestSelectionWithoutColours(t *testing.T) {
 	m := start(t, 120, 24)
 	press(m, "down")
-	if !strings.Contains(ansi.Strip(m.render()), "\n│▌· gate ") {
+	if !strings.Contains(ansi.Strip(m.render()), "\n│▌  · gate ") {
 		t.Error("the selected row has no marker")
 	}
 }
@@ -265,7 +265,7 @@ func TestTags(t *testing.T) {
 	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod, Web") {
 		t.Errorf("the table lacks the full tags with spare room:\n%s", screen)
 	}
-	m.Update(tea.WindowSizeMsg{Width: 57, Height: 30})
+	m.Update(tea.WindowSizeMsg{Width: 59, Height: 30})
 	if screen := ansi.Strip(m.render()); !strings.Contains(screen, "Prod +1") {
 		t.Errorf("the table should fall back to +1 when tight:\n%s", screen)
 	}
@@ -600,7 +600,7 @@ func TestSortAndRemember(t *testing.T) {
 		t.Errorf("a filter would hide hosts at the next start: %q", got)
 	}
 	i18n.SetLanguage("en")
-	next.Update(tea.MouseClickMsg{X: 4, Y: next.layout().head, Button: tea.MouseLeft})
+	next.Update(tea.MouseClickMsg{X: next.layout().left + ansi.StringWidth(next.beforeRow()), Y: next.layout().head, Button: tea.MouseLeft})
 	if names(next) != "db01 gate web01_example" {
 		t.Errorf("a click on NAME: %q", names(next))
 	}

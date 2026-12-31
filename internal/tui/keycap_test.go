@@ -84,9 +84,9 @@ func TestCurrentRowKeepsItsDot(t *testing.T) {
 				look  lipgloss.Style
 				mark  string
 			}{{reach.Up, draw.Good, "● "}, {reach.Down, draw.Bad, "○ "}} {
-				want := draw.OnCursor(draw.Accent).Render("▌") + draw.OnCursor(s.look).Render(s.mark)
+				want := draw.OnCursor(draw.Accent).Render("▌") + draw.OnCursor(draw.Base).Render("  ") + draw.OnCursor(s.look).Render(s.mark)
 				if draw.Style == theme.Retro { // its bar begins behind the dot
-					want = draw.Accent.Render("›") + s.look.Render(s.mark)
+					want = draw.Accent.Render("›") + draw.Base.Render("  ") + s.look.Render(s.mark)
 				}
 				at, _ := m.selected()
 				target := m.rowTarget(at)

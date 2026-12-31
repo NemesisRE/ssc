@@ -28,14 +28,56 @@ Host web-tun
 	m, _ := realConfig(t, mainText, cfg)
 	addSnippets(t, m)
 
-	// Host: favorite zeta pins it above alpha and shows star.
+	nameCol := func(line, needle string) int {
+		t.Helper()
+		idx := strings.Index(line, needle)
+		if idx < 0 {
+			t.Fatalf("%q not found in line %q", needle, line)
+		}
+		return ansi.StringWidth(line[:idx])
+	}
+	findLine := func(needle string) string {
+		t.Helper()
+		for line := range strings.Lines(ansi.Strip(screen(m))) {
+			left, _, _ := strings.Cut(line, "│ │")
+			if strings.Contains(left, needle) {
+				return left
+			}
+		}
+		t.Fatalf("%q not found on screen:\n%s", needle, ansi.Strip(screen(m)))
+		return ""
+	}
+
+	headerBefore := findLine("NAME ")
+	alphaBefore := findLine("alpha")
+	colBefore := nameCol(headerBefore, "NAME ")
+	if got := nameCol(alphaBefore, "alpha"); got != colBefore {
+		t.Fatalf("alpha column %d != header column %d before starring:\n%s\n%s", got, colBefore, headerBefore, alphaBefore)
+	}
+
+	// Host: favorite zeta pins it above alpha and shows star before the status dot.
 	m.selectHost("zeta")
 	typed(m, "F")
 	if got := m.visible(tabHosts); m.survey.Hosts[got[0]].Name != "zeta" {
 		t.Fatalf("expected zeta pinned first, got %q", m.survey.Hosts[got[0]].Name)
 	}
-	if !strings.Contains(ansi.Strip(screen(m)), draw.FavMark+"zeta") {
-		t.Fatalf("expected star next to zeta:\n%s", ansi.Strip(screen(m)))
+	zetaLine := findLine("zeta")
+	alphaLine := findLine("alpha")
+	headerAfter := findLine("NAME ")
+	if !strings.Contains(zetaLine, draw.FavMark) {
+		t.Fatalf("expected star on zeta line %q", zetaLine)
+	}
+	if starPos, dotPos := strings.Index(zetaLine, strings.TrimSpace(draw.FavMark)), strings.Index(zetaLine, "zeta"); starPos < 0 || starPos >= dotPos-1 {
+		t.Fatalf("expected star before status dot and name on %q", zetaLine)
+	}
+	if got := nameCol(headerAfter, "NAME "); got != colBefore {
+		t.Fatalf("header shifted from %d to %d after starring", colBefore, got)
+	}
+	if got := nameCol(zetaLine, "zeta"); got != colBefore {
+		t.Fatalf("starred zeta column %d != header column %d:\n%s\n%s", got, colBefore, headerAfter, zetaLine)
+	}
+	if got := nameCol(alphaLine, "alpha"); got != colBefore {
+		t.Fatalf("unstarred alpha column %d != header column %d:\n%s\n%s", got, colBefore, headerAfter, alphaLine)
 	}
 	if current(m) != "zeta" {
 		t.Fatalf("cursor must follow zeta after pinning, got %q", current(m))
@@ -52,10 +94,11 @@ Host web-tun
 	m.selectHost("zeta")
 	typed(m, "F")
 
-	// Bastion favorite.
+	// Bastion favorite (star before status dot).
 	typed(m, "2", "F")
-	if !strings.Contains(ansi.Strip(screen(m)), draw.FavMark+"gate") {
-		t.Fatalf("expected star on bastion gate:\n%s", ansi.Strip(screen(m)))
+	gateLine := findLine("gate")
+	if !strings.Contains(gateLine, draw.FavMark) || strings.Index(gateLine, draw.FavMark) >= strings.Index(gateLine, "gate")-1 {
+		t.Fatalf("expected star before status dot on bastion gate: %q", gateLine)
 	}
 
 	// Tunnel favorite.
@@ -157,5 +200,30 @@ func TestFavoritesBulkFilterAndSearch(t *testing.T) {
 	typed(m, "F")
 	if data, _ := os.ReadFile(bad); string(data) != "{broken" {
 		t.Fatalf("broken favorites file must not be overwritten, got %q", data)
+	}
+}
+
+func TestFavoriteSurvivesHostRename(t *testing.T) {
+	m, _ := realConfig(t, mainText, "Host zeta\n  HostName zeta.example.com\n")
+	m.selectHost("zeta")
+	typed(m, "F")
+	if !m.favs.Has(favorites.Host, []string{"zeta"}) {
+		t.Fatal("expected zeta favorited before rename")
+	}
+	typed(m, "e")
+	for i, f := range m.form.fields {
+		if f.label == "Short name" {
+			m.form.cursor = i
+			break
+		}
+	}
+	typed(m, "ctrl+u", "zeta2")
+	settle(m, m.replan())
+	typed(m, "enter")
+	if !m.favs.Has(favorites.Host, []string{"zeta2"}) {
+		t.Fatalf("expected favorite moved to zeta2, status=%q", m.status)
+	}
+	if m.favs.Has(favorites.Host, []string{"zeta"}) {
+		t.Fatal("expected old zeta favorite entry removed after rename")
 	}
 }

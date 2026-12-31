@@ -561,7 +561,7 @@ func TestReach(t *testing.T) {
 	if cmd != nil || m.status != "1 reachable, 1 not, 2 unknown" {
 		t.Errorf("status %q", m.status)
 	}
-	if s := screen(m); !strings.Contains(s, "● a ") || !strings.Contains(s, "│ ○ gate ") || !strings.Contains(s, "Permission denied") {
+	if s := screen(m); !strings.Contains(s, "● a ") || !strings.Contains(s, "│   ○ gate ") || !strings.Contains(s, "Permission denied") {
 		t.Errorf("screen:\n%s", s)
 	}
 }

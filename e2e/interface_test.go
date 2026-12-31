@@ -134,7 +134,7 @@ func TestFromNothing(t *testing.T) {
 	term = openSSC(t, dir, config, offline)
 	term.sees("2 von 2", "prod") // the tag is there, the filter is gone
 	term.send(down)
-	term.sees("▌· web01")
+	term.sees("▌  · web01")
 	term.send("D")
 	term.sees("web01 wirklich löschen?")
 	term.send(down, enter)
@@ -154,9 +154,9 @@ func TestMouse(t *testing.T) {
 	config := filepath.Join(dir, "config")
 	writeFile(t, config, "Host gate\n  HostName 192.0.2.1\nHost web01 web01.example.com\n  HostName web01.example.com\n  ProxyJump gate\n")
 	term := openSSC(t, dir, config, offline)
-	term.sees("2 of 2", "▌· gate")
+	term.sees("2 of 2", "▌  · gate")
 	term.click("web01.example.com")
-	term.sees("▌· web01", "gate → target")
+	term.sees("▌  · web01", "gate → target")
 	term.click("NAME") // turns the order
 	term.sees("NAME ▼")
 	term.click("Jump hosts")

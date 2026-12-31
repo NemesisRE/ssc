@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostlist"
@@ -366,7 +367,7 @@ func TestSkippedLines(t *testing.T) {
 func TestMarkWithTheMouse(t *testing.T) {
 	m, _ := manyModel(t)
 	row := m.layout().rows
-	x := m.layout().left + len(hostMarker)
+	x := m.layout().left + ansi.StringWidth(m.beforeRow())
 	m.Update(tea.MouseClickMsg{X: x, Y: row, Button: tea.MouseLeft})
 	if len(m.marked()) != 0 {
 		t.Error("there is no box yet")

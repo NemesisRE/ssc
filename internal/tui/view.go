@@ -678,11 +678,14 @@ func (m *model) readCells(t tab) [][]string {
 	return out
 }
 
-// beforeRow is the room in front of the columns, for the cursor, the dot and the box.
+// beforeRow is the room in front of the columns, for the cursor, the favorite star, the dot and the box.
 func (m *model) beforeRow() string {
 	blank := noMarker
 	if m.hasDots() {
 		blank = hostMarker
+	}
+	if m.tab.hasFavorites() {
+		blank += strings.Repeat(" ", lipgloss.Width(draw.FavMark))
 	}
 	if m.marking() {
 		blank += strings.Repeat(" ", lipgloss.Width(pickMark(true)))
@@ -794,14 +797,6 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 			columns.WriteString(mark.Render(box))
 			c, room = strings.TrimPrefix(c, box), room-lipgloss.Width(box)
 		}
-		if i == 0 && m.tab.hasFavorites() && m.isFavorite(m.tab, row) && room > lipgloss.Width(draw.FavMark) {
-			star := draw.Warn
-			if current {
-				star = draw.OnCursor(star)
-			}
-			columns.WriteString(star.Render(draw.FavMark))
-			room -= lipgloss.Width(draw.FavMark)
-		}
 		if command, ok := m.cellCommand(row, i); ok {
 			columns.WriteString(m.commandCell(command, room, look))
 			continue
@@ -814,21 +809,38 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 	}
 
 	front, rest, end := noMarker, draw.Base, ""
+	side := draw.Base
 	if current {
 		rest, end = draw.OnCursor(draw.Base), draw.CursorEnd()
 		front = draw.OnCursor(draw.Accent).Render(draw.Marker())
+		if draw.Style != theme.Retro {
+			side = rest
+		}
+	}
+	fav := ""
+	if m.tab.hasFavorites() {
+		if m.isFavorite(m.tab, row) {
+			star := draw.Warn
+			if current {
+				star = draw.OnCursor(star)
+			}
+			fav = star.Render(draw.FavMark)
+		} else {
+			fav = side.Render(strings.Repeat(" ", lipgloss.Width(draw.FavMark)))
+		}
 	}
 	if m.hasDots() {
 		// The dot keeps its colour, also in a full bar.
 		mark, look := m.reachMark(m.rowTarget(row))
-		side := draw.Base
 		if current && draw.Style != theme.Retro {
-			side, look = rest, look.Background(draw.CursorBack)
+			look = look.Background(draw.CursorBack)
 		}
-		front = side.Render(" ") + look.Render(mark)
+		front = side.Render(" ") + fav + look.Render(mark)
 		if current {
-			front = draw.Accent.Background(side.GetBackground()).Render(strings.TrimSpace(draw.Marker())) + look.Render(mark)
+			front = draw.Accent.Background(side.GetBackground()).Render(strings.TrimSpace(draw.Marker())) + fav + look.Render(mark)
 		}
+	} else {
+		front += fav
 	}
 	if m.marking() {
 		on := m.isMarked(row)

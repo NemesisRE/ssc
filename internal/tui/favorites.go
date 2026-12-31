@@ -58,18 +58,6 @@ func (m *model) isFavorite(t tab, row int) bool {
 	return false
 }
 
-func (m *model) hasAnyFavorite(t tab) bool {
-	if m.favs == nil || !t.hasFavorites() {
-		return false
-	}
-	for i := range len(m.cells(t)) {
-		if m.isFavorite(t, i) {
-			return true
-		}
-	}
-	return false
-}
-
 // pinFavorites moves favorited rows to the front while preserving order within
 // each group.
 func (m *model) pinFavorites(t tab, rows []int) {
