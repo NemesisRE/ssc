@@ -1222,6 +1222,12 @@ func TestFormVPNDropdown(t *testing.T) {
 	if m.form.drop.scroll == 0 {
 		t.Fatal("expected dropdown to scroll past dropMaxRows")
 	}
+	for range 7 {
+		typed(m, "up")
+	}
+	if m.form.drop.scroll != 0 || m.form.drop.cursor != 0 {
+		t.Fatalf("expected dropdown to scroll back to top, got scroll=%d cursor=%d", m.form.drop.scroll, m.form.drop.cursor)
+	}
 	typed(m, "esc")
 	if m.form == nil || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
 		t.Fatalf("expected Esc to close dropdown without changing selection: form=%v drop=%v chosen=%d", m.form != nil, m.form.drop, m.form.fields[vpnIdx].chosen)
@@ -1264,6 +1270,18 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	m.form.cursor = tagsIdx
 	tagsIn := m.form.fields[tagsIdx]
 
+	// Defensive no-op guards on empty/locked/plain fields.
+	tagsIn.applyCompletion()
+	if tagsIn.value() != "" {
+		t.Fatalf("applyCompletion with no match should keep value empty, got %q", tagsIn.value())
+	}
+	if got := (&input{locked: true, suggest: tagsIn.suggest}).tagSuggestions(); got != nil {
+		t.Fatalf("locked tagSuggestions should return nil, got %v", got)
+	}
+	if got := m.form.dropItems(0); got != nil {
+		t.Fatalf("plain text field dropItems should return nil, got %v", got)
+	}
+
 	// Inline completion with → renders seamlessly with no gap before the suffix.
 	typed(m, "ENV::p")
 	if full, suffix := tagsIn.tagCompletion(); full != "ENV::prod" || suffix != "rod" {
@@ -1279,6 +1297,13 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	if tagsIn.value() != "ENV::prod" {
 		t.Fatalf("expected → to complete to ENV::prod, got %q", tagsIn.value())
 	}
+
+	// Adding a tag when current is already a complete suggested tag without a trailing comma preserves it.
+	tagsIn.addTag("SVC:web")
+	if tagsIn.value() != "ENV::prod, SVC:web" {
+		t.Fatalf("expected addTag to keep ENV::prod and append SVC:web, got %q", tagsIn.value())
+	}
+	typed(m, "ctrl+u", "ENV::prod")
 
 	// Click the first suggestion chip (ENV::staging) after typing a comma: replaces scoped ENV::prod.
 	typed(m, ", ")
@@ -1299,6 +1324,42 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	typed(m, ", svc")
 	if !clickChip() || tagsIn.value() != "ENV::staging, SVC:web" {
 		t.Fatalf("expected clicking SVC:web chip to append tag, got %q", tagsIn.value())
+	}
+
+	// Click the ▾ button on the suggestion strip to open the tag checklist dropdown.
+	typed(m, "ctrl+u", ", ")
+	_, at, extra := m.formLines()
+	left, top, _, _ := m.formArea()
+	var btnZone *zone
+	for i := range extra {
+		if extra[i].y == at[tagsIdx]+1 {
+			btnZone = &extra[i]
+		}
+	}
+	if btnZone == nil {
+		t.Fatal("expected ▾ button zone on tag suggestion strip")
+	}
+	m.Update(tea.MouseClickMsg{X: left + btnZone.from, Y: top + btnZone.y, Button: tea.MouseLeft})
+	if m.form.drop == nil || m.form.drop.field != tagsIdx {
+		t.Fatal("expected clicking ▾ button to open tag checklist dropdown")
+	}
+
+	// Click a row inside the open tag checklist dropdown to toggle it, then close with Enter.
+	_, at, extra = m.formLines()
+	clickedRow := false
+	for _, z := range extra {
+		if z.y == at[tagsIdx]+1 {
+			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
+			clickedRow = true
+			break
+		}
+	}
+	if !clickedRow || !tagsIn.hasTag("ENV::prod") {
+		t.Fatalf("expected clicking tag dropdown row to toggle ENV::prod: clicked=%v value=%q", clickedRow, tagsIn.value())
+	}
+	typed(m, "enter")
+	if m.form == nil || m.form.drop != nil {
+		t.Fatalf("expected Enter to close tag dropdown without closing form: form=%v drop=%v", m.form != nil, m.form.drop)
 	}
 
 	// Open multi-select checklist dropdown with Ctrl+T, toggle a tag on and off, and verify mixed radio/checkbox marks.
