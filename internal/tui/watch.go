@@ -88,7 +88,7 @@ func (m *model) look(again bool) tea.Cmd {
 
 // ownFiles are the files of ssc that are on the screen.
 func (m *model) ownFiles() []string {
-	out := []string{m.settings, m.tagFile, m.archive.path, m.snippets.path, m.vpns.path, m.connections, m.knownHosts}
+	out := []string{m.settings, m.tagFile, m.favFile, m.archive.path, m.snippets.path, m.vpns.path, m.connections, m.knownHosts}
 	for _, l := range m.lists.all {
 		out = append(out, l.source.AcceptedFile())
 	}
@@ -158,6 +158,9 @@ func (m *model) readOwnFiles() tea.Cmd {
 	if m.tagFile != "" {
 		m.openTags(m.tagFile)
 	}
+	if m.favFile != "" {
+		m.openFavorites(m.favFile)
+	}
 	if m.lists.dir != "" {
 		m.openLists()
 	}
@@ -188,7 +191,7 @@ func (m *model) readOwnFiles() tea.Cmd {
 }
 
 func (m *model) problemsOfFiles() []string {
-	return []string{m.tagsErr, m.settingsErr, m.archive.err, m.snippets.err, m.vpns.err}
+	return []string{m.tagsErr, m.favErr, m.settingsErr, m.archive.err, m.snippets.err, m.vpns.err}
 }
 
 // readSettings follows the settings file. With a mistake in it, everything stays as it is:

@@ -271,8 +271,8 @@ func (m *model) filterPieces() []draw.Piece {
 	return []draw.Piece{
 		{Text: "f " + draw.Icon(draw.IconFilter), Style: draw.Accent, Key: char('f')},
 		{Text: sshconfig.Clean(m.filterText()), Style: draw.Heading, Key: char('f')},
-		{Text: "   F ", Style: draw.Accent, Key: char('F')},
-		{Text: i18n.T("clear filter"), Style: draw.Dim, Key: char('F')},
+		{Text: "   "},
+		{Text: "× " + i18n.T("clear filter"), Style: draw.Dim, Click: func() tea.Cmd { m.clearFilter(); return nil }},
 	}
 }
 
@@ -758,6 +758,14 @@ func (m *model) renderRow(row int, cells []string, t table, current bool) string
 			}
 			columns.WriteString(mark.Render(box))
 			c, room = strings.TrimPrefix(c, box), room-lipgloss.Width(box)
+		}
+		if i == 0 && m.tab.hasFavorites() && m.isFavorite(m.tab, row) && room > lipgloss.Width(draw.FavMark) {
+			star := draw.Warn
+			if current {
+				star = draw.OnCursor(star)
+			}
+			columns.WriteString(star.Render(draw.FavMark))
+			room -= lipgloss.Width(draw.FavMark)
 		}
 		if command, ok := m.cellCommand(row, i); ok {
 			columns.WriteString(m.commandCell(command, room, look))

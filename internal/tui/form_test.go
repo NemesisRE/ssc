@@ -49,6 +49,7 @@ func realConfig(t *testing.T, main, work string) (*model, string) {
 	m := newModel(context.Background(), config, sshconfig.Resolver{Config: config})
 	m.control.Children = false
 	m.openTags(filepath.Join(dir, "tags.json"))
+	m.openFavorites(filepath.Join(dir, "favorites.json"))
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 34})
 	settle(m, m.load(false))
 	return m, dir

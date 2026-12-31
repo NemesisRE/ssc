@@ -182,6 +182,9 @@ func (m *model) stepTaken(msg undoneMsg) tea.Cmd {
 	if m.tagFile != "" {
 		m.openTags(m.tagFile)
 	}
+	if m.favFile != "" {
+		m.openFavorites(m.favFile)
+	}
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
 	if m.tab == tabHosts && len(msg.step.names) > 0 {
 		m.selectHost(msg.step.names[0])

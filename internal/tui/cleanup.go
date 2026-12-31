@@ -474,12 +474,6 @@ func (m *model) cleanupCommand(name string) tea.Cmd {
 	case "space":
 		m.markSelected()
 		return nil
-	case "f":
-		m.openMenu(m.filterMenu())
-		return nil
-	case "F":
-		m.clearFilter()
-		return nil
 	case "o":
 		m.openMenu(m.sortMenu())
 		return nil

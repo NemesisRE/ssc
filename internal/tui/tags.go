@@ -298,7 +298,7 @@ func tagCell(list []string, room int, broken, current bool) string {
 
 // filterTab is the view whose filter shows now. Those without one show that of the hosts.
 func (m *model) filterTab() tab {
-	if m.tab.marks() {
+	if m.tab.hasFilter() {
 		return m.tab
 	}
 	return tabHosts
@@ -333,6 +333,12 @@ func (m *model) rowsOf(t tab) []int {
 	switch t {
 	case tabHosts:
 		return m.hosts()
+	case tabBastions:
+		n = len(m.survey.Bastions)
+	case tabTunnels:
+		n = len(m.tunnels())
+	case tabSnippets:
+		n = len(m.snippetRows())
 	case tabCleanup:
 		n = len(m.cleanup.rows)
 	case tabArchive:
@@ -356,14 +362,35 @@ func (m *model) isHidden(t tab, row int) bool {
 	return false
 }
 
+func (m *model) favoriteFieldFor(t tab) field {
+	return field{favoriteField, i18n.T("Favorites"), func(i int) []string {
+		if m.isFavorite(t, i) {
+			return []string{"yes"}
+		}
+		return nil
+	}}
+}
+
 func (m *model) fieldsOf(t tab) []field {
 	switch t {
 	case tabCleanup:
 		return m.cleanupFields()
 	case tabArchive:
 		return m.archiveFields()
+	case tabBastions:
+		return []field{m.favoriteFieldFor(t)}
+	case tabTunnels:
+		return []field{
+			m.favoriteFieldFor(t),
+			{jumpField, i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[m.tunnels()[i]])} }},
+		}
+	case tabSnippets:
+		return []field{
+			m.favoriteFieldFor(t),
+			{"source", i18n.T("Source"), func(i int) []string { return []string{m.snippetRows()[i].source()} }},
+		}
 	}
-	return m.fields()
+	return append([]field{m.favoriteFieldFor(tabHosts)}, m.fields()...)
 }
 
 func (m *model) fields() []field {
@@ -431,6 +458,13 @@ func (m *model) filterMenu() *menu {
 		title:  i18n.T("Filter"),
 		stay:   true,
 		reopen: m.filterMenu,
+	}
+	if len(m.filterOf(m.tab)) > 0 {
+		d.items = append(d.items, menuItem{label: i18n.T("Clear filter"), run: func() tea.Cmd {
+			d.stay = false
+			m.clearFilter()
+			return nil
+		}})
 	}
 	for _, f := range m.fieldsOf(m.tab) {
 		counts := map[string]int{}
@@ -503,6 +537,8 @@ func valueLabel(key, value string) string {
 		return i18n.T("direct")
 	case key == whyField:
 		return whyLabel(value)
+	case key == favoriteField && value == "yes":
+		return i18n.T("only favorites")
 	}
 	return value
 }

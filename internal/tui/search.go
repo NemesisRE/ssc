@@ -76,6 +76,9 @@ func fieldNames(t tab) []string {
 	if t == tabHosts {
 		names = append(names, "port", "vpn") // they have no column
 	}
+	if t.hasFavorites() {
+		names = append(names, favoriteField)
+	}
 	return names
 }
 
@@ -98,6 +101,13 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 	fields := map[string]string{}
 	for name, at := range searchFields(t) {
 		fields[name] = cells[at]
+	}
+	if t.hasFavorites() {
+		if m.isFavorite(t, i) {
+			fields[favoriteField] = "yes"
+		} else {
+			fields[favoriteField] = "no"
+		}
 	}
 	switch {
 	case t == tabHosts:
