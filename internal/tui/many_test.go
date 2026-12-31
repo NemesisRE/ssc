@@ -9,7 +9,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 const manyHosts = `Host web1
@@ -188,6 +190,94 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	typed(m, "right")
 	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].chosen != 0 {
 		t.Fatal("differing VPN field must be locked")
+	}
+}
+
+func TestEditManyEdgeCases(t *testing.T) {
+	focus := func(m *model, label string) {
+		t.Helper()
+		for i, f := range m.form.fields {
+			if f.label == label {
+				m.form.cursor = i
+				return
+			}
+		}
+		t.Fatalf("field %q not found", label)
+	}
+
+	// Differing switch field is locked, and pasting into a locked field is ignored.
+	work := strings.Replace(manyHosts, "  User root\n", "  User root\n  ForwardAgent yes\n", 1)
+	m, _ := realConfig(t, "Include @DIR@/config.d/*\nHost *\n  User me\n", work)
+	addVPNs(t, m)
+	typed(m, "s", "web", "enter", "a", "e")
+	focus(m, "ForwardAgent")
+	if !m.form.fields[m.form.cursor].locked {
+		t.Fatal("differing ForwardAgent field must be locked")
+	}
+	focus(m, "User")
+	m.Update(tea.PasteMsg{Content: "pasted"})
+	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" {
+		t.Fatalf("paste into locked User field must be ignored, got %+v", m.form.fields[m.form.cursor])
+	}
+
+	// Invalid tag reports an error during replan.
+	focus(m, "Tags")
+	typed(m, ":bad")
+	settle(m, m.replan())
+	if m.form.err == "" {
+		t.Fatal("expected invalid tag error in manyForm")
+	}
+	typed(m, "esc", "esc", "esc")
+
+	// Hidden selected hosts and skipped hosts are noted when editing Tags/VPN alongside SSH fields.
+	typed(m, "s", "web1", "enter", " ", "s", "ctrl+u", "pair1", "enter", " ", "e")
+	focus(m, "Jump host")
+	typed(m, "gate.example.com")
+	focus(m, "Tags")
+	typed(m, "SVC:web")
+	settle(m, m.replan())
+	typed(m, "enter")
+	if cs := screen(m); !strings.Contains(cs, "These stay as they are:") {
+		t.Fatalf("expected skipped hosts note in confirm dialog:\n%s", cs)
+	}
+	typed(m, "esc", "esc", "esc", "esc")
+
+	typed(m, "a", "s", "web1", "enter", "e")
+	focus(m, "Tags")
+	typed(m, "SVC:web")
+	settle(m, m.replan())
+	typed(m, "enter")
+	if cs := screen(m); !strings.Contains(cs, "hidden by search or filter") {
+		t.Fatalf("expected hidden hosts note when editing Tags:\n%s", cs)
+	}
+	typed(m, "esc", "esc", "esc", "esc")
+
+	// Save errors from tags and VPN stores surface in status.
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	tagStore, err := tags.Open(filepath.Join(blocker, "tags.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vpnStore, err := vpn.Open(filepath.Join(blocker, "vpns.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.tags = tagStore
+	m.vpns.path = ""
+	m.vpns.store = vpnStore
+	m.lists.combined.VPNs = []hostlist.VPN{{Name: "corp"}}
+	typed(m, "s", "web", "enter", "a", "e")
+	focus(m, "Tags")
+	typed(m, "SVC:web")
+	focus(m, "VPN")
+	typed(m, "right", "right") // unchanged -> not set -> corp
+	settle(m, m.replan())
+	typed(m, "enter", "down", "enter")
+	if !strings.Contains(m.status, "The VPNs could not be saved") {
+		t.Fatalf("expected VPN save error in status, got %q", m.status)
 	}
 }
 

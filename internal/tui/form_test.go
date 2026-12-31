@@ -18,9 +18,12 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // realConfig starts the interface with a config that it can change.
@@ -1109,5 +1112,64 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	}
 	if got := m.vpns.store.HostVPN([]string{"web09", "web09.example.com"}); got != "corp" {
 		t.Fatalf("expected web09 VPN corp, got %q", got)
+	}
+}
+
+func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	addVPNs(t, m)
+
+	focusField := func(label string) {
+		t.Helper()
+		for i, f := range m.form.fields {
+			if f.label == label {
+				m.form.cursor = i
+				return
+			}
+		}
+		t.Fatalf("field %q not found in form", label)
+	}
+
+	// A stored VPN name missing from vpns.yaml is preserved and preselected.
+	db01Names := []string{"db01", "db01.example.com"}
+	if err := m.vpns.store.SetHostVPN(db01Names, "legacy-vpn"); err != nil {
+		t.Fatal(err)
+	}
+	m.selectHost("db01")
+	typed(m, "e")
+	focusField("VPN")
+	vpnIn := m.form.fields[m.form.cursor]
+	if vpnIn.chosen == 0 || vpnIn.choices[vpnIn.chosen] != "legacy-vpn" {
+		t.Fatalf("expected legacy-vpn selected, got chosen=%d choices=%v", vpnIn.chosen, vpnIn.choices)
+	}
+	typed(m, "esc")
+
+	// Save errors from tags and VPN stores surface in status.
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	tagStore, err := tags.Open(filepath.Join(blocker, "tags.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vpnStore, err := vpn.Open(filepath.Join(blocker, "vpns.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.tags = tagStore
+	m.vpns.path = ""
+	m.vpns.store = vpnStore
+	m.lists.combined.VPNs = []hostlist.VPN{{Name: "corp"}}
+	m.selectHost("db01")
+	typed(m, "e")
+	focusField("Tags")
+	typed(m, "SVC:db")
+	focusField("VPN")
+	typed(m, "right") // none -> corp
+	settle(m, m.replan())
+	typed(m, "enter")
+	if !strings.Contains(m.status, "The VPNs could not be saved") {
+		t.Fatalf("expected VPN save error in status, got %q", m.status)
 	}
 }
