@@ -37,7 +37,7 @@ type snippetRow struct {
 
 func (r snippetRow) source() string {
 	if r.list == "" {
-		return i18n.T("own")
+		return i18n.T("local")
 	}
 	return i18n.Tf("list %s", r.list)
 }

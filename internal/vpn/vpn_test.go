@@ -36,7 +36,7 @@ func TestCheckerFastFirstAndFallbacks(t *testing.T) {
 		},
 	}
 	res := c.Check(t.Context(), v)
-	if res.State != Up || !strings.Contains(res.Via, "192.0.2.0/24") || dnsCalled || dialCalled {
+	if res.State != Up || res.Kind != CheckSubnet || !strings.Contains(res.Via, "192.0.2.0/24") || dnsCalled || dialCalled {
 		t.Fatalf("expected subnet short-circuit, got %+v dns=%v dial=%v", res, dnsCalled, dialCalled)
 	}
 
@@ -44,7 +44,7 @@ func TestCheckerFastFirstAndFallbacks(t *testing.T) {
 	c.Addrs = func() ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("2001:db8::7")}, nil
 	}
-	if res := c.Check(t.Context(), v); res.State != Up || !strings.Contains(res.Via, "2001:db8::/32") {
+	if res := c.Check(t.Context(), v); res.State != Up || res.Kind != CheckSubnet || !strings.Contains(res.Via, "2001:db8::/32") {
 		t.Fatalf("expected IPv6 subnet hit, got %+v", res)
 	}
 
@@ -52,7 +52,7 @@ func TestCheckerFastFirstAndFallbacks(t *testing.T) {
 	c.Addrs = func() ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
 	}
-	if res := c.Check(t.Context(), v); res.State != Up || !dnsCalled || dialCalled || !strings.Contains(res.Via, "intranet.example.com") {
+	if res := c.Check(t.Context(), v); res.State != Up || res.Kind != CheckDNS || !dnsCalled || dialCalled || !strings.Contains(res.Via, "intranet.example.com") {
 		t.Fatalf("expected DNS fallback, got %+v dns=%v dial=%v", res, dnsCalled, dialCalled)
 	}
 
@@ -73,13 +73,13 @@ func TestCheckerFastFirstAndFallbacks(t *testing.T) {
 		Lookup: func(context.Context, string) ([]string, error) { return nil, net.UnknownNetworkError("nope") },
 	}
 	probeVPN := hostlist.VPN{Name: "p", Subnets: []string{"192.0.2.0/24"}, DNS: "x.example.com", Probe: ln.Addr().String()}
-	if res := c2.Check(t.Context(), probeVPN); res.State != Up || !strings.Contains(res.Via, ln.Addr().String()) {
+	if res := c2.Check(t.Context(), probeVPN); res.State != Up || res.Kind != CheckProbe || !strings.Contains(res.Via, ln.Addr().String()) {
 		t.Fatalf("expected probe hit, got %+v", res)
 	}
 
 	// Down when nothing matches.
 	probeVPN.Probe = ""
-	if res := c2.Check(t.Context(), probeVPN); res.State != Down {
+	if res := c2.Check(t.Context(), probeVPN); res.State != Down || res.Kind != CheckNone {
 		t.Fatalf("expected Down, got %+v", res)
 	}
 }

@@ -46,7 +46,7 @@ type (
 
 func (r vpnRow) source() string {
 	if r.list == "" {
-		return i18n.T("own")
+		return i18n.T("local")
 	}
 	return i18n.Tf("list %s", r.list)
 }
@@ -387,15 +387,26 @@ func (m *model) describeVPN(r vpnRow, title func(symbol, s string), field func(n
 	status, look := m.vpnStatus(r.Name)
 	mark := m.vpnMark(r.Name)
 	add(look.Render(mark + status))
-	if res, ok := m.vpnResultOf(r.Name); ok && res.State == vpn.Up && res.Via != "" {
-		add(draw.Dim.Render(sshconfig.Clean(res.Via)))
-	} else if ok && res.State == vpn.Down {
+	res, hasRes := m.vpnResultOf(r.Name)
+	if hasRes && res.State == vpn.Up && res.Via != "" {
+		add(draw.Good.Render(i18n.Tf("Matched: %s", sshconfig.Clean(res.Via))))
+	} else if hasRes && res.State == vpn.Down {
 		add(draw.Dim.Render(i18n.T("no check succeeded")))
 	}
+	checkField := func(name, value string, kind vpn.CheckKind) {
+		if value == "" {
+			return
+		}
+		if hasRes && res.State == vpn.Up && res.Kind == kind {
+			field(name, draw.StateMark(true)+value, draw.Good)
+			return
+		}
+		field(name, value, draw.Base)
+	}
 	title(draw.IconVPN, i18n.T("Checks"))
-	field(i18n.T("Subnets"), strings.Join(r.Subnets, ", "), draw.Base)
-	field("DNS", r.DNS, draw.Base)
-	field(i18n.T("Probe"), r.Probe, draw.Base)
+	checkField(i18n.T("Subnets"), strings.Join(r.Subnets, ", "), vpn.CheckSubnet)
+	checkField("DNS", r.DNS, vpn.CheckDNS)
+	checkField(i18n.T("Probe"), r.Probe, vpn.CheckProbe)
 	title(draw.IconFile, i18n.T("Source"))
 	if r.list == "" {
 		add(draw.Dim.Render(sshconfig.Clean(m.vpns.path)))
