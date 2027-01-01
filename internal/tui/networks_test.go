@@ -459,7 +459,9 @@ func TestOwnNetworksCRUDAndView(t *testing.T) {
 	if !strings.Contains(m.status, "1 of 1 networks connected") || m.networkUpCount() != 1 {
 		t.Fatalf("unexpected loud up status=%q upCount=%d", m.status, m.networkUpCount())
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Result        subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "networks.yaml") || !strings.Contains(s, "db01") {
+	// The path can wrap anywhere, depending on the folder for tests.
+	info := strings.ReplaceAll(ansi.Strip(strings.Join(m.infoLines(40), "")), " ", "")
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Result        subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(info, "networks.yaml") || !strings.Contains(s, "db01") {
 		t.Fatalf("expected up details with the result, highlighted check, local source, and affected host:\n%s", s)
 	}
 
