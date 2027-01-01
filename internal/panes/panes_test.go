@@ -113,6 +113,11 @@ func TestLayouts(t *testing.T) {
 			t.Errorf("%q: %s", layout, got)
 		}
 	}
+	j := job("a", "b", "c", "d", "e")
+	j.Width, j.Height = 10, 4 // too small for any
+	if got := fmt.Sprint(j.rowsOf()); got != "[[a b c] [d e]]" {
+		t.Errorf("without room: %s", got)
+	}
 }
 
 // The tab of Windows Terminal has the hosts in rows, also if the last row is shorter.

@@ -82,6 +82,17 @@ func TestTmuxWithoutRoom(t *testing.T) {
 	}
 }
 
+func TestTmuxLayouts(t *testing.T) {
+	for layout, want := range map[string]string{"": "tiled", Columns: "even-horizontal", Rows: "even-vertical"} {
+		path, calls := standIn(t, "tmux", "case \"$1\" in\nnew-window) echo '$1 @2 %3' ;;\nsplit-window) echo '%4' ;;\nesac\n")
+		j := job("web01", "web02")
+		j.Layout = layout
+		if _, _, err := (Place{Kind: Tmux, Inside: true, path: path}).Open(t.Context(), j); err != nil || !strings.Contains(calls(), "select-layout -t @2 "+want+"\n") || !strings.HasSuffix(calls(), "select-window -t @2\n") {
+			t.Errorf("%q: %v, calls:\n%s", layout, err, calls())
+		}
+	}
+}
+
 func TestOpenWindowsTerminal(t *testing.T) {
 	path, calls := standIn(t, "wt.exe", "")
 	if _, _, err := (Place{Kind: WindowsTerminal, Inside: true, path: path}).Open(t.Context(), job("web01")); err != nil || !strings.HasPrefix(calls(), "-w 0 new-tab --title web01") {
