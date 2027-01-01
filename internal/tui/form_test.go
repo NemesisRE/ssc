@@ -652,7 +652,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "view: Shared lists", "Move", "next view", "1-6, 0"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           VPNs", "0           Messages", "g           Shared lists", "Move", "next view"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -739,10 +739,10 @@ func TestKeysMenuRunsTheMarkedKey(t *testing.T) {
 		}
 		return ""
 	}
-	for n := 0; n < 40 && !strings.Contains(line("Move around"), "│ ▌  "); n++ {
+	for n := 0; n < 40 && !strings.Contains(line("    Views "), "│ ▌  "); n++ {
 		typed(m, "down")
 	}
-	if typed(m, "right"); !strings.Contains(line("view: Sockets"), "▌  S ") {
+	if typed(m, "right"); !strings.Contains(line("look for a new version"), "▌  U ") {
 		t.Errorf("wrong mark next to a title:\n%s", screen(m))
 	}
 	before := screen(m)
@@ -757,7 +757,7 @@ func TestSearchKeys(t *testing.T) {
 	typed(m, "?")
 	before := m.menuBox(m.menu)
 	for _, c := range []struct{ query, want string }{
-		{"K", "K"}, {"ssh login", "K"}, {"undo last", "Ctrl+Z"}, {"TUNNELS", "3"}, {"z", "Z"}, {"?", ""}, {"nonsense", ""},
+		{"K", "K"}, {"1", "1"}, {"ssh login", "K"}, {"undo last", "Ctrl+Z"}, {"TUNNELS", "3"}, {"z", "Z"}, {"?", ""}, {"nonsense", ""},
 	} {
 		typed(m, "/", c.query)
 		got := ""
@@ -804,7 +804,8 @@ func TestKeysMenuLogo(t *testing.T) {
 		{80, 24},
 		{120, 30},
 		{120, 34},
-		{120, 40},
+		{120, 42},
+		{120, 46},
 		{120, 50},
 		{200, 70},
 	}
@@ -821,6 +822,9 @@ func TestKeysMenuLogo(t *testing.T) {
 			s := screen(m)
 			hasBig := strings.Contains(s, bigMarker)
 			hasSmall := strings.Contains(s, smallMarker)
+			if (m.menu.title == "") != (hasBig || hasSmall) {
+				t.Errorf("%s %dx%d: a title belongs there only without the logo:\n%s", lang, sz.w, sz.h, s)
+			}
 			if (hasBig || hasSmall) && b.note > 0 {
 				t.Errorf("%s %dx%d: logo causes scrolling (note=%d):\n%s", lang, sz.w, sz.h, b.note, s)
 			}
@@ -864,8 +868,8 @@ func TestKeysMenuLogo(t *testing.T) {
 		wantNote  int
 	}{
 		{120, 50, true, false, 0},
-		{120, 40, false, true, 0},
-		{120, 34, false, false, 0},
+		{120, 46, false, true, 0},
+		{120, 42, false, false, 0},
 		{80, 24, false, false, 1},
 		{120, 50, true, false, 0},
 	}
