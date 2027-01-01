@@ -484,9 +484,11 @@ func (m *model) askDeleteHosts(rows []int, hidden int) tea.Cmd {
 	n := len(hosts) - len(skipped)
 	return m.confirmMany(i18n.Count(n, "Really delete %d host?", "Really delete %d hosts?", n), i18n.T("Delete"), p, skipped, hidden, err, func() string {
 		var gone []tags.Entry
-		for _, h := range hosts {
-			left := slices.ContainsFunc(skipped, func(s edit.Skipped) bool { return s.Name == h.Name })
-			if !left && m.tags != nil && len(m.tags.Get(h.Names())) > 0 {
+		deleted := slices.DeleteFunc(slices.Clone(hosts), func(h sshconfig.Host) bool {
+			return slices.ContainsFunc(skipped, func(s edit.Skipped) bool { return s.Name == h.Name })
+		})
+		for _, h := range deleted {
+			if m.tags != nil && len(m.tags.Get(h.Names())) > 0 {
 				gone = append(gone, tags.Entry{Names: h.Names()})
 			}
 		}
@@ -494,6 +496,9 @@ func (m *model) askDeleteHosts(rows []int, hidden int) tea.Cmd {
 			if err := m.tags.SetAll(gone); err != nil {
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
+		}
+		if text := m.dropVPNsAndFavorites(deleted); text != "" {
+			return text
 		}
 		return i18n.Count(n, "%d host deleted", "%d hosts deleted", n)
 	})

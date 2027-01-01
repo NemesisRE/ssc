@@ -60,6 +60,8 @@ Host web01
   ProxyJump gate
 Host direct
   HostName 192.0.2.20
+Host named named.example.com
+  HostName 192.0.2.30
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +88,11 @@ Host direct
 	}
 	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "-G", "web01"}, cat, down); got != "" {
 		t.Fatalf("expected no warning for special flag -G, got %q", got)
+	}
+	// ssc saves the last name of a host, but it may be called by another one.
+	long := vpn.Catalog{VPNs: cat.VPNs, HostVPNs: map[string]string{"named.example.com": "corp"}}
+	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "named"}, long, down); !strings.Contains(got, "corp") {
+		t.Fatalf("expected a warning for the short name, got %q", got)
 	}
 	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, vpn.Catalog{}, down); got != "" {
 		t.Fatalf("expected no warning for empty catalog, got %q", got)

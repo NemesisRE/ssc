@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,11 +28,33 @@ type (
 		checker     vpn.Checker
 		results     map[string]vpnResult // lower-case VPN name -> last check result
 		checking    bool
-		fingerprint string // digest of active local interfaces/IPs
+		fingerprint string      // digest of active local interfaces/IPs
+		recheck     []time.Time // when to look again after the network has changed
+		known       vpnKnown
 	}
 	vpnResult struct {
 		vpn.Result
 		at time.Time
+	}
+	// vpnKnown keeps what is asked for every row. It holds for as long as key is the same.
+	vpnKnown struct {
+		key     vpnKey
+		catalog vpn.Catalog
+		hops    map[string]vpnHop
+	}
+	vpnKey struct {
+		store  *vpn.Store
+		saves  int
+		survey *sshconfig.Survey
+		vpns   *hostlist.VPN
+		jumps  *hostlist.JumpHost
+		hosts  *hostlist.Host
+		counts [3]int
+	}
+	vpnHop struct {
+		names     []string
+		proxyJump string
+		ok        bool
 	}
 	vpnRow struct {
 		hostlist.VPN
@@ -68,8 +91,30 @@ func (m *model) hasVPNStore() bool {
 	return m.vpns.store != nil
 }
 
-func (m *model) vpnCatalog() vpn.Catalog {
-	return vpn.BuildCatalog(m.lists.combined, m.vpns.store)
+func (m *model) vpnCatalog() vpn.Catalog { return m.knownVPNs().catalog }
+
+func (m *model) knownVPNs() *vpnKnown {
+	c := m.lists.combined
+	key := vpnKey{
+		store: m.vpns.store, survey: m.survey,
+		vpns: first(c.VPNs), jumps: first(c.JumpHosts), hosts: first(c.Hosts),
+		counts: [3]int{len(c.VPNs), len(c.JumpHosts), len(c.Hosts)},
+	}
+	if key.store != nil {
+		key.saves = key.store.Saves()
+	}
+	if k := &m.vpns.known; k.hops == nil || k.key != key {
+		*k = vpnKnown{key: key, catalog: vpn.BuildCatalog(c, m.vpns.store), hops: map[string]vpnHop{}}
+	}
+	return &m.vpns.known
+}
+
+// first tells lists apart that were combined at different times.
+func first[T any](list []T) *T {
+	if len(list) == 0 {
+		return nil
+	}
+	return &list[0]
 }
 
 func (m *model) vpnRows() []vpnRow {
@@ -154,45 +199,66 @@ func (m *model) vpnHop(name string) (names []string, proxyJump string, ok bool) 
 	if m.survey == nil {
 		return nil, "", false
 	}
-	if b, found := m.bastion(name); found {
-		out := b.Names()
-		if b.Settings.HostName != "" && !containsFold(out, b.Settings.HostName) {
-			out = append(out, b.Settings.HostName)
-		}
-		return out, b.Settings.ProxyJump, true
+	hops, key := m.knownVPNs().hops, strings.ToLower(name)
+	hop, known := hops[key]
+	if !known {
+		hop = m.findHop(name)
+		hops[key] = hop
 	}
+	return hop.names, hop.proxyJump, hop.ok
+}
+
+func (m *model) findHop(name string) (hop vpnHop) {
+	add := func(names []string, s sshconfig.Settings) {
+		for _, n := range append(names, s.HostName) {
+			if n != "" && !containsFold(hop.names, n) {
+				hop.names = append(hop.names, n)
+			}
+		}
+		if !hop.ok {
+			hop.proxyJump, hop.ok = s.ProxyJump, true
+		}
+	}
+	if b, found := m.bastion(name); found {
+		add(b.Names(), b.Settings)
+	}
+	// As a host, it may have a VPN under a name that no ProxyJump uses.
 	for i, h := range m.survey.Hosts {
 		if containsFold(h.Names(), name) {
-			s := m.survey.Settings[i]
-			out := h.Names()
-			if s.HostName != "" && !containsFold(out, s.HostName) {
-				out = append(out, s.HostName)
-			}
-			return out, s.ProxyJump, true
+			add(h.Names(), m.survey.Settings[i])
+			break
 		}
 	}
-	return nil, "", false
+	return hop
 }
 
 func (m *model) vpnOfHost(i int) (vpn.Requirement, bool) {
-	h, s := m.survey.Hosts[i], m.survey.Settings[i]
-	names := h.Names()
-	if s.HostName != "" && !containsFold(names, s.HostName) {
-		names = append(names, s.HostName)
-	}
-	return m.vpnOfTarget(names, s)
+	return m.vpnOfTarget(m.survey.Hosts[i].Names(), m.survey.Settings[i])
 }
 
-func (m *model) vpnOfTarget(names []string, s sshconfig.Settings) (vpn.Requirement, bool) {
+// vpnNames are all VPNs that a host needs, also those of its jump hosts.
+func (m *model) vpnNames(i int) []string {
+	var out []string
+	for _, req := range m.requiredVPNs(m.survey.Hosts[i].Names(), m.survey.Settings[i]) {
+		out = append(out, req.Name)
+	}
+	return out
+}
+
+func (m *model) requiredVPNs(names []string, s sshconfig.Settings) []vpn.Requirement {
 	cat := m.vpnCatalog()
 	if len(cat.HostVPNs) == 0 {
-		return vpn.Requirement{}, false
+		return nil
 	}
 	list := slices.Clone(names)
 	if s.HostName != "" && !containsFold(list, s.HostName) {
 		list = append(list, s.HostName)
 	}
-	reqs := cat.Require(list, s.ProxyJump, m.vpnHop)
+	return cat.Require(list, s.ProxyJump, m.vpnHop)
+}
+
+func (m *model) vpnOfTarget(names []string, s sshconfig.Settings) (vpn.Requirement, bool) {
+	reqs := m.requiredVPNs(names, s)
 	if len(reqs) == 0 {
 		return vpn.Requirement{}, false
 	}
@@ -222,7 +288,7 @@ func (m *model) vpnAffected(vpnName string) []string {
 	}
 	var out []string
 	for i, h := range m.survey.Hosts {
-		if req, ok := m.vpnOfHost(i); ok && strings.EqualFold(req.Name, vpnName) {
+		if containsFold(m.vpnNames(i), vpnName) {
 			out = append(out, h.Name)
 		}
 	}
@@ -235,8 +301,10 @@ func (m *model) hostVPNs() []string {
 	}
 	var out []string
 	for i := range m.survey.Hosts {
-		if req, ok := m.vpnOfHost(i); ok && !containsFold(out, req.Name) {
-			out = append(out, req.Name)
+		for _, name := range m.vpnNames(i) {
+			if !containsFold(out, name) {
+				out = append(out, name)
+			}
 		}
 	}
 	slices.SortFunc(out, natural.Compare)
@@ -254,12 +322,41 @@ func (m *model) checkVPNs(loud bool) tea.Cmd {
 	m.vpns.checking = true
 	checker := m.vpns.checker
 	return func() tea.Msg {
-		results := make(map[string]vpn.Result, len(rows))
-		for _, r := range rows {
-			results[strings.ToLower(r.Name)] = checker.Check(m.ctx, r.VPN)
+		net := vpn.Fingerprint() // before the checks: what changes meanwhile counts as new
+		found := make([]vpn.Result, len(rows))
+		var all sync.WaitGroup
+		for i, r := range rows {
+			all.Go(func() { found[i] = checker.Check(m.ctx, r.VPN) })
 		}
-		return vpnsCheckedMsg{results: results, fingerprint: vpn.Fingerprint(), loud: loud}
+		all.Wait()
+		results := make(map[string]vpn.Result, len(rows))
+		for i, r := range rows {
+			results[strings.ToLower(r.Name)] = found[i]
+		}
+		return vpnsCheckedMsg{results: results, fingerprint: net, loud: loud}
 	}
+}
+
+// followNetwork checks the VPNs again when the network has changed. Name resolution and
+// routes often follow some seconds after the address, which nothing else would notice.
+func (m *model) followNetwork(net string) tea.Cmd {
+	if net == "" || m.vpns.checking {
+		return nil
+	}
+	now, v := m.now(), &m.vpns
+	if net != v.fingerprint {
+		v.fingerprint = net
+		v.recheck = []time.Time{now.Add(4 * time.Second), now.Add(12 * time.Second), now.Add(30 * time.Second)}
+		return m.checkVPNs(false)
+	}
+	if len(v.recheck) == 0 || now.Before(v.recheck[0]) {
+		return nil
+	}
+	v.recheck = v.recheck[1:]
+	if m.vpnUpCount() == len(m.vpnRows()) {
+		return nil
+	}
+	return m.checkVPNs(false)
 }
 
 func (m *model) gotVPNs(msg vpnsCheckedMsg) tea.Cmd {
@@ -293,7 +390,7 @@ func (m *model) gotVPNs(msg vpnsCheckedMsg) tea.Cmd {
 	// Clear stale tried/results so autoReach immediately re-checks hosts whose VPN came up.
 	m.reach.prepare()
 	for i := range m.survey.Hosts {
-		if req, ok := m.vpnOfHost(i); ok && slices.Contains(cameUp, strings.ToLower(req.Name)) {
+		if slices.ContainsFunc(m.vpnNames(i), func(n string) bool { return slices.Contains(cameUp, strings.ToLower(n)) }) {
 			key := m.hostTargets(i)[0].target()
 			delete(m.reach.tried, key)
 			delete(m.reach.results, key)
@@ -620,7 +717,7 @@ func (m *model) vpnMenu() {
 			return
 		}
 		b := m.survey.Bastions[i]
-		names := b.Names()
+		names := savedNames(b)
 		title = i18n.Tf("VPN for %s", b.Name)
 		entries = []vpn.HostEntry{{Names: names}}
 		current = m.vpns.store.HostVPN(names)

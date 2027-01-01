@@ -11,9 +11,11 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
+	"github.com/NemesisRE/ssc/internal/favorites"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 func (m *model) editor() edit.Editor {
@@ -146,13 +148,55 @@ func (m *model) askDeleteHost(h sshconfig.Host) tea.Cmd {
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
 		}
-		if m.vpns.store != nil && m.vpns.store.HostVPN(h.Names()) != "" {
-			if err := m.vpns.store.SetHostVPN(h.Names(), ""); err != nil {
-				return i18n.Tf("The VPNs could not be saved: %v", err)
-			}
+		if text := m.dropVPNsAndFavorites([]sshconfig.Host{h}); text != "" {
+			return text
 		}
 		return i18n.Tf("%s deleted", h.Name)
 	})
+}
+
+// dropVPNsAndFavorites forgets hosts that are gone. A new one with the same name would
+// otherwise get their VPN and star. It returns what went wrong.
+func (m *model) dropVPNsAndFavorites(hosts []sshconfig.Host) string {
+	var vpns []vpn.HostEntry
+	var names [][]string
+	for _, h := range hosts {
+		names = append(names, h.Names())
+		if m.vpns.store != nil && m.vpns.store.HostVPN(h.Names()) != "" {
+			vpns = append(vpns, vpn.HostEntry{Names: h.Names()})
+		}
+	}
+	if len(vpns) > 0 {
+		if err := m.vpns.store.SetAllHostVPNs(vpns); err != nil {
+			return i18n.Tf("The VPNs could not be saved: %v", err)
+		}
+	}
+	for _, kind := range []favorites.Kind{favorites.Host, favorites.Tunnel} {
+		if m.favs == nil || !slices.ContainsFunc(names, func(n []string) bool { return m.favs.Has(kind, n) }) {
+			continue
+		}
+		if err := m.favs.SetAll(kind, names, false); err != nil {
+			return i18n.Tf("The favorites could not be saved: %v", err)
+		}
+	}
+	return ""
+}
+
+// dropTunnel does the same after a forward was deleted. The host may still be there, with
+// other forwards or without any.
+func (m *model) dropTunnel(h sshconfig.Host) string {
+	same := func(o sshconfig.Host) bool { return o.Name == h.Name }
+	switch {
+	case !slices.ContainsFunc(m.survey.Hosts, same):
+		return m.dropVPNsAndFavorites([]sshconfig.Host{h})
+	case slices.ContainsFunc(m.tunnels(), func(i int) bool { return same(m.survey.Hosts[i]) }):
+		return ""
+	case m.favs != nil && m.favs.Has(favorites.Tunnel, h.Names()):
+		if err := m.favs.Set(favorites.Tunnel, h.Names(), false); err != nil {
+			return i18n.Tf("The favorites could not be saved: %v", err)
+		}
+	}
+	return ""
 }
 
 // hostForm creates or changes a host or a jump host.
@@ -546,7 +590,12 @@ func (m *model) changeTunnel(h sshconfig.Host, remove bool) tea.Cmd {
 		}
 		p, err := e.EditTunnel(m.ctx, h, blocks[i], list[i], nil)
 		return m.confirm(i18n.Tf("Really delete %s?", list[i].Listen+" "+list[i].Target), i18n.T("Delete"), p, err,
-			func() string { return i18n.Tf("%s deleted", list[i].Listen) })
+			func() string {
+				if text := m.dropTunnel(h); text != "" {
+					return text
+				}
+				return i18n.Tf("%s deleted", list[i].Listen)
+			})
 	}
 	switch len(list) {
 	case 0:

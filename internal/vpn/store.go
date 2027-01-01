@@ -22,6 +22,7 @@ const title = "# Your own VPNs and host assignments for ssc.\nversion: 1\n"
 // The file uses the shared-list format so entries can be copied to a shared list.
 type Store struct {
 	path  string
+	saves int // counts changes, see Saves
 	list  hostlist.List
 	hosts map[string]string // lower-case host name -> VPN name
 }
@@ -84,6 +85,15 @@ func read(path string) ([]byte, hostlist.List, error) {
 	return data, l, nil
 }
 
+// Saves tells whether the store has changed since an earlier look.
+func (s *Store) Saves() int { return s.saves }
+
+func (s *Store) use(list hostlist.List) {
+	next := makeStore(s.path, list)
+	next.saves = s.saves + 1
+	*s = *next
+}
+
 // VPNs returns the user's own VPN definitions in the order of the file.
 func (s *Store) VPNs() []hostlist.VPN { return slices.Clone(s.list.VPNs) }
 
@@ -129,7 +139,7 @@ func (s *Store) ChangeVPN(c hostlist.VPNChange) error {
 	if err != nil {
 		return err
 	}
-	*s = *makeStore(s.path, now)
+	s.use(now)
 	return nil
 }
 
@@ -197,7 +207,7 @@ func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
 	if err != nil {
 		return err
 	}
-	*s = *makeStore(s.path, now)
+	s.use(now)
 	return nil
 }
 

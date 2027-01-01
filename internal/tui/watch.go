@@ -126,10 +126,7 @@ func (m *model) lookedAt(msg lookedMsg) tea.Cmd {
 	default:
 		m.watch.errors = 0
 	}
-	if msg.net != "" && msg.net != m.vpns.fingerprint && !m.vpns.checking {
-		m.vpns.fingerprint = msg.net
-		cmds = append(cmds, m.checkVPNs(false))
-	}
+	cmds = append(cmds, m.followNetwork(msg.net))
 	own := msg.own != "" && msg.own != m.watch.own
 	if !own && msg.survey == nil {
 		return tea.Batch(cmds...)

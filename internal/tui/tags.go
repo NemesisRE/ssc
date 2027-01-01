@@ -399,12 +399,7 @@ func (m *model) fields() []field {
 		{"source", i18n.T("Source"), m.sources},
 	}
 	if len(m.hostVPNs()) > 0 {
-		out = append(out, field{"vpn", i18n.T("VPN"), func(i int) []string {
-			if req, ok := m.vpnOfHost(i); ok {
-				return []string{req.Name}
-			}
-			return nil
-		}})
+		out = append(out, field{"vpn", i18n.T("VPN"), m.vpnNames})
 	}
 	return append(out, tagFields(m.allTags(), m.tagsOf)...)
 }

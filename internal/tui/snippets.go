@@ -277,6 +277,16 @@ func (m *model) saveSnippet(c hostlist.SnippetChange) (changes []edit.FileChange
 		m.say(oneLine(err.Error()), true)
 		return nil, false
 	}
+	if c.Old != nil && m.favs != nil && m.favs.HasSnippet("", c.Old.Name) && (c.New == nil || c.New.Name != c.Old.Name) {
+		changes = append(changes, watching(m.favFile, func() {
+			_ = m.writing.do(func() error { // at worst, the star of a name that is gone remains
+				if err := m.favs.SetSnippet("", c.Old.Name, false); err != nil || c.New == nil {
+					return err
+				}
+				return m.favs.SetSnippet("", c.New.Name, true)
+			})
+		})...)
+	}
 	m.clamp()
 	return changes, true
 }
