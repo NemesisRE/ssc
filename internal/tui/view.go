@@ -1173,6 +1173,9 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
+		if len(m.saved.runs) > 0 {
+			m.hostResults(h, title, field, func(l string) { lines = append(lines, l) })
+		}
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
 		name = sshconfig.Clean(b.Name)
@@ -1426,6 +1429,8 @@ func (m *model) buttons() strip {
 		add(enter, i18n.T("Show the output"))
 		if m.runs.going() {
 			add(char('D'), i18n.T("Stop"))
+		} else if m.runs.file != "" {
+			add(char('D'), i18n.T("Delete"))
 		}
 		return s
 	case tabCleanup, tabArchive:

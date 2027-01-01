@@ -302,7 +302,6 @@ func (m *model) quit() tea.Cmd {
 			cancelItem(),
 			{label: i18n.T("Stop it"), run: func() tea.Cmd {
 				m.endRun()
-				m.runs.ended = true
 				return m.quit()
 			}},
 		}})

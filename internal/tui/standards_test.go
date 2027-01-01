@@ -61,7 +61,7 @@ var meanings = map[string][]string{
 	"x": {"archive"},
 	"R": {"view: Archive"},
 	"Z": {"view: Clean up"},
-	"Y": {"view: Results"},
+	"Y": {"view: Results", "earlier results"},
 	"z": {"files: browse and copy", "upload", "download"}, // all about copying files
 	"Q": {"other host"},
 	"#": {"sudo on or off"}, // as the prompt of root
@@ -83,6 +83,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	addSnippets(t, m)
 	addNetworks(t, m)
 	someResults(m)
+	addResults(t, m)
 	someFiles(m)
 
 	seen := map[string]bool{}

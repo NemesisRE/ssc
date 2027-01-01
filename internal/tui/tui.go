@@ -32,6 +32,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/release"
+	"github.com/NemesisRE/ssc/internal/results"
 	"github.com/NemesisRE/ssc/internal/search"
 	"github.com/NemesisRE/ssc/internal/snippets"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -139,12 +140,17 @@ type model struct {
 	snippets     snippetState
 	networks     networkState
 	runs         runState
-	files        filesState
-	preview      bool // the files of a host have a preview beside them, instead of this computer
-	sliding      int  // steps that the columns of the files still have to move
-	backups      transfer.Backups
-	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
-	wizard       *listWizard    // the shared list that is being set up
+	saved        savedResults
+	coloured     struct { // the last output, see outputOf
+		text string
+		draw.Source
+	}
+	files   filesState
+	preview bool // the files of a host have a preview beside them, instead of this computer
+	sliding int  // steps that the columns of the files still have to move
+	backups transfer.Backups
+	why     func() tea.Cmd // goes on with a diagnosis after the login to a jump host
+	wizard  *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 
@@ -241,6 +247,11 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	}
 	if file, err := state.ConnectionsPath(); err == nil {
 		m.connections = file
+	}
+	if dir, err := results.DefaultDir(); err == nil {
+		m.saved.dir = dir
+		m.tidyResults()
+		m.readResults()
 	}
 	if file, err := state.ChecksPath(); err == nil {
 		m.reach.file = file
@@ -473,6 +484,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = ""
 		}
 	case tickMsg:
+		m.expireResults()
 		return m, tea.Batch(m.refresh(""), tick(), m.lookAgain())
 	case tea.PasteMsg:
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
@@ -759,11 +771,7 @@ func (m *model) command(name string) tea.Cmd {
 	case "R":
 		return m.show(tabArchive)
 	case "Y":
-		if m.runs.run == nil {
-			m.say(i18n.T("Nothing has run yet, J starts a snippet."), false)
-			return nil
-		}
-		return m.show(tabResults)
+		return m.askResults()
 	case "k":
 		m.walk(-1)
 	case "j":
@@ -913,8 +921,12 @@ func (m *model) command(name string) tea.Cmd {
 		case m.tab == tabNetworks:
 			return m.networkCommand(name)
 		case m.tab == tabResults:
-			if name == "D" {
+			switch {
+			case name != "D":
+			case m.runs.going():
 				m.stopRun()
+			default:
+				m.forgetGroup()
 			}
 		case m.tab == tabFiles:
 			if name == "e" {
@@ -1040,7 +1052,7 @@ func (m *model) enter() tea.Cmd {
 	case tabNetworks:
 		return m.networkCommand("enter")
 	case tabResults:
-		m.showOutput(m.runs.groups[i])
+		m.showOutput(m.runs.groups[i], m.runs.snippet.Name)
 	case tabFiles:
 		return m.openFolder()
 	case tabMessages:

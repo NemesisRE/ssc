@@ -57,6 +57,9 @@ type Config struct {
 	// SnippetSeconds is 0 if it is not set.
 	SnippetSeconds int `yaml:"snippet_timeout"`
 
+	// KeepResultsDays is nil if it is not set, and 0 to save no results.
+	KeepResultsDays *int `yaml:"keep_results"`
+
 	// SessionsIn is the program for several sessions side by side. Empty takes the one that
 	// fits best.
 	SessionsIn string `yaml:"sessions_in"`
@@ -67,7 +70,10 @@ type Config struct {
 	Lists []List `yaml:"lists"` // the first one wins
 }
 
-const maxSnippetSeconds = 24 * 60 * 60
+const (
+	maxSnippetSeconds = 24 * 60 * 60
+	maxResultsDays    = 365
+)
 
 // ChecksReachability reports whether ssc checks hosts by itself.
 func (c Config) ChecksReachability() bool {
@@ -84,6 +90,14 @@ func (c Config) UnusedAfter() int { return cmp.Or(c.UnusedAfterDays, 90) }
 // SnippetTimeout is how long a snippet may take on a host.
 func (c Config) SnippetTimeout() time.Duration {
 	return time.Duration(cmp.Or(c.SnippetSeconds, 60)) * time.Second
+}
+
+// KeepResults is how many days the results of snippets are saved, 0 for not at all.
+func (c Config) KeepResults() int {
+	if c.KeepResultsDays == nil {
+		return 7
+	}
+	return *c.KeepResultsDays
 }
 
 // List is where a list of hosts comes from, one of Git, SSH and File.
@@ -172,6 +186,10 @@ func Load(path string) (Config, error) {
 		err = errors.New(i18n.Tf("%s: %s must be a number of seconds, one day at most", path, "snippet_timeout"))
 		c.SnippetSeconds = 0
 	}
+	if days := c.KeepResults(); days < 0 || days > maxResultsDays {
+		err = errors.New(i18n.Tf("%s: %s must be a number of days, one year at most", path, "keep_results"))
+		c.KeepResultsDays = nil
+	}
 	names := map[string]bool{}
 	c.Lists = slices.DeleteFunc(c.Lists, func(t List) bool {
 		key, wrong := strings.ToLower(t.Name), t.Source("").Check()
@@ -206,6 +224,7 @@ var comments = map[string]string{
 	"check_updates":      "# Ask GitHub once a day whether there is a new version of ssc.\n",
 	"unused_after_days":  "# Suggest to clean up hosts after so many days without an answer or a connection.\n",
 	"snippet_timeout":    "# How many seconds a snippet may take on a host.\n",
+	"keep_results":       "# How many days the results of snippets are saved, 0 for not at all.\n",
 	"sessions_in":        "# Where several sessions open side by side: \"" + strings.Join(panes.IDs(), "\", \"") + "\". Empty decides by itself.\n",
 	"sessions_layout":    "# How they are arranged: \"" + strings.Join(panes.Layouts(), "\", \"") + "\".\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",

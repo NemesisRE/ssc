@@ -13,6 +13,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/network"
+	"github.com/NemesisRE/ssc/internal/results"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
@@ -60,12 +61,13 @@ func (m *model) look(again bool) tea.Cmd {
 		}
 		return nil
 	}
+	dir := m.saved.dir
 	msg, files, failed, checkNet := lookedMsg{from: m.survey, again: again}, m.ownFiles(), m.watch.failed, len(m.networkCatalog().Networks) > 0
 	return func() tea.Msg {
 		if m.writing.busy() {
 			return msg // what is there now may be taken back
 		}
-		msg.own = digest(files)
+		msg.own = digest(files) + results.Digest(dir)
 		if checkNet {
 			msg.net = network.Fingerprint()
 		}
@@ -169,6 +171,7 @@ func (m *model) readOwnFiles() tea.Cmd {
 	m.openSnippets()
 	m.openNetworks()
 	m.readConnections()
+	m.readResults()
 	m.readRecords()
 	switch m.tab {
 	case tabKeys:
@@ -209,6 +212,7 @@ func (m *model) readSettings() tea.Cmd {
 	}
 	lists := !reflect.DeepEqual(own.Lists, m.own.Lists)
 	m.use(own)
+	m.tidyResults()
 	if !lists || m.lists.dir == "" {
 		return nil
 	}

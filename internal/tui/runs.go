@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -17,12 +18,15 @@ import (
 )
 
 // Snippets run on several hosts at once, and never without a question that shows all of
-// it. The results stay in memory until the next run.
+// it. The results stay in the view until the next run, and in files, see results.go.
 
 type (
 	// runState is the last run of a snippet.
 	runState struct {
-		run     *fleet.Run // nil before the first one
+		run     *fleet.Run // nil for a saved one
+		at      time.Time  // when it has started, zero before the first one
+		file    string     // where it is saved
+		news    bool       // it has ended while the user was somewhere else
 		snippet snippetRow
 		results []fleet.Result // of all hosts, in their order
 		groups  []resultGroup
@@ -206,6 +210,7 @@ func (m *model) startRun(r snippetRow, targets []fleet.Target) tea.Cmd {
 // showRun shows the results of what has just started.
 func (m *model) showRun(r runState) tea.Cmd {
 	m.runs = r
+	m.runs.at = m.now()
 	m.runs.group()
 	m.query, m.searching = "", false
 	m.cursor[tabResults], m.offset[tabResults] = 0, 0
@@ -250,11 +255,7 @@ func (m *model) gotResults(msg fleetMsg) tea.Cmd {
 	if i, ok := m.selected(); ok && m.tab == tabResults && m.cursor[tabResults] > 0 {
 		keep = r.groups[i].hosts[0]
 	}
-	for _, n := range msg.results {
-		if i := slices.IndexFunc(r.results, func(o fleet.Result) bool { return o.Host == n.Host }); i >= 0 && (n.State.Ended() || !r.results[i].State.Ended()) {
-			r.results[i] = n
-		}
-	}
+	r.take(msg.results)
 	r.ended = msg.ended
 	r.group()
 	for pos, i := range m.visible(tabResults) {
@@ -272,15 +273,29 @@ func (m *model) gotResults(msg fleetMsg) tea.Cmd {
 			bad++
 		}
 	}
-	text := i18n.Tf("%s: %d ok, %d not", r.snippet.Name, len(r.results)-bad, bad)
+	text := r.snippet.Name + ": " + i18n.Tf("%d ok, %d not", len(r.results)-bad, bad)
 	if m.tab != tabResults {
+		r.news = true
 		text += ". " + i18n.T("Y shows the results.")
 	}
-	m.say(text, bad > 0)
+	wrong := m.saveRun()
+	if wrong != "" {
+		text += ". " + wrong
+	}
+	m.say(text, bad > 0 || wrong != "")
 	if r.copy != nil {
 		return m.copiedFiles(bad)
 	}
 	return nil
+}
+
+// take notes the news about hosts.
+func (r *runState) take(news []fleet.Result) {
+	for _, n := range news {
+		if i := slices.IndexFunc(r.results, func(o fleet.Result) bool { return o.Host == n.Host }); i >= 0 && (n.State.Ended() || !r.results[i].State.Ended()) {
+			r.results[i] = n
+		}
+	}
 }
 
 // group puts equal results together. What failed comes first, then what only few hosts
@@ -419,10 +434,8 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 		field(i18n.T("Snippet"), m.runs.snippet.Name, draw.Base)
 	}
 	field(i18n.T("Result"), g.label(), g.look())
-	took := ""
-	if len(g.hosts) == 1 && g.Took > 0 {
-		took = i18n.Tf("%.1f s", g.Took.Seconds())
-	}
+	started, took := m.resultTime(g)
+	field(i18n.T("Started"), started, draw.Base)
 	field(i18n.T("Time"), took, draw.Base)
 	if text := g.explain(); text != "" {
 		add(draw.Dim.Render(sshconfig.Clean(text)))
@@ -446,17 +459,16 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 		add(draw.Dim.Render(i18n.T("nothing")))
 		return
 	}
-	lines := strings.Split(g.Text, "\n")
-	room := m.rowsHeight()
-	for _, l := range lines[:min(len(lines), room)] {
-		for _, part := range draw.Wrap([]draw.Piece{{Text: l, Style: draw.Base}}, m.detailInner()) {
+	out := m.outputOf(g.Text)
+	for i := range min(out.Len(), m.rowsHeight()) {
+		for _, part := range draw.Wrap(out.Line(i), m.detailInner()) {
 			add(draw.Render(part, m.detailInner()))
 		}
 	}
 }
 
-// showOutput opens the whole output of a group.
-func (m *model) showOutput(g resultGroup) {
+// showOutput opens the whole output of a group. name is the snippet, empty for a copy.
+func (m *model) showOutput(g resultGroup, name string) {
 	title := g.hosts[0]
 	if n := len(g.hosts); n > 1 {
 		title = i18n.Count(n, "%d host", "%d hosts", n)
@@ -468,6 +480,10 @@ func (m *model) showOutput(g resultGroup) {
 			d.items = append(d.items, menuItem{heading: true, pieces: append(l, draw.Piece{})})
 		}
 	}
+	started, took := m.resultTime(g)
+	if what := slices.DeleteFunc([]string{sshconfig.Clean(name), started, took}, func(s string) bool { return s == "" }); len(what) > 0 {
+		add(strings.Join(what, " · "), draw.Heading)
+	}
 	if len(g.hosts) > 1 {
 		for _, l := range draw.WrapWords(sshconfig.Clean(strings.Join(g.hosts, ", ")), min(width, formWidth)) {
 			add(l, draw.Dim)
@@ -475,7 +491,7 @@ func (m *model) showOutput(g resultGroup) {
 	}
 	if text := g.explain(); text != "" {
 		for _, l := range draw.WrapWords(sshconfig.Clean(text), min(width, formWidth)) {
-			add(l, draw.Heading)
+			add(l, draw.Base)
 		}
 	}
 	if len(d.items) > 0 {
@@ -494,8 +510,11 @@ func (m *model) showOutput(g resultGroup) {
 	if g.Text == "" || g.State == fleet.Running {
 		add(i18n.T("no output"), draw.Dim)
 	} else {
-		for l := range strings.SplitSeq(g.Text, "\n") {
-			add(l, draw.Base)
+		out := m.outputOf(g.Text)
+		for i := range out.Len() {
+			for _, l := range draw.Wrap(out.Line(i), width) {
+				d.items = append(d.items, menuItem{heading: true, pieces: append(l, draw.Piece{})})
+			}
 		}
 	}
 	m.openMenu(d)
@@ -517,6 +536,10 @@ func (m *model) endRun() {
 	if m.runs.going() {
 		m.runs.run.Stop()
 		m.runs.run.Wait()
+		m.runs.take(m.runs.run.Final()) // the news may already be on the way to somebody else
+		m.runs.ended = true
+		m.runs.group()
+		_ = m.saveRun() // nobody would see why not
 	}
 }
 

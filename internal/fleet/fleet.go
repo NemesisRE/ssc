@@ -60,8 +60,9 @@ type Target struct {
 type Result struct {
 	Host   string
 	State  State
-	Code   int    // of the command, if it has failed
-	Reason string // why there is no code
+	Code   int       // of the command, if it has failed
+	Reason string    // why there is no code
+	At     time.Time // when it has started there
 	Took   time.Duration
 	Output
 }
@@ -86,6 +87,7 @@ type Run struct {
 	Progress <-chan Result
 	stop     context.CancelFunc
 	done     chan struct{}
+	ended    chan Result // the last news about each host, closed at the end
 }
 
 // Stop ends the command everywhere and starts it nowhere else. On a host, it can go on
@@ -94,6 +96,16 @@ func (r *Run) Stop() { r.stop() }
 
 // Wait returns when no ssh is left.
 func (r *Run) Wait() { <-r.done }
+
+// Final waits for the end and returns how it went on the hosts, whoever has read Results.
+// It can be called once.
+func (r *Run) Final() []Result {
+	var out []Result
+	for h := range r.ended {
+		out = append(out, h)
+	}
+	return out
+}
 
 // Start runs the command on all targets, a few at a time.
 func (r Runner) Start(ctx context.Context, targets []Target, command string) *Run {
@@ -114,7 +126,8 @@ func Each(ctx context.Context, targets []Target, do func(ctx context.Context, t 
 		default: // there is soon something newer
 		}
 	}
-	run := &Run{Results: results, Progress: progress, stop: stop, done: make(chan struct{})}
+	run := &Run{Results: results, Progress: progress, stop: stop, done: make(chan struct{}), ended: make(chan Result, len(targets))}
+	end := func(r Result) { results <- r; run.ended <- r }
 
 	all, jumps := make(chan struct{}, atOnce), map[string]*jump{}
 	var wg sync.WaitGroup
@@ -141,31 +154,34 @@ func Each(ctx context.Context, targets []Target, do func(ctx context.Context, t 
 				}
 			}
 			if !take(ctx, j.slots) {
-				results <- Result{Host: t.Host, State: Skipped}
+				end(Result{Host: t.Host, State: Skipped})
 				return
 			}
 			defer func() { <-j.slots }()
 			if j.refuses && !first {
-				results <- Result{Host: t.Host, State: Skipped, Reason: i18n.Tf("no login to the jump host %s", t.Jump)}
+				end(Result{Host: t.Host, State: Skipped, Reason: i18n.Tf("no login to the jump host %s", t.Jump)})
 				return
 			}
 			if !take(ctx, all) {
-				results <- Result{Host: t.Host, State: Skipped}
+				end(Result{Host: t.Host, State: Skipped})
 				return
 			}
 			defer func() { <-all }()
-			results <- Result{Host: t.Host, State: Running}
-			out, refused := do(ctx, t, news)
+			at := time.Now()
+			results <- Result{Host: t.Host, State: Running, At: at}
+			out, refused := do(ctx, t, func(r Result) { r.At = at; news(r) })
+			out.At = at
 			if first {
 				j.refuses = refused
 			}
-			results <- out
+			end(out)
 		})
 	}
 	go func() {
 		wg.Wait()
 		stop()
 		close(results)
+		close(run.ended)
 		close(run.done)
 	}()
 	return run

@@ -86,6 +86,9 @@ func (c *collector) output() Output {
 // colours are the sequences that programs use for looks. They do not carry any text.
 var colours = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]`)
 
+// Clean makes an output safe that was saved in a file.
+func Clean(text string) string { return clean([]byte(text)) }
+
 // clean makes an output safe for the screen. What a terminal would obey becomes visible,
 // so that no host can hide a part of its answer or change what others have said.
 func clean(raw []byte) string {

@@ -159,6 +159,24 @@ func (m *model) settingsForm(cursor int) *form {
 		onChange: func(c int) { m.set("snippet_timeout", seconds[c]) },
 	})
 
+	keep, now := []int{0, 1, 7, 30, 90}, m.own.KeepResults()
+	if !slices.Contains(keep, now) {
+		keep = append(keep, now)
+	}
+	keepLabels := make([]string, len(keep))
+	for i, n := range keep {
+		keepLabels[i] = i18n.Count(n, "%d day", "%d days", n)
+	}
+	keepLabels[0] = i18n.T("do not save")
+	f.fields = append(f.fields, &input{
+		label:    i18n.T("Results"),
+		choices:  keepLabels,
+		chosen:   slices.Index(keep, now),
+		dropdown: true,
+		note:     i18n.T("How long results of snippets are saved, older ones are deleted at once"),
+		onChange: func(c int) { m.set("keep_results", keep[c]) },
+	})
+
 	// Only what works here, and what is set although it does not.
 	placeIDs, placeLabels := []string{""}, []string{i18n.T("Automatic")}
 	for _, p := range m.findPlaces() {
@@ -236,6 +254,7 @@ func (m *model) set(key string, value any) {
 	default:
 		m.say(i18n.Tf("Saved in %s", m.settings), false)
 	}
+	m.tidyResults()
 }
 
 // use follows settings that are new in the file.

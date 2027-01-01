@@ -492,7 +492,7 @@ func TestCopyResults(t *testing.T) {
 	someFiles(m)
 	c := &copyRun{session: &transfer.Session{}, job: transfer.Job{From: "/srv", To: "/root", Names: []string{"a"}}, commands: map[string]string{"web01": "scp a"}}
 	run := fleet.Each(m.ctx, nil, nil)
-	m.runs = runState{run: run, copy: c, snippet: snippetRow{Snippet: hostlist.Snippet{Name: "Copying"}}, results: []fleet.Result{
+	m.runs = runState{at: m.now(), run: run, copy: c, snippet: snippetRow{Snippet: hostlist.Snippet{Name: "Copying"}}, results: []fleet.Result{
 		{Host: "web01", State: fleet.Running}, {Host: "db01", State: fleet.Running}, {Host: "gate", State: fleet.Failed, Code: 1, Text: "disk full"},
 	}}
 	m.runs.group()

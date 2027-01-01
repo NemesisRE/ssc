@@ -30,6 +30,8 @@ downloads: whoever can replace a file can replace the checksums too.
 - ssc stores no passwords, passphrases or one-time codes.
 - ssc runs a [snippet](docs/snippets.md) only after a question that shows the whole command, its
   origin and the hosts. New commands of a shared list count only after you have seen them.
+- ssc saves what snippets have [answered](docs/snippets.md#results-of-a-host) for seven days, in
+  files that only you can read. An output can contain secrets. You can turn that off.
 - `ssc check` and the host list run `ssh -G`. That opens no connection, but like
   every `ssh` call it runs the commands in `Match exec` lines of your config.
 - Text from config files is shown without control characters, so it cannot

@@ -33,7 +33,7 @@ func result(host string, state fleet.State, code int, text string) fleet.Result 
 
 // someResults pretends that a snippet is running.
 func someResults(m *model) {
-	m.runs = runState{run: fleet.Runner{}.Start(m.ctx, nil, ""), snippet: snippetRow{Snippet: hostlist.Snippet{Name: "uptime", Command: "uptime"}}, results: []fleet.Result{
+	m.runs = runState{at: m.now(), run: fleet.Runner{}.Start(m.ctx, nil, ""), snippet: snippetRow{Snippet: hostlist.Snippet{Name: "uptime", Command: "uptime"}}, results: []fleet.Result{
 		result("web01", fleet.Done, 0, "echo\nfree"), result("web02", fleet.Done, 0, "echo\nfree"), result("web10", fleet.Done, 0, "disk"),
 		result("db01", fleet.Failed, 3, "failed"), result("db02", fleet.Failed, 255, ""), result("gate", fleet.TooSlow, 0, "echo"),
 		{Host: "web03", State: fleet.Running},
@@ -246,7 +246,7 @@ func TestStoppedRun(t *testing.T) {
 	}
 	for i, g := range m.runs.groups {
 		if g.State == fleet.Stopped {
-			m.showOutput(m.runs.groups[i])
+			m.showOutput(m.runs.groups[i], "uptime")
 		}
 	}
 	if s := screen(m); !strings.Contains(s, "You have stopped it.") {

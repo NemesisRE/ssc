@@ -120,6 +120,7 @@ Host web[1-3].example.com *.example.net
 		if seed%2 == 0 {
 			someResults(m)
 		}
+		addResults(t, m)
 		someFiles(m)
 		m.cleanup.since = m.now().AddDate(-1, 0, 0)
 		m.cleanup.keys = map[string][]string{"gate": {"k"}, "db01": {"k"}, "web01": {"k"}}
