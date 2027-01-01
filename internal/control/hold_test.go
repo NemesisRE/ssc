@@ -157,7 +157,7 @@ func TestHold(t *testing.T) {
 	}
 	// The same call by ssc remembers the connection.
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
-	program, args, env, err := connect.Command(ctx, m.Self, r.Args("web01"))
+	program, args, env, err := connect.Command(ctx, m.Self, "", r.Args("web01"))
 	if err != nil {
 		t.Fatal(err)
 	}

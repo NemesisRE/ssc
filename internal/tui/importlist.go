@@ -103,6 +103,27 @@ func (m *model) askTarget() {
 	}
 }
 
+// export opens the view for the export and asks what it is for. The same key again takes
+// back both, or only the question if the view was open before.
+func (m *model) export() tea.Cmd {
+	there := m.tab == tabExport
+	var cmd tea.Cmd
+	if !there {
+		cmd = m.show(tabExport)
+	}
+	m.askTarget()
+	switch {
+	case m.menu == nil && there: // there is only one target
+		return m.visit(tabExport)
+	case m.menu != nil && !there:
+		m.menu.leave = func() tea.Cmd {
+			m.menu = nil
+			return m.visit(tabExport)
+		}
+	}
+	return cmd
+}
+
 // rescanImports brings the tab up to date after a change of a list.
 func (m *model) rescanImports() tea.Cmd {
 	if !m.imports.done || m.target() == "" {

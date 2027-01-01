@@ -45,6 +45,9 @@ type Config struct {
 
 	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
 
+	// KittenSSH opens sessions with the ssh of kitty, if ssc runs in kitty.
+	KittenSSH bool `yaml:"kitten_ssh"`
+
 	// CheckReachability is nil if it is not set, which means yes.
 	CheckReachability *bool `yaml:"check_reachability"`
 
@@ -233,6 +236,7 @@ var comments = map[string]string{
 	"keep_results":       "# How many days the results of snippets are saved, 0 for not at all.\n",
 	"sessions_in":        "# Where several sessions open side by side: \"" + strings.Join(panes.IDs(), "\", \"") + "\". Empty decides by itself.\n",
 	"sessions_layout":    "# How they are arranged: \"" + strings.Join(panes.Layouts(), "\", \"") + "\".\n",
+	"kitten_ssh":         "# Open sessions with \"kitten ssh\" in kitty, which brings its terminfo and shell integration along.\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 

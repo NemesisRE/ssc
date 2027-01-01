@@ -34,23 +34,28 @@ const (
 )
 
 // Command returns the ssh program, its arguments and its environment for a call
-// with args. If anything is unclear, that is the call as it is.
-func Command(ctx context.Context, self string, args []string) (program string, argv, env []string, err error) {
-	return command(ctx, self, args, true)
+// with args. If anything is unclear, that is the call as it is. kitten is the program
+// of kitty that starts ssh for a shell instead, or empty, see Kitten.
+func Command(ctx context.Context, self, kitten string, args []string) (program string, argv, env []string, err error) {
+	return command(ctx, self, kitten, args, true)
 }
 
 // Quiet is Command for calls that nobody sees. They are no connection of the user, so ssc
 // does not note them.
 func Quiet(ctx context.Context, self string, args []string) (program string, argv, env []string, err error) {
-	return command(ctx, self, args, false)
+	return command(ctx, self, "", args, false)
 }
 
-func command(ctx context.Context, self string, args []string, note bool) (program string, argv, env []string, err error) {
+func command(ctx context.Context, self, kitten string, args []string, note bool) (program string, argv, env []string, err error) {
 	if program, err = find(self); err != nil {
 		return "", nil, nil, err
 	}
-	extra, vars := options(ctx, program, self, args, note)
-	return program, append(extra, args...), append(os.Environ(), vars...), nil
+	extra, vars, o := options(ctx, program, self, args, note)
+	argv, env = slices.Concat(extra, args), append(os.Environ(), vars...)
+	if kitten != "" && o != nil && !parse(args).noShell && opensShell(o) {
+		return kitten, slices.Concat([]string{"ssh"}, asConfigured(o), argv), env, nil
+	}
+	return program, argv, env, nil
 }
 
 // find looks for the real ssh. A link from ssh to ssc must not start ssc again.
@@ -67,19 +72,19 @@ func find(self string) (string, error) {
 	return program, nil
 }
 
-func options(ctx context.Context, program, self string, args []string, note bool) (extra, vars []string) {
+func options(ctx context.Context, program, self string, args []string, note bool) (extra, vars []string, o sshconfig.Options) {
 	call := parse(args)
 	if call.host == "" || call.special {
-		return nil, nil
+		return nil, nil, nil
 	}
 	// All arguments go along, so that ssh evaluates its config as in the real call.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, program, append([]string{"-G"}, args...)...).Output() //nolint:gosec // the user's own call
 	if err != nil {
-		return nil, nil // ssh will say what is wrong
+		return nil, nil, nil // ssh will say what is wrong
 	}
-	o := sshconfig.ParseOptions(string(out))
+	o = sshconfig.ParseOptions(string(out))
 
 	m := control.New(sshconfig.Resolver{SSH: program, Config: call.config})
 	m.Self = self
@@ -93,27 +98,27 @@ func options(ctx context.Context, program, self string, args []string, note bool
 		extra = append(extra, "-o", "ControlPath=none")
 	}
 	if !note {
-		return extra, nil
+		return extra, nil, o
 	}
 	if o.First("permitlocalcommand") == "yes" && o.First("localcommand") != "" && o.First("localcommand") != "none" {
-		return extra, nil // the user's own command matters more
+		return extra, nil, o // the user's own command matters more
 	}
 	config := call.config
 	if config == "" {
 		if config, err = sshconfig.DefaultPath(); err != nil {
-			return extra, nil
+			return extra, nil, o
 		}
 	} else if config, err = filepath.Abs(config); err != nil {
-		return extra, nil
+		return extra, nil, o
 	}
 	host := hostOf(call.host)
 	if path != "" && path != "none" && m.Alive(ctx, call.host, path) {
 		// Over a connection that is open already, ssh runs no LocalCommand.
 		record(config, host)
-		return extra, nil
+		return extra, nil, o
 	}
 	return append(extra, "-o", "PermitLocalCommand=yes", "-o", "LocalCommand="+strings.ReplaceAll(quote(self), "%", "%%")+" "+ConnectedCommand),
-		[]string{hostVariable + "=" + host, configVariable + "=" + config}
+		[]string{hostVariable + "=" + host, configVariable + "=" + config}, o
 }
 
 // Connected notes the connection that ssh has just made.
@@ -226,6 +231,7 @@ type call struct {
 	config  string // the value of -F
 	proxy   bool   // the call says itself which way to take
 	special bool   // it opens no session, for example ssh -O exit
+	noShell bool   // it asks for a command, or only for a connection
 	open    byte   // the last option, if its value is still missing
 	ended   bool   // no more options after --
 }
@@ -254,11 +260,14 @@ func parse(args []string) call {
 			c.ended = true
 			if c.host == "" && i+1 < len(args) {
 				c.host = args[i+1]
+				i++
 			}
+			c.noShell = c.noShell || i+1 < len(args)
 			return c
 		}
 		if len(a) < 2 || a[0] != '-' {
 			if c.host != "" {
+				c.noShell = true
 				return c // the remote command
 			}
 			c.host = a
@@ -286,6 +295,8 @@ func parse(args []string) call {
 				c.proxy = c.proxy || strings.HasPrefix(key, "proxy")
 			case 'G', 'O', 'Q', 'V', 'W':
 				c.special = true
+			case 'N', 'T', 'f', 'n', 's':
+				c.noShell = true
 			}
 			if takes {
 				break

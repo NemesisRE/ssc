@@ -120,11 +120,15 @@ func Remove(list []string, text string) []string {
 	return slices.DeleteFunc(slices.Clone(list), func(t string) bool { return strings.EqualFold(t, text) })
 }
 
-// Store holds the tags of all hosts.
+// Store holds the tags of all hosts and patterns.
 type Store struct {
-	path  string
-	hosts map[string][]string // lower-case host name -> tags
+	path    string
+	hosts   map[string][]string // lower-case host name or title of a pattern -> tags
+	changes int
 }
+
+// Changes grows with every change through this store.
+func (s *Store) Changes() int { return s.changes }
 
 type file struct {
 	Version int                 `json:"version"`
@@ -165,7 +169,9 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Get returns the tags of a host that is known under any of names.
+// Get returns the tags of a host that is known under any of names. A pattern has its line
+// in the SSH config as its only name, such as "Host *.example.com". No host can have that
+// name, because of the space.
 func (s *Store) Get(names []string) []string {
 	for _, n := range names {
 		if list, ok := s.hosts[strings.ToLower(n)]; ok {
@@ -209,6 +215,7 @@ func (s *Store) SetAll(entries []Entry) error {
 		return err
 	}
 	s.hosts = next
+	s.changes++
 	return nil
 }
 

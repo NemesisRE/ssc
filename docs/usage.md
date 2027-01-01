@@ -51,7 +51,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f` | Filter, also for the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
 | `F` | Mark the selected entry as a [favorite](#favorites), or take the star away |
 | `o` | Sort, or click a column title |
-| `t` | Tags of the selected host |
+| `t` | Tags of the selected host or [pattern](#tags) |
 | `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
 | `L` | Write the selected host, tunnel, snippet or network to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
@@ -74,6 +74,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `,` | Settings: theme, icons, colors, language |
 | `.` | [Where ssc keeps its files](settings.md#files), `Enter` copies a path |
 | `Esc` | One step back: search, column, view, selected list, or from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
+| The same key again | Close what it has opened, for example `f` `f` for the filter, `,` `,` for the settings or `I` `I` for the import. Not while letters are text. Two keys go on first: `H` `H` shows all host keys, a third one leads back. `Y` in the results asks for earlier ones, if there are any |
 | `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
@@ -400,7 +401,16 @@ have several tags of a group, but only one value of a scoped group. Both look th
 details of a host. You see the colons where you type or change a tag.
 
 `t` changes the tags of a host, and its form has a field for them. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
-never sets a tag by itself. To suggest others, list them in the
+never sets a tag by itself.
+
+A pattern can have tags, too: `t` in the view for patterns. Every host that the pattern applies to
+has them, also new ones and those from shared lists, and search, filter and `ssc list --json` find
+them. What the host or its list says wins, and then the first pattern in the SSH config: with
+`ENV::prod` on `*.example.com` and `ENV::test` on `web01.example.com`, only `web01` is a test host.
+The tags belong to the text of the pattern. If you change it in your editor and not in ssc, you have
+to set them again.
+
+To have ssc suggest other tags, list them in the
 [settings](settings.md#settings-file):
 
 ```yaml
@@ -420,6 +430,7 @@ bars that show when they were.
   most connections in that time, so compare hosts by their numbers.
 - **Dots** are the time before ssc has counted. A gap is time without any connection.
 - **Little room** makes the bars lower. A small window only shows the last connection.
+- **A new name** for a host in ssc keeps its connections and the saved results of snippets.
 
 It only knows connections through ssc, and nobody else sees them: they are never part of a
 shared list. To count connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:

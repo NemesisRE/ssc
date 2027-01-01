@@ -26,6 +26,7 @@ type menu struct {
 	reopen func() *menu
 	resize func() *menu   // rebuilds the menu when the window size changes
 	cancel func() tea.Cmd // instead of only closing it
+	leave  func() tea.Cmd // what the key that has opened it does, instead of closing it
 	back   *menu          // where it was opened, Esc leads there
 	open   func() tea.Cmd // it stands for a form, which Esc opens again
 	passes bool           // it only presses keys for the user and is no step of its own
@@ -252,7 +253,27 @@ func (m *model) menuKey(name string) tea.Cmd {
 		return m.choose()
 	case "space":
 		return m.choose()
+	case m.opener:
+		return m.closeWindow()
 	}
+	return nil
+}
+
+// closeWindow is for the key that has opened the window. Unlike Esc, it also closes the
+// menus that have led to this one, unless one of them has more to do than to close.
+func (m *model) closeWindow() tea.Cmd {
+	if m.menu.leave != nil {
+		return m.menu.leave()
+	}
+	if m.menu.wizard && m.menu.back != nil {
+		return nil // somebody has entered something in the steps before
+	}
+	for d := m.menu; d != nil; d = d.back {
+		if d.cancel != nil || d.open != nil {
+			return m.closeMenu()
+		}
+	}
+	m.menu = nil
 	return nil
 }
 

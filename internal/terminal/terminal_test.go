@@ -52,6 +52,8 @@ func TestProgram(t *testing.T) {
 		{"strict success", "0", func(p *Program) { p.Strict = true }, false, false},
 		{"expected", "44", func(p *Program) { p.Strict, p.Quiet = true, 44 }, true, false},
 		{"other than expected", "45", func(p *Program) { p.Strict, p.Quiet = true, 44 }, true, true},
+		{"the session was lost", "255", func(p *Program) { p.LoggedIn = func() bool { return true } }, true, false},
+		{"no session", "255", func(p *Program) { p.LoggedIn = func() bool { return false } }, true, true},
 		{"ended before it was ready", "1", func(p *Program) { p.Ready = func() bool { return false } }, true, true},
 	} {
 		p := &Program{Cmd: program(t, c.exit)}

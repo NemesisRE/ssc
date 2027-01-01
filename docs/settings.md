@@ -17,6 +17,7 @@ keyboard: ""              # layout without Latin letters, see below
 date_format: ""           # empty follows the language, see below
 time_format: ""
 ansible_inventory: ""     # file or folder for the import
+kitten_ssh: false         # open sessions in kitty with "kitten ssh"
 check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
 unused_after_days: 90     # when to suggest a host to clean up
@@ -47,6 +48,7 @@ A change made in ssc shows at once and keeps your comments.
 - **Cleaning up:** `unused_after_days` counts days [without an answer or a connection](cleanup.md).
 - **Side by side:** `sessions_in` is the program for [several sessions at
   once](usage.md#sessions-side-by-side). If a computer does not have it, ssc decides by itself there.
+- **kitty:** `kitten_ssh` opens sessions with [`kitten ssh`](connections.md#kitty).
 - **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
   German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
   `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)

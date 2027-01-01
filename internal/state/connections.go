@@ -13,6 +13,8 @@ type connection struct {
 	At     time.Time `json:"at"`
 	Host   string    `json:"host"`
 	Config string    `json:"config"`
+	// Was is set if nobody has connected, but the host has got a new name instead of this one.
+	Was string `json:"was,omitempty"`
 }
 
 // ConnectionsPath returns the file that lists connections.
@@ -30,6 +32,12 @@ func AddConnection(path, config, host string, at time.Time) error {
 	return appendLines(path, connection{At: at.UTC().Truncate(time.Second), Host: strings.ToLower(host), Config: key(config)})
 }
 
+// RenameHost notes that a host has a new name, which gets the connections of the old one. As it
+// only appends a line as well, an ssh that connects right now loses nothing.
+func RenameHost(path, config, old, name string, at time.Time) error {
+	return appendLines(path, connection{At: at.UTC().Truncate(time.Second), Host: strings.ToLower(name), Config: key(config), Was: strings.ToLower(old)})
+}
+
 // Log has the times of the connections to each host, oldest first, by the name that was
 // used, in lower case.
 type Log map[string][]time.Time
@@ -42,12 +50,17 @@ func Connections(path, config string) Log {
 		return nil
 	}
 	if size > maxConnections {
-		_ = shorten(path, maxConnections, events, func(c connection) string { return c.Config + "\n" + c.Host })
+		_ = shorten(path, maxConnections, events, func(c connection) string { return c.Config + "\n" + c.Host + "\n" + c.Was })
 	}
 	out := Log{}
 	for _, c := range events {
-		if c.Config == key(config) && !c.At.IsZero() {
+		switch {
+		case c.Config != key(config) || c.At.IsZero() || c.Was == c.Host:
+		case c.Was == "":
 			out[c.Host] = append(out[c.Host], c.At)
+		case len(out[c.Was]) > 0:
+			out[c.Host] = append(out[c.Host], out[c.Was]...)
+			delete(out, c.Was)
 		}
 	}
 	for _, times := range out { // the clock may have been changed in between

@@ -26,6 +26,17 @@ back. For patterns, the message names how many hosts have changed.
 ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers to
 add the line, or to create the file if you have none. It leaves files outside of `~/.ssh` alone.
 
+## Commands in Match blocks
+
+`ssh` runs the command of a `Match exec` whenever it reads the config, and ssc asks `ssh` for the
+settings of each host. A command that takes a second therefore delays ssc by many seconds. ssc warns
+if that happens. `ssh` reads the conditions in their order, so with the names in front, it runs
+the command only for them:
+
+```text
+Match originalhost *.example.com exec "nc -z vpn.example.com 22"
+```
+
 ## Restore a backup
 
 For the last changes since you have started ssc, [`Ctrl+Z`](usage.md#undo) is faster.
