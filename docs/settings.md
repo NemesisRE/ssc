@@ -22,6 +22,7 @@ check_updates: true       # ask GitHub once a day for a new version
 unused_after_days: 90     # when to suggest a host to clean up
 snippet_timeout: 60       # seconds that a snippet may take on a host
 sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
+sessions_layout: grid     # grid, columns or rows, how these sessions share the window
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git

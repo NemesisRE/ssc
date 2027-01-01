@@ -68,7 +68,7 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 	if len(hosts) == 1 && len(names) == 1 && len(noVPN) == 0 && hidden == 0 {
 		return m.openPanes(place, names, false)
 	}
-	room := panes.Room(m.width, m.height)
+	room := panes.Room(m.own.SessionsLayout, m.width, m.height)
 	d := &menu{title: i18n.Count(len(names), "Connect to %d host?", "Connect to %d hosts?", len(names)), dialog: true, items: []menuItem{cancelItem()}}
 	switch {
 	case len(names) == 0 && len(login) > 0:
@@ -194,7 +194,7 @@ func (m *model) openPanes(place panes.Place, hosts []string, all bool) tea.Cmd {
 			config = full
 		}
 	}
-	job := panes.Job{Self: m.control.Self, Config: config, Hosts: hosts, Title: title, TypeOnAll: all, Width: m.width, Height: m.height}
+	job := panes.Job{Self: m.control.Self, Config: config, Hosts: hosts, Title: title, Layout: m.own.SessionsLayout, TypeOnAll: all, Width: m.width, Height: m.height}
 	said := i18n.Tf("%s: opened in %s", sshconfig.Clean(title), place.Kind.Name())
 	m.status = ""
 	return func() tea.Msg {

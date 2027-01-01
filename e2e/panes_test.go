@@ -102,6 +102,7 @@ func TestPanesInTmux(t *testing.T) {
 	// From now on, ssc is in a window of tmux itself.
 	term.send("q")
 	term.exits()
+	writeFile(t, filepath.Join(dir, "settings", "ssc", "config.yaml"), "theme: plain\nlanguage: en\nsessions_layout: columns\n"+offline)
 	cmd = ssc(t, dir, config, offline)
 	cmd.Env = append(cmd.Env, server...)
 	cmd.Path, cmd.Args = path, append([]string{"tmux", "-f", os.DevNull, "new-session"}, cmd.Args...)
@@ -111,6 +112,9 @@ func TestPanesInTmux(t *testing.T) {
 	term.sees("Connect to 3 hosts?", "This opens a new tab in tmux")
 	term.pick("Connect and type on all hosts at once")
 	term.sees("web01 [SYNC]", "web03 [SYNC]", "[target-reached]")
+	if out := tmux("list-panes", "-a", "-f", "#{@ssc_host}", "-F", "#{pane_at_top} #{pane_at_bottom}"); out != "1 1\n1 1\n1 1" {
+		t.Errorf("the panes are not in columns:\n%s", out)
+	}
 	term.wait("three sessions", func() bool { return strings.Count(term.emu.String(), "[target-reached]") == 3 })
 	term.send("hello" + enter)
 	term.wait("the end of all sessions", panes(1))

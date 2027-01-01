@@ -37,6 +37,13 @@ func (p Place) openTmux(ctx context.Context, j Job) (*exec.Cmd, error) {
 		if _, err := tmux("set-option", "-p", "-t", pane, hostOption, label(j.Hosts[0])); err != nil {
 			return err
 		}
+		layout := "tiled"
+		switch j.Layout {
+		case Columns:
+			layout = "even-horizontal"
+		case Rows:
+			layout = "even-vertical"
+		}
 		last := pane // the next pane comes behind it, so that they have the order of the hosts
 		for _, host := range j.Hosts[1:] {
 			next, err := tmux(append([]string{"split-window", "-d", "-t", last, "-P", "-F", "#{pane_id}"}, j.command(host)...)...)
@@ -44,7 +51,7 @@ func (p Place) openTmux(ctx context.Context, j Job) (*exec.Cmd, error) {
 				return err
 			}
 			// After each pane, or there is soon no room for the next one.
-			if _, err := tmux("set-option", "-p", "-t", next, hostOption, label(host), ";", "select-layout", "-t", window, "tiled"); err != nil {
+			if _, err := tmux("set-option", "-p", "-t", next, hostOption, label(host), ";", "select-layout", "-t", window, layout); err != nil {
 				return err
 			}
 			last = next

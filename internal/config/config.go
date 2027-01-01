@@ -61,6 +61,9 @@ type Config struct {
 	// fits best.
 	SessionsIn string `yaml:"sessions_in"`
 
+	// SessionsLayout is how they are arranged. Empty is a grid.
+	SessionsLayout string `yaml:"sessions_layout"`
+
 	Lists []List `yaml:"lists"` // the first one wins
 }
 
@@ -135,7 +138,7 @@ func Load(path string) (Config, error) {
 		key   string
 		value *string
 		known []string
-	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}, {"sessions_in", &c.SessionsIn, panes.IDs()}} {
+	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}, {"sessions_in", &c.SessionsIn, panes.IDs()}, {"sessions_layout", &c.SessionsLayout, panes.Layouts()}} {
 		if *o.value != "" && !slices.Contains(o.known, *o.value) {
 			err = errors.New(i18n.Tf("%s: there is no %s %q, only %s", path, o.key, *o.value, strings.Join(o.known, ", ")))
 			*o.value = ""
@@ -204,6 +207,7 @@ var comments = map[string]string{
 	"unused_after_days":  "# Suggest to clean up hosts after so many days without an answer or a connection.\n",
 	"snippet_timeout":    "# How many seconds a snippet may take on a host.\n",
 	"sessions_in":        "# Where several sessions open side by side: \"" + strings.Join(panes.IDs(), "\", \"") + "\". Empty decides by itself.\n",
+	"sessions_layout":    "# How they are arranged: \"" + strings.Join(panes.Layouts(), "\", \"") + "\".\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 

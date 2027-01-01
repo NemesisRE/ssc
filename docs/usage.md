@@ -162,12 +162,15 @@ for that. By itself, it uses the program that it runs in:
 | Zellij | A new tab | `Ctrl+T`, then `S` |
 | Windows Terminal | A new tab | "Toggle broadcast input to all panes" in the command palette, `Ctrl+Shift+P` |
 | Windows, another terminal | A new window of Windows Terminal | as above |
-| kitty | A new window | In one more field, if you have chosen it. `Ctrl+Esc` closes the field |
+| kitty | A new window | In one more field at the bottom, if you have chosen it. `Ctrl+Esc` closes the field |
 | Any other terminal | tmux, or else Zellij, if it is installed. ssc comes back after the last session. Without both, a new window of kitty | as above |
 
 - **Another program:** The question before the start also offers the other programs that work
   here, for example tmux in kitty. `Side by side` in the settings (`,`) sets the one that ssc
   always takes. Inside tmux or Zellij, ssc does not start the other one.
+- **Arrangement:** In the settings (`,`), `Arrangement` puts the sessions into a grid, side by side
+  in columns, or in rows below each other. A kitty older than 0.50 always uses columns with
+  the field for all hosts, because it cannot keep the field low otherwise.
 - **Nothing suitable:** Without any of these programs, ssc does not offer `M`.
 - **Typing on all hosts is off at first,** because one wrong command would hit all of them.
   The question before the start can turn it on at once, except in Windows Terminal and in a Zellij

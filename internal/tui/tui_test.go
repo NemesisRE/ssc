@@ -474,8 +474,9 @@ func TestSettingsMenu(t *testing.T) {
 	choose("Clean up", "180 days")
 	choose("Snippet timeout", "5 minutes")
 	choose("Side by side", "kitty")
+	choose("Arrangement", "Rows")
 	choose("Language", "Deutsch")
-	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, UnusedAfterDays: 180, SnippetSeconds: 300, SessionsIn: "kitty", Language: "de"}
+	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, UnusedAfterDays: 180, SnippetSeconds: 300, SessionsIn: "kitty", SessionsLayout: "rows", Language: "de"}
 	if got, err := config.Load(m.settings); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("settings: %+v, %v", got, err)
 	}

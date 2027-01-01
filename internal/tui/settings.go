@@ -7,6 +7,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/keyboard"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -174,6 +175,13 @@ func (m *model) settingsForm(cursor int) *form {
 			dropdown: true,
 			note:     i18n.T("Program in which M opens sessions on several hosts"),
 			onChange: func(c int) { m.set("sessions_in", placeIDs[c]) },
+		}, &input{
+			label:    i18n.T("Arrangement"),
+			choices:  []string{i18n.T("Grid"), i18n.T("Columns"), i18n.T("Rows")}, // as in panes.Layouts
+			chosen:   max(0, slices.Index(panes.Layouts(), m.own.SessionsLayout)),
+			dropdown: true,
+			note:     i18n.T("How these sessions share the window"),
+			onChange: func(c int) { m.set("sessions_layout", panes.Layouts()[c]) },
 		})
 	}
 

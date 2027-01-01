@@ -55,6 +55,12 @@ func TestOpenKitty(t *testing.T) {
 	if _, _, err := (Place{Kind: Kitty, path: path}).Open(t.Context(), job("web01")); err == nil || !strings.Contains(err.Error(), "kitty: no display") {
 		t.Errorf("error %v", err)
 	}
+	for version, want := range map[string]bool{"0.49.2": false, "0.50.0": true, "1.0.0": true, "unknown": false} {
+		path, _ = standIn(t, "kitty", "echo 'kitty "+version+" created by Kovid Goyal'\n")
+		if docks := (Place{Kind: Kitty, path: path}).hasDocks(t.Context()); docks != want {
+			t.Errorf("kitty %s: docks %v", version, docks)
+		}
+	}
 	// A kitty that stays open must not hold up ssc.
 	path, _ = standIn(t, "kitty", "exec sleep 5\n")
 	start := time.Now()
