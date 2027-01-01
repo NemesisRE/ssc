@@ -38,6 +38,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `z`, `Q` | Browse and copy [files](files.md) between this computer and the selected hosts, and choose the host to show there |
 | `#` | [`sudo`](files.md#with-sudo) on or off, for the files on hosts |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
+| `!` | [Start a program](#programs-on-this-computer) on this computer with the values of the selected host, such as an editor |
 | `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), on a host its [saved results](snippets.md#results-of-a-host), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `e` also edits [files](files.md#edit-a-file), `D` also disconnects sockets |
@@ -345,6 +346,36 @@ does something about each of them:
 | Error | A pattern that `ssh` never matches, a jump host that leads back to itself | Corrects it, or opens the file in your editor if ssc cannot do that |
 | Warning | Names that stand in two entries, outdated SSH files of shared lists | The same, or updates the files |
 | Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md), a host whose [network](lists.md#which-network-a-host-needs) is not clear | Shows them or what changes, logs in, or offers the networks |
+
+## Programs on this computer
+
+`!` starts a program of your own with the values of the selected host, for example an editor that
+works on files over `ssh`. `n`, `e` and `D` create, change and delete commands there, and behind
+each one you see what will run. They are in your [settings](settings.md#settings-file):
+
+```yaml
+commands:
+  - name: VS Code
+    run: code --remote ssh-remote+{{name}} /
+  - name: mosh
+    run: mosh {{name}}
+    terminal: true          # it has no window, ssc waits for its end
+```
+
+| | Becomes |
+| :--- | :--- |
+| `{{name}}` | The name of the host in your SSH config |
+| `{{address}}`, `{{user}}`, `{{port}}` | What `ssh` uses for the host |
+| `{{jump}}` | Its jump host, as in `ProxyJump` |
+
+- **Take `{{name}}`** for everything that uses `ssh`. Then the jump host and all other settings of
+  the host apply. With `{{address}}`, a program knows nothing of the jump host.
+- **No shell** runs the command: quotes keep words together, but there are no variables, pipes or
+  `&&`. For more, start a script of your own.
+- **Names can come from a shared list.** So a value is always one argument and never an option. On
+  Windows, ssc refuses values with characters such as `&` or `%`, which a batch file would run.
+- **Shared lists cannot have commands** for your computer, and ssc starts none by itself.
+- A program beside ssc has nowhere to write messages. If it does not start, try it in the terminal.
 
 ## Tags
 

@@ -24,6 +24,9 @@ snippet_timeout: 60       # seconds that a snippet may take on a host
 keep_results: 7           # days to save the results of snippets, 0 for not at all
 sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
 sessions_layout: grid     # grid, columns or rows, how these sessions share the window
+commands:                 # programs for the key !
+  - name: VS Code
+    run: code --remote ssh-remote+{{name}} /
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
@@ -40,6 +43,7 @@ A change made in ssc shows at once and keeps your comments.
 
 - **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
+- **Commands:** `commands` are [programs on this computer](usage.md#programs-on-this-computer).
 - **Cleaning up:** `unused_after_days` counts days [without an answer or a connection](cleanup.md).
 - **Side by side:** `sessions_in` is the program for [several sessions at
   once](usage.md#sessions-side-by-side). If a computer does not have it, ssc decides by itself there.

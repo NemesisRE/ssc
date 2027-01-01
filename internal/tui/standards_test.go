@@ -37,7 +37,7 @@ var meanings = map[string][]string{
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
 	"M": {"connect in a window beside ssc"},
-	"n": {"new", "new tag", "new list", "new snippet", "new network"},
+	"n": {"new", "new tag", "new list", "new snippet", "new network", "new command"},
 	"N": {"Network (VPN or LAN)"},
 	"o": {"sort"},
 	"O": {"open in the browser"},
@@ -64,7 +64,8 @@ var meanings = map[string][]string{
 	"Y": {"view: Results", "earlier results"},
 	"z": {"files: browse and copy", "upload", "download"}, // all about copying files
 	"Q": {"other host"},
-	"#": {"sudo on or off"}, // as the prompt of root
+	"!": {"start a program on this computer"}, // as in vi and less
+	"#": {"sudo on or off"},                   // as the prompt of root
 	",": {"settings"},
 	".": {"where ssc keeps its files"}, // as the names of hidden files
 	"/": {"search the keys"},
@@ -232,6 +233,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"?"},
 		{"J"},
 		{"J", "n"},
+		{"!"},
 		{"5", "n"},
 		{"6", "n"},
 		{"?", "/"},
