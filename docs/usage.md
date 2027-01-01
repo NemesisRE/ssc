@@ -73,6 +73,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `,` | Settings: theme, icons, colors, language |
 | `.` | [Where ssc keeps its files](settings.md#files), `Enter` copies a path |
 | `Esc` | One step back: search, column, view, selected list, or from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
+| The same key again | Close what it has opened, for example `f` `f` for the filter, `,` `,` for the settings or `I` `I` for the import. Not while letters are text. Two keys go on first: `H` `H` shows all host keys, a third one leads back. `Y` in the results asks for earlier ones, if there are any |
 | `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is

@@ -162,8 +162,9 @@ func (m *model) askResults() tea.Cmd {
 	if m.tab == tabResults {
 		if !m.runs.going() && len(m.saved.runs) > 0 {
 			m.openMenu(m.runsMenu())
+			return nil
 		}
-		return nil
+		return m.visit(tabResults)
 	}
 	// What has just ended comes first, because a message has said so.
 	if h, ok := m.hostWithResults(); ok && !m.runs.going() && !m.runs.news {

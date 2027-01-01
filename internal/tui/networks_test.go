@@ -451,7 +451,6 @@ func TestOwnNetworksCRUDAndView(t *testing.T) {
 	if err := m.networks.store.SetHostNetwork(db01Names, "corp"); err != nil {
 		t.Fatal(err)
 	}
-	press(m, "6")
 	m.Update(networksCheckedMsg{
 		results: map[string]network.Result{"corp": {State: network.Up, Via: "subnet 192.0.2.0/24 (192.0.2.10)"}},
 		loud:    true,

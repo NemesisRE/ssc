@@ -139,7 +139,7 @@ func keyKind(l hostkeys.Line) string {
 func (m *model) askHostKeys() tea.Cmd {
 	name, _, ok := m.keyTarget()
 	if !ok {
-		return m.show(tabKeys)
+		return m.visit(tabKeys)
 	}
 	m.openMenu(&menu{title: i18n.T("Host keys"), items: []menuItem{
 		{key: "space", label: i18n.Tf("Compare the host key of %s", name), run: m.askHostKey},

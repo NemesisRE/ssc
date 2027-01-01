@@ -178,6 +178,7 @@ type model struct {
 	menu          *menu
 	prompt        *prompt
 	form          *form
+	opener        string // the last key outside of a window, which closes what it has opened
 
 	lastClick    time.Time
 	lastClickRow int
@@ -684,11 +685,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case m.menu != nil:
 		return m.menuKey(name)
+	case m.form != nil && m.form.live && name == m.opener: // no field of it has text
+		if m.form.drop != nil {
+			m.closeDrop(false)
+		}
+		return m.formKey(msg, "esc")
 	case m.form != nil:
 		return m.formKey(msg, name)
 	case m.prompt != nil:
 		return m.promptKey(msg, name)
 	}
+	m.opener = name
 	switch name {
 	case "up", "ctrl+p":
 		m.walk(-1)
@@ -769,19 +776,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 func (m *model) command(name string) tea.Cmd {
 	switch name {
 	case "1", "2", "3", "4", "5", "6":
-		return m.show(tab(name[0] - '1'))
+		return m.visit(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabMessages)
 	case "I":
-		return m.show(tabImport)
+		return m.visit(tabImport)
 	case "X":
-		cmd := m.show(tabExport)
-		m.askTarget()
-		return cmd
+		return m.export()
 	case "Z":
-		return m.show(tabCleanup)
+		return m.visit(tabCleanup)
 	case "R":
-		return m.show(tabArchive)
+		return m.visit(tabArchive)
 	case "Y":
 		return m.askResults()
 	case "k":
@@ -880,7 +885,7 @@ func (m *model) command(name string) tea.Cmd {
 			m.say(i18n.T("Windows has no sockets. The jump hosts and tunnels show what is open."), false)
 			return nil
 		}
-		return m.show(tabShared)
+		return m.visit(tabShared)
 	case "O":
 		if m.survey != nil && m.tab == tabTunnels {
 			return m.openBrowser()
@@ -1097,6 +1102,9 @@ func (m *model) click(x, y int, upTo bool) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.form == nil {
+		m.opener = "" // no key has opened what comes now
+	}
 	if t, ok := m.columnAt(x, y); ok && m.form == nil {
 		m.toColumn(t)
 	}
@@ -1187,6 +1195,7 @@ func (m *model) rightClick(x, y int) {
 	if d := m.rowMenu(); d != nil {
 		d.at = &[2]int{x, y}
 		m.openMenu(d)
+		m.opener = "m" // the key for this menu
 	}
 }
 
@@ -1242,6 +1251,14 @@ func (m *model) show(t tab) tea.Cmd {
 		return tea.Batch(m.closeFiles(), m.entered(t))
 	}
 	return m.entered(t)
+}
+
+// visit is for the key of a view. In a view that Esc leaves, the same key leads back, too.
+func (m *model) visit(t tab) tea.Cmd {
+	if m.view() == t && !t.permanent() {
+		t = m.back
+	}
+	return m.show(t)
 }
 
 // entered reads what a view needs.
