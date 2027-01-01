@@ -29,6 +29,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/keyboard"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/search"
 	"github.com/NemesisRE/ssc/internal/snippets"
@@ -86,7 +87,8 @@ type model struct {
 	open    openMsg
 	lookups int
 	guesses guesses
-	tags    *tags.Store // nil if the file cannot be read
+	panes   func() (panes.Place, bool) // where several sessions fit, nil to find out
+	tags    *tags.Store                // nil if the file cannot be read
 	tagsErr string
 	tagFile string
 	favs    *favorites.Store // nil if the file cannot be read
@@ -330,6 +332,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, goOn())
 		}
 		return m, cmd
+	case panesMsg:
+		return m, m.openedPanes(msg)
 	case lookMsg:
 		return m, m.look(true)
 	case lookedMsg:
@@ -809,6 +813,13 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		}
 		if i, ok := m.selected(); ok {
 			return m.askArchive([]int{i}, 0)
+		}
+	case "M":
+		if rows, hidden := m.markedHosts(); len(rows) > 0 {
+			return m.askConnect(m.namesOf(rows), hidden)
+		}
+		if i, ok := m.selected(); ok {
+			return m.askConnect(m.namesOf([]int{i}), 0)
 		}
 	case "J":
 		if rows, hidden := m.markedHosts(); len(rows) > 0 {

@@ -36,6 +36,7 @@ var meanings = map[string][]string{
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
+	"M": {"connect in a window beside ssc"},
 	"n": {"new", "new tag", "new list", "new snippet", "new VPN"},
 	"N": {"VPN"},
 	"o": {"sort"},

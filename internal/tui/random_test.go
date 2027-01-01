@@ -56,7 +56,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? ? / / . ä - * @", " ")
+		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? ? / / . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},

@@ -29,6 +29,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
+| `M` | [Connect beside ssc](#sessions-side-by-side): the selected host, or all selected hosts at once |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
 | `Y` | Results of the last [snippet](snippets.md#results), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
@@ -131,6 +132,7 @@ selection, and these keys do it at once:
 
 | Key | What it does with all selected hosts |
 | :--- | :--- |
+| `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
 | `e` | Change the jump host, user, port, key file and the switches |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
 | `N` | Assign or remove a local VPN |
@@ -147,6 +149,32 @@ Hosts that search or filter hide stay as they are, even if they are selected: ss
 many. The question also names the hosts that ssc has to leave out, such as those from a shared
 list. Tags work for them, too. `Esc` clears first the
 search and then the selection.
+
+## Sessions side by side
+
+`M` connects to all selected hosts at once, each in a pane of its own, and ssc stays open.
+Without a selection, it does so for the host under the cursor. ssc has no terminal of its own
+for that. It uses the program that it runs in:
+
+| ssc runs in | The sessions open in | Type on all hosts |
+| :--- | :--- | :--- |
+| tmux | A new window, with the name of the host above each pane | `setw synchronize-panes` at the prompt of tmux (`Ctrl+B`, then `:`) turns it on or off |
+| Zellij | A new tab | `Ctrl+T`, then `S` |
+| Windows Terminal | A new tab | "Toggle broadcast input to all panes" in the command palette, `Ctrl+Shift+P` |
+| Windows, another terminal | A new window of Windows Terminal | as above |
+| kitty | A new window | In one more field, if you have chosen it. `Ctrl+Esc` closes the field |
+| Any other terminal | tmux, or else Zellij, if it is installed. ssc comes back after the last session | as above |
+
+- **Typing on all hosts is off at first,** because one wrong command would hit all of them.
+  The question before the start can turn it on at once, except in Windows Terminal and in a Zellij
+  that ssc starts itself. In tmux, `[SYNC]` beside the names shows that it is on.
+- **Jump hosts first:** If a jump host with a shared login is not connected yet, ssc offers
+  that before. So you type a one-time code once and not in every pane.
+- **A failed connection** stays open with its message until you press `Enter`.
+- **Limits:** ssc opens only as many sessions as fit into its window, with at least 20
+  columns and 5 lines for each. For one command on many hosts, a [snippet](snippets.md) is the
+  better choice: it also compares the results.
+- In WSL, ssc uses tmux or Zellij, not the Windows Terminal around it.
 
 ## Windows and messages
 
