@@ -304,6 +304,9 @@ func (m *model) askReturn(list []archive.Host, hidden int, rename string) tea.Cm
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
 		}
+		if rename != "" {
+			m.moveConnections(list[0].Names(), rename)
+		}
 		if len(list) == 1 {
 			m.reveal(cmp.Or(rename, list[0].Name))
 		}

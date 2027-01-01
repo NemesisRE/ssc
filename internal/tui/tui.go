@@ -1390,13 +1390,20 @@ func (m *model) connectNow(host string) tea.Cmd {
 	}
 	cmd := exec.CommandContext(m.ctx, program, args...) //nolint:gosec // no shell, host follows "--"
 	cmd.Env = env
-	return m.foreground(&terminal.Program{Cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
+	start := m.now().Truncate(time.Second) // as exact as the file
+	loggedIn := func() bool {
+		return m.connections != "" && !state.Connections(m.connections, m.path).Last(host).Before(start)
+	}
+	return m.foreground(&terminal.Program{Cmd: cmd, LoggedIn: loggedIn}, i18n.Tf("Connection to %s closed.", host), host)
 }
 
 // foreground runs a command that needs the terminal.
 func (m *model) foreground(s *terminal.Program, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
+		if errors.Is(err, terminal.ErrLost) {
+			return sessionMsg{done: i18n.Tf("The connection to %s has ended: closed by the host, or the network is gone.", host)}
+		}
 		if err != nil {
 			program := strings.TrimSuffix(filepath.Base(s.Cmd.Path), ".exe")
 			return sessionMsg{program: program, host: host, err: err}

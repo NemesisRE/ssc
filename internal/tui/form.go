@@ -693,7 +693,7 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	first := m.survey == nil // without a config, there would be nothing to go back to
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
 	var text string
-	m.steps.title = ""
+	m.steps.title, m.steps.moved, m.steps.lost = "", moved{}, ""
 	var networkChanges, favChanges []edit.FileChange
 	labels := watching(m.tagFile, func() {
 		networkChanges = watching(m.networks.path, func() {
@@ -713,7 +713,7 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 		text += ", " + i18n.Tf("changed hosts: %d", n)
 	}
 	if !first {
-		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels, networkChanges, favChanges)}
+		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels, networkChanges, favChanges), moved: m.steps.moved}
 		if m.remember(s); len(s.changes) > 0 && !slices.ContainsFunc(s.changes, edit.FileChange.OfList) {
 			text = canUndo(text)
 		}
@@ -721,7 +721,7 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	if len(msg.result.Backups) > 0 {
 		text += ", " + i18n.Tf("backup in %s", filepath.Dir(msg.result.Backups[0]))
 	}
-	m.say(text, false)
+	m.say(text+m.steps.lost, false)
 	return cmd
 }
 

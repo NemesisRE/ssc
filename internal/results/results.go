@@ -279,6 +279,24 @@ func Forget(dir string, runs []Run, gone func(r Run, host string) bool) error {
 	return errors.Join(errs...)
 }
 
+// Rename gives a host another name in the runs.
+func Rename(dir string, runs []Run, old, name string) error {
+	var errs []error
+	for _, r := range runs {
+		changed := false
+		r.Results = slices.Clone(r.Results)
+		for i := range r.Results {
+			if h := &r.Results[i]; strings.EqualFold(h.Host, old) {
+				h.Host, changed = name, true
+			}
+		}
+		if changed {
+			errs = append(errs, write(dir, r))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Clear removes everything, also the results of other SSH configs.
 func Clear(dir string) error {
 	var errs []error

@@ -342,6 +342,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			m.moveTags(h.Names(), saved)
 			m.moveNetwork(h.Names(), saved)
 			m.moveFavorite(h.Names(), saved)
+			m.moveConnections(h.Names(), saved)
 		}
 		names := []string{saved}
 		if at := slices.IndexFunc(m.survey.Hosts, func(o sshconfig.Host) bool { return containsFold(o.Names(), saved) }); at >= 0 {
@@ -558,6 +559,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 		if h != nil {
 			m.moveTags(h.Names(), name)
 			m.moveFavorite(h.Names(), name)
+			m.moveConnections(h.Names(), name)
 		}
 		m.show(tabTunnels)
 		for pos, i := range m.visible(tabTunnels) {

@@ -68,3 +68,40 @@ func TestConnectionsKeepAYear(t *testing.T) {
 		t.Errorf("%d bytes from %v to %v", size, kept[0].At, kept[len(kept)-1].At)
 	}
 }
+
+// A new name takes the connections of the old one along, and back again.
+func TestRenameHost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "connections.jsonl")
+	first, second := time.Unix(1_700_000_000, 0), time.Unix(1_800_000_000, 0)
+	do := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	do(AddConnection(path, "/a", "web01", first))
+	do(AddConnection(path, "/b", "web01", first))
+	do(RenameHost(path, "/a", "Web01", "www", second))
+	do(AddConnection(path, "/a", "www", second))
+	if got := Connections(path, "/a"); len(got) != 1 || len(got.Times("www")) != 2 {
+		t.Errorf("got %v", got)
+	}
+	if got := Connections(path, "/b"); len(got.Times("web01")) != 1 {
+		t.Errorf("the other config: %v", got)
+	}
+	do(AddConnection(path, "/a", "web01", second)) // another host with the old name
+	if got := Connections(path, "/a"); len(got.Times("web01")) != 1 || len(got.Times("www")) != 2 {
+		t.Errorf("got %v", got)
+	}
+	do(RenameHost(path, "/a", "www", "web01", second))
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	do(err)
+	_, err = f.WriteString(strings.Repeat("x", maxConnections) + "\n")
+	do(err)
+	do(f.Close())
+	for range 2 { // the first call shortens the file
+		if got := Connections(path, "/a"); len(got) != 1 || len(got.Times("web01")) != 3 {
+			t.Errorf("got %v", got)
+		}
+	}
+}

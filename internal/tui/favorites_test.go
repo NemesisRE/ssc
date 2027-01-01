@@ -3,13 +3,18 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/favorites"
+	"github.com/NemesisRE/ssc/internal/fleet"
+	"github.com/NemesisRE/ssc/internal/results"
+	"github.com/NemesisRE/ssc/internal/state"
 )
 
 func TestFavoritesTogglePinAndPersist(t *testing.T) {
@@ -225,5 +230,46 @@ func TestFavoriteSurvivesHostRename(t *testing.T) {
 	}
 	if m.favs.Has(favorites.Host, []string{"zeta"}) {
 		t.Fatal("expected old zeta favorite entry removed after rename")
+	}
+}
+
+// A new name must not look like a host that nobody has ever used, and Ctrl+Z brings all of it back.
+func TestHistorySurvivesHostRename(t *testing.T) {
+	m, dir := realConfig(t, mainText, "Host zeta\n  HostName 192.0.2.9\n")
+	m.connections, m.saved.dir = filepath.Join(dir, "connections.jsonl"), filepath.Join(dir, "results")
+	at := m.now().Add(-time.Hour)
+	if err := state.AddConnection(m.connections, m.path, "zeta", at); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := results.Save(m.saved.dir, results.Run{Config: m.path, Snippet: "uptime", At: at, Results: []fleet.Result{{Host: "zeta", State: fleet.Done, At: at}}}); err != nil {
+		t.Fatal(err)
+	}
+	m.readConnections()
+	m.readResults()
+	m.selectHost("zeta")
+	typed(m, "e")
+	m.form.cursor = slices.IndexFunc(m.form.fields, func(f *input) bool { return f.label == "Short name" })
+	typed(m, "ctrl+u", "omega")
+	settle(m, m.replan())
+	typed(m, "ctrl+s")
+	check := func(name, gone string) {
+		t.Helper()
+		if len(m.last.Times(name)) != 1 || len(m.saved.byHost[name]) != 1 || len(m.last.Times(gone)) != 0 || len(m.saved.byHost[gone]) != 0 {
+			t.Errorf("%s: connections %v, results %v, status %q", name, m.last, m.saved.byHost, m.status)
+		}
+	}
+	check("omega", "zeta")
+	typed(m, "ctrl+z")
+	check("zeta", "omega")
+	typed(m, "ctrl+y")
+	check("omega", "zeta")
+
+	m.connections = filepath.Join(dir, "config", "file") // not a folder
+	if text := m.moveHistory([]string{"omega"}, []string{"other"}); text != "" {
+		t.Errorf("another host has the name: %q", text)
+	}
+	m.last = state.Log{"gone": {at}}
+	if text := m.moveHistory([]string{"gone"}, []string{"other"}); !strings.Contains(text, "but without its connections") {
+		t.Errorf("got %q", text)
 	}
 }

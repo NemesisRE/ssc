@@ -373,6 +373,7 @@ bars that show when they were.
   most connections in that time, so compare hosts by their numbers.
 - **Dots** are the time before ssc has counted. A gap is time without any connection.
 - **Little room** makes the bars lower. A small window only shows the last connection.
+- **A new name** for a host in ssc keeps its connections and the saved results of snippets.
 
 It only knows connections through ssc, and nobody else sees them: they are never part of a
 shared list. To count connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:
