@@ -50,11 +50,20 @@ func Pad(s string, width int) string {
 	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
 }
 
+// EdgeLook is the colour of the edge around a part of the screen. The one that the keys
+// move in stands out.
+func EdgeLook(active bool) lipgloss.Style {
+	if active {
+		return Accent
+	}
+	return Line
+}
+
 // TitledFrame is a frame with a title in its upper edge.
-func TitledFrame(lines []string, width int, symbol, title string, look lipgloss.Style) []string {
-	border, name := lipgloss.RoundedBorder(), Strong
+func TitledFrame(lines []string, width int, symbol, title string, active bool) []string {
+	border, look, name := lipgloss.RoundedBorder(), EdgeLook(active), Strong
 	if Style == theme.Retro {
-		border, look, name = lipgloss.DoubleBorder(), Accent, Heading.Bold(true)
+		border, name = lipgloss.DoubleBorder(), Heading.Bold(true)
 	}
 	if title != "" {
 		title = ansi.Truncate(" "+Icon(symbol)+title+" ", width-2, "…")
@@ -72,12 +81,13 @@ func TitledFrame(lines []string, width int, symbol, title string, look lipgloss.
 }
 
 // Frame puts a frame around lines of the same width.
-func Frame(lines []string, width int) []string {
-	out := []string{Line.Render("╭" + strings.Repeat("─", width) + "╮")}
+func Frame(lines []string, width int, active bool) []string {
+	look := EdgeLook(active)
+	out := []string{look.Render("╭" + strings.Repeat("─", width) + "╮")}
 	for _, l := range lines {
-		out = append(out, Line.Render("│")+l+Line.Render("│"))
+		out = append(out, look.Render("│")+l+look.Render("│"))
 	}
-	return append(out, Line.Render("╰"+strings.Repeat("─", width)+"╯"))
+	return append(out, look.Render("╰"+strings.Repeat("─", width)+"╯"))
 }
 
 // WrapWords breaks a text between its words.

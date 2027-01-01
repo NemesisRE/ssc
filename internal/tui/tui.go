@@ -160,7 +160,9 @@ type model struct {
 	now          func() time.Time
 	looked       time.Time // when ssc last looked for new versions, see lookAgain
 	updates      updates
-	noDetails    bool                                 // the user has closed them
+	noDetails    bool // the user has closed them
+	inDetails    bool // the keys scroll the details, see scrolling
+	scrolled     scrolled
 	after        func(time.Duration, tea.Msg) tea.Cmd // nil keeps all messages
 }
 
@@ -447,7 +449,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.prompt.step(delta)
 		case m.form != nil && m.form.drop != nil:
 			m.moveDrop(delta)
-		case m.form == nil:
+		case m.form != nil:
+		case m.overDetails(msg.X, msg.Y):
+			m.scrollDetails(delta)
+		default:
 			m.move(delta)
 		}
 	}
@@ -569,21 +574,19 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch name {
 	case "up", "ctrl+p":
-		m.move(-1)
+		m.walk(-1)
 	case "down", "ctrl+n":
-		m.move(1)
+		m.walk(1)
 	case "left":
 		m.sideways(-1)
 	case "right":
 		m.sideways(1)
 	case "pgup":
-		m.move(-m.rowsHeight())
+		m.walk(-m.rowsHeight())
 	case "pgdown":
-		m.move(m.rowsHeight())
-	case "tab":
-		return m.show(m.nextTab(1))
-	case "shift+tab":
-		return m.show(m.nextTab(tabCount - 1))
+		m.walk(m.rowsHeight())
+	case "tab", "shift+tab": // there are only two places
+		m.switchPlace()
 	case "enter":
 		if m.searching { // back to the keys for the rows, with what was found
 			m.searching = false
@@ -591,6 +594,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.enter()
 	case "esc":
+		if m.scrolling() {
+			m.inDetails = false
+			return nil
+		}
 		if !m.searching && m.query == "" && m.marking() {
 			m.clearMarks()
 			return nil
@@ -634,27 +641,27 @@ func (m *model) command(name string) tea.Cmd {
 		}
 		return m.show(tabResults)
 	case "k":
-		m.move(-1)
+		m.walk(-1)
 	case "j":
-		m.move(1)
+		m.walk(1)
 	case "h":
 		m.sideways(-1)
 	case "l":
 		m.sideways(1)
 	case "ctrl+u":
-		m.move(-max(1, m.rowsHeight()/2))
+		m.walk(-max(1, m.rowsHeight()/2))
 	case "ctrl+d":
-		m.move(max(1, m.rowsHeight()/2))
+		m.walk(max(1, m.rowsHeight()/2))
 	case "ctrl+b":
-		m.move(-m.rowsHeight())
+		m.walk(-m.rowsHeight())
 	case "ctrl+f":
-		m.move(m.rowsHeight())
+		m.walk(m.rowsHeight())
 	case "home": // also gg, see listMenu
-		m.move(-m.rowCount())
+		m.walk(-toTheEnd)
 	case "end", "G":
-		m.move(m.rowCount())
+		m.walk(toTheEnd)
 	case "s", "/":
-		m.searching = true
+		m.searching, m.inDetails = true, false
 	case "r":
 		return m.load(true)
 	case "ctrl+z":
@@ -911,10 +918,15 @@ func (m *model) click(x, y int) tea.Cmd {
 		m.closeDrop(false)
 		return nil
 	}
+	if m.overDetails(x, y) {
+		m.searching, m.inDetails = false, true
+		return nil
+	}
 	row, ok := m.rowAt(x, y)
 	if !ok {
 		return nil
 	}
+	m.inDetails = false
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
 	m.cursor[m.tab] = row
 	m.lastClickRow, m.lastClick = row, m.now()
@@ -949,7 +961,7 @@ func (m *model) rightClick(x, y int) {
 	if !ok {
 		return
 	}
-	m.cursor[m.tab], m.lastClickRow, m.searching = row, -1, false
+	m.cursor[m.tab], m.lastClickRow, m.searching, m.inDetails = row, -1, false, false
 	if d := m.rowMenu(); d != nil {
 		d.at = &[2]int{x, y}
 		m.openMenu(d)
@@ -988,19 +1000,11 @@ func (m *model) shown(t tab) bool {
 	return t.permanent()
 }
 
-func (m *model) nextTab(step tab) tab {
-	next := (m.tab + step) % tabCount
-	for !m.shown(next) {
-		next = (next + step) % tabCount
-	}
-	return next
-}
-
 func (m *model) show(t tab) tea.Cmd {
 	if m.tab.permanent() {
 		m.back = m.tab
 	}
-	m.tab = t
+	m.tab, m.inDetails = t, false
 	m.lastClickRow = -1
 	m.clamp()
 	if t.picks() {

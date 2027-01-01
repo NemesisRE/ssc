@@ -112,8 +112,12 @@ func TestImportRow(t *testing.T) {
 				r, g, b, _ = draw.Accent.GetForeground().RGBA()
 			}
 			back := fmt.Sprintf("48;2;%d;%d;%d", r>>8, g>>8, b>>8)
+			first := 1 // the titles of the columns
+			if m.layout().framed {
+				first++
+			}
 			for i, l := range m.renderList() {
-				if got, want := strings.Contains(l, back), i == cursor+m.layout().rows-m.layout().head+m.layout().left; got != want {
+				if got, want := strings.Contains(l, back), i == cursor+first; got != want {
 					t.Errorf("%s: cursor %d: background of line %d is %v: %q", s, cursor, i, got, l)
 				}
 			}

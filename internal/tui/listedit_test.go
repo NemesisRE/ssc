@@ -99,14 +99,8 @@ func TestMessagesHideWithoutAny(t *testing.T) {
 	if strings.Contains(screen(m), "0 Messages") {
 		t.Errorf("nothing to see:\n%s", screen(m))
 	}
-	if press(m, "5", "tab"); m.tab != tabHosts {
-		t.Errorf("Tab must leave it out, view %d", m.tab)
-	}
 	if press(m, "0"); m.tab != tabMessages || !strings.Contains(screen(m), "0 Messages (0)") {
 		t.Errorf("0 does not open it:\n%s", screen(m))
-	}
-	if press(m, "tab"); m.tab != tabHosts {
-		t.Errorf("Tab leads to %d", m.tab)
 	}
 }
 
@@ -141,15 +135,6 @@ func TestRareViews(t *testing.T) {
 	}
 	if press(m, "esc"); m.tab != tabBastions || title("Import") {
 		t.Errorf("Esc must lead back, view %d", m.tab)
-	}
-	for _, want := range []tab{tabTunnels, tabPatterns, tabSnippets, tabMessages, tabHosts} {
-		if press(m, "tab"); m.tab != want {
-			t.Errorf("Tab leads to %d, want %d", m.tab, want)
-		}
-	}
-	// From a rare view, Tab goes on to a permanent one.
-	if press(m, "X", "tab"); m.tab != tabMessages {
-		t.Errorf("Tab leads to %d, want %d", m.tab, tabMessages)
 	}
 }
 

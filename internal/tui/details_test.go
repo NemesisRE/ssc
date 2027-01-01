@@ -44,7 +44,7 @@ func TestDialogsAreCentered(t *testing.T) {
 
 func TestToggleDetails(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "state.json")
-	m := start(t, 140, 30)
+	m := start(t, 140, 40)
 	m.loadView(file)
 	if s := screen(m); !strings.Contains(s, "Source") {
 		t.Fatalf("no details:\n%s", s)
@@ -53,7 +53,7 @@ func TestToggleDetails(t *testing.T) {
 	if s := screen(m); strings.Contains(s, "Source") || m.listWidth() != 140 || m.menu != nil {
 		t.Errorf("the details must close and leave their room to the list:\n%s", s)
 	}
-	again := start(t, 140, 30)
+	again := start(t, 140, 40)
 	if again.loadView(file); again.showsDetails() {
 		t.Error("the next start must remember it")
 	}

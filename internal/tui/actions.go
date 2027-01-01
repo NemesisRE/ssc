@@ -129,7 +129,7 @@ func (m *model) actions() []action {
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
-	if !m.tab.permanent() {
+	if !m.tab.permanent() && !m.scrolling() {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: i18n.T("Esc"), text: i18n.T("back")})
 	}
 	ctrl := func(key rune, text string) {
@@ -200,7 +200,7 @@ const twoColumns = 100
 // their own that it could press.
 func moves() []action {
 	return []action{
-		{name: "↑ ↓ k j", text: i18n.T("select a row")},
+		{name: "↑ ↓ k j", text: i18n.T("select a row, or scroll the details")},
 		{name: "← → h l", text: i18n.T("sideways, if something does not fit")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
@@ -208,7 +208,7 @@ func moves() []action {
 		{name: i18n.T("Ctrl") + "+U/D", text: i18n.T("half a page up or down")},
 		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
 		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
-		{name: i18n.T("Tab"), text: i18n.T("next view, with Shift the one before")},
+		{name: i18n.T("Tab"), text: i18n.T("between the list and the details")},
 		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
 }

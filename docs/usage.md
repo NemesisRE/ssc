@@ -14,7 +14,7 @@ ssc help list   # explain a command, the same as ssc list --help
 
 | Key | Action |
 | :--- | :--- |
-| `↑` `↓`, or as in Vim `k` `j` | Select |
+| `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
 | `←` `→`, or `h` `l` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
 | `Home` `End`, or `gg` `G` | First or last row |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
@@ -23,7 +23,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Enter` | Connect. In a form, open the list of a field with `▾`, or go to the next field |
 | `Ctrl+S` | Save a form. The button `Save` below the fields does the same, `↑` in the first field leads to it |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
+| `Tab` | From the list to the [details](#details) and back |
+| `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `6` | [VPNs](lists.md#vpns), hidden by default, `Esc` leads back |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
@@ -34,7 +35,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Y` | Results of the last [snippet](snippets.md#results), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
-| `d` | Details beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
+| `d` | [Details](#details) beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
@@ -71,6 +72,18 @@ disconnected, ssc asks. Everything also works with the mouse.
 
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.
+
+## Details
+
+If the details beside the list are longer than the window, their last line says how much is
+missing, for example `↓ 5 more`. `Tab` leads to them. The list and the details each have a
+frame or a line, and the one that the keys move in has the accent color. In the details, `↑`
+`↓`, `PgUp` `PgDn`, `Home` `End` and the keys as in Vim scroll.
+`Tab` or `Esc` leads back to the list. All other keys still act on the selected row, so `Enter`
+connects from there too. Another row begins at the top again.
+
+If the details are closed, `Tab` opens them. In a narrow window they open in the middle, and
+the keys do the same there, only `q` closes them. With the mouse, turn the wheel over them.
 
 ## Undo
 

@@ -494,7 +494,7 @@ func (m *model) listMenu() *menu {
 			return nil, false
 		}
 		m.menu = nil
-		m.move(-m.rowCount())
+		m.walk(-toTheEnd)
 		return nil, true
 	}
 	defer func() {
