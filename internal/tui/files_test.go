@@ -259,7 +259,7 @@ func TestWithAndWithoutRsync(t *testing.T) {
 	sees(t, m, "This is what rsync would do", "Not tried, scp copies everything")
 	typed(m, "down", "enter")
 	sees(t, m, "Copying: 2 ok")
-	if a, b := m.runs.copy.commands["web01"], m.runs.copy.commands["web02"]; !strings.HasPrefix(a, "rsync") || !strings.HasPrefix(b, "scp") {
+	if a, b := m.runs.copy.commands["web01"], m.runs.copy.commands["web02"]; !strings.Contains(a, "rsync") || !strings.HasPrefix(b, "scp") {
 		t.Errorf("%s, %s", a, b)
 	}
 	plans[0].OnlyScp = "no rsync on the host"

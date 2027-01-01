@@ -42,6 +42,8 @@ type Session struct {
 	tools sync.Once
 	scp   [2]int // the version of OpenSSH
 	rsync rsyncKind
+	// rsyncProgram is its path, or only its name if a shell finds the same one.
+	rsyncProgram string
 }
 
 // link is the connection to a host.
@@ -374,10 +376,36 @@ func (s *Session) look() {
 		said, _ := exec.CommandContext(ctx, s.SSH.Program(), "-V").CombinedOutput() //nolint:gosec // the ssh of the user
 		s.scp = version(sshVersion, string(said))
 		if runtime.GOOS != "windows" { // there it would need an ssh and paths of its own
-			said, _ = exec.CommandContext(ctx, "rsync", "--version").Output()
-			s.rsync = kindOf(string(said))
+			s.rsyncProgram, s.rsync = findRsync(ctx, homebrew())
 		}
 	})
+}
+
+// homebrew are the places where an rsync from Homebrew is, on a Mac with Apple silicon or Intel.
+// Somebody who starts ssc from another program often does not have them in PATH.
+func homebrew() []string {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	return []string{"/opt/homebrew/bin/rsync", "/usr/local/bin/rsync"}
+}
+
+// findRsync takes the first one that works, and otherwise the one in PATH.
+func findRsync(ctx context.Context, before []string) (program string, kind rsyncKind) {
+	usual, _ := exec.LookPath("rsync")
+	for _, program := range append(before, usual) {
+		if program == "" {
+			continue
+		}
+		said, _ := exec.CommandContext(ctx, program, "--version").Output() //nolint:gosec // the rsync of the user
+		if kind := kindOf(string(said)); kind != noRsync {
+			if program == usual {
+				program = "rsync"
+			}
+			return program, kind
+		}
+	}
+	return "rsync", noRsync
 }
 
 // HasRsync reports whether this computer has an rsync that ssc can use.

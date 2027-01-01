@@ -53,7 +53,7 @@ rsync 3.1 or newer on your computer also says how far it is.
 | Your computer | What ssc uses |
 | :--- | :--- |
 | Linux | rsync 2.6 or newer |
-| macOS | The one that macOS brings along, or a newer one, for example from Homebrew, if it comes first in `PATH`. Only a newer one shows how far it is, and compresses |
+| macOS | The one from Homebrew if it is installed, also if it is not in `PATH`. Otherwise the one that macOS brings along, which does not show how far it is and does not compress |
 | Windows | Always `scp`. Neither Windows nor Git for Windows has rsync. In WSL, ssc uses the rsync there |
 
 If your computer has rsync 3 and the host an older one, such as a Mac, `scp` copies.

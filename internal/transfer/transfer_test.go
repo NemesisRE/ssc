@@ -223,11 +223,11 @@ func TestLinksAtTheTarget(t *testing.T) {
 	if !s.HasRsync() {
 		t.Skip("no rsync")
 	}
-	here, there, real := t.TempDir(), t.TempDir(), t.TempDir()
+	here, there, behind := t.TempDir(), t.TempDir(), t.TempDir()
 	write(t, filepath.Join(here, "d", "x"), "new")
 	write(t, filepath.Join(here, "f"), "new")
-	write(t, filepath.Join(real, "f"), "old")
-	for link, to := range map[string]string{"d": real, "f": filepath.Join(real, "f")} {
+	write(t, filepath.Join(behind, "f"), "old")
+	for link, to := range map[string]string{"d": behind, "f": filepath.Join(behind, "f")} {
 		if err := os.Symlink(to, filepath.Join(there, link)); err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestLinksAtTheTarget(t *testing.T) {
 	if got := results(s.Start(t.Context(), plans, true))["web01"]; got.State != fleet.Done {
 		t.Fatalf("%+v", got)
 	}
-	if read(t, filepath.Join(real, "x")) != "new" || read(t, filepath.Join(real, "f")) != "new" {
+	if read(t, filepath.Join(behind, "x")) != "new" || read(t, filepath.Join(behind, "f")) != "new" {
 		t.Error("the links were not followed")
 	}
 }
@@ -377,6 +377,7 @@ func TestArguments(t *testing.T) {
 	}
 	s := &Session{}
 	s.look()
+	s.rsyncProgram = "rsync"
 	up := Plan{Host: "web01", Job: Job{Up: true, From: filepath.Join(home, "my files"), To: "/srv/w*w"}, Names: []string{"a"}}
 	down := Plan{Host: "::1", Job: Job{From: "/srv/it's"}, Names: []string{"a*"}, Into: home}
 	blind, without := up, up
@@ -422,6 +423,38 @@ func TestArguments(t *testing.T) {
 	} {
 		if got := kindOf(text); got != want {
 			t.Errorf("%s: %v", text, got)
+		}
+	}
+}
+
+// The rsync of Homebrew comes before that of macOS, also outside of PATH.
+func TestFindRsync(t *testing.T) {
+	unix(t)
+	dir := t.TempDir()
+	fake := func(name, says string) string {
+		path := filepath.Join(dir, name, "rsync")
+		write(t, path, "#!/bin/sh\necho '"+says+"'\n")
+		if err := os.Chmod(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	mac, brew := fake("mac", "rsync version 2.6.9 compatible"), fake("brew", "rsync  version 3.4.1  protocol version 32")
+	broken, gone := fake("broken", ""), filepath.Join(dir, "gone", "rsync")
+	for _, c := range []struct {
+		path    string
+		before  []string
+		program string
+		kind    rsyncKind
+	}{
+		{mac, []string{gone, brew}, brew, newRsync},
+		{brew, []string{brew}, "rsync", newRsync},
+		{mac, []string{broken, gone}, "rsync", oldRsync},
+		{gone, nil, "rsync", noRsync},
+	} {
+		t.Setenv("PATH", filepath.Dir(c.path))
+		if program, kind := findRsync(t.Context(), c.before); program != c.program || kind != c.kind {
+			t.Errorf("%+v: %s, %d", c, program, kind)
 		}
 	}
 }

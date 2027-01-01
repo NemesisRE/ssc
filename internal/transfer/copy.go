@@ -55,7 +55,7 @@ func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []str
 	}
 	if rsync {
 		// Links are followed as by scp. -K is for those at the target that nobody has seen.
-		program, args = "rsync", []string{"-rLptK"}
+		program, args = s.rsyncProgram, []string{"-rLptK"}
 		if s.rsync != oldRsync { // the path reaches the host without a shell
 			args = []string{"-rLptzK", "--protect-args"}
 		}
