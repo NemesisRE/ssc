@@ -17,6 +17,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
@@ -462,6 +463,7 @@ func TestSettingsMenu(t *testing.T) {
 			t.Errorf("%s: chosen=%d, want %d", field, m.form.fields[idx].chosen, at)
 		}
 	}
+	in(m, panes.Place{Kind: panes.Kitty})
 	press(m, ",")
 	if m.form == nil || !m.form.live {
 		t.Fatal("expected live settings form")
@@ -471,8 +473,9 @@ func TestSettingsMenu(t *testing.T) {
 	choose("Icons", "on")
 	choose("Clean up", "180 days")
 	choose("Snippet timeout", "5 minutes")
+	choose("Side by side", "kitty")
 	choose("Language", "Deutsch")
-	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, UnusedAfterDays: 180, SnippetSeconds: 300, Language: "de"}
+	want := config.Config{Theme: "p10k", ColorTheme: "nord", NerdFont: true, UnusedAfterDays: 180, SnippetSeconds: 300, SessionsIn: "kitty", Language: "de"}
 	if got, err := config.Load(m.settings); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("settings: %+v, %v", got, err)
 	}

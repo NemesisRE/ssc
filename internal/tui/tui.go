@@ -87,8 +87,12 @@ type model struct {
 	open    openMsg
 	lookups int
 	guesses guesses
-	panes   func() (panes.Place, bool) // where several sessions fit, nil to find out
-	tags    *tags.Store                // nil if the file cannot be read
+	panes   func() []panes.Place // where several sessions fit, nil to find out
+	places  struct {
+		list  []panes.Place
+		known bool
+	}
+	tags    *tags.Store // nil if the file cannot be read
 	tagsErr string
 	tagFile string
 	favs    *favorites.Store // nil if the file cannot be read

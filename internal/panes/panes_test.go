@@ -17,22 +17,22 @@ func TestFind(t *testing.T) {
 		name, system string
 		env          []string
 		installed    []string
-		kind         Kind
-		inside, ok   bool
+		want         string // the best one first
 	}{
-		{"in tmux in kitty", "linux", []string{"TMUX", "KITTY_WINDOW_ID"}, all, Tmux, true, true},
-		{"in Zellij", "linux", []string{"ZELLIJ"}, all, Zellij, true, true},
-		{"in Zellij on Windows", "windows", []string{"ZELLIJ", "WT_SESSION"}, all, Zellij, true, true},
-		{"in Windows Terminal", "windows", []string{"WT_SESSION"}, all, WindowsTerminal, true, true},
-		{"in the old console", "windows", nil, all, WindowsTerminal, false, true},
-		{"in kitty", "darwin", []string{"KITTY_WINDOW_ID"}, all, Kitty, false, true},
-		{"kitty at the other end of ssh", "linux", []string{"KITTY_WINDOW_ID", "SSH_TTY"}, all, Tmux, false, true},
-		{"another terminal", "linux", nil, all, Tmux, false, true},
-		{"only Zellij", "linux", nil, []string{"zellij"}, Zellij, false, true},
-		{"Windows Terminal on Linux is WSL", "linux", []string{"WT_SESSION"}, []string{"wt.exe"}, 0, false, false},
-		{"nothing", "linux", nil, nil, 0, false, false},
+		{"in tmux in kitty", "linux", []string{"TMUX", "KITTY_WINDOW_ID"}, all, "tmux inside, kitty"},
+		{"in Zellij", "linux", []string{"ZELLIJ"}, all, "zellij inside"},
+		{"in Zellij on Windows", "windows", []string{"ZELLIJ", "WT_SESSION"}, all, "zellij inside, windows-terminal inside"},
+		{"in Windows Terminal", "windows", []string{"WT_SESSION"}, []string{"wt.exe"}, "windows-terminal inside"},
+		{"in the old console", "windows", nil, []string{"wt.exe", "zellij"}, "windows-terminal, zellij"},
+		{"in kitty", "darwin", []string{"KITTY_WINDOW_ID"}, all, "kitty, tmux, zellij"},
+		{"kitty at the other end of ssh", "linux", []string{"KITTY_WINDOW_ID", "SSH_TTY", "DISPLAY"}, all, "tmux, zellij"},
+		{"another terminal", "linux", []string{"WAYLAND_DISPLAY"}, all, "tmux, zellij, kitty"},
+		{"without a desktop", "linux", nil, all, "tmux, zellij"},
+		{"only Zellij", "linux", nil, []string{"zellij"}, "zellij"},
+		{"Windows Terminal on Linux is WSL", "linux", []string{"WT_SESSION"}, []string{"wt.exe"}, ""},
+		{"nothing", "linux", nil, nil, ""},
 	} {
-		got, ok := find(c.system, func(name string) string {
+		places := find(c.system, func(name string) string {
 			if slices.Contains(c.env, name) {
 				return "1"
 			}
@@ -43,8 +43,16 @@ func TestFind(t *testing.T) {
 			}
 			return "", errors.New("not found")
 		})
-		if ok != c.ok || got.Kind != c.kind || got.Inside != c.inside {
-			t.Errorf("%s: %s, inside %v, %v", c.name, got.Kind.Name(), got.Inside, ok)
+		var got []string
+		for _, p := range places {
+			name := p.Kind.ID()
+			if p.Inside {
+				name += " inside"
+			}
+			got = append(got, name)
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }

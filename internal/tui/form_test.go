@@ -52,7 +52,7 @@ func realConfig(t *testing.T, main, work string) (*model, string) {
 	}
 	m := newModel(context.Background(), config, sshconfig.Resolver{Config: config})
 	m.control.Children = false
-	m.panes = func() (panes.Place, bool) { return panes.Place{}, false } // no test opens windows
+	m.panes = func() []panes.Place { return nil } // no test opens windows
 	m.openTags(filepath.Join(dir, "tags.json"))
 	m.openFavorites(filepath.Join(dir, "favorites.json"))
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 34})

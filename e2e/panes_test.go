@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -144,32 +143,16 @@ func TestPanesInZellij(t *testing.T) {
 	term.send("q")
 }
 
-// TestPanesInOwnZellij starts Zellij only for the sessions. Without tmux, which would come first.
+// TestPanesInOwnZellij starts Zellij only for the sessions, because the settings say so.
 func TestPanesInOwnZellij(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has the Windows Terminal instead")
-	}
 	dir := shortDir(t)
 	env, settings := zellij(t, dir)
 	if err := os.Rename(settings, filepath.Join(dir, "config.kdl")); err != nil { // where Zellij looks by itself
 		t.Fatal(err)
 	}
 	config := threeHosts(t, dir)
-	programs := filepath.Join(dir, "bin")
-	if err := os.Mkdir(programs, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"zellij", "ssh"} {
-		path, err := exec.LookPath(name)
-		if err == nil {
-			err = os.Symlink(path, filepath.Join(programs, name))
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	cmd := ssc(t, dir, config, offline)
-	cmd.Env = append(append(cmd.Env, env...), "TMUX=", "ZELLIJ=", "KITTY_WINDOW_ID=", "PATH="+programs, "TMPDIR="+dir)
+	cmd := ssc(t, dir, config, offline+"sessions_in: zellij\n")
+	cmd.Env = append(append(cmd.Env, env...), "TMUX=", "ZELLIJ=", "KITTY_WINDOW_ID=", "TMPDIR="+dir, "TMP="+dir)
 	term := open(t, cmd)
 	term.sees("4 of 4", "web03")
 	term.send("sweb", enter, "a", "M")

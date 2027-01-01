@@ -21,6 +21,7 @@ check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
 unused_after_days: 90     # when to suggest a host to clean up
 snippet_timeout: 60       # seconds that a snippet may take on a host
+sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
@@ -38,6 +39,8 @@ A change made in ssc shows at once and keeps your comments.
 - **Theme, colors and icons:** [Themes and colors](themes.md) shows all of them.
 - **Keyboard:** see [Keyboards without Latin letters](usage.md#keyboards-without-latin-letters).
 - **Cleaning up:** `unused_after_days` counts days [without an answer or a connection](cleanup.md).
+- **Side by side:** `sessions_in` is the program for [several sessions at
+  once](usage.md#sessions-side-by-side). If a computer does not have it, ssc decides by itself there.
 - **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
   German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
   `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)

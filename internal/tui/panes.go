@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,18 +25,40 @@ type panesMsg struct {
 	err  error
 }
 
-// askConnect opens sessions on hosts side by side. It asks before it opens several, and if
-// there is something to know first.
-func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
+// findPlaces looks for the programs that can show several sessions here. Somebody can install
+// one while ssc runs.
+func (m *model) findPlaces() []panes.Place {
 	where := m.panes
 	if where == nil {
 		where = panes.Find
 	}
-	place, ok := where()
-	if !ok {
+	m.places.list, m.places.known = where(), true
+	return m.places.list
+}
+
+// canConnectBeside reports whether there was such a program when ssc looked last.
+func (m *model) canConnectBeside() bool {
+	if !m.places.known {
+		m.findPlaces()
+	}
+	return len(m.places.list) > 0
+}
+
+// askConnect opens sessions on hosts side by side, where the settings say or where it fits
+// best.
+func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
+	places := m.findPlaces()
+	if len(places) == 0 {
 		m.say(i18n.T("For sessions beside ssc, start it in tmux, Zellij, kitty or Windows Terminal, or install tmux."), true)
 		return nil
 	}
+	at := slices.IndexFunc(places, func(p panes.Place) bool { return p.Kind.ID() == m.own.SessionsIn })
+	return m.askConnectIn(places[max(0, at)], hosts, hidden)
+}
+
+// askConnectIn asks before it opens several sessions, and if there is something to know
+// first.
+func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
 	names := make([]string, len(targets))
 	for i, t := range targets {
@@ -61,8 +84,15 @@ func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
 			all := i18n.T("Connect and type on all hosts at once")
 			d.items = append(d.items, menuItem{label: all, enter: all, run: func() tea.Cmd { return m.openPanes(place, names, true) }})
 		}
+		if len(m.places.list) > 1 {
+			other := i18n.T("Choose where to open")
+			d.items = append(d.items, menuItem{label: other, enter: other, run: func() tea.Cmd {
+				m.openMenu(m.placeMenu(place, hosts, hidden))
+				return nil
+			}})
+		}
 	}
-	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askConnect(hosts, hidden) })...)
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askConnectIn(place, hosts, hidden) })...)
 	width := m.dialogWidth()
 	line, section := d.report(width)
 	if len(names) > 0 {
@@ -86,6 +116,9 @@ func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
 		if len(names) > 1 {
 			note += " " + typingText(place)
 		}
+		if want := m.own.SessionsIn; want != "" && !slices.ContainsFunc(m.places.list, func(p panes.Place) bool { return p.Kind.ID() == want }) {
+			note += " " + i18n.Tf("%s from your settings is not available here.", kindName(want))
+		}
 	}
 	if note != "" {
 		line(draw.Piece{Text: " "})
@@ -96,6 +129,21 @@ func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
 	m.openMenu(d)
 	return nil
 }
+
+// placeMenu offers all programs that can show the sessions here.
+func (m *model) placeMenu(now panes.Place, hosts []string, hidden int) *menu {
+	d := &menu{title: i18n.T("Open the sessions in")}
+	for i, p := range m.places.list {
+		if p.Kind == now.Kind {
+			d.cursor = i
+		}
+		d.items = append(d.items, choice(p.Kind == now.Kind, p.Kind.Name(), func() tea.Cmd { return m.askConnectIn(p, hosts, hidden) }))
+	}
+	return d
+}
+
+// kindName is the name of a program from the settings.
+func kindName(id string) string { return panes.Kind(slices.Index(panes.IDs(), id)).Name() }
 
 // withoutVPN names the hosts whose VPN is not connected.
 func (m *model) withoutVPN(names []string) (out []string) {

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,12 @@ func (k Kind) Name() string {
 	return [...]string{"tmux", "Zellij", "Windows Terminal", "kitty"}[k]
 }
 
+// ID is the name of the program in the settings.
+func (k Kind) ID() string { return IDs()[k] }
+
+// IDs returns the names of all programs in the settings.
+func IDs() []string { return []string{"tmux", "zellij", "windows-terminal", "kitty"} }
+
 // Place is where the sessions open.
 type Place struct {
 	Kind   Kind
@@ -51,11 +58,14 @@ func (p Place) CanTypeOnAll() bool {
 	return p.Kind == Tmux || p.Kind == Kitty || p.Kind == Zellij && p.Inside
 }
 
-// Find returns the place that fits how ssc was started.
-func Find() (Place, bool) { return find(runtime.GOOS, os.Getenv, lookPath) }
+// Find returns the places that can be used here. The first one fits best to how ssc was
+// started.
+func Find() []Place { return find(runtime.GOOS, os.Getenv, lookPath) }
 
-func find(system string, env func(string) string, look func(string) (string, error)) (Place, bool) {
+func find(system string, env func(string) string, look func(string) (string, error)) (out []Place) {
 	remote := env("SSH_CONNECTION") != "" || env("SSH_TTY") != "" // a new window would open at another computer
+	inside := env("TMUX") != "" || env("ZELLIJ") != ""            // one in the other needs the keys of both
+	desktop := system == "darwin" || system != "windows" && (env("DISPLAY") != "" || env("WAYLAND_DISPLAY") != "")
 	for _, c := range []struct {
 		can     bool
 		place   Place
@@ -65,18 +75,19 @@ func find(system string, env func(string) string, look func(string) (string, err
 		{env("ZELLIJ") != "", Place{Kind: Zellij, Inside: true}, "zellij"},
 		{system == "windows" && !remote, Place{Kind: WindowsTerminal, Inside: env("WT_SESSION") != ""}, "wt.exe"},
 		{env("KITTY_WINDOW_ID") != "" && !remote, Place{Kind: Kitty}, "kitty"},
-		{true, Place{Kind: Tmux}, "tmux"},
-		{true, Place{Kind: Zellij}, "zellij"},
+		{!inside, Place{Kind: Tmux}, "tmux"},
+		{!inside, Place{Kind: Zellij}, "zellij"},
+		{desktop && !remote, Place{Kind: Kitty}, "kitty"},
 	} {
-		if !c.can {
+		if !c.can || slices.ContainsFunc(out, func(p Place) bool { return p.Kind == c.place.Kind }) {
 			continue
 		}
 		if path, err := look(c.program); err == nil {
 			c.place.path = path
-			return c.place, true
+			out = append(out, c.place)
 		}
 	}
-	return Place{}, false
+	return out
 }
 
 // lookPath also finds the wt.exe of the Microsoft Store. It is a link that only Windows can

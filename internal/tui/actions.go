@@ -118,7 +118,7 @@ func (m *model) actions() []action {
 	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
-	rare(hosts, 'M', i18n.T("connect in a window beside ssc"))
+	rare(hosts && m.canConnectBeside(), 'M', i18n.T("connect in a window beside ssc"))
 	letter(m.tab == tabCleanup, 'x', true, i18n.T("archive"))
 	rare(hosts, 'x', i18n.T("archive"))
 	letter((hosts || m.tab == tabTunnels || m.tab == tabSnippets || m.tab == tabVPNs) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))

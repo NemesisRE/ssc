@@ -154,7 +154,7 @@ search and then the selection.
 
 `M` connects to all selected hosts at once, each in a pane of its own, and ssc stays open.
 Without a selection, it does so for the host under the cursor. ssc has no terminal of its own
-for that. It uses the program that it runs in:
+for that. By itself, it uses the program that it runs in:
 
 | ssc runs in | The sessions open in | Type on all hosts |
 | :--- | :--- | :--- |
@@ -163,8 +163,12 @@ for that. It uses the program that it runs in:
 | Windows Terminal | A new tab | "Toggle broadcast input to all panes" in the command palette, `Ctrl+Shift+P` |
 | Windows, another terminal | A new window of Windows Terminal | as above |
 | kitty | A new window | In one more field, if you have chosen it. `Ctrl+Esc` closes the field |
-| Any other terminal | tmux, or else Zellij, if it is installed. ssc comes back after the last session | as above |
+| Any other terminal | tmux, or else Zellij, if it is installed. ssc comes back after the last session. Without both, a new window of kitty | as above |
 
+- **Another program:** The question before the start also offers the other programs that work
+  here, for example tmux in kitty. `Side by side` in the settings (`,`) sets the one that ssc
+  always takes. Inside tmux or Zellij, ssc does not start the other one.
+- **Nothing suitable:** Without any of these programs, ssc does not offer `M`.
 - **Typing on all hosts is off at first,** because one wrong command would hit all of them.
   The question before the start can turn it on at once, except in Windows Terminal and in a Zellij
   that ssc starts itself. In tmux, `[SYNC]` beside the names shows that it is on.

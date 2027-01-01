@@ -19,6 +19,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -28,6 +29,7 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
 	"corp vpns " + // for the VPNs
+	"kitty tmux Zellij " + // for the sessions side by side
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
 	"address host jump port source state target user favorite") // the columns for the search
@@ -82,6 +84,7 @@ Host web[1-3].example.com *.example.net
 	for seed := range uint64(rounds) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		m := start(t, 40+r.IntN(120), 8+r.IntN(40))
+		in(m, panes.Place{Kind: panes.Tmux}, panes.Place{Kind: panes.Kitty})
 		if seed%3 > 0 {
 			m.path, m.survey = own.path, nil
 			m.Update(surveyMsg{survey: own.survey})
