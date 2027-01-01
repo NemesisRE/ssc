@@ -1,0 +1,430 @@
+package transfer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NemesisRE/ssc/internal/fleet"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/sshtest"
+)
+
+// lab has the hosts web01 and web02 with SFTP, old without it, and off, where nobody answers.
+func lab(t *testing.T) (s *Session, on map[string]fleet.Target) {
+	t.Helper()
+	s = &Session{SSH: sshconfig.Resolver{Config: sshtest.Lab(t)}}
+	t.Cleanup(s.Close)
+	on = map[string]fleet.Target{}
+	for _, name := range []string{"web01", "web02", "old", "off"} {
+		on[name] = fleet.Target{Host: name}
+	}
+	return s, on
+}
+
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func results(run *fleet.Run) map[string]fleet.Result {
+	out := map[string]fleet.Result{}
+	for r := range run.Results {
+		out[r.Host] = r
+	}
+	run.Wait()
+	return out
+}
+
+func check(t *testing.T, s *Session, job Job, targets ...fleet.Target) []Plan {
+	t.Helper()
+	plans, err := s.Check(t.Context(), targets, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plans
+}
+
+// unix skips what needs a host with a shell and paths of Unix.
+func unix(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the host of this test is this computer, which has no paths of Unix")
+	}
+}
+
+// oddNames would all go wrong if a shell or a pattern got hold of them.
+var oddNames = []string{"with space.txt", "star*.txt", "a[1].txt", `quote'".txt`, "$HOME.txt", "-rf", `back\slash`, "umlaut-ä.txt", "semi;colon&.txt"}
+
+func TestUploadAndDownload(t *testing.T) {
+	unix(t)
+	for _, rsync := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rsync=%v", rsync), func(t *testing.T) {
+			s, on := lab(t)
+			if rsync && !s.HasRsync() {
+				t.Skip("no rsync")
+			}
+			here, there, back := t.TempDir(), t.TempDir(), t.TempDir()
+			for _, name := range oddNames {
+				write(t, filepath.Join(here, name), "new "+name)
+			}
+			write(t, filepath.Join(here, "star-trap.txt"), "nobody asked for this")
+			write(t, filepath.Join(here, "assets", "deep", "app.js"), "code")
+			to := filepath.Join(there, "sub dir")
+			write(t, filepath.Join(to, "assets", "deep", "app.js"), "old")
+			write(t, filepath.Join(to, "assets", "stays.txt"), "stays")
+
+			names := append([]string{"assets"}, oddNames...)
+			plans := check(t, s, Job{Up: true, From: here, Names: names, To: to}, on["web01"])
+			p := plans[0]
+			if p.Skip != "" || p.Missing || p.Blind || len(p.Files) != len(names) {
+				t.Fatalf("%+v", p)
+			}
+			if old := p.Replaces(); len(old) != 1 || old[0].Path != "assets/deep/app.js" || old[0].Old.Size != 3 {
+				t.Fatalf("replaces %+v", old)
+			}
+			if got := results(s.Start(t.Context(), plans, rsync))["web01"]; got.State != fleet.Done {
+				t.Fatalf("%+v", got)
+			}
+			for _, name := range oddNames {
+				if read(t, filepath.Join(to, name)) != "new "+name {
+					t.Errorf("%s is wrong", name)
+				}
+			}
+			if read(t, filepath.Join(to, "assets", "deep", "app.js")) != "code" || read(t, filepath.Join(to, "assets", "stays.txt")) != "stays" {
+				t.Error("the folder was not merged")
+			}
+			if _, err := os.Stat(filepath.Join(to, "star-trap.txt")); err == nil {
+				t.Error("a star was expanded")
+			}
+
+			// The other way, from two hosts that have the same files.
+			write(t, filepath.Join(to, "star-trap.txt"), "nobody asked for this")
+			plans = check(t, s, Job{From: to, Names: names, To: back, Apart: true}, on["web01"], on["web02"])
+			for host, got := range results(s.Start(t.Context(), plans, rsync)) {
+				if got.State != fleet.Done {
+					t.Fatalf("%+v", got)
+				}
+				for _, name := range oddNames {
+					if read(t, filepath.Join(back, host, name)) != "new "+name {
+						t.Errorf("%s of %s is wrong", name, host)
+					}
+				}
+				if _, err := os.Stat(filepath.Join(back, host, "star-trap.txt")); err == nil {
+					t.Error("a star was expanded")
+				}
+			}
+			for _, p := range check(t, s, Job{From: to, Names: names, To: back, Apart: true}, on["web01"]) {
+				if old := p.Replaces(); len(old) != len(names)+1 || !old[0].Same(*old[0].Old) {
+					t.Errorf("after copying: %+v", old)
+				}
+			}
+		})
+	}
+}
+
+func TestMissingFolder(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	here, there := t.TempDir(), filepath.Join(t.TempDir(), "a", "b")
+	write(t, filepath.Join(here, "x"), "x")
+	job := Job{Up: true, From: here, Names: []string{"x"}, To: there}
+	plans := check(t, s, job, on["web01"])
+	if !plans[0].Missing || plans[0].Skip != "" {
+		t.Fatalf("%+v", plans[0])
+	}
+	if s.HasRsync() {
+		if got := s.Try(t.Context(), plans)[0]; len(got.Changes) != 1 || !got.Changes[0].New {
+			t.Errorf("trial %+v", got)
+		}
+	}
+	if got := results(s.Start(t.Context(), plans, false))["web01"]; got.State != fleet.Done || read(t, filepath.Join(there, "x")) != "x" {
+		t.Errorf("%+v", got)
+	}
+	if p := check(t, s, Job{From: "/nope/nope", Names: []string{"x"}, To: here}, on["web01"])[0]; p.Skip == "" {
+		t.Errorf("a download from nowhere: %+v", p)
+	}
+	if p := check(t, s, Job{From: there, Names: []string{"other"}, To: here}, on["web01"])[0]; p.Skip == "" {
+		t.Errorf("a download of nothing: %+v", p)
+	}
+	job.Names = []string{"gone"}
+	if _, err := s.Check(t.Context(), []fleet.Target{on["web01"]}, job); err == nil {
+		t.Error("a file that is gone")
+	}
+	job.Names, job.To = []string{"x"}, filepath.Join(there, "x")
+	if p := check(t, s, job, on["web01"])[0]; p.Skip == "" {
+		t.Errorf("into a file: %+v", p)
+	}
+}
+
+func TestTrial(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	if !s.HasRsync() {
+		t.Skip("no rsync")
+	}
+	here, there := t.TempDir(), t.TempDir()
+	for _, name := range []string{"same", "changed", "new"} {
+		write(t, filepath.Join(here, "d", name), name)
+	}
+	then := time.Now().Add(-time.Hour).Truncate(time.Second)
+	write(t, filepath.Join(there, "d", "same"), "same")
+	write(t, filepath.Join(there, "d", "changed"), "old")
+	for _, p := range []string{filepath.Join(here, "d", "same"), filepath.Join(there, "d", "same")} {
+		if err := os.Chtimes(p, then, then); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plans := check(t, s, Job{Up: true, From: here, Names: []string{"d"}, To: there}, on["web01"], on["web02"])
+	for _, got := range s.Try(t.Context(), plans) {
+		if got.Err != "" || !slices.Equal(got.Changes, []Change{{Path: "d/changed"}, {Path: "d/new", New: true}}) {
+			t.Errorf("%+v", got)
+		}
+	}
+	if read(t, filepath.Join(there, "d", "changed")) != "old" {
+		t.Error("a trial has changed a file")
+	}
+	plans[0].Names = []string{"gone"}
+	if got := s.Try(t.Context(), plans[:1])[0]; got.Err == "" {
+		t.Errorf("a trial that fails: %+v", got)
+	}
+}
+
+func TestHostWithoutSFTP(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	if _, err := s.On(on["old"]).Home(t.Context()); !errors.Is(err, ErrNoSFTP) {
+		t.Fatal(err)
+	}
+	here, there, back := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, name := range oddNames {
+		write(t, filepath.Join(here, name), name)
+	}
+	plans := check(t, s, Job{Up: true, From: here, Names: oddNames, To: there}, on["old"])
+	if !plans[0].Blind || plans[0].Skip != "" {
+		t.Fatalf("%+v", plans[0])
+	}
+	if _, err := exec.LookPath("scp"); err != nil {
+		t.Skip("no scp")
+	}
+	if got := results(s.Start(t.Context(), plans, false))["old"]; got.State != fleet.Done {
+		t.Fatalf("%+v", got)
+	}
+	plans = check(t, s, Job{From: there, Names: oddNames, To: back}, on["old"])
+	if got := results(s.Start(t.Context(), plans, false))["old"]; got.State != fleet.Done {
+		t.Fatalf("%+v", got)
+	}
+	for _, name := range oddNames {
+		if read(t, filepath.Join(back, name)) != name {
+			t.Errorf("%s is wrong", name)
+		}
+	}
+}
+
+func TestWhatGoesWrong(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	here := t.TempDir()
+	write(t, filepath.Join(here, "x"), "x")
+	job := Job{Up: true, From: here, Names: []string{"x"}, To: "/"}
+	plans := check(t, s, job, on["off"])
+	if !strings.Contains(plans[0].Skip, "refused") {
+		t.Errorf("%+v", plans[0])
+	}
+	for _, rsync := range []bool{false, s.HasRsync()} {
+		plans[0].Skip = ""
+		if got := results(s.Start(t.Context(), plans, rsync))["off"]; got.State != fleet.Disconnected || !strings.Contains(got.Reason, "refused") {
+			t.Errorf("rsync=%v: %+v", rsync, got)
+		}
+		gone := check(t, s, job, on["web01"])
+		gone[0].Names, gone[0].Skip = []string{"gone"}, ""
+		if got := results(s.Start(t.Context(), gone, rsync))["web01"]; got.State != fleet.Failed || !strings.Contains(got.Text, "No such file") {
+			t.Errorf("rsync=%v: %+v", rsync, got)
+		}
+	}
+	if os.Getuid() != 0 {
+		if p := check(t, s, job, on["web01"])[0]; p.Skip == "" {
+			t.Errorf("no right to write: %+v", p)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.Check(ctx, []fleet.Target{on["web01"]}, job); err == nil {
+		t.Error("stopped, but without an error")
+	}
+	if got := results(s.Start(ctx, plans, false))["off"]; got.State != fleet.Skipped {
+		t.Errorf("stopped before: %+v", got)
+	}
+}
+
+// TestLostConnection ends the connection between two questions.
+func TestLostConnection(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	r := s.On(on["web01"])
+	if _, err := r.Home(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.link("web01").stop()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "b"), "")
+	write(t, filepath.Join(dir, ".a"), "")
+	write(t, filepath.Join(dir, "z", "x"), "")
+	if err := os.Symlink(filepath.Join(dir, "z"), filepath.Join(dir, "y")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("nowhere", filepath.Join(dir, "c")); err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []Place{r, Local{}} {
+		list, err := in.List(t.Context(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range list {
+			names = append(names, fmt.Sprint(e.Name, e.Dir))
+		}
+		if got := strings.Join(names, " "); got != "ytrue ztrue bfalse cfalse .afalse" {
+			t.Errorf("%T: %s", in, got)
+		}
+		if _, err := in.List(t.Context(), filepath.Join(dir, "nope")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%T: %v", in, err)
+		}
+		if in.Up("/") != "" || in.Up("/a") != "/" || in.Up("/a/b") != "/a" || in.Join("/a", "b") != "/a/b" {
+			t.Errorf("%T: the folder above", in)
+		}
+	}
+}
+
+// TestManyFiles stops to look at some point, also in a link that leads back.
+func TestManyFiles(t *testing.T) {
+	unix(t)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "d", "x"), "")
+	if err := os.Symlink(filepath.Join(dir, "d"), filepath.Join(dir, "d", "again")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, more, err := walk(t.Context(), Local{}, dir, []string{"d"}); err != nil {
+		t.Errorf("%v %v", more, err)
+	}
+	for i := range maxFiles + 1 {
+		write(t, filepath.Join(dir, "d", strconv.Itoa(i)), "")
+	}
+	if files, _, more, err := walk(t.Context(), Local{}, dir, []string{"d"}); err != nil || !more || len(files) != maxFiles {
+		t.Errorf("%d %v %v", len(files), more, err)
+	}
+}
+
+func TestArguments(t *testing.T) {
+	home, err := sshconfig.HomeDir()
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("no home directory of Unix")
+	}
+	s := &Session{}
+	s.look()
+	up := Plan{Host: "web01", Job: Job{Up: true, From: filepath.Join(home, "my files"), To: "/srv/w*w"}, Names: []string{"a"}}
+	down := Plan{Host: "::1", Job: Job{From: "/srv/it's"}, Names: []string{"a*"}, Into: home}
+	blind := up
+	blind.Blind = true
+	for _, c := range []struct {
+		version     int
+		plan        Plan
+		rsync       bool
+		want, never string
+	}{
+		{9, up, false, `scp -rp -- ~/'my files/a' 'web01:/srv/w*w/'`, "-O"},
+		{9, blind, false, `scp -rp -O -- ~/'my files/a' 'web01:/srv/w\*w/'`, ""},
+		{8, up, false, `scp -rp -- ~/'my files/a' 'web01:/srv/w\*w/'`, "-O"},
+		{9, down, false, `scp -rp -- '[::1]:/srv/it'\''s/a\*' ~/`, ""},
+		{8, down, false, `scp -rp -- '[::1]:/srv/it\'\''s/a\*' ~/`, ""},
+		{9, up, true, `rsync -rLptz --protect-args --info=progress2 -- ~/'my files/a' 'web01:/srv/w\*w/'`, ""},
+	} {
+		s.scp = [2]int{c.version, 0}
+		if got := s.Command(c.plan, c.rsync); got != c.want || c.never != "" && strings.Contains(got, c.never) {
+			t.Errorf("%d: %s\nwant %s", c.version, got, c.want)
+		}
+	}
+	for host, want := range map[string]string{"web01": "web01", "a:b/c": "a_b_c", "..": "_"} {
+		if got := folderFor(host); got != want {
+			t.Errorf("%s: %s", host, got)
+		}
+	}
+	for text, want := range map[string][2]int{"OpenSSH_9.6p1 Ubuntu": {9, 6}, "OpenSSH_for_Windows_8.1p1, LibreSSL": {8, 1}, "Sun": {}} {
+		if got := version(sshVersion, text); got != want {
+			t.Errorf("%s: %v", text, got)
+		}
+	}
+	for text, want := range map[string][2]int{"rsync  version 3.2.7  protocol version 31": {3, 2}, "openrsync: protocol version 29\nrsync version 2.6.9 compatible": {}} {
+		if got := version(rsyncVersion, text); got != want {
+			t.Errorf("%s: %v", text, got)
+		}
+	}
+}
+
+func TestProgress(t *testing.T) {
+	var got []string
+	w := &progress{tell: func(s string) { got = append(got, s) }}
+	for _, text := range []string{"\r         32,768   3%    0.00kB/s    0:00:00  ", "\r  1 3%  1kB/s ", "\r 900  40%  1kB/s \r 1000 100%  1kB/s (xfr#1)"} {
+		_, _ = w.Write([]byte(text))
+	}
+	if strings.Join(got, " ") != "3 100" {
+		t.Error(got)
+	}
+}
+
+func TestHas(t *testing.T) {
+	s, on := lab(t)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "file"), "")
+	web := s.On(on["web01"])
+	if err := web.Has(t.Context(), dir); err != nil {
+		t.Error(err)
+	}
+	for _, name := range []string{"file", "nothing"} {
+		if err := web.Has(t.Context(), filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if here, err := (Local{}).Home(t.Context()); err != nil || here == "" {
+		t.Errorf("%q, %v", here, err)
+	}
+}
+
+// Where the folder cannot be created, nothing is copied.
+func TestFolderCannotBeCreated(t *testing.T) {
+	s, on := lab(t)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a"), "text")
+	to := filepath.Join(dir, "a", "b")
+	up := Plan{Target: on["web01"], Job: Job{Up: true, From: dir, To: to}, Names: []string{"a"}, Missing: true}
+	down := Plan{Target: on["web02"], Job: Job{From: dir, To: to}, Into: to, Names: []string{"a"}}
+	for r := range s.Start(t.Context(), []Plan{up, down}, false).Results {
+		if r.State.Ended() && (r.State != fleet.Failed || !strings.HasPrefix(r.Text, "The folder cannot be created")) {
+			t.Errorf("%+v", r)
+		}
+	}
+}

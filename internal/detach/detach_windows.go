@@ -14,3 +14,6 @@ func FromTerminal(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	cmd.Env = append(cmd.Environ(), "SSH_ASKPASS_REQUIRE=never")
 }
+
+// Gently changes nothing here: Windows can only end a program at once.
+func Gently(*exec.Cmd) {}

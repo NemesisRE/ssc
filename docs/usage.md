@@ -31,8 +31,9 @@ ssc help list   # explain a command, the same as ssc list --help
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
 | `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
 | `M` | [Connect beside ssc](#sessions-side-by-side): the selected host, or all selected hosts at once |
+| `z`, `Q` | Browse and copy [files](files.md) between this computer and the selected hosts, and choose the host to show there |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
-| `Y` | Results of the last [snippet](snippets.md#results), `Esc` leads back |
+| `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | [Details](#details) beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
@@ -152,6 +153,7 @@ selection, and these keys do it at once:
 | `D` | Delete them, with their tags |
 | `x` | [Archive](cleanup.md#archive) them, with their tags |
 | `p` | Check the connection |
+| `z` | Copy [files](files.md) to all of them, or from them |
 | `J` | Run a [snippet](snippets.md) and compare the results |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field

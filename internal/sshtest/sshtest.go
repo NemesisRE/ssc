@@ -16,11 +16,14 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// Subsystem stands in front of the name of a subsystem, such as sftp.
+const Subsystem = "subsystem:"
+
 // Prompt is the question for the one-time code.
 const Prompt = "Verification code: "
 
 // Session answers a shell, where command is empty, or a command. It returns the
-// exit code.
+// exit code. The command for a subsystem is its name after Subsystem.
 type Session func(command string, in io.Reader, out io.Writer) uint32
 
 // Key makes a new key. It is encrypted if there is a passphrase.
@@ -143,6 +146,9 @@ func run(c ssh.NewChannel, session Session) {
 	for r := range requests {
 		var command struct{ Line string }
 		starts := !started && (r.Type == "shell" || r.Type == "exec" && ssh.Unmarshal(r.Payload, &command) == nil)
+		if !started && r.Type == "subsystem" && ssh.Unmarshal(r.Payload, &command) == nil {
+			starts, command.Line = true, Subsystem+command.Line
+		}
 		_ = r.Reply(starts || r.Type == "pty-req", nil)
 		if !starts {
 			continue

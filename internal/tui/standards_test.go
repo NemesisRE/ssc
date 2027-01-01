@@ -63,6 +63,8 @@ var meanings = map[string][]string{
 	"R": {"view: Archive"},
 	"Z": {"view: Clean up"},
 	"Y": {"view: Results"},
+	"z": {"files: browse and copy", "upload", "download"}, // all about copying files
+	"Q": {"other host"},
 	",": {"settings"},
 	"/": {"search the keys"},
 	"?": {"keys"},
@@ -81,6 +83,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	addSnippets(t, m)
 	addNetworks(t, m)
 	someResults(m)
+	someFiles(m)
 
 	seen := map[string]bool{}
 	check := func(where, key, text string) {

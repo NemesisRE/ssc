@@ -27,11 +27,13 @@ type (
 		results []fleet.Result // of all hosts, in their order
 		groups  []resultGroup
 		ended   bool
+		copy    *copyRun // nil for a snippet
 	}
 	// resultGroup are hosts with the same result and the same output.
 	resultGroup struct {
 		fleet.Result
 		hosts []string
+		copy  *copyRun
 	}
 	// fleetMsg has news of a run.
 	fleetMsg struct {
@@ -193,11 +195,17 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 
 func (m *model) startRun(r snippetRow, targets []fleet.Target) tea.Cmd {
 	runner := fleet.Runner{SSH: m.resolver, Self: m.control.Self, Timeout: m.own.SnippetTimeout()}
-	m.runs = runState{snippet: r, results: make([]fleet.Result, len(targets))}
+	next := runState{snippet: r, results: make([]fleet.Result, len(targets))}
 	for i, t := range targets {
-		m.runs.results[i].Host = t.Host
+		next.results[i].Host = t.Host
 	}
-	m.runs.run = runner.Start(m.ctx, targets, r.Command)
+	next.run = runner.Start(m.ctx, targets, r.Command)
+	return m.showRun(next)
+}
+
+// showRun shows the results of what has just started.
+func (m *model) showRun(r runState) tea.Cmd {
+	m.runs = r
 	m.runs.group()
 	m.query, m.searching = "", false
 	m.cursor[tabResults], m.offset[tabResults] = 0, 0
@@ -210,7 +218,14 @@ func (r *runState) wait() tea.Cmd {
 	run := r.run
 	return func() tea.Msg {
 		msg := fleetMsg{run: run}
-		n, more := <-run.Results
+		var n fleet.Result
+		var more bool
+		select {
+		case n, more = <-run.Results:
+		case n = <-run.Progress:
+			msg.results = append(msg.results, n)
+			return msg
+		}
 		for more {
 			msg.results = append(msg.results, n)
 			select {
@@ -236,7 +251,7 @@ func (m *model) gotResults(msg fleetMsg) tea.Cmd {
 		keep = r.groups[i].hosts[0]
 	}
 	for _, n := range msg.results {
-		if i := slices.IndexFunc(r.results, func(o fleet.Result) bool { return o.Host == n.Host }); i >= 0 {
+		if i := slices.IndexFunc(r.results, func(o fleet.Result) bool { return o.Host == n.Host }); i >= 0 && (n.State.Ended() || !r.results[i].State.Ended()) {
 			r.results[i] = n
 		}
 	}
@@ -262,6 +277,9 @@ func (m *model) gotResults(msg fleetMsg) tea.Cmd {
 		text += ". " + i18n.T("Y shows the results.")
 	}
 	m.say(text, bad > 0)
+	if r.copy != nil {
+		return m.copiedFiles(bad)
+	}
 	return nil
 }
 
@@ -272,10 +290,13 @@ func (r *runState) group() {
 	r.groups = nil
 	for _, h := range r.results {
 		key := fmt.Sprintf("%d %d %s %x", h.State, h.Code, h.Reason, h.Sum)
+		if r.copy != nil { // each host has its own progress and command
+			key = h.Host
+		}
 		i, known := at[key]
 		if !known {
 			i, at[key] = len(r.groups), len(r.groups)
-			r.groups = append(r.groups, resultGroup{Result: h})
+			r.groups = append(r.groups, resultGroup{Result: h, copy: r.copy})
 		}
 		r.groups[i].hosts = append(r.groups[i].hosts, h.Host)
 	}
@@ -307,8 +328,14 @@ func (r *runState) group() {
 func (g resultGroup) label() string {
 	switch g.State {
 	case fleet.Done:
+		if g.copy != nil {
+			return i18n.T("copied")
+		}
 		return i18n.T("ok")
 	case fleet.Failed:
+		if g.copy != nil {
+			return i18n.T("failed")
+		}
 		return i18n.Tf("exit code %d", g.Code)
 	case fleet.Disconnected:
 		return i18n.T("no connection")
@@ -343,6 +370,9 @@ func (g resultGroup) names() string {
 }
 
 func (g resultGroup) cells() []string {
+	if g.copy != nil {
+		return g.copy.cells(g)
+	}
 	first, more, _ := strings.Cut(strings.TrimLeft(g.Text, "\n"), "\n")
 	if n := strings.Count(more, "\n") + 1; more != "" {
 		first += "  (" + i18n.Count(n, "%d more line", "%d more lines", n) + ")"
@@ -361,6 +391,10 @@ func (g resultGroup) explain() string {
 	switch {
 	case g.Reason != "":
 		return g.Reason
+	case g.copy != nil && g.State == fleet.Stopped:
+		return i18n.T("You have stopped it. One file may not be complete.")
+	case g.copy != nil:
+		return ""
 	case g.State == fleet.TooSlow:
 		return i18n.T("The time was over. The command may still be running on the host.")
 	case g.State == fleet.Stopped:
@@ -372,7 +406,18 @@ func (g resultGroup) explain() string {
 }
 
 func (m *model) describeResult(g resultGroup, title func(symbol, s string), field func(name, value string, look lipgloss.Style), add func(string)) {
-	field(i18n.T("Snippet"), m.runs.snippet.Name, draw.Base)
+	if g.copy != nil {
+		job := g.copy.job
+		from, to := m.showDir(here, job.From), m.showDir(there, job.To)
+		if !job.Up {
+			from, to = m.showDir(there, job.From), m.showDir(here, job.To)
+		}
+		field(i18n.T("Files"), g.copy.what(), draw.Base)
+		field(i18n.T("Source"), from, draw.Base)
+		field(i18n.T("Target"), to, draw.Base)
+	} else {
+		field(i18n.T("Snippet"), m.runs.snippet.Name, draw.Base)
+	}
 	field(i18n.T("Result"), g.label(), g.look())
 	took := ""
 	if len(g.hosts) == 1 && g.Took > 0 {
@@ -388,8 +433,12 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 	if more := len(g.hosts) - most; more > 0 {
 		add(draw.Dim.Render(i18n.Tf("and %d more", more)))
 	}
+	if g.copy != nil {
+		title(draw.IconCommand, i18n.T("Command"))
+		m.addCommand(g.copy.commands[g.Host], add)
+	}
 	title(draw.IconCommand, i18n.T("Output"))
-	if g.Text == "" {
+	if g.Text == "" || g.State == fleet.Running {
 		add(draw.Dim.Render(i18n.T("nothing")))
 		return
 	}
@@ -428,7 +477,11 @@ func (m *model) showOutput(g resultGroup) {
 	if len(d.items) > 0 {
 		add(" ", draw.Base)
 	}
-	if g.Text == "" {
+	if g.copy != nil {
+		add(g.copy.commands[g.Host], draw.Accent)
+		add(" ", draw.Base)
+	}
+	if g.Text == "" || g.State == fleet.Running {
 		add(i18n.T("no output"), draw.Dim)
 	} else {
 		for l := range strings.SplitSeq(g.Text, "\n") {
@@ -441,6 +494,10 @@ func (m *model) showOutput(g resultGroup) {
 func (m *model) stopRun() {
 	if m.runs.going() {
 		m.runs.run.Stop()
+		if m.runs.copy != nil {
+			m.say(i18n.T("Copying was stopped. One file on each host may not be complete."), false)
+			return
+		}
 		m.say(i18n.Tf("%s was stopped. Where it had begun, it may go on.", m.runs.snippet.Name), false)
 	}
 }

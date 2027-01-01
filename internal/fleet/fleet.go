@@ -82,8 +82,10 @@ type Runner struct {
 type Run struct {
 	// Results has news about the hosts, two for each at most. It is closed at the end.
 	Results <-chan Result
-	stop    context.CancelFunc
-	done    chan struct{}
+	// Progress has more about those that are running. Some of it is lost if nobody reads it.
+	Progress <-chan Result
+	stop     context.CancelFunc
+	done     chan struct{}
 }
 
 // Stop ends the command everywhere and starts it nowhere else. On a host, it can go on
@@ -95,9 +97,24 @@ func (r *Run) Wait() { <-r.done }
 
 // Start runs the command on all targets, a few at a time.
 func (r Runner) Start(ctx context.Context, targets []Target, command string) *Run {
+	return Each(ctx, targets, func(ctx context.Context, t Target, _ func(Result)) (Result, bool) {
+		return r.run(ctx, t, command)
+	})
+}
+
+// Each does something with all targets, a few at a time. do returns how it went, and whether
+// it did not even get through the jump host. Until then it can tell how far it is.
+func Each(ctx context.Context, targets []Target, do func(ctx context.Context, t Target, news func(Result)) (out Result, noJump bool)) *Run {
 	ctx, stop := context.WithCancel(ctx)
 	results := make(chan Result, 2*len(targets)) // so that nobody has to read them
-	run := &Run{Results: results, stop: stop, done: make(chan struct{})}
+	progress := make(chan Result, len(targets))
+	news := func(r Result) {
+		select {
+		case progress <- r:
+		default: // there is soon something newer
+		}
+	}
+	run := &Run{Results: results, Progress: progress, stop: stop, done: make(chan struct{})}
 
 	all, jumps := make(chan struct{}, atOnce), map[string]*jump{}
 	var wg sync.WaitGroup
@@ -138,7 +155,7 @@ func (r Runner) Start(ctx context.Context, targets []Target, command string) *Ru
 			}
 			defer func() { <-all }()
 			results <- Result{Host: t.Host, State: Running}
-			out, refused := r.run(ctx, t, command)
+			out, refused := do(ctx, t, news)
 			if first {
 				j.refuses = refused
 			}
@@ -179,7 +196,13 @@ func take(ctx context.Context, slots chan struct{}) bool {
 // options make sure that ssh asks nothing, changes nothing and does nothing but run the
 // command. They come before the config of the user, so they win.
 func options(log string) []string {
-	out := []string{"-T", "-E", log} // messages of ssh itself do not belong to the output
+	return append([]string{"-T", "-E", log}, Unattended()...) // messages of ssh itself do not belong to the output
+}
+
+// Unattended are the options with which ssh asks nothing and changes nothing. Programs that
+// start ssh, such as scp, take them as well.
+func Unattended() []string {
+	var out []string
 	for _, o := range []string{
 		// INFO would mix the banner of the server into the output. But only there ssh says that
 		// a connection was closed, so ssh from 8.5 on says it extra.
@@ -250,6 +273,14 @@ func (r Runner) run(ctx context.Context, t Target, command string) (out Result, 
 		out.State, out.Code = Failed, exit.ExitCode()
 	}
 	return out, noJump
+}
+
+// Why says why ssh has not connected, from its log and from what stood in the output.
+func Why(t Target, log, output string) string {
+	if noWay(t, log, output) {
+		return reach.Failure(output).Err.Error()
+	}
+	return reason(log)
 }
 
 // lost is what ssh writes where the output of the command stands.
