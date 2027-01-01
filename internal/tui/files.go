@@ -576,11 +576,12 @@ func sizeText(bytes int64) string {
 	if bytes < 1000 {
 		return i18n.Tf("%d B", bytes)
 	}
-	size, unit := float64(bytes), -1
-	for units := []string{"KB", "MB", "GB", "TB", "PB", "EB"}; size >= 1000 && unit < len(units)-1; unit++ {
-		size /= 1024
+	size, name := float64(bytes), ""
+	for _, name = range []string{"KB", "MB", "GB", "TB", "PB", "EB"} {
+		if size /= 1024; size < 1000 {
+			break
+		}
 	}
-	name := []string{"KB", "MB", "GB", "TB", "PB", "EB"}[unit]
 	if size < 9.95 {
 		return i18n.Tf("%.1f %s", size, name)
 	}
