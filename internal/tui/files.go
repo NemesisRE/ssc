@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -45,6 +44,9 @@ type (
 		all   bool // copy also what is the same, wanted the last time
 		asked int  // counts the questions, so that an old answer opens none
 		tries int  // counts the folders that were asked for
+		view  filePreview
+		// drafts are changes that nobody has saved yet, by host and path.
+		drafts map[string]*fileChange
 	}
 	filesSide struct {
 		dir     string
@@ -112,13 +114,16 @@ func (m *model) askFiles(hosts []string, hidden int) tea.Cmd {
 
 func (m *model) openFiles(targets []fleet.Target) tea.Cmd {
 	old := &m.files
-	now := filesState{targets: targets, all: old.all, asked: old.asked + 1, tries: old.tries}
+	now := filesState{targets: targets, all: old.all, asked: old.asked + 1, tries: old.tries, drafts: old.drafts}
 	now.session = &transfer.Session{SSH: m.resolver, Self: m.control.Self}
 	now.ctx, now.stop = context.WithCancel(m.ctx)
 	now.sides[here].dir = old.sides[here].dir
 	same := func(a, b fleet.Target) bool { return a.Host == b.Host }
 	if slices.EqualFunc(old.targets, targets, same) {
 		now.sides[there].dir = old.sides[there].dir
+	}
+	if m.preview {
+		now.at = there
 	}
 	if h, ok := m.selectedHost(); ok { // the one under the cursor is the one to look at
 		now.shown = max(0, slices.IndexFunc(targets, func(t fleet.Target) bool { return t.Host == h.Name }))
@@ -155,6 +160,7 @@ func (m *model) enterFiles() tea.Cmd {
 }
 
 func (m *model) readBothSides() tea.Cmd {
+	m.files.view.previewKey = previewKey{path: m.files.view.path} // read it again, too
 	return tea.Batch(m.readSide(here, m.files.sides[here].dir, ""), m.readSide(there, m.files.sides[there].dir, ""))
 }
 
@@ -415,10 +421,19 @@ func (m *model) overBox(x int) bool {
 	return ok && !r.up && x >= from && x < from+lipgloss.Width(pickMark(true))
 }
 
-// openFolder is what Enter does. It never copies anything.
+// openFolder is what Enter does. It never copies anything, and only looks into files.
 func (m *model) openFolder() tea.Cmd {
 	r, ok := m.selectedFile()
-	if !ok || !r.Dir {
+	if !ok {
+		return nil
+	}
+	if !r.Dir {
+		if m.files.at == there {
+			if !m.preview {
+				m.togglePreview()
+			}
+			m.searching, m.inDetails = false, true
+		}
 		return nil
 	}
 	if r.up {
@@ -520,6 +535,8 @@ func (m *model) filesCommand(name string) tea.Cmd {
 		}
 	case "z":
 		return m.checkFiles()
+	case "#":
+		return m.toggleSudo()
 	}
 	return nil
 }
@@ -545,9 +562,13 @@ func (m *model) showHost(i int) tea.Cmd {
 	if s.blind {
 		dir = ""
 	}
+	focus := "" // the same file on the other host, to compare them
+	if r, ok := m.selectedFile(); ok && f.at == there {
+		focus = r.Name
+	}
 	s.list, s.err, s.note, s.blind = nil, "", "", false
 	m.clamp()
-	return m.readFolder(there, dir, "", true)
+	return m.readFolder(there, dir, focus, true)
 }
 
 func (r fileRow) title() string {
@@ -610,21 +631,6 @@ func (s *filesSide) selectedFiles() string {
 	return text
 }
 
-func (m *model) describeFile(r fileRow, title func(symbol, s string), field func(name, value string, look lipgloss.Style)) {
-	title(draw.IconFile, i18n.T("File"))
-	kind, cells := i18n.T("file"), r.cells()
-	if r.Dir {
-		kind = i18n.T("folder")
-	}
-	f := &m.files
-	field(i18n.T("Name"), r.Name, draw.Base)
-	field(i18n.T("Kind"), kind, draw.Base)
-	field(i18n.T("Size"), cells[1], draw.Base)
-	field(i18n.T("Changed"), cells[2], draw.Base)
-	field(i18n.T("Folder"), m.showDir(f.at, f.active().dir), draw.Base)
-	field(i18n.T("On"), cmp.Or(map[int]string{here: i18n.T("this computer")}[f.at], f.shownHost()), draw.Base)
-}
-
 // fileActions are the keys of the view for files, after Enter.
 func (m *model) fileActions(out *[]action) {
 	if m.tab != tabFiles {
@@ -639,7 +645,8 @@ func (m *model) fileActions(out *[]action) {
 	r, selected := m.selectedFile()
 	file := selected && !r.up
 	add(file, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
-	add(true, action{key: tea.KeyPressMsg{Code: tea.KeyTab}, name: i18n.T("Tab"), text: i18n.T("other side")})
+	add(!m.preview, action{key: tea.KeyPressMsg{Code: tea.KeyTab}, name: i18n.T("Tab"), text: i18n.T("other side")})
+	add(file && !r.Dir && f.at == there, action{key: char('E'), name: "E", text: i18n.T("open in your editor"), row: true})
 	names := m.filesToCopy()
 	text := i18n.T("upload")
 	if f.source() == there {
@@ -649,6 +656,7 @@ func (m *model) fileActions(out *[]action) {
 		text += " (" + strconv.Itoa(n) + ")"
 	}
 	add(len(names) > 0, action{key: char('z'), name: "z", text: text, row: true})
+	add(true, action{key: char('#'), name: "#", text: i18n.T("sudo on or off")})
 	add(len(f.targets) > 1, action{key: char('Q'), name: "Q", text: i18n.T("other host")})
 	add(len(f.active().list) > 0, action{key: char('a'), name: "a", text: i18n.T("select all or none"), quiet: true})
 	add(f.active().dir != "", action{key: tea.KeyPressMsg{Code: tea.KeyBackspace}, name: i18n.T("Backspace"), text: i18n.T("the folder above"), quiet: true})

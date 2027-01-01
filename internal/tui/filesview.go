@@ -40,6 +40,17 @@ func (m *model) filesShape() (above, below int) {
 
 // sidePlace returns where a side is, with its frame. Without room for it, the width is 0.
 func (m *model) sidePlace(at int) (x, width int) {
+	if m.preview {
+		switch {
+		case at == here:
+			return 0, 0
+		case m.width >= bothSides:
+			return 0, max(36, m.width*2/5)
+		case m.scrolling():
+			return 0, 0
+		}
+		return 0, m.width
+	}
 	if m.width < bothSides {
 		if at != m.files.at {
 			return 0, 0
@@ -72,17 +83,23 @@ func (m *model) overFiles(y int) bool {
 
 func (m *model) sideTitle(at int) string {
 	f := &m.files
-	hosts := f.shownHost()
-	if n := len(f.targets); n != 1 {
-		hosts = i18n.Count(n, "%d host", "%d hosts", n)
+	name := i18n.T("this computer")
+	if at == there {
+		name = f.shownHost()
+		if n := len(f.targets); n != 1 && !m.preview {
+			name = i18n.Count(n, "%d host", "%d hosts", n)
+		}
+		if f.session != nil && f.session.Sudo() {
+			name += " (sudo)"
+		}
 	}
-	if at == here {
-		hosts = i18n.T("this computer")
+	switch {
+	case m.preview:
+		return name
+	case f.source() == at:
+		return i18n.Tf("From: %s", name)
 	}
-	if f.source() == at {
-		return i18n.Tf("From: %s", hosts)
-	}
-	return i18n.Tf("To: %s", hosts)
+	return i18n.Tf("To: %s", name)
 }
 
 func (m *model) renderFiles() []string {
@@ -101,13 +118,22 @@ func (m *model) renderFiles() []string {
 			out[i] += strings.Repeat(" ", sidesGap) + lines[i]
 		}
 	}
+	if _, width := m.previewPlace(); m.preview && width > 0 {
+		lines := m.renderPreview(width)
+		if out == nil {
+			return lines
+		}
+		for i := range out {
+			out[i] += strings.Repeat(" ", sidesGap) + lines[i]
+		}
+	}
 	return out
 }
 
 func (m *model) renderSide(at, width int) []string {
 	f, l := &m.files, m.layout()
 	s := &f.sides[at]
-	active := at == f.at
+	active := at == f.at && !m.scrolling()
 	if width--; l.framed {
 		width--
 	}
@@ -115,7 +141,7 @@ func (m *model) renderSide(at, width int) []string {
 	height := m.rowsHeight()
 
 	shown := ""
-	if at == there && len(f.targets) > 1 {
+	if at == there && len(f.targets) > 1 && !m.preview {
 		shown = i18n.Tf("shown: %s", sshconfig.Clean(f.shownHost()))
 	}
 	title, icon := sshconfig.Clean(m.sideTitle(at)), draw.IconComputer
@@ -152,7 +178,7 @@ func (m *model) renderSide(at, width int) []string {
 		visible[i] = i
 	}
 	cursor, offset := s.cursor, s.offset
-	if active {
+	if at == f.at {
 		visible, cursor, offset = m.visible(tabFiles), m.cursor[tabFiles], m.offset[tabFiles]
 	}
 	cursor = max(0, min(cursor, len(visible)-1))

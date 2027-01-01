@@ -7,6 +7,7 @@ require (
 	charm.land/cvt v1.1.0
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/Microsoft/go-winio v0.6.4
+	github.com/alecthomas/chroma/v3 v3.1.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261229074204-f495e02b24d4
 	github.com/charmbracelet/x/ansi v0.12.3
 	github.com/charmbracelet/x/conpty v0.2.0
@@ -29,6 +30,7 @@ require (
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
+	github.com/dlclark/regexp2/v2 v2.10.1 // indirect
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.5.0 // indirect
 	github.com/mattn/go-runewidth v0.0.34 // indirect

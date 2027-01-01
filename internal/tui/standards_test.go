@@ -24,7 +24,7 @@ var meanings = map[string][]string{
 	"B": {"restore a backup"},
 	"c": {"correct"},
 	"C": {"check the setup of the SSH config"},
-	"d": {"details"},
+	"d": {"details", "preview on or off"},               // what there is to see about the row
 	"D": {"delete", "disconnect", "stop using", "stop"}, // what is lost comes back only by hand
 	"e": {"edit"},
 	"E": {"open in your editor"},
@@ -65,6 +65,7 @@ var meanings = map[string][]string{
 	"Y": {"view: Results"},
 	"z": {"files: browse and copy", "upload", "download"}, // all about copying files
 	"Q": {"other host"},
+	"#": {"sudo on or off"}, // as the prompt of root
 	",": {"settings"},
 	"/": {"search the keys"},
 	"?": {"keys"},

@@ -348,7 +348,7 @@ func TestLostConnection(t *testing.T) {
 	if _, err := r.Home(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	s.link("web01").stop()
+	s.link("web01", false).stop()
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "b"), "")
 	write(t, filepath.Join(dir, ".a"), "")

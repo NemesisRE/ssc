@@ -439,12 +439,12 @@ func (m *model) hints(room int) (line, rest []hint) {
 		}
 		_, some := m.selected()
 		actions := m.actions()
-		if some && m.showsDetails() && !m.scrolling() { // not only if they are cut off, or the other keys would jump
+		if some && (m.showsDetails() || m.previewing()) && !m.scrolling() { // not only if they are cut off, or the other keys would jump
 			after := 0
 			if actions[0].key.Code == tea.KeyEnter {
 				after = 1
 			}
-			actions = slices.Insert(actions, after, action{key: tabKey, name: i18n.T("Tab"), text: i18n.T("to the details")})
+			actions = slices.Insert(actions, after, action{key: tabKey, name: i18n.T("Tab"), text: when(m.previewing(), i18n.T("to the preview")) + when(!m.previewing(), i18n.T("to the details"))})
 		}
 		for _, a := range actions {
 			switch {
@@ -546,6 +546,10 @@ func (m *model) listInner() int {
 }
 
 func (m *model) listWidth() int {
+	if m.previewing() {
+		_, width := m.sidePlace(there)
+		return width
+	}
 	if m.showsDetails() {
 		return m.width - m.detailWidth()
 	}
@@ -1236,10 +1240,6 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		r := m.networkRows()[i]
 		name = sshconfig.Clean(r.Name)
 		m.describeNetwork(r, title, field, func(s string) { lines = append(lines, s) })
-	case m.tab == tabFiles:
-		r, _ := m.selectedFile()
-		name = sshconfig.Clean(r.title())
-		m.describeFile(r, title, field)
 	case m.tab == tabResults:
 		g := m.runs.groups[i]
 		name = sshconfig.Clean(g.hosts[0])

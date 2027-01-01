@@ -35,6 +35,8 @@ const (
 func (s *Session) Way(p Plan, all bool) Way {
 	s.look()
 	switch {
+	case s.Sudo(): // only this connection is one as root
+		return Direct
 	case all:
 		return Scp
 	case p.NoRsync == "" && s.rsync != noRsync:

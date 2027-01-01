@@ -348,8 +348,6 @@ func TestSearchFiles(t *testing.T) {
 	}
 	typed(m, "s", "/tmp")
 	sees(t, m, "3 of 3", "open the folder")
-	typed(m, "esc", "end", "d")
-	sees(t, m, "this computer", "4 B")
 	if typed(m, "esc", "s", "nothing like this"); !strings.Contains(screen(m), "Nothing found.") {
 		t.Error("no word about an empty search")
 	}

@@ -38,6 +38,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/terminal"
+	"github.com/NemesisRE/ssc/internal/transfer"
 )
 
 const doubleClick = 500 * time.Millisecond
@@ -129,6 +130,8 @@ type model struct {
 	networks     networkState
 	runs         runState
 	files        filesState
+	preview      bool // the files of a host have a preview beside them, instead of this computer
+	backups      transfer.Backups
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
@@ -219,6 +222,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 		m.networks.path = file
 		m.openNetworks()
 	}
+	if old, err := transfer.DefaultBackups(); err == nil {
+		m.backups = old
+	}
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
 	}
@@ -298,6 +304,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if leaving {
 			m.stay()
 		}
+	}
+	if look := m.lookIntoFile(); look != nil {
+		cmd = tea.Batch(cmd, look)
 	}
 	if m.said != said {
 		if forget := m.forget(); forget != nil {
@@ -386,6 +395,18 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.askCopyFiles(msg)
 	case filesTriedMsg:
 		m.askTried(msg)
+	case previewSoonMsg:
+		return m, m.readPreview(msg)
+	case previewMsg:
+		m.gotPreview(msg)
+	case fileReadMsg:
+		return m, m.gotFile(msg)
+	case fileEditedMsg:
+		return m, m.fileEdited(msg)
+	case fileSavedMsg:
+		return m, m.fileSaved(msg)
+	case sudoMsg:
+		return m, m.gotSudo(msg)
 	case reachMsg:
 		return m, m.reached(msg)
 	case networksCheckedMsg:
@@ -435,6 +456,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.form.fields[m.form.cursor].paste(msg.Content)
 			return m, m.replan()
 		case m.prompt != nil:
+			if m.prompt.secret {
+				text = ""
+				m.prompt.paste(msg.Content)
+			}
 			m.prompt.insert(text)
 			m.prompt.err, m.prompt.picked, m.prompt.typed = "", -1, true
 		case m.searching:
@@ -764,6 +789,9 @@ func (m *model) command(name string) tea.Cmd {
 	case "K":
 		return m.askIdentities()
 	case "B":
+		if m.tab == tabFiles {
+			return m.askFileBackup()
+		}
 		if m.survey != nil {
 			m.askBackup()
 		}
@@ -772,6 +800,9 @@ func (m *model) command(name string) tea.Cmd {
 			return m.askSetup()
 		}
 	case "E":
+		if m.tab == tabFiles {
+			return m.editFile()
+		}
 		if m.survey != nil {
 			return m.openEditor()
 		}

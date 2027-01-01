@@ -87,6 +87,7 @@ type input struct {
 	text  []rune
 	pos   int
 
+	secret  bool // a password, nobody may read it on the screen
 	code    bool // a command, with colours and several lines
 	example bool // the hint is a value that the user can take over, not an explanation
 
@@ -217,6 +218,10 @@ func (f *input) toggleTag(tag string) {
 // every character, and hostlist.Snippet refuses those that do not belong there.
 func (f *input) paste(text string) {
 	if f.locked {
+		return
+	}
+	if f.secret {
+		f.insert(strings.TrimRight(text, "\r\n"))
 		return
 	}
 	if f.code {
@@ -942,6 +947,11 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 }
 
 func (f *input) render(focus bool, width int) string {
+	if f.secret {
+		hidden := *f
+		hidden.secret, hidden.text = false, []rune(strings.Repeat("•", len(f.text)))
+		return hidden.render(focus, width)
+	}
 	if f.locked {
 		return draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
 	}

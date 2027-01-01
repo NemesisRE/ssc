@@ -135,7 +135,7 @@ func (m *model) saveView() {
 	if m.stateFile == "" {
 		return
 	}
-	v := state.View{Sort: m.sort, Descending: m.descending, NoDetails: m.noDetails, Cleanup: m.orders[tabCleanup], Archive: m.orders[tabArchive]}
+	v := state.View{Sort: m.sort, Descending: m.descending, NoDetails: m.noDetails, Preview: m.preview, Cleanup: m.orders[tabCleanup], Archive: m.orders[tabArchive]}
 	if err := state.Save(m.stateFile, m.path, v); err != nil {
 		m.say(i18n.Tf("The view could not be saved: %v", err), true)
 	}
@@ -145,7 +145,7 @@ func (m *model) saveView() {
 func (m *model) loadView(file string) {
 	m.stateFile = file
 	v := state.Load(file, m.path)
-	m.sort, m.descending, m.noDetails = v.Sort, v.Descending, v.NoDetails
+	m.sort, m.descending, m.noDetails, m.preview = v.Sort, v.Descending, v.NoDetails, v.Preview
 	m.setOrder(tabCleanup, v.Cleanup)
 	m.setOrder(tabArchive, v.Archive)
 }
