@@ -87,6 +87,22 @@ A shared snippet is code of somebody else that runs with your login. Therefore:
 
 ![The new version of a list with a changed and a new command](images/snippet-preview.png)
 
+### Programs that are not found
+
+A program can work after a login, and a snippet still ends with exit code 127. Many systems leave
+`.bashrc` early if nobody sits at the shell, and only there the `PATH` gets entries such as those of
+nvm. Then choose the interactive shell in the form, or write it into the list:
+
+```yaml
+  - name: node-processes
+    command: pm2 status
+    interactive: true
+```
+
+ssc runs the command with `"$SHELL" -ic` then, which also knows your aliases. What the file prints
+before the command, such as a greeting, does not show up in the results. It must not start another
+program, for example tmux. An older ssc refuses a list with `interactive`.
+
 Do not write passwords into a snippet. Everybody who can read the list sees them, and on the
 host other users may see them in the list of processes.
 
@@ -106,3 +122,4 @@ host other users may see them in the list of processes.
 - **Without a shared connection,** the greeting of a jump host can be part of the output.
 - **Your login shell** on the host runs the command. A script for `bash` needs `bash -c '…'` if
   that is another shell.
+- **The interactive shell** works with bash, zsh and fish, not with tcsh or on Windows hosts.

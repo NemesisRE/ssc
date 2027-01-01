@@ -139,12 +139,21 @@ func (m *model) describeSnippet(r snippetRow, title func(symbol, s string), add 
 	add(draw.Base.Render(sshconfig.Clean(cmp.Or(r.Description, noValue))))
 	title(draw.IconCommand, i18n.T("Command"))
 	m.addCommand(r.Command, add)
+	title(draw.IconCommand, i18n.T("Shell"))
+	add(draw.Base.Render(shellText(r.Interactive)))
 	title(draw.IconFile, i18n.T("Source"))
 	if r.list == "" {
 		add(draw.Dim.Render(sshconfig.Clean(m.snippets.path)))
 	} else {
 		add(draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(r.list))))
 	}
+}
+
+func shellText(interactive bool) string {
+	if interactive {
+		return i18n.T("interactive, reads .bashrc")
+	}
+	return i18n.T("as with ssh")
 }
 
 func (m *model) addCommand(command string, add func(string)) {
@@ -238,9 +247,14 @@ func (m *model) snippetForm(f *form, now hostlist.List, old *hostlist.Snippet, v
 	)
 	command.code = true
 	command.note = i18n.T("The shell of the host runs it, with your login. Nothing can ask a question there: sudo works only where it needs no password. Ctrl+J starts a new line.")
-	f.fields = []*input{name, text, command}
+	shell := &input{label: i18n.T("Shell"), choices: []string{shellText(false), shellText(true)}}
+	shell.note = i18n.T("An interactive shell knows aliases and programs such as those of nvm, which only your .bashrc or .zshrc adds. It is slower, and the file must not start another program such as tmux.")
+	if v.Interactive {
+		shell.chosen = 1
+	}
+	f.fields = []*input{name, text, command, shell}
 	read := func() (hostlist.SnippetChange, error) {
-		s := hostlist.Snippet{Name: strings.TrimSpace(name.value()), Description: strings.TrimSpace(text.value()), Command: strings.TrimSpace(command.value())}
+		s := hostlist.Snippet{Name: strings.TrimSpace(name.value()), Description: strings.TrimSpace(text.value()), Command: strings.TrimSpace(command.value()), Interactive: shell.chosen == 1}
 		if strings.Contains(s.Command, "\n") {
 			s.Command += "\n" // easier to read in the file
 		}

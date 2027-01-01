@@ -261,3 +261,25 @@ func TestLimitText(t *testing.T) {
 		}
 	}
 }
+
+// Nobody should have to guess in which shell a snippet runs, and a change keeps it.
+func TestInteractiveSnippet(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	addSnippets(t, m)
+	typed(m, "5")
+	m.selectSnippet("uptime")
+	typed(m, "e", "tab", "tab", "tab", "right", "ctrl+s")
+	m.selectSnippet("uptime")
+	if r, ok := m.selectedSnippet(); !ok || !r.Interactive || !strings.Contains(screen(m), "reads .bashrc") {
+		t.Fatalf("status %q\n%s", m.status, screen(m))
+	}
+	typed(m, "e", "tab", "more", "ctrl+s")
+	r, _ := m.selectedSnippet()
+	if !r.Interactive || r.Description != "more" {
+		t.Errorf("%+v, status %q", r, m.status)
+	}
+	m.askRun(r, []string{"web01"}, 0)
+	if s := screen(m); !strings.Contains(s, "interactive, reads .bashrc") {
+		t.Errorf("the question does not name the shell:\n%s", s)
+	}
+}

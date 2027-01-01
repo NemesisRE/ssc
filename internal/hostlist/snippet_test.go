@@ -88,7 +88,7 @@ func TestSnippetCheck(t *testing.T) {
 		{Name: "a", Command: strings.Repeat("a", maxCommand+1)},
 	} {
 		if len(s.Check()) == 0 {
-			t.Errorf("%q is accepted", s)
+			t.Errorf("%+v is accepted", s)
 		}
 	}
 	if err := (Snippet{Name: "Größe prüfen", Description: "Für alle", Command: "du -sh /var\n\techo 'äöü €'"}).Check(); len(err) > 0 {
@@ -125,5 +125,22 @@ func TestSnippetTitle(t *testing.T) {
 		if got := c.Title(); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
+	}
+}
+
+func TestInteractiveSnippet(t *testing.T) {
+	old := Snippet{Name: "a", Command: "pm2 status"}
+	now := old
+	now.Interactive = true
+	c := SnippetChange{Old: &old, New: &now}
+	if got := c.Diff().Snippets; len(got) != 2 || got[0] != "~ a (interactive shell)" {
+		t.Errorf("nobody sees the change: %q", got)
+	}
+	data, err := c.Apply([]byte("version: 1\nsnippets:\n  - name: a # why\n    command: pm2 status\n"))
+	if err != nil || !strings.Contains(string(data), "interactive: true") || !strings.Contains(string(data), "# why") {
+		t.Fatalf("%v\n%s", err, data)
+	}
+	if data, err = (SnippetChange{Old: &now, New: &old}).Apply(data); err != nil || strings.Contains(string(data), "interactive") {
+		t.Errorf("%v\n%s", err, data)
 	}
 }
