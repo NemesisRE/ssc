@@ -244,7 +244,7 @@ func (s *Session) run(ctx context.Context, p Plan, rsync, dry bool, watch *progr
 }
 
 // after is what scp and rsync say when ssh has already said why.
-var after = regexp.MustCompile(`^(?:\S*scp: Connection closed|lost connection|rsync: connection unexpectedly closed .*|rsync error: .*|rsync: \[.*)\s*$`)
+var after = regexp.MustCompile(`^(?:\S*scp: Connection closed|lost connection|rsync: connection unexpectedly closed .*|rsync error: .*|rsync: \[.*|rsync\(\d+\): (?:error|warning): .*)\s*$`)
 
 var ofScp = regexp.MustCompile(`^\S*scp(?:\.exe)?: `)
 

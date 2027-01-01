@@ -483,6 +483,19 @@ func TestFindRsync(t *testing.T) {
 	}
 }
 
+// What rsync says after ssh has given up is not the reason, also in the words of openrsync.
+func TestAfterSSH(t *testing.T) {
+	for text, want := range map[string]bool{
+		"rsync(6634): error: unexpected end of file":         true,
+		"rsync error: unexplained error (code 255)":          true,
+		"ssh: connect to host a port 22: Connection refused": false,
+	} {
+		if after.MatchString(text) != want {
+			t.Errorf("%s: not %v", text, want)
+		}
+	}
+}
+
 func TestProgress(t *testing.T) {
 	var got []string
 	w := &progress{tell: func(s string) { got = append(got, s) }}

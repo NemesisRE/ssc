@@ -254,6 +254,7 @@ func TestWithAndWithoutRsync(t *testing.T) {
 	}
 	plans[1].OnlyScp = "no rsync on the host"
 	m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 60}) // the paths of a Mac are long
 	sees(t, m, "With scp instead of rsync", "no rsync on the host:", "rsync -rLpt", "scp -rp")
 	typed(m, "down", "down", "enter")
 	sees(t, m, "This is what rsync would do", "Not tried, scp copies everything")
