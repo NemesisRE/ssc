@@ -482,6 +482,7 @@
   "If a session still ends at once, look at the account on the server, such as its shell.": "Endet eine Sitzung trotzdem sofort, liegt es am Konto auf dem Server, zum Beispiel an seiner Shell.",
   "If only a jump host knows the name, the host needs that jump host, e sets it.": "Kennt nur ein Jumphost den Namen, braucht der Host diesen Jumphost, e trägt ihn ein.",
   "Import": "Import",
+  "In kitty, sessions bring its terminfo and shell integration along. kitten writes them to the home directory on the host.": "In kitty bringen Sitzungen dessen Terminfo und Shell-Integration mit. kitten schreibt sie ins Home-Verzeichnis auf dem Host.",
   "In this view: %s": "In dieser Ansicht: %s",
   "In use now": "Gerade in Benutzung",
   "In use now: %d": "Gerade in Benutzung: %d",

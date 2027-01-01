@@ -1426,7 +1426,11 @@ func (m *model) connect(host string) tea.Cmd {
 }
 
 func (m *model) connectNow(host string) tea.Cmd {
-	program, args, env, err := connect.Command(m.ctx, m.control.Self, m.resolver.Args(host))
+	kitten := ""
+	if m.own.KittenSSH {
+		kitten = connect.Kitten(os.Getenv)
+	}
+	program, args, env, err := connect.Command(m.ctx, m.control.Self, kitten, m.resolver.Args(host))
 	if err != nil {
 		m.say(err.Error(), true)
 		return nil
@@ -1449,6 +1453,9 @@ func (m *model) foreground(s *terminal.Program, done, host string) tea.Cmd {
 		}
 		if err != nil {
 			program := strings.TrimSuffix(filepath.Base(s.Cmd.Path), ".exe")
+			if program == "kitten" { // it only hands on what ssh says
+				program = "ssh"
+			}
 			return sessionMsg{program: program, host: host, err: err}
 		}
 		return sessionMsg{done: done}

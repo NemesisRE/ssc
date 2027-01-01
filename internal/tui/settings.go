@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"os"
 	"slices"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/keyboard"
@@ -200,6 +202,20 @@ func (m *model) settingsForm(cursor int) *form {
 			dropdown: true,
 			note:     i18n.T("How these sessions share the window"),
 			onChange: func(c int) { m.set("sessions_layout", panes.Layouts()[c]) },
+		})
+	}
+
+	if m.own.KittenSSH || connect.Kitten(os.Getenv) != "" {
+		chosen := 0
+		if m.own.KittenSSH {
+			chosen = 1
+		}
+		f.fields = append(f.fields, &input{
+			label:    "kitten ssh",
+			choices:  onOff,
+			chosen:   chosen,
+			note:     i18n.T("In kitty, sessions bring its terminfo and shell integration along. kitten writes them to the home directory on the host."),
+			onChange: func(c int) { m.set("kitten_ssh", c == 1) },
 		})
 	}
 
