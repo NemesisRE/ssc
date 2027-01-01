@@ -1157,14 +1157,16 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconCommand, i18n.T("Command"))
 		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
-		title(draw.IconResult, i18n.T("Results"))
-		before := len(lines)
-		more := m.hostResults(h, func(name, value string, g resultGroup) { field(name, value, g.look()) })
-		if len(lines) == before {
-			none()
-		}
-		if more > 0 {
-			lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
+		if len(m.saved.runs) > 0 { // the same for all hosts, so nothing jumps
+			title(draw.IconResult, i18n.T("Results"))
+			before := len(lines)
+			more := m.hostResults(h, func(name, value string, g resultGroup) { field(name, value, g.look()) })
+			if len(lines) == before {
+				none()
+			}
+			if more > 0 {
+				lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
+			}
 		}
 		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
