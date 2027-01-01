@@ -72,13 +72,10 @@ func (m *model) markRow(row int) {
 	m.marked()[key] = true
 }
 
-func (m *model) markSelected() {
-	if i, ok := m.selected(); ok {
-		m.markRow(i)
-	}
+func (m *model) clearMarks() {
+	delete(m.marks, m.tab)
+	m.span = span{}
 }
-
-func (m *model) clearMarks() { delete(m.marks, m.tab) }
 
 // markAll selects all rows on the screen, or none of them if they all are.
 func (m *model) markAll() {

@@ -124,6 +124,7 @@ type model struct {
 	filters map[tab]map[string][]string
 	orders  map[tab]state.Order
 	marks   map[tab]map[string]bool
+	span    span    // the last selection from one row to another
 	applies [][]int // hosts of each pattern
 	repeats []bool  // which hosts only repeat another one, for a tunnel
 	imports imports
@@ -507,7 +508,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg:
 		switch msg.Button {
 		case tea.MouseLeft:
-			return m, m.click(msg.X, msg.Y)
+			return m, m.click(msg.X, msg.Y, msg.Mod.Contains(tea.ModShift) || msg.Mod.Contains(tea.ModAlt))
 		case tea.MouseRight:
 			m.rightClick(msg.X, msg.Y)
 		}
@@ -660,7 +661,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return nil // only some terminals report these
 	}
 	if msg.Code == tea.KeySpace && msg.Mod.Contains(tea.ModCtrl) {
-		return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
+		if m.control.Children || m.menu != nil || m.typing() {
+			return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
+		}
+		msg = char('-') // as in k9s
 	}
 	if !m.typing() || msg.Text == "" {
 		var foreign bool
@@ -699,9 +703,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+right":
 		m.sideways(1)
 	case "shift+up":
-		m.scrollInfo(-1)
+		m.shiftWalk(-1)
 	case "shift+down":
-		m.scrollInfo(1)
+		m.shiftWalk(1)
+	case "shift+pgup":
+		m.shiftWalk(-m.rowsHeight())
+	case "shift+pgdown":
+		m.shiftWalk(m.rowsHeight())
+	case "shift+home":
+		m.shiftWalk(-toTheEnd)
+	case "shift+end":
+		m.shiftWalk(toTheEnd)
 	case "pgup":
 		m.walk(-m.rowsHeight())
 	case "pgdown":
@@ -727,7 +739,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if s := m.files.active(); m.tab == tabFiles && !m.searching && m.query == "" && len(s.marks) > 0 {
-			s.marks = nil
+			s.marks, m.span = nil, span{}
 			return nil
 		}
 		if !m.searching && m.query == "" {
@@ -822,7 +834,12 @@ func (m *model) command(name string) tea.Cmd {
 		m.openMenu(m.pathsMenu())
 	case "q":
 		return m.quit()
+	case "-":
+		if m.survey != nil && m.hasBoxes() && !m.scrolling() {
+			m.spanHere()
+		}
 	case "a":
+		m.span = span{}
 		switch {
 		case m.survey == nil:
 		case m.tab.marks():
@@ -979,7 +996,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "P":
 		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
 	case "space":
-		m.markSelected()
+		m.toggleSelected()
 	case "x":
 		if rows, hidden := m.markedHosts(); len(rows) > 0 {
 			return m.askArchive(rows, hidden)
@@ -1063,7 +1080,8 @@ func (m *model) enter() tea.Cmd {
 	return nil
 }
 
-func (m *model) click(x, y int) tea.Cmd {
+// click is a left click. With upTo, it selects all rows up to the one below the mouse.
+func (m *model) click(x, y int, upTo bool) tea.Cmd {
 	if m.menu != nil || m.prompt != nil {
 		for _, z := range m.zonesOf(m.bottom()) {
 			if y == z.y && x >= z.from && x < z.to {
@@ -1106,6 +1124,12 @@ func (m *model) click(x, y int) tea.Cmd {
 		return nil
 	}
 	m.inDetails = false
+	if upTo && m.hasBoxes() {
+		from := m.cursor[m.tab]
+		m.cursor[m.tab], m.lastClickRow, m.searching = row, -1, false
+		m.spanTo(from, row)
+		return nil
+	}
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
 	m.cursor[m.tab] = row
 	m.lastClickRow, m.lastClick = row, m.now()
@@ -1114,13 +1138,12 @@ func (m *model) click(x, y int) tea.Cmd {
 	}
 	if m.overBox(x) {
 		m.lastClickRow = -1
-		r, _ := m.selectedFile()
-		m.markFile(r)
+		m.toggleSelected()
 		return nil
 	}
 	if from := m.column().x + m.layout().left + len(m.beforeRow()) - lipgloss.Width(pickMark(true)); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
 		m.lastClickRow = -1
-		m.markRow(m.visible(m.tab)[row])
+		m.toggleSelected()
 		return nil
 	}
 	if again {

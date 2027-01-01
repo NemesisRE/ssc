@@ -874,7 +874,7 @@ func TestButtonsWhileSearching(t *testing.T) {
 	m := start(t, 140, 30)
 	press(m, "s", "w", "e", "b")
 	for _, z := range m.zonesOf(m.buttons()) {
-		m.click(z.from, z.y) // Connect, Edit, Tags
+		m.click(z.from, z.y, false) // Connect, Edit, Tags
 		if m.query != "web" || m.searching {
 			t.Errorf("query = %q, still typing: %v", m.query, m.searching)
 		}

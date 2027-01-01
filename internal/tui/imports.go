@@ -185,9 +185,7 @@ func (m *model) imported(msg importMsg) tea.Cmd {
 func (m *model) importCommand(name string) tea.Cmd {
 	switch name {
 	case "space":
-		if i, ok := m.selected(); ok {
-			m.imports.rows[i].picked, m.imports.rows[i].decided = !m.imports.rows[i].picked, true
-		}
+		m.toggleSelected()
 	case "a":
 		m.pickNext()
 	case "p":
