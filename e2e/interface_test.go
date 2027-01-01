@@ -125,7 +125,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("Einstellungen", "Deutsch")
 	term.esc()
 	term.sees("1 von 2")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if got := read(t, filepath.Join(dir, "settings", "ssc", "config.yaml")); !strings.Contains(got, "language: de") {
 		t.Errorf("settings:\n%s", got)
@@ -139,7 +139,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("web01 wirklich löschen?")
 	term.send(down, enter)
 	term.sees("web01 gelöscht", "2 von 2")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if got := read(t, hosts); strings.Contains(got, "web01") {
 		t.Errorf("still there:\n%s", got)
@@ -207,7 +207,7 @@ Host *.example.com
 	term.sees("Treat short names like full names", "web01: ProxyJump gate")
 	term.pick("Create ")
 	term.sees("0 Messages (0)")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if got := ask(t, config, "web01"); !strings.Contains(got, "\nproxyjump gate\n") {
 		t.Errorf("the short name has no jump host:%s", got)
@@ -251,7 +251,7 @@ func TestImportAndExport(t *testing.T) {
 	term.sees("Write to this file:")
 	term.send(ctrlU, list, enter)
 	term.sees("entries written to")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if out, err := exec.Command(program(t), "check-list", "--strict", list).CombinedOutput(); err != nil {
 		t.Errorf("%v: %s", err, out)

@@ -74,6 +74,6 @@ Host *
 	term.esc()
 	term.send("5")
 	term.sees("echo one↵echo two >&2")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }

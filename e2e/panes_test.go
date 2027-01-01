@@ -100,7 +100,7 @@ func TestPanesInTmux(t *testing.T) {
 	term.sees("4 selected", "web03") // back in ssc
 
 	// From now on, ssc is in a window of tmux itself.
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	writeFile(t, filepath.Join(dir, "settings", "ssc", "config.yaml"), "theme: plain\nlanguage: en\nsessions_layout: columns\n"+offline)
 	cmd = ssc(t, dir, config, offline)
@@ -119,7 +119,7 @@ func TestPanesInTmux(t *testing.T) {
 	term.send("hello" + enter)
 	term.wait("the end of all sessions", panes(1))
 	term.sees("3 hosts: opened in tmux")
-	term.send("q")
+	term.send("qq")
 }
 
 // TestPanesInZellij opens several hosts in a tab beside ssc and types on all of them.
@@ -145,7 +145,7 @@ func TestPanesInZellij(t *testing.T) {
 	term.sees("web01", "web03", "3 hosts")
 	term.send("hello" + enter)
 	term.sees("3 hosts: opened in Zellij", "3 selected")
-	term.send("q")
+	term.send("qq")
 }
 
 // sessionsOn counts the sessions on a screen with panes. The console of Windows repeats the
@@ -196,6 +196,6 @@ func TestPanesInOwnZellij(t *testing.T) {
 	if files, _ := filepath.Glob(filepath.Join(dir, "ssc-*.kdl")); len(files) > 0 {
 		t.Errorf("left behind: %v", files)
 	}
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
