@@ -121,13 +121,14 @@ type model struct {
 	sort       string
 	descending bool
 	// filters, orders and marks are the same for the other views that have them.
-	filters map[tab]map[string][]string
-	orders  map[tab]state.Order
-	marks   map[tab]map[string]bool
-	span    span    // the last selection from one row to another
-	applies [][]int // hosts of each pattern
-	repeats []bool  // which hosts only repeat another one, for a tunnel
-	imports imports
+	filters   map[tab]map[string][]string
+	orders    map[tab]state.Order
+	marks     map[tab]map[string]bool
+	span      span    // the last selection from one row to another
+	applies   [][]int // hosts of each pattern
+	inherited inheritedTags
+	repeats   []bool // which hosts only repeat another one, for a tunnel
+	imports   imports
 	// exporting and exportTarget say what the selected hosts are for, see target.
 	exporting    bool
 	exportTarget string
@@ -970,6 +971,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
+		case m.tab == tabPatterns && name == "t":
+			m.tagMenu()
 		case m.tab == tabFiles:
 			return m.filesCommand(name)
 		case m.tab == tabNetworks:

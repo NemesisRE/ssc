@@ -130,7 +130,7 @@ func (m *model) actions() []action {
 	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
 	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
-	letter(hosts, 't', true, i18n.T("tags"))
+	letter(hosts || m.tab == tabPatterns, 't', true, i18n.T("tags"))
 	letter(m.tab.hasFavorites(), 'F', true, i18n.T("favorite"))
 	rare(hosts || m.tab == tabBastions, 'N', i18n.T("Network (VPN or LAN)"))
 	letter(hosts, 'z', true, i18n.T("files: browse and copy"))
