@@ -396,7 +396,9 @@ func (m *model) moveTags(old []string, name string) {
 
 // reveal selects a host, even if search or filter would hide it.
 func (m *model) reveal(name string) {
-	m.show(tabHosts)
+	if m.tab != tabHosts || m.grouped() && !m.inGroupNamed(name) {
+		m.show(tabHosts)
+	}
 	m.searching = false
 	m.setQuery("")
 	for _, h := range m.survey.Hosts {
@@ -406,7 +408,11 @@ func (m *model) reveal(name string) {
 		if m.selectHost(h.Name); m.isSelected(h.Name) {
 			break
 		}
-		m.filter = map[string][]string{}
+		m.setFilter(tabHosts, map[string][]string{})
+		if m.selectHost(h.Name); m.isSelected(h.Name) {
+			break
+		}
+		m.chooseAll()
 		m.selectHost(h.Name)
 	}
 	m.clamp()

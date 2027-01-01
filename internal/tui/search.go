@@ -35,6 +35,8 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "source": 3}
 	case tabNetworks:
 		return map[string]int{"host": 0, "state": 1, "source": 4}
+	case tabLists:
+		return map[string]int{"state": 2}
 	case tabFiles: // = is a part of some names
 		return nil
 	case tabResults:
@@ -60,6 +62,8 @@ func plainColumns(t tab) []int {
 		return []int{0}
 	case tabShared:
 		return []int{0, 3}
+	case tabLists:
+		return []int{0, 2}
 	case tabFiles:
 		return []int{0}
 	case tabMessages, tabSnippets, tabResults:
@@ -97,7 +101,7 @@ func otherColumns(t tab) string {
 	return strings.Join(out, " ")
 }
 
-func (m *model) searchFor(t tab) search.Query { return search.New(m.query, fieldNames(t)) }
+func (m *model) searchFor(t tab) search.Query { return search.New(m.queryOf(t), fieldNames(t)) }
 
 // searched is what a search looks at in a row of a view.
 func (m *model) searched(t tab, i int, cells []string) search.Row {

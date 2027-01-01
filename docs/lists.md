@@ -14,8 +14,9 @@ without losing what you have entered. `Space` selects lists and hosts, and `Ente
 with them. If you use lists already, ssc offers their repositories, computers and folders,
 so that you do not enter an address twice.
 
-`Enter` on a list shows only its hosts, also those that your own config or another list
-has as well. `f`, then `Clear filter`, shows all hosts again.
+`7` slides the lists in at the left, and the selected one filters the hosts and [all other
+views](usage.md#columns), also those that your own config or another list has as well. `All`,
+the `×` beside the search or `Esc` shows everything again.
 
 The list is a YAML file in a Git repository such as one on GitLab or GitHub, on a jump
 host, or on this computer:
@@ -140,11 +141,11 @@ OpenVPN, Cisco, FortiClient, GlobalProtect or a cable:
 At least one check is required, and **all that a network has must succeed**. So if two
 customers or your network at home use the same range, `subnets` together with `dns` or `probe`
 tells them apart. If a network can be reached through a VPN and in the office, `subnets` needs
-the ranges of both. The details of a network show which check failed. Interface names and shell
+the ranges of both. The text below the networks shows which check failed. Interface names and shell
 commands are not supported, so a shared list never depends on one operating system or runs
 arbitrary commands.
 
-![The view for networks: one is connected, the details of the other one show the check that failed](images/networks.png)
+![The view for networks: the selected one is disconnected, with the check that failed and the hosts that need it](images/networks.png)
 
 Attach `network: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
 host automatically inherit its network along the full `ProxyJump` chain. You can also keep

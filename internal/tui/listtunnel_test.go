@@ -19,7 +19,8 @@ func tunnelList(t *testing.T, work string) (m *model, dir, list string) {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
-	typed(m, "7", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter")
 	return m, dir, list
 }
 
@@ -47,7 +48,9 @@ func TestTunnelOfList(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "only after you have started them") || !strings.Contains(s, "+ grafana: local port 3000 to localhost:3000 through mon01.example.net") || !strings.Contains(s, "root@*.example.net:2222") {
 		t.Fatalf("no preview:\n%s", s)
 	}
-	typed(m, "down", "enter", "3")
+	typed(m, "down", "enter")
+	leaveLists(m)
+	typed(m, "3")
 	at := m.tunnels()
 	if len(at) != 1 {
 		t.Fatalf("%d tunnels, status %q", len(at), m.status)
@@ -102,7 +105,7 @@ func TestTunnelOfList(t *testing.T) {
 
 func TestEditTunnelsOfList(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n  User me2\n")
-	typed(m, "down", "enter", "7", "e", "n", "down", "down", "enter", "db", "tab", "db99.example.org", "tab", "5432", "tab", "localhost:5432")
+	typed(m, "down", "enter", "e", "n", "down", "down", "enter", "db", "tab", "db99.example.org", "tab", "5432", "tab", "localhost:5432")
 	if m.form == nil || !strings.Contains(m.form.err, "The list has no host db99.example.org, please add it first.") {
 		t.Fatalf("form %+v", m.form)
 	}
@@ -123,7 +126,7 @@ func TestEditTunnelsOfList(t *testing.T) {
 
 func TestAddProxyToList(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
-	typed(m, "down", "enter", "7", "e", "n", "down", "down", "down", "enter")
+	typed(m, "down", "enter", "e", "n", "down", "down", "down", "enter")
 	typed(m, "proxy", "tab", "db01.example.org", "tab", "1080")
 	if s := screen(m); !strings.Contains(s, "reach everything that the host can reach") || strings.Contains(s, "Service, seen") {
 		t.Errorf("form for a proxy:\n%s", s)
@@ -141,6 +144,7 @@ func TestAddProxyToList(t *testing.T) {
 func TestShareOwnProxy(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
 	typed(m, "down", "enter")
+	leaveLists(m)
 	m.selectHost("db01")
 	typed(m, "T", "down", "down", "enter", "1080", "ctrl+s")
 	typed(m, "3", "home", "L", "ctrl+s")
@@ -156,6 +160,7 @@ func TestShareOwnProxy(t *testing.T) {
 func TestShareOwnTunnel(t *testing.T) {
 	m, dir, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
 	typed(m, "down", "enter")
+	leaveLists(m)
 	m.selectHost("db01")
 	typed(m, "T", "enter", "8080", "tab", "localhost:80", "ctrl+s")
 	if own := content(t, filepath.Join(dir, "config.d", "00-ssc-tunnels.conf")); !strings.Contains(own, "Host db01-8080") {
@@ -181,7 +186,9 @@ func TestShareOwnTunnel(t *testing.T) {
 
 func TestShareRemoteTunnel(t *testing.T) {
 	m, _, _ := tunnelList(t, "Host back\n  HostName db01.example.org\n  RemoteForward 9000 localhost:80\n  SessionType none\n")
-	typed(m, "down", "enter", "3", "s", "back", "enter")
+	typed(m, "down", "enter")
+	leaveLists(m)
+	typed(m, "3", "s", "back", "enter")
 	if file, line := m.place(); filepath.Base(file) != "10-work.conf" || line != 1 {
 		t.Errorf("E would open %s:%d", file, line)
 	}

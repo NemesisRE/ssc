@@ -25,6 +25,9 @@ type layout struct {
 }
 
 func (m *model) layout() layout {
+	if m.drawing != nil && m.drawing.layout != nil {
+		return *m.drawing.layout
+	}
 	l := layout{below: 1}
 	roomy := m.height >= 26 // a low window needs its lines for the list
 	filtered := m.filtered()
@@ -63,7 +66,7 @@ func (m *model) layout() layout {
 	default:
 		l.search, l.filter, l.head = 2, 3, 4
 	}
-	if !l.framed && (m.showsDetails() || m.tab == tabFiles) { // without a frame, this line says where the keys move
+	if !l.framed && (m.tab == tabFiles || len(m.shownColumns()) > 1) { // without a frame, this line says where the keys move
 		l.barred, l.left = true, 1
 	}
 	if roomy && !l.framed {
@@ -151,6 +154,9 @@ func (m *model) hasSearchButtons() bool { return m.width >= 80 }
 // searchButtons are the buttons beside the search, if there is room.
 func (m *model) searchButtons() [][]draw.Piece {
 	if !m.hasSearchButtons() {
+		if b := m.listButton(); b != nil { // nothing may be missing without a reason
+			return [][]draw.Piece{b}
+		}
 		return nil
 	}
 	var buttons [][]draw.Piece
@@ -177,6 +183,12 @@ func (m *model) searchButtons() [][]draw.Piece {
 		if n := len(l.edits); n > 0 {
 			button('w', draw.IconCheck, i18n.Tf("Save (%d)", n))
 		}
+	}
+	if m.tab == tabLists {
+		button('n', draw.IconNew, i18n.T("New list"))
+	}
+	if b := m.listButton(); b != nil {
+		buttons = append(buttons, b)
 	}
 	return buttons
 }

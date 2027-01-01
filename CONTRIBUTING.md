@@ -21,8 +21,10 @@ most of these rules, also after every step of a test with random keys and clicks
 
 1. **Fixed places.** Menus and lists to choose from open at the bottom left, in one size
    that only a small window reduces. Forms, questions and information open in the middle.
-   Only the menu of a right click opens at the mouse. `Tab` goes between the list and the
-   details, and the part that the keys move in has the accent color. Steps that belong
+   Only the menu of a right click opens at the mouse. At most two columns are beside each
+   other, always in the same order: shared lists, the group, its entries, details. `←` `→`, or
+   `h` `l`, go to the next one, `Tab` between the two, and the one that the keys move in has
+   the accent color. `Shift` with an arrow scrolls. Steps that belong
    together, such as those for a new list, all have one place and size in the middle.
 2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu. If
    there is none, a second `q` right after the first one quits, or the answer to a question.
@@ -46,7 +48,8 @@ most of these rules, also after every step of a test with random keys and clicks
    and `→` takes it over (`newExample`). A hint that only explains the field cannot be
    taken over (`newInput`).
 8. **ssc remembers the view.** Sorting and details are as they were at the last start. A
-   filter or search is not, because hidden hosts would look like missing ones.
+   filter, a search or the selected shared list is not, because hidden hosts would look like
+   missing ones. What is hidden is always visible beside the search.
 9. **What waits for the user is a message** (`internal/tui/messages.go`), not a notice in a
    corner. Each one is an error, a warning or an info, and `Enter` does something about it.
 10. **Details do not jump.** A line stays when its value is empty and shows `–`, a section

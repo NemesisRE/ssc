@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,7 +49,8 @@ hosts:
 	if _, err := os.Stat(created); err == nil {
 		t.Fatal("nothing may change before a yes")
 	}
-	typed(m, "7", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter")
 	if s := screen(m); !strings.Contains(s, "Your logins go through them") || !strings.Contains(s, "+ gate: gate.example.com") || !strings.Contains(s, "+ db01.example.com") {
 		t.Fatalf("no preview:\n%s", s)
 	}
@@ -56,6 +58,7 @@ hosts:
 	if !strings.Contains(m.status, "List hosts taken over") {
 		t.Fatalf("status %q", m.status)
 	}
+	leaveLists(m)
 	m.selectHost("db01")
 	if s := screen(m); !strings.Contains(s, "list hosts") || current(m) != "db01" || !strings.Contains(s, "2222") {
 		t.Errorf("host is not there:\n%s", s)
@@ -79,21 +82,25 @@ hosts:
 	}
 	// A mistake keeps the last state.
 	write(strings.Replace(first, "port:", "prot:", 1))
-	typed(m, "7", "r")
+	toLists(m)
+	typed(m, "r")
 	if !strings.Contains(m.status, "Not up to date") || len(m.lists.hosts) != 1 {
 		t.Errorf("status %q", m.status)
 	}
-	if typed(m, "7"); !strings.Contains(screen(m), `unknown name "prot"`) {
+	atList(m, "hosts")
+	if !strings.Contains(screen(m), `unknown name "prot"`) {
 		t.Errorf("the reason is missing:\n%s", screen(m))
 	}
 	typed(m, "esc")
 	write(first)
-	typed(m, "7", "r")
+	toLists(m)
+	typed(m, "r")
 	if !strings.Contains(m.status, "up to date") {
 		t.Errorf("status %q", m.status)
 	}
 
-	typed(m, "7", "D", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "D", "down", "enter")
 	if !strings.Contains(m.status, "no longer used") || len(m.survey.Hosts) != 1 || len(m.own.Lists) != 0 {
 		t.Errorf("status %q, %d hosts", m.status, len(m.survey.Hosts))
 	}
@@ -138,8 +145,7 @@ func TestFilePerList(t *testing.T) {
 		if s := screen(m); !strings.Contains(s, "0 Messages i1") {
 			t.Errorf("no message:\n%s", s)
 		}
-		typed(m, "7")
-		m.menu.cursor = len(m.lists.all) - 1
+		atList(m, name)
 		typed(m, "enter", "down", "enter")
 	}
 	if got := files(); got != "zz-ssc-shared-01-file-db.conf zz-ssc-shared-02-file-infra.conf" {
@@ -149,20 +155,28 @@ func TestFilePerList(t *testing.T) {
 		t.Errorf("%d hosts:\n%s", len(m.survey.Hosts), screen(m))
 	}
 
-	typed(m, "7", "D", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "D", "down", "enter")
 	if got := files(); got != "zz-ssc-shared-01-file-infra.conf" {
 		t.Errorf("after the removal of the first list: %q, %s", got, m.status)
 	}
 
 	put("config.d/zz-ssc-shared-07-git-gone.conf", old)
+	leaveLists(m)
 	typed(m, "r")
+	m.toLists()
+	m.cursor[tabLists] = 0
+	m.followLists()
 	for _, key := range []string{"e", "A", "D"} { // that row is no list
-		typed(m, "7")
-		m.menu.cursor = 1
-		typed(m, key, "esc")
+		if typed(m, key); m.tab != tabLists || m.menu != nil {
+			t.Errorf("%s did something:\n%s", key, screen(m))
+		}
 	}
-	typed(m, "7")
-	m.menu.cursor = 1
+	if s := screen(m); !strings.Contains(s, "The SSH files do not fit the") {
+		t.Errorf("the lists do not say that their files are wrong:\n%s", s)
+	}
+	m.show(tabMessages)
+	m.cursor[tabMessages] = slices.IndexFunc(m.messages(), func(n message) bool { return strings.Contains(n.text, "do not fit") })
 	if typed(m, "enter"); !strings.Contains(screen(m), "zz-ssc-shared-07-git-gone.conf goes away.") {
 		t.Errorf("does not say what goes away:\n%s", screen(m))
 	}
@@ -174,7 +188,9 @@ func TestFilePerList(t *testing.T) {
 	// Removed by hand from the settings.
 	put("ssc.yaml", "")
 	m.reloadLists()
-	typed(m, "7", "down", "enter", "down", "enter")
+	m.show(tabMessages)
+	m.cursor[tabMessages] = slices.IndexFunc(m.messages(), func(n message) bool { return strings.Contains(n.text, "do not fit") })
+	typed(m, "enter", "down", "enter")
 	if got := files(); got != "" || len(m.survey.Hosts) != 1 || len(m.messages()) > 0 {
 		t.Errorf("left %q, %d hosts, %q", got, len(m.survey.Hosts), m.status)
 	}
@@ -225,7 +241,9 @@ func TestWriteList(t *testing.T) {
 		return string(data)
 	}
 	addList(t, m, list)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 
 	// An own host, with the jump host that the list lacks.
 	m.selectHost("web01")
@@ -259,7 +277,9 @@ func TestWriteList(t *testing.T) {
 	if err := os.WriteFile(list, []byte(want+"  # the big one\n  - name: db01.example.com # here\n    port: 2200\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "7", "r", "7", "V", "down", "enter")
+	toLists(m)
+	typed(m, "r", "V", "down", "enter")
+	leaveLists(m)
 	m.selectHost("db01")
 	typed(m, "e")
 	if m.form == nil {
@@ -295,7 +315,9 @@ func TestImportIntoList(t *testing.T) {
 		}
 	}
 	addList(t, m, list)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 
 	typed(m, "I")
 	answers(m, reach.Up, "mail01.example.com", "private.example.org")
@@ -366,7 +388,9 @@ func TestExportKeepsUserOfList(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 	typed(m, "X", "enter", "a", "enter")
 	if s := screen(m); !strings.Contains(s, "+ app01.example.com: User deploy") || !strings.Contains(s, "+ web01.example.com") || strings.Contains(s, "User me") {
 		t.Errorf("only the user of the list goes along unasked:\n%s", s)
@@ -423,6 +447,32 @@ func TestExportToFile(t *testing.T) {
 	}
 }
 
+// leaveLists closes them and shows all entries again.
+func leaveLists(m *model) {
+	m.show(tabHosts)
+	if m.listsShown() {
+		typed(m, "7")
+	}
+	m.chooseAll()
+}
+
+// atList opens the lists with the cursor on one of them, whatever was open before.
+func atList(m *model, name string) {
+	toLists(m)
+	m.cursor[tabLists] = slices.IndexFunc(m.scopes(), func(c scope) bool { return c.name == name })
+	m.followLists()
+}
+
+// toLists opens the lists with the cursor on the first row, whatever was open before.
+func toLists(m *model) {
+	for range 2 {
+		if m.tab != tabLists {
+			typed(m, "7")
+		}
+	}
+	typed(m, "home")
+}
+
 // Nobody knows the content of such a list yet, so Enter cannot show it and says why.
 func TestListNotFetchedYet(t *testing.T) {
 	m, dir := realConfig(t, mainText, "Host gate\n  HostName 192.0.2.1\n  ControlPath "+filepath.ToSlash(t.TempDir())+"/%C\nHost web01\n  ProxyJump gate\n")
@@ -430,7 +480,7 @@ func TestListNotFetchedYet(t *testing.T) {
 	m.own.Lists = []config.List{{Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
 	m.openLists()
 	settle(m, m.fetchAllLists(true))
-	typed(m, "7")
+	atList(m, "ops")
 	m.status = ""
 	if typed(m, "enter"); m.status != "Not connected to gate, A logs in." {
 		t.Errorf("status %q", m.status)
@@ -446,12 +496,15 @@ func TestListWithoutHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, file)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 	m.status = ""
-	if typed(m, "7", "enter"); m.status != "The list empty has no hosts to show, 7 and e open it." {
+	atList(m, "empty")
+	if typed(m, "enter"); m.status != "The list empty has nothing to show yet, e opens it." {
 		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
 	}
-	if typed(m, "7", "e"); m.tab != tabList {
+	if typed(m, "e"); m.tab != tabList {
 		t.Errorf("7 and e lead to view %d, status %q", m.tab, m.status)
 	}
 }

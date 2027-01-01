@@ -25,6 +25,7 @@ func (m *model) table() table {
 	t := table{room: m.listInner() - ansi.StringWidth(m.beforeRow()), from: -1}
 	t.room -= ansi.StringWidth(draw.CursorEnd())
 	full := fullColumnWidths(head, rows)
+	m.sideColumns(full)
 	t.widths = fitColumnWidths(full, m.columnCaps(head, rows), t.room)
 	fixed := 0
 	if first := full[0] + columnGap; first <= t.room/2 {
@@ -126,7 +127,16 @@ func (t table) arrows(at int, title string) string {
 	return title
 }
 
-// sideways moves the columns, or the text of a menu.
+// goSideways goes to another column of the window, or moves what has no columns.
+func (m *model) goSideways(delta int) {
+	if m.menu == nil && m.tab != tabFiles {
+		m.toColumns(delta)
+		return
+	}
+	m.sideways(delta)
+}
+
+// sideways moves the columns of a table, or the text of a menu.
 func (m *model) sideways(delta int) {
 	if m.menu != nil {
 		m.menu.side += delta * menuSide

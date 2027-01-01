@@ -346,13 +346,13 @@ func (m *model) askSnippet(hosts []string, hidden int) {
 		if m.isFavorite(tabSnippets, idx) {
 			label = draw.FavMark + label
 		}
-		if text := cmp.Or(r.Description, commandText(r.Command)); text != "" {
-			label += ": " + text
+		if r.Description != "" {
+			label += ": " + r.Description
 		}
 		if r.Name == m.snippets.last {
 			d.cursor = pos
 		}
-		d.items = append(d.items, menuItem{label: label, run: func() tea.Cmd { return m.askRun(r, hosts, hidden) }})
+		d.items = append(d.items, menuItem{label: label, code: r.Command, run: func() tea.Cmd { return m.askRun(r, hosts, hidden) }})
 	}
 	if len(rows) == 0 {
 		d.items, d.same = []menuItem{{label: i18n.T("No snippet yet"), run: m.newSnippet}}, 'n'
@@ -371,7 +371,7 @@ func (m *model) runSelectedSnippet() tea.Cmd {
 	var hosts []string
 	wanted, fields := m.filterOf(tabHosts), m.fieldsOf(tabHosts)
 	for _, i := range m.hosts() {
-		if name := m.survey.Hosts[i].Name; m.marks[tabHosts][name] && passesFilter(i, wanted, fields) {
+		if name := m.survey.Hosts[i].Name; m.marks[tabHosts][name] && m.hostListed(i) && passesFilter(i, wanted, fields) {
 			hosts = append(hosts, name)
 		}
 	}
@@ -379,7 +379,8 @@ func (m *model) runSelectedSnippet() tea.Cmd {
 		slices.SortFunc(hosts, natural.Compare)
 		return m.askRun(r, hosts, len(m.marks[tabHosts])-len(hosts))
 	}
-	m.query, m.searching = "", false
+	m.setQuery("")
+	m.searching = false
 	cmd := m.show(tabHosts)
 	m.say(i18n.Tf("Select hosts with Space, then J runs %s.", r.Name), false)
 	return cmd

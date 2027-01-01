@@ -161,6 +161,7 @@ func (r listRow) style(column int) lipgloss.Style {
 // editList opens the view with a list.
 func (m *model) editList(at int) tea.Cmd {
 	m.lists.edit = m.lists.all[at].source.Name
+	m.setColumn(m.view())
 	m.cursor[tabList], m.offset[tabList], m.query = 0, 0, ""
 	return m.show(tabList)
 }

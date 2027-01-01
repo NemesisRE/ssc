@@ -652,7 +652,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           Networks (VPN, LAN)", "0           Messages", "7           Shared lists", "Move", "between the list and the details"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           Networks (VPN, LAN)", "0           Messages", "7           Shared lists", "Move", "between the two columns"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -685,7 +685,7 @@ func TestKeysMenu(t *testing.T) {
 		t.Errorf("the list must begin at its top:\n%s", s)
 	}
 	typed(m, "end")
-	if s := screen(m); !strings.Contains(s, "clear the search") {
+	if s := screen(m); !strings.Contains(s, "one step back: ") {
 		t.Errorf("the end is missing:\n%s", s)
 	}
 }
@@ -976,7 +976,7 @@ func TestRowMenu(t *testing.T) {
 	typed(m, "esc", "esc")
 
 	typed(m, "4", "down")
-	if s := screen(m); !strings.Contains(s, "Applies to (1)") {
+	if s := screen(m); !strings.Contains(s, "db01.example.com") {
 		t.Errorf("the hosts of a pattern are missing:\n%s", s)
 	}
 	m.height = 40
@@ -1007,7 +1007,9 @@ func TestAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 	m.selectHost("test")
 	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {

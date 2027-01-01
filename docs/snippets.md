@@ -10,7 +10,7 @@ should have and can be run again.
 ## Run a snippet
 
 Select hosts with `Space` in the list of hosts, or just move to one, and press `J`. Then
-choose the snippet. ssc shows the whole command, where it comes from and all hosts, and
+choose the snippet, its command is beside it in colors. ssc shows the whole command, where it comes from and all hosts, and
 starts only after `Run`:
 
 ![The question before a start, with the command, its origin and the hosts](images/snippet-run.png)

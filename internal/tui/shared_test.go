@@ -133,7 +133,7 @@ func TestSteadyDetails(t *testing.T) {
 	typed(m, "2")
 	up := labels()
 	m.open.bastions = map[string]bool{m.survey.Bastions[0].Dest: true}
-	compare("jump hosts", up, labels(), "Hosts through it")
+	compare("jump hosts", up, labels(), "Host key")
 
 	known := control.Known{Name: "gate", Settings: sshconfig.Settings{User: "me", HostName: "github.com", Port: "22", ControlPersist: "600"}}
 	m.Update(openMsg{turn: 99, shared: []control.Connection{

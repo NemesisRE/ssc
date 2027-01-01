@@ -65,6 +65,8 @@ const (
 	tabFiles
 	tabResults
 	tabMessages
+	// The column with the shared lists, which opens beside the views before.
+	tabLists
 	tabCount
 )
 
@@ -73,6 +75,12 @@ const (
 type drawing struct {
 	cells   map[tab][][]string
 	visible map[tab][]int
+
+	// These are set while the columns are drawn one after the other, see renderColumns.
+	layout *layout
+	column *column
+	active bool // has the keys
+	quiet  bool // shows no cursor
 }
 
 type model struct {
@@ -125,6 +133,7 @@ type model struct {
 	reach        reachState
 	keys         keyState
 	lists        listState
+	columns      columns
 	cleanup      cleanup
 	archive      archived
 	snippets     snippetState
@@ -300,17 +309,23 @@ func (m *model) load(reload bool) tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	said, leaving := m.said, m.leaving()
-	tab, preview := m.tab, m.preview
+	tab, view, preview, before := m.tab, m.view(), m.preview, m.shownColumns()
 	next, cmd := m.update(msg)
+	m.followLists()
+	m.followGroup()
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		if leaving {
 			m.stay()
 		}
 	}
-	if m.tab != tabFiles || tab != tabFiles {
+	_, resized := msg.(tea.WindowSizeMsg)
+	switch {
+	case m.view() != view || resized:
 		m.sliding = 0
-	} else if m.preview != preview {
+	case tab != tabFiles:
+		cmd = tea.Batch(cmd, m.slideColumns(before))
+	case m.preview != preview:
 		cmd = tea.Batch(cmd, m.slide())
 	}
 	if look := m.lookIntoFile(); look != nil {
@@ -505,10 +520,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.form != nil:
 		case m.overDetails(msg.X, msg.Y):
 			m.scrollDetails(delta)
+		case m.overInfo(msg.X, msg.Y):
+			m.scrollInfo(delta)
 		case m.overFiles(msg.Y) && m.sideAt(msg.X) != m.files.at:
 			m.toSide(m.sideAt(msg.X))
 			m.move(delta)
 		default:
+			if t, ok := m.columnAt(msg.X, msg.Y); ok {
+				m.toColumn(t)
+			}
 			m.move(delta)
 		}
 	}
@@ -536,7 +556,13 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		return nil
 	}
 	// Keep the selected host selected, even if the list has changed.
-	keep, had := m.selectedHost()
+	var keep sshconfig.Host
+	var had bool
+	m.atHosts(func() { keep, had = m.selectedHost() })
+	member, inside := sshconfig.Host{}, m.grouped()
+	if inside {
+		member, inside = m.selectedHost()
+	}
 	suspect := m.suspectKey()
 	problems := 0
 	if m.survey != nil {
@@ -544,12 +570,15 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	}
 	m.survey, m.cleanup.rows = msg.survey, nil // the rows are places in the old one
 	m.findRepeats()
+	m.findApplies()
 	m.keepMarks(tabHosts, m.hosts())
 	if had {
-		m.selectHost(keep.Name)
+		m.atHosts(func() { m.selectHost(keep.Name) })
+	}
+	if inside {
+		defer func() { m.selectHost(member.Name) }()
 	}
 	m.combineLists()
-	m.findApplies()
 	m.readConnections()
 	m.openArchive()
 	m.openSnippets()
@@ -650,9 +679,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "down", "ctrl+n":
 		m.walk(1)
 	case "left":
-		m.sideways(-1)
+		m.goSideways(-1)
 	case "right":
+		m.goSideways(1)
+	case "shift+left":
+		m.sideways(-1)
+	case "shift+right":
 		m.sideways(1)
+	case "shift+up":
+		m.scrollInfo(-1)
+	case "shift+down":
+		m.scrollInfo(1)
 	case "pgup":
 		m.walk(-m.rowsHeight())
 	case "pgdown":
@@ -681,8 +718,16 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 			s.marks = nil
 			return nil
 		}
-		if !m.searching && m.query == "" && !m.tab.permanent() {
-			return m.show(m.back)
+		if !m.searching && m.query == "" {
+			switch {
+			case m.leaveColumn():
+				return nil
+			case !m.view().permanent():
+				return m.show(m.back)
+			case m.lists.only.any() && m.view().hasLists():
+				m.chooseAll()
+				return nil
+			}
 		}
 		m.searching = false
 		m.keepRow(func() { m.setQuery("") })
@@ -724,9 +769,9 @@ func (m *model) command(name string) tea.Cmd {
 	case "j":
 		m.walk(1)
 	case "h":
-		m.sideways(-1)
+		m.goSideways(-1)
 	case "l":
-		m.sideways(1)
+		m.goSideways(1)
 	case "ctrl+u":
 		m.walk(-max(1, m.rowsHeight()/2))
 	case "ctrl+d":
@@ -742,8 +787,11 @@ func (m *model) command(name string) tea.Cmd {
 	case "s", "/":
 		m.searching, m.inDetails = true, false
 	case "r":
-		if m.tab == tabFiles {
+		switch m.tab {
+		case tabFiles:
 			return m.filesCommand(name)
+		case tabLists:
+			return m.sourceCommand(name)
 		}
 		return m.load(true)
 	case "ctrl+z":
@@ -758,7 +806,7 @@ func (m *model) command(name string) tea.Cmd {
 		}
 	case "7":
 		if m.survey != nil {
-			m.openMenu(m.listMenu())
+			return m.toggleLists()
 		}
 	case ",":
 		m.openForm(m.settingsForm(0))
@@ -858,6 +906,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabList:
 			return m.listCommand(name)
+		case m.tab == tabLists:
+			return m.sourceCommand(name)
 		case m.tab == tabSnippets:
 			return m.snippetCommand(name)
 		case m.tab == tabNetworks:
@@ -891,6 +941,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.importCommand(name)
 		case m.tab == tabList:
 			return m.listCommand(name)
+		case m.tab == tabLists:
+			return m.sourceCommand(name)
 		}
 	}
 	return nil
@@ -976,6 +1028,8 @@ func (m *model) enter() tea.Cmd {
 		return m.endConnection()
 	case tabList:
 		return m.listCommand("enter")
+	case tabLists:
+		return m.sourceCommand("enter")
 	case tabCleanup, tabArchive:
 		return m.cleanupCommand("enter")
 	case tabSnippets:
@@ -1007,6 +1061,9 @@ func (m *model) click(x, y int) tea.Cmd {
 		if cmd, done := m.clickPrompt(x, y); done {
 			return cmd
 		}
+	}
+	if t, ok := m.columnAt(x, y); ok && m.form == nil {
+		m.toColumn(t)
 	}
 	for _, z := range m.zones() {
 		if y == z.y && x >= z.from && x < z.to {
@@ -1044,7 +1101,7 @@ func (m *model) click(x, y int) tea.Cmd {
 		m.markFile(r)
 		return nil
 	}
-	if from := m.layout().left + len(m.beforeRow()) - lipgloss.Width(pickMark(true)); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
+	if from := m.column().x + m.layout().left + len(m.beforeRow()) - lipgloss.Width(pickMark(true)); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
 		m.lastClickRow = -1
 		m.markRow(m.visible(m.tab)[row])
 		return nil
@@ -1063,7 +1120,8 @@ func (m *model) rowAt(x, y int) (row int, ok bool) {
 		first += above
 	}
 	row = y - first + m.offset[m.tab]
-	return row, y >= first && y < first+m.rowsHeight() && x < m.listWidth() && row < m.rowCount()
+	left := m.column().x
+	return row, y >= first && y < first+m.rowsHeight() && x >= left && x < left+m.listWidth() && row < m.rowCount()
 }
 
 // rightClick selects a row and shows what can be done with it.
@@ -1074,6 +1132,9 @@ func (m *model) rightClick(x, y int) {
 	m.menu = nil
 	if m.overFiles(y) {
 		m.toSide(m.sideAt(x))
+	}
+	if t, ok := m.columnAt(x, y); ok {
+		m.toColumn(t)
 	}
 	row, ok := m.rowAt(x, y)
 	if !ok {
@@ -1106,7 +1167,7 @@ func (t tab) picks() bool { return t == tabImport || t == tabExport }
 // shown reports whether a view is among the titles now.
 func (m *model) shown(t tab) bool {
 	switch t {
-	case m.tab:
+	case m.view():
 		return true
 	case tabList:
 		return len(m.unsaved()) > 0
@@ -1119,13 +1180,18 @@ func (m *model) shown(t tab) bool {
 }
 
 func (m *model) show(t tab) tea.Cmd {
-	from := m.tab
+	from := m.view()
+	m.setColumn(from) // the search of its first column stays
 	switch {
-	case m.tab.permanent(), m.tab == tabFiles && t == tabResults: // and back to the files
-		m.back = m.tab
+	case from.permanent(), m.tab == tabFiles && t == tabResults: // and back to the files
+		m.back = from
 	case t == tabFiles && m.back == tabFiles:
 		m.back = tabHosts
 	}
+	if t == tabLists {
+		return m.toLists()
+	}
+	m.showColumns(from, t)
 	m.tab, m.inDetails = t, false
 	m.lastClickRow = -1
 	m.clamp()
@@ -1157,7 +1223,13 @@ func (m *model) editable() bool { return m.tab <= tabPatterns }
 func (m *model) setQuery(q string) {
 	if q != m.query {
 		m.query = q
+		cursor, offset := m.cursor, m.offset
 		m.cursor, m.offset = [tabCount]int{}, [tabCount]int{}
+		for _, t := range []tab{m.view(), tabLists} {
+			if t != m.tab { // the search is only for the column with the keys
+				m.cursor[t], m.offset[t] = cursor[t], offset[t]
+			}
+		}
 	}
 }
 
@@ -1200,8 +1272,14 @@ func (m *model) findVisible(t tab) []int {
 	if len(wanted) > 0 {
 		fields = m.fieldsOf(t)
 	}
-	all := m.cells(t)
+	all, listed, member := m.cells(t), m.listed(t), func(int) bool { return true }
+	if t == tabHosts && m.grouped() {
+		member = m.inGroup()
+	}
 	for i, cells := range all {
+		if !listed(i) || !member(i) {
+			continue
+		}
 		if t == tabFiles && (m.typesPath() || i == 0 && m.query != "" && m.files.rows(m.files.at)[0].up) {
 			if m.typesPath() {
 				out = append(out, i) // the list stays while somebody types where to go

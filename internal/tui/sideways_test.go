@@ -21,7 +21,7 @@ func TestSideways(t *testing.T) {
 		t.Fatalf("the titles must show that there is more on the right: %q", first)
 	}
 	for range 20 {
-		press(m, "right")
+		m.Update(tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift})
 	}
 	last := title()
 	for _, want := range []string{"NAME", "‹", "LAST"} {
@@ -41,11 +41,11 @@ func TestSideways(t *testing.T) {
 		}
 	}
 	steps := m.side[tabHosts]
-	if press(m, "h"); m.side[tabHosts] != steps-1 {
-		t.Errorf("h leads to step %d, want %d", m.side[tabHosts], steps-1)
+	if m.Update(tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}); m.side[tabHosts] != steps-1 {
+		t.Errorf("Shift and ← lead to step %d, want %d", m.side[tabHosts], steps-1)
 	}
-	if press(m, "l"); title() != last {
-		t.Errorf("l must lead back: %q", title())
+	if m.Update(tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}); title() != last {
+		t.Errorf("Shift and → must lead back: %q", title())
 	}
 
 	// The titles sort where they are now, and the arrows work with the mouse.

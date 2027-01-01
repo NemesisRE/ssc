@@ -15,7 +15,9 @@ ssc help list   # explain a command, the same as ssc list --help
 | Key | Action |
 | :--- | :--- |
 | `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
-| `←` `→`, or `h` `l` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
+| `←` `→`, or `h` `l` | To the [column](#columns) beside this one: to the left the shared lists, to the right the details |
+| `Shift+←` `Shift+→` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
+| `Shift+↑` `Shift+↓` | Scroll the text below the left column |
 | `Home` `End`, or `gg` `G` | First or last row, also in a menu |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
@@ -23,10 +25,10 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Enter` | Connect. In a form, open the list of a field with `▾`, or go to the next field |
 | `Ctrl+S` | Save a form. The button `Save` below the fields does the same, `↑` in the first field leads to it |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
-| `Tab` | From the list to the [details](#details) and back |
-| `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
+| `Tab` | Between the two [columns](#columns), such as the list and the details |
+| `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any. Jump hosts and patterns have their hosts [beside them](#columns) |
 | `6` | [Networks](lists.md#networks): VPNs and LANs that hosts need, hidden by default, `Esc` leads back |
-| `7` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
+| `7` | [Shared lists](#columns) at the left, on or off. The selected one filters all views, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
@@ -38,7 +40,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
-| `d` | [Details](#details) beside the list on or off, ssc remembers it. In a narrow window they open in the middle. For files, the [preview](files.md#look-into-a-file) |
+| `d` | [Details](#details) at the right on or off, ssc remembers it. In a narrow window they open in the middle. For files, the [preview](files.md#look-into-a-file) |
 | `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages, and [files](files.md#edit-a-file) on hosts |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
@@ -67,7 +69,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
-| `Esc` | One step back: from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
+| `Esc` | One step back: search, column, view, selected list, or from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
 | `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
@@ -76,16 +78,42 @@ disconnected, ssc asks. Everything also works with the mouse.
 A tunnel is only in the tunnel view if the host view has its host already. Otherwise it is in
 both, so that you can also log in there. `ssc list` and `ssh` know every entry by its name.
 
+## Columns
+
+ssc shows two columns at a time, and `←` `→`, or `h` `l`, go from one to the next. What is not
+there yet slides in, and what has no room slides out:
+
+| View | From left to right |
+| :--- | :--- |
+| Hosts, tunnels, snippets | Shared lists, entries, details |
+| Jump hosts, patterns, networks | Shared lists, the group, its hosts, details of a host |
+
+![The shared lists slid in beside the hosts, the list infra is selected](images/lists.png)
+
+- **Shared lists:** `7`, or `←` in the first column. The cursor in the lists filters at once,
+  in all these views: `All`, `Your own`, or one list. The button beside the search names the
+  selected one, and `×` or `Esc` shows everything again. ssc does not remember it, because
+  hidden hosts would look like missing ones. Jump hosts and networks that the hosts of the list
+  need are there as well, even if they come from elsewhere.
+- **Jump hosts, patterns and networks:** beside the selected one are the hosts that go through it, that it
+  applies to, or that need it. They have a search and a filter of their own, and all keys for hosts work there:
+  select, copy files, run a snippet. `d` slides on to the details of a host.
+  For a `Match` block with conditions such as `exec`, only `ssh` knows the hosts.
+
+![A jump host and the hosts behind it](images/jump-hosts.png)
+
+In a narrow window there is one column, and the same keys lead to the same places.
+
 ## Details
 
 If the details beside the list are longer than the window, their last line says how much is
-missing, for example `↓ 5 more`. `Tab` leads to them. The list and the details each have a
+missing, for example `↓ 5 more`. `Tab` or `→` leads to them. The columns each have a
 frame or a line, and the one that the keys move in has the accent color. In the details, `↑`
 `↓`, `PgUp` `PgDn`, `Home` `End` and the keys as in Vim scroll.
-`Tab` or `Esc` leads back to the list. All other keys still act on the selected row, so `Enter`
+`Tab`, `←` or `Esc` leads back to the list. All other keys still act on the selected row, so `Enter`
 connects from there too. Another row begins at the top again.
 
-If the details are closed, `Tab` opens them. In a narrow window they open in the middle, and
+If the details are closed, `Tab` and `→` open them. In a narrow window they open in the middle, and
 the keys do the same there, only `q` closes them. With the mouse, turn the wheel over them.
 
 ## Favorites

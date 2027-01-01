@@ -160,8 +160,8 @@ func TestMouse(t *testing.T) {
 	term.click("NAME") // turns the order
 	term.sees("NAME ▼")
 	term.click("Jump hosts")
-	term.sees("STATE", "Hosts through it")
-	term.click("Edit")
+	term.sees("STATE", "HOSTS", "Host key")
+	term.click("edit")
 	term.sees("Edit gate")
 	term.click("cancel")
 	term.sees("STATE")
