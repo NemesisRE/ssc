@@ -4,7 +4,7 @@
 side, and copies them with `rsync`, over SFTP or with `scp`. Without a selection, it does so for
 the host under the cursor. As everything in ssc, this uses your SSH config with its jump hosts.
 
-It can also show a file of a host beside the list, and open it in your editor.
+It can also show a file beside the list, and open it in your editor.
 
 ![This computer at the left, a host at the right, and below it which hosts have the folder](images/files.png)
 
@@ -12,15 +12,15 @@ It can also show a file of a host beside the list, and open it in your editor.
 
 | Key | |
 | :--- | :--- |
-| `Enter` | Open a folder, or [look into a file](#look-into-a-file) on a host. A file on this computer does nothing |
+| `Enter` | Open a folder, or [look into a file](#look-into-a-file) |
 | `Backspace` | The folder above, as `Enter` on `..` |
 | `Tab` | The other side |
-| `←` `→` | The next column: this computer, the host, [the file](#look-into-a-file) |
+| `←` `→` | The next column: this computer, the host, and beside each of them [its file](#look-into-a-file) |
 | `s` | Search in the folder. A path that begins with `/` or `~` leads to this folder |
 | `Space`, `a` | Select a file or folder, or all of them or none |
 | `Q` | Show the files of another one of the hosts |
-| `d` | Slide to the preview of a file, and back to this computer. ssc remembers it |
-| `E`, `B` | [Edit](#edit-a-file) a file on a host, or go back to an older version |
+| `d` | The [preview](#look-into-a-file) of the file under the cursor on or off. ssc remembers it |
+| `e`, `B` | [Edit](#edit-a-file) a file, or go back to an older version |
 | `#` | [`sudo`](#with-sudo) on or off |
 | `r` | Read both folders again |
 | `Esc` | Clear the search, then the selection, then back to the hosts |
@@ -31,14 +31,18 @@ the others have the same folder.
 
 ## Look into a file
 
-`d`, or `Enter` on a file, puts the host at the left and the file under the cursor at the right:
+`d`, or `Enter` on a file, shows the file under the cursor beside its folder, here one of a host:
 
 ![The folder of a host at the left, and the file under the cursor in colors at the right](images/files-preview.png)
 
-- This computer, the host and the file are three columns beside each other, and the window slides
-  over them: `→` on the host leads to the file, `←` on the host to this computer. `d` slides from
-  everywhere. Folders, cursors and what is selected stay as they are.
-- `Tab` or `→` goes into the file to scroll it, also sideways. `Esc` leads back to the list.
+For a file of this computer, the preview opens at the left:
+
+![A file of this computer in colors at the left, and its folder at the right](images/files-here.png)
+
+- There are four columns beside each other, and the window slides over them: the file of this
+  computer, this computer, the host, and the file of the host. `←` and `→` go to the next one.
+- A second `d` leads back from both. Folders, cursors and what is selected stay as they are.
+- `Tab` goes into the file to scroll it, also sideways. `Esc` leads back to the list.
 - `Q` shows the same file on another one of the hosts.
 - The colors follow the name of the file and its first line. Settings without a known format get
   simple ones.
@@ -47,20 +51,21 @@ the others have the same folder.
 
 ## Edit a file
 
-`E` opens the file in your editor, from `VISUAL` or `EDITOR`, as for your SSH config. When you
-close it, ssc shows what has changed, and saves only if you say so:
+`e` opens the file in your editor, from `VISUAL` or `EDITOR`. `E` does the same, as for your SSH
+config. A file of this computer opens in its place, and your editor saves it as always. For a file of
+a host, ssc shows what has changed when you close the editor, and saves only if you say so:
 
 ![The question before saving, with the changed lines](images/files-edit.png)
 
 - **Somebody else was faster:** if the file has changed on the host in the meantime, ssc does not
   overwrite that. It shows the difference to the new version and asks again.
-- **Not saved:** if you cancel, or the connection is lost, `E` goes on with your changes until ssc
+- **Not saved:** if you cancel, or the connection is lost, `e` goes on with your changes until ssc
   ends.
-- **Backups:** before it saves, ssc keeps the old version on **this computer**, the last 10 of each
-  file, in `~/.local/state/ssc/files`. On the host, some programs would also read a second file, for
+- **Backups:** ssc keeps the old version of every file that you change on **this computer**, the last
+  10 of each, in `~/.local/state/ssc/files`. On the host, some programs would also read a second file, for
   example in `/etc/cron.d`. `B` lists them, and `Enter` shows what would change back. Only you can
   read them, but they contain whatever was in the files, also passwords.
-- The file keeps its owner, its rights and its links, because ssc writes into it. Programs that read it
+- On a host, the file keeps its owner, its rights and its links, because ssc writes into it. Programs that read it
   in this moment can therefore see half of it. If the disk is full, ssc writes the old text again.
 - ssc does not check whether the new settings are valid, as `visudo` or `nginx -t` do.
 - Files with more than 1 MB, or without text, cannot be edited here.

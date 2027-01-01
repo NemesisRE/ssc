@@ -66,7 +66,7 @@ func (m *model) actions() []action {
 	}
 	if f, ok := m.selectedFile(); ok && f.Dir {
 		enter = i18n.T("open the folder")
-	} else if ok && m.files.at == there && !m.scrolling() {
+	} else if ok && !m.scrolling() {
 		enter = i18n.T("look into the file")
 	}
 	if m.tab == tabLists {

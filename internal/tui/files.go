@@ -37,9 +37,9 @@ type (
 		targets []fleet.Target // the hosts that get the files, or have them
 		shown   int            // the one at the right
 		at      int            // the side that the keys move in
-		// cameFrom is the side that the keys were in before the preview.
-		cameFrom int
-		sides    [2]filesSide
+		// looks is the side with the file in the preview, also while that slides away.
+		looks int
+		sides [2]filesSide
 		// look finds out which hosts have the folder at the right. has is what it says.
 		look  *fleet.Run
 		has   map[string]fleet.Result
@@ -125,7 +125,7 @@ func (m *model) openFiles(targets []fleet.Target) tea.Cmd {
 		now.sides[there].dir = old.sides[there].dir
 	}
 	if m.preview {
-		now.at, now.cameFrom = there, there
+		now.at, now.looks = there, there
 	}
 	if h, ok := m.selectedHost(); ok { // the one under the cursor is the one to look at
 		now.shown = max(0, slices.IndexFunc(targets, func(t fleet.Target) bool { return t.Host == h.Name }))
@@ -178,8 +178,8 @@ func (f *filesState) shownHost() string {
 // cursor is.
 func (m *model) source() int {
 	f := &m.files
-	if m.preview { // nobody sees what is selected on this computer
-		return there
+	if m.preview { // nobody sees what is selected at the other side
+		return f.at
 	}
 	for at := range f.sides {
 		if len(f.sides[at].marks) > 0 {
@@ -434,12 +434,10 @@ func (m *model) openFolder() tea.Cmd {
 		return nil
 	}
 	if !r.Dir {
-		if m.files.at == there {
-			if !m.preview {
-				m.togglePreview()
-			}
-			m.searching, m.inDetails = false, true
+		if !m.preview {
+			m.togglePreview()
 		}
+		m.searching, m.inDetails = false, true
 		return nil
 	}
 	if r.up {
@@ -536,7 +534,7 @@ func (m *model) filesCommand(name string) tea.Cmd {
 	case "r":
 		return m.readBothSides()
 	case "Q":
-		if len(f.targets) > 1 {
+		if m.showsHost() && len(f.targets) > 1 {
 			m.openMenu(m.shownMenu())
 		}
 	case "z":
@@ -546,6 +544,9 @@ func (m *model) filesCommand(name string) tea.Cmd {
 	}
 	return nil
 }
+
+// showsHost reports whether the files of the host are on the screen.
+func (m *model) showsHost() bool { return !m.preview || m.files.looks == there }
 
 // shownMenu chooses the host at the right.
 func (m *model) shownMenu() *menu {
@@ -652,7 +653,7 @@ func (m *model) fileActions(out *[]action) {
 	file := selected && !r.up
 	add(file, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	add(!m.preview, action{key: tea.KeyPressMsg{Code: tea.KeyTab}, name: i18n.T("Tab"), text: i18n.T("other side")})
-	add(file && !r.Dir && f.at == there, action{key: char('E'), name: "E", text: i18n.T("open in your editor"), row: true})
+	add(file && !r.Dir, action{key: char('e'), name: "e", text: i18n.T("edit"), row: true})
 	names := m.filesToCopy()
 	text := i18n.T("upload")
 	if m.source() == there {
@@ -663,7 +664,7 @@ func (m *model) fileActions(out *[]action) {
 	}
 	add(len(names) > 0, action{key: char('z'), name: "z", text: text, row: true})
 	add(true, action{key: char('#'), name: "#", text: i18n.T("sudo on or off")})
-	add(len(f.targets) > 1, action{key: char('Q'), name: "Q", text: i18n.T("other host")})
+	add(m.showsHost() && len(f.targets) > 1, action{key: char('Q'), name: "Q", text: i18n.T("other host")})
 	add(len(f.active().list) > 0, action{key: char('a'), name: "a", text: i18n.T("select all or none"), quiet: true})
 	add(f.active().dir != "", action{key: tea.KeyPressMsg{Code: tea.KeyBackspace}, name: i18n.T("Backspace"), text: i18n.T("the folder above"), quiet: true})
 }

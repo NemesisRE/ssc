@@ -18,8 +18,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/transfer"
 )
 
-// The view for files has three columns: this computer, a host, and what is in the file of the
-// host under the cursor. The window shows two of them and slides to the left or right.
+// The view for files has four columns: what is in a file of this computer, this computer, a
+// host, and what is in a file of the host. The window shows two of them and slides to the left or
+// right.
 
 const (
 	// mostPreview is how much of a file the preview reads.
@@ -58,15 +59,15 @@ type (
 // previewing reports whether the preview is beside the files, or above them in a narrow window.
 func (m *model) previewing() bool { return m.tab == tabFiles && m.preview }
 
-// togglePreview slides to the other two columns. The way back leads to the same side.
+// togglePreview shows or hides the file under the cursor, beside the side in use.
 func (m *model) togglePreview() {
 	f := &m.files
-	m.preview, m.inDetails = !m.preview, false
-	if m.preview {
-		f.cameFrom = f.at
-		m.toSide(there)
-	} else {
-		m.toSide(f.cameFrom)
+	m.searching = false
+	if m.preview, m.inDetails = !m.preview, false; m.preview {
+		if f.looks != f.at { // what still moves is another preview
+			m.sliding = 0
+		}
+		f.looks = f.at
 	}
 	m.clamp()
 	m.saveView()
@@ -100,7 +101,7 @@ func (m *model) slideOn() tea.Cmd {
 	return m.after(slidePause, slideMsg{})
 }
 
-// renderSliding cuts the window out of all three columns, somewhere on the way.
+// renderSliding cuts the window out of three columns, somewhere on the way.
 func (m *model) renderSliding() []string {
 	way := float64(m.sliding) / slideSteps
 	way = way * way * (3 - 2*way) // slow at both ends
@@ -110,8 +111,16 @@ func (m *model) renderSliding() []string {
 	part := func(from, to int) int { return from + int(math.Round(float64(to-from)*way)) }
 	left := (m.width - sidesGap) / 2
 	list := m.previewList()
-	gone := part(0, left+sidesGap)
-	columns := [][]string{m.renderSide(here, left), m.renderSide(there, part(m.width-left-sidesGap, list)), m.renderPreview(m.width - list - sidesGap)}
+	file := m.width - list - sidesGap
+	var columns [][]string
+	gone := 0
+	if m.files.looks == here {
+		gone = part(file+sidesGap, 0)
+		columns = [][]string{m.renderPreview(file), m.renderSide(here, part(left, list)), m.renderSide(there, m.width-left-sidesGap)}
+	} else {
+		gone = part(0, left+sidesGap)
+		columns = [][]string{m.renderSide(here, left), m.renderSide(there, part(m.width-left-sidesGap, list)), m.renderPreview(file)}
+	}
 	out := make([]string, len(columns[0]))
 	gap := strings.Repeat(" ", sidesGap)
 	for i := range out {
@@ -125,32 +134,36 @@ func (m *model) previewList() int { return max(36, m.width*2/5) }
 
 // previewPlace is where the preview is, with its frame.
 func (m *model) previewPlace() (x, width int) {
-	if _, list := m.sidePlace(there); m.width >= bothSides {
-		x = list + sidesGap
-	} else if list > 0 {
+	_, list := m.sidePlace(m.files.looks)
+	switch {
+	case m.width < bothSides && list > 0:
 		return 0, 0
+	case m.width < bothSides:
+		return 0, m.width
+	case m.files.looks == there:
+		x = list + sidesGap
 	}
-	return x, m.width - x
+	return x, m.width - list - sidesGap
 }
 
-// fileHere is the file under the cursor and its path, if it is on a host.
+// fileHere is the file under the cursor and its path.
 func (m *model) fileHere() (r fileRow, path string, ok bool) {
 	f := &m.files
 	r, ok = m.selectedFile()
-	if !ok || r.up || r.Dir || f.at != there || f.session == nil {
+	if !ok || r.up || r.Dir || f.session == nil {
 		return r, "", false
 	}
-	return r, transfer.Remote{}.Join(f.sides[there].dir, r.Name), true
+	return r, f.place(f.at).Join(f.active().dir, r.Name), true
 }
 
 // shownFile is the row whose file the preview shows, also if the keys are at the other side.
 func (m *model) shownFile() (fileRow, bool) {
 	f := &m.files
-	if f.at == there {
+	if f.at == f.looks {
 		r, _, ok := m.fileHere()
 		return r, ok
 	}
-	rows, at := f.rows(there), f.sides[there].cursor
+	rows, at := f.rows(f.looks), f.sides[f.looks].cursor
 	if at >= len(rows) || rows[at].Dir {
 		return fileRow{}, false
 	}
@@ -160,14 +173,17 @@ func (m *model) shownFile() (fileRow, bool) {
 // lookIntoFile runs after everything that happens, and reads the file that the cursor has
 // come to.
 func (m *model) lookIntoFile() tea.Cmd {
-	if !m.previewing() || m.files.sides[there].reading > 0 {
+	if !m.previewing() || m.files.active().reading > 0 {
 		return nil
 	}
 	p := &m.files.view
 	var key previewKey
 	r, path, ok := m.fileHere()
 	if ok {
-		key = previewKey{host: m.files.shownHost(), path: path, root: m.files.session.Sudo(), size: r.Size, time: r.Time.Unix()}
+		key = previewKey{path: path, size: r.Size, time: r.Time.Unix()}
+		if m.files.at == there {
+			key.host, key.root = m.files.shownHost(), m.files.session.Sudo()
+		}
 	}
 	if key == p.previewKey {
 		return nil
@@ -193,13 +209,13 @@ func (m *model) readPreview(msg previewSoonMsg) tea.Cmd {
 	if msg.number != f.view.number || f.session == nil || !m.previewing() {
 		return nil
 	}
-	on, ctx, path, root := f.session.On(f.targets[f.shown]), f.ctx, f.view.path, f.view.root
+	at, on, ctx, path, root := f.at, f.place(f.at), f.ctx, f.view.path, f.view.root
 	return func() tea.Msg {
 		out := previewMsg{number: msg.number}
 		data, _, more, err := on.Read(ctx, path, mostPreview)
 		switch {
 		case err != nil:
-			out.note = m.whyNoFile(err, root)
+			out.note = m.whyNoFile(at, err, root)
 		case !draw.IsText(data):
 			out.note = i18n.T("This is not a text.")
 		case len(data) == 0:
@@ -212,8 +228,10 @@ func (m *model) readPreview(msg previewSoonMsg) tea.Cmd {
 }
 
 // whyNoFile is for the user, who can do something about some of the errors.
-func (*model) whyNoFile(err error, root bool) string {
+func (*model) whyNoFile(at int, err error, root bool) string {
 	switch {
+	case errors.Is(err, os.ErrPermission) && at == here:
+		return i18n.T("No permission.")
 	case errors.Is(err, os.ErrPermission) && !root:
 		return i18n.T("No permission. # tries it with sudo.")
 	case errors.Is(err, os.ErrPermission):
@@ -257,25 +275,40 @@ func (m *model) scrollPreview(delta int) {
 	p.top = max(0, min(p.top+delta, p.source.Len()-m.previewRows()))
 }
 
-// previewSideways scrolls long lines. Beyond the first column is the list, and beyond that
-// this computer.
+// previewSideways scrolls long lines. Beyond them is the list, and beyond that the other side.
 func (m *model) previewSideways(delta int) {
-	p := &m.files.view
-	switch {
-	case !m.scrolling() && delta < 0:
-		m.togglePreview()
-		m.toSide(here)
-	case !m.scrolling():
-		m.searching, m.inDetails = false, delta > 0
-	case delta < 0 && p.left == 0:
-		m.inDetails = false
-	default:
-		widest := 0
-		for i := p.top; i < min(p.source.Len(), p.top+m.previewRows()); i++ {
-			widest = max(widest, draw.Width(p.source.Line(i)))
-		}
-		p.left = max(0, min(p.left+delta*previewSide, max(p.left, widest-previewSide)))
+	p, looks := &m.files.view, m.files.looks
+	away := delta > 0 // from the preview, towards the lists
+	if looks == there {
+		away = delta < 0
 	}
+	if !m.scrolling() {
+		if m.searching = false; !away {
+			m.inDetails = true
+			return
+		}
+		m.togglePreview()
+		m.toSide(1 - looks)
+		return
+	}
+	widest := 0
+	for i := p.top; i < min(p.source.Len(), p.top+m.previewRows()); i++ {
+		widest = max(widest, draw.Width(p.source.Line(i)))
+	}
+	_, width := m.previewPlace()
+	if delta < 0 && p.left == 0 || delta > 0 && looks == here && widest <= p.left+m.previewText(width) {
+		m.inDetails = !away
+		return
+	}
+	p.left = max(0, min(p.left+delta*previewSide, max(p.left, widest-previewSide)))
+}
+
+// previewText is how much of a line has room in a preview with its frame.
+func (m *model) previewText(width int) int {
+	if width--; m.layout().framed {
+		width--
+	}
+	return max(0, width-len(strconv.Itoa(m.files.view.source.Len()))-4)
 }
 
 // previewInfo are the facts about the file that the list has no room for.
@@ -298,7 +331,7 @@ func (m *model) previewInfo(r fileRow) string {
 
 func (m *model) renderPreview(width int) []string {
 	l, p := m.layout(), &m.files.view
-	active := m.scrolling()
+	active, full := m.scrolling(), width
 	if width--; l.framed {
 		width--
 	}
@@ -335,11 +368,11 @@ func (m *model) renderPreview(width int) []string {
 			add(" " + draw.Dim.Render(t))
 		}
 	} else {
+		room := m.previewText(full)
 		digits := len(strconv.Itoa(p.source.Len()))
 		for i := p.top; i < min(p.source.Len(), p.top+rows); i++ {
 			number := strconv.Itoa(i + 1)
 			text := p.source.Line(i)
-			room := max(0, width-digits-4)
 			line := ansi.Cut(draw.Render(text, p.left+room), p.left, p.left+room)
 			end := " "
 			if draw.Width(text) > p.left+room {

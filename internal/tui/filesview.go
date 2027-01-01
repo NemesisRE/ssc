@@ -42,8 +42,10 @@ func (m *model) filesShape() (above, below int) {
 func (m *model) sidePlace(at int) (x, width int) {
 	if m.preview {
 		switch {
-		case at == here:
+		case at != m.files.looks:
 			return 0, 0
+		case m.width >= bothSides && at == here: // its preview is at the left
+			return m.width - m.previewList(), m.previewList()
 		case m.width >= bothSides:
 			return 0, m.previewList()
 		case m.scrolling():
@@ -107,29 +109,27 @@ func (m *model) renderFiles() []string {
 		return m.renderSliding()
 	}
 	var out []string
-	for at := range m.files.sides {
-		_, width := m.sidePlace(at)
-		if width == 0 {
-			continue
-		}
-		lines := m.renderSide(at, width)
+	add := func(lines []string) {
 		if out == nil {
 			out = lines
-			continue
+			return
 		}
 		for i := range out {
 			out[i] += strings.Repeat(" ", sidesGap) + lines[i]
 		}
 	}
-	if _, width := m.previewPlace(); m.preview && width > 0 {
-		lines := m.renderPreview(width)
-		if out == nil {
-			return lines
-		}
-		for i := range out {
-			out[i] += strings.Repeat(" ", sidesGap) + lines[i]
+	preview := func(of int) {
+		if _, width := m.previewPlace(); m.preview && m.files.looks == of && width > 0 {
+			add(m.renderPreview(width))
 		}
 	}
+	preview(here)
+	for at := range m.files.sides {
+		if _, width := m.sidePlace(at); width > 0 {
+			add(m.renderSide(at, width))
+		}
+	}
+	preview(there)
 	return out
 }
 

@@ -39,9 +39,9 @@ ssc help list   # explain a command, the same as ssc list --help
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
 | `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
-| `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
+| `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `e` also edits [files](files.md#edit-a-file), `D` also disconnects sockets |
 | `d` | [Details](#details) at the right on or off, ssc remembers it. In a narrow window they open in the middle. For files, the [preview](files.md#look-into-a-file) |
-| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages, and [files](files.md#edit-a-file) on hosts |
+| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the messages |

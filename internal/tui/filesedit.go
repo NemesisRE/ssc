@@ -22,15 +22,17 @@ import (
 )
 
 // A file on a host is changed in the user's editor on this computer. Nothing reaches the
-// host without a question that shows the change, and a backup.
+// host without a question that shows the change, and a backup. A file of this computer opens
+// in its place, so that the editor knows its folder, and the old version becomes a backup.
 
 type (
-	// fileChange is a new content for a file on a host.
+	// fileChange is a new content for a file.
 	fileChange struct {
-		target        fleet.Target
-		path          string // on the host
+		side          int
+		target        fleet.Target // empty for this computer
+		path          string
 		before, after []byte
-		local         string // the file for the editor, empty for a backup
+		local         string // a copy for the editor, empty for a backup and on this computer
 		line          int
 		conflict      bool // somebody else has changed it in the meantime
 	}
@@ -57,9 +59,24 @@ func draftKey(host, name string) string { return host + "\x00" + name }
 func (m *model) draftOf(host, name string) *fileChange { return m.files.drafts[draftKey(host, name)] }
 
 // name is that of the file, for the screen.
-func (c *fileChange) name() string { return sshconfig.Clean(path.Base(c.path)) }
+func (c *fileChange) name() string { return sshconfig.Clean(c.base()) }
 
-// forget deletes the file for the editor.
+func (c *fileChange) base() string {
+	if c.side == here {
+		return filepath.Base(c.path)
+	}
+	return path.Base(c.path)
+}
+
+// placeOf is where the file is.
+func (f *filesState) placeOf(c *fileChange) transfer.Place {
+	if c.side == here {
+		return transfer.Local{}
+	}
+	return f.session.On(c.target)
+}
+
+// forget deletes the copy for the editor.
 func (c *fileChange) forget() {
 	if c.local != "" {
 		_ = os.RemoveAll(filepath.Dir(c.local))
@@ -80,11 +97,21 @@ func (m *model) keepDraft(c *fileChange) {
 	m.files.drafts[draftKey(c.target.Host, c.path)] = c
 }
 
+// changeOf begins a change of a file at the side in use.
+func (m *model) changeOf(name string) *fileChange {
+	f := &m.files
+	c := &fileChange{side: f.at, path: name, line: 1}
+	if f.at == there {
+		c.target = f.targets[f.shown]
+	}
+	return c
+}
+
 // editFile opens the file under the cursor in the user's editor.
 func (m *model) editFile() tea.Cmd {
 	r, name, ok := m.fileHere()
 	if !ok {
-		m.say(i18n.T("Select a file on the host."), false)
+		m.say(i18n.T("Select a file."), false)
 		return nil
 	}
 	if r.Size > transfer.MostToEdit {
@@ -92,7 +119,7 @@ func (m *model) editFile() tea.Cmd {
 		return nil
 	}
 	f := &m.files
-	c := &fileChange{target: f.targets[f.shown], path: name, line: 1}
+	c := m.changeOf(name)
 	if p := f.view; m.scrolling() && p.path == name && p.top > 0 {
 		c.line = p.top + 1
 	}
@@ -115,7 +142,7 @@ func (m *model) readFile(c *fileChange) tea.Cmd {
 		return nil
 	}
 	f.asked++
-	on, ctx, asked := f.session.On(c.target), f.ctx, f.asked
+	on, ctx, asked := f.placeOf(c), f.ctx, f.asked
 	m.say(i18n.Tf("reading %s …", c.name()), false)
 	return func() tea.Msg {
 		data, _, more, err := on.Read(ctx, c.path, transfer.MostToEdit)
@@ -135,11 +162,14 @@ func (m *model) gotFile(msg fileReadMsg) tea.Cmd {
 		return nil
 	}
 	switch {
-	case msg.err != nil && errors.Is(msg.err, os.ErrPermission) && !m.files.session.Sudo():
+	case errors.Is(msg.err, os.ErrPermission) && c.side == here:
+		m.say(i18n.Tf("No permission to change %s.", c.name()), true)
+		return nil
+	case errors.Is(msg.err, os.ErrPermission) && !m.files.session.Sudo():
 		m.say(i18n.Tf("No permission to change %s. # tries it with sudo.", c.name()), true)
 		return nil
 	case msg.err != nil:
-		m.say(m.whyNoFile(msg.err, true), true)
+		m.say(m.whyNoFile(c.side, msg.err, true), true)
 		return nil
 	case c.after != nil: // a backup, or the file has changed while somebody edited it
 		c.before = msg.data
@@ -148,7 +178,9 @@ func (m *model) gotFile(msg fileReadMsg) tea.Cmd {
 		m.say(i18n.Tf("%s is not a text, so an editor would damage it.", c.name()), true)
 		return nil
 	}
-	c.before = msg.data
+	if c.before = msg.data; c.side == here {
+		return m.runFileEditor(c)
+	}
 	// The editor knows the kind of the file by its name.
 	dir, err := os.MkdirTemp("", "ssc-edit-")
 	if err == nil {
@@ -164,8 +196,16 @@ func (m *model) gotFile(msg fileReadMsg) tea.Cmd {
 	return m.runFileEditor(c)
 }
 
+// opened is the file that the editor gets.
+func (c *fileChange) opened() string {
+	if c.side == here {
+		return c.path
+	}
+	return c.local
+}
+
 func (m *model) runFileEditor(c *fileChange) tea.Cmd {
-	command, err := edit.OpenCommand(c.local, c.line)
+	command, err := edit.OpenCommand(c.opened(), c.line)
 	if err != nil {
 		m.dropDraft(c)
 		m.say(oneLine(err.Error()), true)
@@ -179,7 +219,7 @@ func (m *model) runFileEditor(c *fileChange) tea.Cmd {
 // fileEdited looks at the file after the editor.
 func (m *model) fileEdited(msg fileEditedMsg) tea.Cmd {
 	c, name := msg.change, msg.change.name()
-	now, err := xdg.ReadFile(c.local)
+	now, err := xdg.ReadFile(c.opened())
 	switch {
 	case err != nil:
 		m.dropDraft(c)
@@ -193,6 +233,8 @@ func (m *model) fileEdited(msg fileEditedMsg) tea.Cmd {
 			m.say(i18n.Tf("%s is unchanged", name), false)
 		}
 		return nil
+	case c.side == here:
+		return m.editedHere(c)
 	}
 	if c.after = now; now == nil {
 		c.after = []byte{}
@@ -200,16 +242,36 @@ func (m *model) fileEdited(msg fileEditedMsg) tea.Cmd {
 	return m.askSaveFile(c)
 }
 
-// askSaveFile shows what would change on the host.
+// editedHere keeps the old version of a file that the editor has saved already.
+func (m *model) editedHere(c *fileChange) tea.Cmd {
+	if _, err := m.backups.Keep("", c.path, c.before, time.Now()); err != nil {
+		m.noUndo(i18n.T("ssc does not undo what you change in your editor."))
+		m.say(i18n.Tf("%s is changed, but there is no backup of the old version: %v", c.name(), err), true)
+		return m.reloadFile(c)
+	}
+	return m.changedHere(c)
+}
+
+func (m *model) changedHere(c *fileChange) tea.Cmd {
+	m.noUndo(i18n.T("ssc does not undo changes of these files. B on the file has its old versions."))
+	m.say(i18n.Tf("%s saved, B has the old version", c.name()), false)
+	return m.reloadFile(c)
+}
+
+// askSaveFile shows what would change.
 func (m *model) askSaveFile(c *fileChange) tea.Cmd {
 	name := c.name()
+	same, title := i18n.Tf("%s is like this already", name), i18n.Tf("Save %s?", name)
+	if c.side == there {
+		same, title = i18n.Tf("%s on %s is like this already", name, c.target.Host), i18n.Tf("Save %s on %s?", name, c.target.Host)
+	}
 	if bytes.Equal(c.before, c.after) {
 		m.dropDraft(c)
-		m.say(i18n.Tf("%s on %s is like this already", name, c.target.Host), false)
+		m.say(same, false)
 		return nil
 	}
 	save := i18n.T("Save")
-	d := &menu{title: i18n.Tf("Save %s on %s?", name, c.target.Host), dialog: true, items: []menuItem{
+	d := &menu{title: title, dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: save, enter: save, run: func() tea.Cmd { return m.saveFile(c) }},
 	}}
@@ -217,14 +279,14 @@ func (m *model) askSaveFile(c *fileChange) tea.Cmd {
 		again := i18n.T("Open the editor again")
 		d.items = append(d.items, menuItem{label: again, enter: again, run: func() tea.Cmd { return m.runFileEditor(c) }})
 		d.cancel = func() tea.Cmd {
-			m.say(i18n.T("Not saved. E goes on with your changes, until ssc ends."), false)
+			m.say(i18n.T("Not saved. e goes on with your changes, until ssc ends."), false)
 			return nil
 		}
 	}
 	width := m.dialogWidth()
 	line, section := d.report(width)
 	section(i18n.T("File"), draw.Base, c.path)
-	if m.files.session != nil && m.files.session.Sudo() {
+	if c.side == there && m.files.session != nil && m.files.session.Sudo() {
 		section(i18n.T("With sudo"), draw.Warn, i18n.T("You write as root. The file keeps its owner and its rights."))
 	}
 	if c.conflict {
@@ -249,7 +311,7 @@ func (m *model) saveFile(c *fileChange) tea.Cmd {
 	if f.session == nil {
 		return nil
 	}
-	on := f.session.On(c.target)
+	on := f.placeOf(c)
 	m.say(i18n.Tf("saving %s …", c.name()), false)
 	return func() tea.Msg {
 		out := fileSavedMsg{change: c}
@@ -273,33 +335,35 @@ func (m *model) fileSaved(msg fileSavedMsg) tea.Cmd {
 		c.conflict = true
 		return m.readFile(c)
 	case msg.err != nil:
-		m.say(i18n.Tf("%s is not saved: %s", name, m.whyNoFile(msg.err, m.files.session == nil || m.files.session.Sudo())), true)
-		return m.reloadFile(path.Base(c.path))
+		m.say(i18n.Tf("%s is not saved: %s", name, m.whyNoFile(c.side, msg.err, m.files.session == nil || m.files.session.Sudo())), true)
+		return m.reloadFile(c)
+	}
+	if c.side == here {
+		return m.changedHere(c)
 	}
 	m.dropDraft(c)
 	m.noUndo(i18n.T("ssc does not undo changes on hosts. B on the file has its old versions."))
 	m.say(i18n.Tf("%s saved on %s, B has the old version", name, c.target.Host), false)
-	return m.reloadFile(path.Base(c.path))
+	return m.reloadFile(c)
 }
 
 // reloadFile reads the folder again, and with it the preview.
-func (m *model) reloadFile(name string) tea.Cmd {
+func (m *model) reloadFile(c *fileChange) tea.Cmd {
 	m.files.view.previewKey = previewKey{path: m.files.view.path} // also if size and time are the same
 	if m.tab != tabFiles {
 		return nil
 	}
-	return m.readSide(there, m.files.sides[there].dir, name)
+	return m.readSide(c.side, m.files.sides[c.side].dir, c.base())
 }
 
 // askFileBackup lists the old versions of the file under the cursor.
 func (m *model) askFileBackup() tea.Cmd {
 	r, name, ok := m.fileHere()
 	if !ok {
-		m.say(i18n.T("Select a file on the host."), false)
+		m.say(i18n.T("Select a file."), false)
 		return nil
 	}
-	t := m.files.targets[m.files.shown]
-	list, err := m.backups.List(t.Host, name)
+	list, err := m.backups.List(m.changeOf(name).target.Host, name)
 	switch {
 	case err != nil:
 		m.say(oneLine(err.Error()), true)
@@ -319,7 +383,9 @@ func (m *model) askFileBackup() tea.Cmd {
 			if data == nil {
 				data = []byte{}
 			}
-			return m.readFile(&fileChange{target: t, path: name, after: data})
+			c := m.changeOf(name)
+			c.after = data
+			return m.readFile(c)
 		}})
 	}
 	m.openMenu(d)

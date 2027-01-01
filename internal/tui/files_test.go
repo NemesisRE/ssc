@@ -154,13 +154,11 @@ func TestEnterOnlyOpensFolders(t *testing.T) {
 		t.Fatalf("cursor on %q", fileAt(m))
 	}
 	before := screen(m)
-	for _, a := range m.actions() {
-		if a.key.Code == tea.KeyEnter {
-			t.Errorf("Enter on a file: %q", a.text)
-		}
+	if typed(m, "enter"); m.menu != nil || !m.scrolling() {
+		t.Errorf("Enter on a file only looks into it:\n%s", screen(m))
 	}
-	if typed(m, "enter"); m.menu != nil || screen(m) != before {
-		t.Errorf("Enter on a file did something:\n%s", screen(m))
+	if typed(m, "esc", "d"); screen(m) != before {
+		t.Errorf("d has to lead back:\n%s", screen(m))
 	}
 	if typed(m, "backspace"); fileAt(m) != "assets" {
 		t.Errorf("after the way up, the cursor is on %q", fileAt(m))

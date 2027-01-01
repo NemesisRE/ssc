@@ -874,7 +874,7 @@ func (m *model) command(name string) tea.Cmd {
 			return m.askSetup()
 		}
 	case "E":
-		if m.tab == tabFiles {
+		if m.tab == tabFiles { // there is no form, so both keys lead to the editor
 			return m.editFile()
 		}
 		if m.survey != nil {
@@ -916,7 +916,10 @@ func (m *model) command(name string) tea.Cmd {
 			if name == "D" {
 				m.stopRun()
 			}
-		case m.tab == tabFiles: // only copying changes something there
+		case m.tab == tabFiles:
+			if name == "e" {
+				return m.editFile()
+			}
 		case m.tab == tabKeys && name == "D":
 			return m.askRemoveKeys()
 		case m.tab == tabCleanup, m.tab == tabArchive:
@@ -1121,6 +1124,9 @@ func (m *model) rowAt(x, y int) (row int, ok bool) {
 	}
 	row = y - first + m.offset[m.tab]
 	left := m.column().x
+	if m.previewing() {
+		left, _ = m.sidePlace(m.files.at)
+	}
 	return row, y >= first && y < first+m.rowsHeight() && x >= left && x < left+m.listWidth() && row < m.rowCount()
 }
 
