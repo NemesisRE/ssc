@@ -1031,6 +1031,11 @@ func TestSharedConnections(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "me@192.0.2.9:2222") || !strings.Contains(s, "1 d 2 h") || !strings.Contains(s, "42") || !strings.Contains(s, "left over") {
 		t.Errorf("screen:\n%s", s)
 	}
+	m.Update(openMsg{turn: 99, shared: []control.Connection{{Socket: "/run/b", State: control.Silent, Since: now}}})
+	if s := screen(m); !strings.Contains(s, "does not answer") {
+		t.Errorf("screen:\n%s", s)
+	}
+	m.Update(openMsg{turn: 99, shared: []control.Connection{gate, dead}})
 	// The list changes by itself. The selection must stay with its connection.
 	m.Update(openMsg{turn: 99, shared: []control.Connection{{Socket: "/run/a", Names: []string{"a"}}, gate, dead}})
 	if c, _ := m.selectedConnection(); c.Socket != gate.Socket {
