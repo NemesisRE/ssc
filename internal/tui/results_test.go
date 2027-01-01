@@ -61,7 +61,7 @@ func expect(t *testing.T, m *model, want ...string) {
 func TestResultsOfHost(t *testing.T) {
 	m := resultsModel(t)
 	addResults(t, m)
-	m.selectHost("db01")
+	typed(m, "sdb01", "enter")
 	expect(t, m, "uptime        ok · 12:00", "disk          exit code 3 · 2026-12-30")
 	typed(m, "Y")
 	expect(t, m, "Results of db01", "today, 12:00      uptime  ok", "2026-12-30 10:00  disk    exit code 3  echo")

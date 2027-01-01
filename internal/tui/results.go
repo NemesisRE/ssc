@@ -162,6 +162,8 @@ func (m *model) showLastRun() tea.Cmd {
 		m.useRun(m.saved.runs[0])
 	}
 	m.runs.news = false
+	m.searching = false
+	m.keepRow(func() { m.setQuery("") }) // what was searched for before would hide hosts
 	return m.show(tabResults)
 }
 

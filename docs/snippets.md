@@ -40,6 +40,8 @@ ssc keeps the results for seven days. So the details of a host show what the las
 answered there, and when. `Y` on a host lists all its results, also those from before the last
 start of ssc:
 
+![The saved results of a host](images/host-results.png)
+
 - `Enter` shows the whole output, and `Y` leads on to the last run on all hosts. There, another
   `Y` lists the earlier runs.
 - `D` deletes one result, all of a host or a run, or everything. That cannot be undone.
