@@ -34,6 +34,11 @@ func (s Source) Publish(ctx context.Context, e Edit, branch string, in io.Reader
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
 		return cmd.Run()
 	}
+	free, err := s.lock(ctx) // until the end: another fetch would also change what this is based on
+	if err != nil {
+		return err
+	}
+	defer free()
 	fetch, err := s.FetchCommand(ctx)
 	if err != nil {
 		return err
