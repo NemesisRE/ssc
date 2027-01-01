@@ -70,6 +70,8 @@ type Config struct {
 	// SessionsLayout is how they are arranged. Empty is a grid.
 	SessionsLayout string `yaml:"sessions_layout"`
 
+	Commands []Command `yaml:"commands"`
+
 	Lists []List `yaml:"lists"` // the first one wins
 }
 
@@ -192,6 +194,10 @@ func Load(path string) (Config, error) {
 	if days := c.KeepResults(); days < 0 || days > maxResultsDays {
 		err = errors.New(i18n.Tf("%s: %s must be a number of days, one year at most", path, "keep_results"))
 		c.KeepResultsDays = nil
+	}
+	good, wrong := checkCommands(c.Commands)
+	if c.Commands = good; wrong != nil {
+		err = errors.New(i18n.Tf("%s: %v", path, wrong))
 	}
 	names := map[string]bool{}
 	c.Lists = slices.DeleteFunc(c.Lists, func(t List) bool {

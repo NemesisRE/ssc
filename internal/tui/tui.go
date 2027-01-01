@@ -394,6 +394,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, goOn())
 		}
 		return m, cmd
+	case commandMsg:
+		m.commandEnded(msg)
+		return m, m.refresh("")
 	case panesMsg:
 		return m, m.openedPanes(msg)
 	case lookMsg:
@@ -1032,6 +1035,8 @@ func (m *model) hostCommand(name string) tea.Cmd {
 		if i, ok := m.selected(); ok {
 			return m.askFiles(m.namesOf([]int{i}), 0)
 		}
+	case "!":
+		m.askCommand()
 	case "t":
 		m.tagMenu()
 	case "T":

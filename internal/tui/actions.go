@@ -135,6 +135,7 @@ func (m *model) actions() []action {
 	rare(hosts || m.tab == tabBastions, 'N', i18n.T("Network (VPN or LAN)"))
 	letter(hosts, 'z', true, i18n.T("files: browse and copy"))
 	letter(hosts, 'J', true, i18n.T("run a snippet"))
+	rare(hosts, '!', i18n.T("start a program on this computer"))
 	letter(hosts || m.tab == tabCleanup || m.tab.picks() || m.tab == tabNetworks, 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
 	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))

@@ -191,6 +191,9 @@ func (m *model) stepTaken(msg undoneMsg) tea.Cmd {
 	if m.favFile != "" {
 		m.openFavorites(m.favFile)
 	}
+	if m.settings != "" {
+		_ = m.readSettings() // nothing that ssc takes back there needs to be fetched
+	}
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
 	was, names := msg.step.moved.to, msg.step.moved.from
 	if msg.again {
