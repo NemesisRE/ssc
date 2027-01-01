@@ -682,11 +682,110 @@ func TestKeysMenu(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "In this view: Hosts") {
 		t.Errorf("the list must begin at its top:\n%s", s)
 	}
-	for range 40 {
-		typed(m, "down")
-	}
+	typed(m, "end")
 	if s := screen(m); !strings.Contains(s, "clear the search") {
 		t.Errorf("the end is missing:\n%s", s)
+	}
+}
+
+func TestKeysMenuRunsTheMarkedKey(t *testing.T) {
+	for _, width := range []int{80, 130} { // with one and with two columns
+		m, _ := realConfig(t, mainText, workText)
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 60})
+		typed(m, "?", "down", "down") // after Enter
+		if s := screen(m); !strings.Contains(s, "▌  f ") || !strings.Contains(s, "Enter  run") {
+			t.Fatalf("the filter is not marked:\n%s", s)
+		}
+		if typed(m, "enter"); m.menu == nil || m.menu.title != "Filter" {
+			t.Errorf("Enter must open the filter:\n%s", screen(m))
+		}
+		typed(m, "esc", "?", "end") // it only says how to move, so Enter closes the overview
+		if s := screen(m); !strings.Contains(s, "▌  Esc ") || strings.Contains(s, "Enter  run") {
+			t.Errorf("wrong mark at the end:\n%s", s)
+		}
+		if typed(m, "enter"); m.menu != nil {
+			t.Error("Enter must close the overview")
+		}
+		typed(m, "?")
+		for y, l := range strings.Split(screen(m), "\n") {
+			if before, _, ok := strings.Cut(l, "settings"); ok {
+				m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before), Y: y, Button: tea.MouseLeft})
+				break
+			}
+		}
+		if m.form == nil {
+			t.Errorf("a click must open the settings:\n%s", screen(m))
+		}
+	}
+
+	// Sideways goes to the other column, and not onto a title.
+	m, _ := realConfig(t, mainText, workText)
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
+	typed(m, "?", "down", "right")
+	if s := screen(m); !strings.Contains(s, "▌  q ") {
+		t.Errorf("the other column has no mark:\n%s", s)
+	}
+	if typed(m, "left", "left"); !strings.Contains(screen(m), "▌  Enter ") {
+		t.Errorf("the first column has no mark:\n%s", screen(m))
+	}
+	// Next to a title, the entry above it gets the mark.
+	line := func(text string) string {
+		for l := range strings.SplitSeq(screen(m), "\n") {
+			if strings.Contains(l, text) {
+				return l
+			}
+		}
+		return ""
+	}
+	for n := 0; n < 40 && !strings.Contains(line("Move around"), "│ ▌  "); n++ {
+		typed(m, "down")
+	}
+	if typed(m, "right"); !strings.Contains(line("view: Sockets"), "▌  S ") {
+		t.Errorf("wrong mark next to a title:\n%s", screen(m))
+	}
+	before := screen(m)
+	if typed(m, "right"); screen(m) != before {
+		t.Errorf("there is no column further right:\n%s", screen(m))
+	}
+}
+
+func TestSearchKeys(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 50})
+	typed(m, "?")
+	before := m.menuBox(m.menu)
+	for _, c := range []struct{ query, want string }{
+		{"K", "K"}, {"ssh login", "K"}, {"undo last", "Ctrl+Z"}, {"TUNNELS", "3"}, {"z", "Z"}, {"?", ""}, {"nonsense", ""},
+	} {
+		typed(m, "/", c.query)
+		got := ""
+		if it := m.menu.items[m.menu.cursor]; !it.heading {
+			got = it.key
+		}
+		if got != c.want {
+			t.Errorf("%q finds %q, want %q:\n%s", c.query, got, c.want, screen(m))
+		}
+		if b := m.menuBox(m.menu); b.x != before.x || b.y != before.y || b.width != before.width || b.rows+b.note != before.rows+before.note {
+			t.Errorf("%q: the window has moved from %+v to %+v", c.query, before, b)
+		}
+		typed(m, "esc")
+	}
+	if typed(m, "/", "nonsense", "enter"); m.menu == nil || !strings.Contains(screen(m), "no key fits") {
+		t.Errorf("Enter has nothing to run:\n%s", screen(m))
+	}
+	typed(m, "esc", "/", "half a page", "enter") // only to read
+	if m.menu == nil || strings.Contains(screen(m), "Enter  run") {
+		t.Errorf("Enter must not run a key that only moves:\n%s", screen(m))
+	}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24}) // the text stays
+	if s := screen(m); !strings.Contains(s, "half a page█") || !strings.Contains(s, "half a page up or down") {
+		t.Errorf("the search is lost:\n%s", s)
+	}
+	if typed(m, "esc", "/", "view tunnels", "enter"); m.tab != tabTunnels || m.menu != nil {
+		t.Errorf("tab %v:\n%s", m.tab, screen(m))
+	}
+	if typed(m, ":"); m.menu != nil || m.prompt != nil {
+		t.Error(": has no meaning any more")
 	}
 }
 
@@ -790,7 +889,7 @@ func TestKeysMenuLogo(t *testing.T) {
 	}
 }
 
-func TestRowMenuAndCommands(t *testing.T) {
+func TestRowMenu(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
 	if m.menu == nil || m.menu.title != "db01" || !slices.ContainsFunc(m.menu.items, func(it menuItem) bool { return it.key == "p" && it.label == "check connection" }) || !strings.Contains(screen(m), " N       VPN") {
@@ -821,19 +920,6 @@ func TestRowMenuAndCommands(t *testing.T) {
 		t.Errorf("the click must edit the host:\n%s", screen(m))
 	}
 	typed(m, "esc", "esc")
-
-	typed(m, ":", "tunnels", "enter")
-	if m.tab != tabTunnels || m.prompt != nil {
-		t.Errorf("tab %v, screen:\n%s", m.tab, screen(m))
-	}
-	typed(m, ":", "nonsense", "enter")
-	if m.prompt == nil || m.prompt.err == "" {
-		t.Error("an unknown command must be reported")
-	}
-	typed(m, "esc", ":", "down", "enter")
-	if m.prompt != nil {
-		t.Error("the first command must run")
-	}
 
 	typed(m, "4", "down")
 	if s := screen(m); !strings.Contains(s, "Applies to (1)") {

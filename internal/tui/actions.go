@@ -16,7 +16,7 @@ import (
 const maxApplies = 10
 
 // action is something a key does in the current view. The last line, the menu of
-// a row and the list of commands all show the same ones.
+// a row and the overview of the keys all show the same ones.
 type action struct {
 	key   tea.KeyPressMsg
 	name  string // of the key
@@ -116,7 +116,6 @@ func (m *model) actions() []action {
 	letter(hosts || m.tab == tabCleanup || m.tab.picks() || m.tab == tabVPNs, 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
 	rare(isMessage && note.problem != nil && fixable(*note.problem), 'c', i18n.T("correct"))
-	every(':', false, i18n.T("commands"))
 	letter(hosts || m.tab.picks(), 'b', true, i18n.T("jump host on or off"))
 	letter(hosts, 'T', true, i18n.T("tunnel"))
 	letter(m.tab == tabCleanup, 'x', true, i18n.T("archive"))
@@ -189,20 +188,10 @@ func (m *model) actionItem(a action) menuItem {
 // twoColumns is the width from which the overview of the keys has two columns.
 const twoColumns = 100
 
-// keysMenu is an overview of the keys that work now. They work there too. Only
-// those that also belong to a menu, such as Enter and q, just close it.
-func (m *model) keysMenu() *menu {
-	var here, every []action
-	for _, a := range m.actions() {
-		switch {
-		case a.name == "?", a.name >= "0" && a.name <= "9":
-		case a.every:
-			every = append(every, a)
-		default:
-			here = append(here, a)
-		}
-	}
-	moves := []action{
+// moves are the keys that only go somewhere, for the overview. They have no key of
+// their own that it could press.
+func moves() []action {
+	return []action{
 		{name: "↑ ↓ k j", text: i18n.T("select a row")},
 		{name: "← → h l", text: i18n.T("sideways, if something does not fit")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
@@ -215,18 +204,40 @@ func (m *model) keysMenu() *menu {
 		{name: "1-" + string(tabKey(tabVPNs)) + ", 0", text: i18n.T("open a view")},
 		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
+}
+
+// keysMenu is an overview of the keys that work now. They work there too. Only
+// those that also belong to a menu, such as q, just close it. Enter runs the marked
+// entry. At first there is none, so that it does nothing by accident.
+func (m *model) keysMenu(marked int) *menu {
+	var here, every []action
+	for _, a := range m.actions() {
+		switch {
+		case a.name == "?", a.name >= "0" && a.name <= "9":
+		case a.every:
+			every = append(every, a)
+		default:
+			here = append(here, a)
+		}
+	}
+	moves := moves()
+	entries := slices.Concat(here, every, moves)
+	marked = min(marked, len(entries)-1)
 	nameWidth := 0
-	for _, a := range slices.Concat(here, every, moves) {
+	for _, a := range entries {
 		nameWidth = max(nameWidth, ansi.StringWidth(a.name))
 	}
-	section := func(title string, list []action) [][]draw.Piece {
-		out := [][]draw.Piece{{{Text: title, Style: draw.Heading}}}
-		for _, a := range list {
-			out = append(out, []draw.Piece{
-				{Text: "  "},
-				{Text: " " + a.name + " ", Style: keycap()},
-				{Text: strings.Repeat(" ", nameWidth-ansi.StringWidth(a.name)+hintGap) + a.text, Style: draw.Base},
-			})
+	// A line is a title, or the entry with this position.
+	type line struct {
+		title string
+		entry int
+	}
+	next := 0
+	section := func(title string, list []action) []line {
+		out := []line{{title: title}}
+		for range list {
+			out = append(out, line{entry: next})
+			next++
 		}
 		return out
 	}
@@ -235,22 +246,60 @@ func (m *model) keysMenu() *menu {
 	if m.width < twoColumns {
 		left, right = append(left, right...), nil
 	}
-	width := 0
-	for _, l := range left {
-		width = max(width, draw.Width(l))
-	}
-	var keys []menuItem
-	for i := range max(len(left), len(right)) {
-		var l []draw.Piece
-		if i < len(left) {
-			l = left[i]
+	render := func(l line) []draw.Piece {
+		if l.title != "" {
+			return []draw.Piece{{Text: l.title, Style: draw.Heading}}
 		}
-		if i < len(right) {
-			l = append(append(l, draw.Piece{Text: strings.Repeat(" ", width-draw.Width(l)+4)}), right[i]...)
+		a, look, mark, markLook := entries[l.entry], draw.Base, noMarker, draw.Base
+		if l.entry == marked {
+			look, mark, markLook = draw.OnCursor(draw.Base.Bold(true)), draw.Marker(), draw.OnCursor(draw.Accent)
 		}
-		keys = append(keys, menuItem{heading: true, pieces: l})
+		return []draw.Piece{
+			{Text: mark, Style: markLook},
+			{Text: " " + a.name + " ", Style: keycap()},
+			{Text: strings.Repeat(" ", nameWidth-ansi.StringWidth(a.name)+hintGap) + a.text, Style: look},
+		}
 	}
-	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true, resize: m.keysMenu}
+	widest := func(list []line) (width int) {
+		for _, l := range list {
+			width = max(width, draw.Width(render(l)))
+		}
+		return width
+	}
+	const gap = 4
+	leftWidth, rightWidth := widest(left), widest(right)
+	// column adds one of the two columns to a row. The mark goes over all of it.
+	column := func(row []draw.Piece, list []line, i, width int) []draw.Piece {
+		if i >= len(list) {
+			return append(row, draw.Piece{Text: strings.Repeat(" ", width)})
+		}
+		pieces := render(list[i])
+		fill := draw.Piece{Text: strings.Repeat(" ", width-draw.Width(pieces))}
+		if list[i].title == "" {
+			fill.Style = pieces[len(pieces)-1].Style
+		}
+		return append(append(row, pieces...), fill)
+	}
+	rows := func() (out []menuItem) {
+		for i := range max(len(left), len(right)) {
+			row := column(nil, left, i, leftWidth)
+			if right != nil {
+				row = column(append(row, draw.Piece{Text: strings.Repeat(" ", gap)}), right, i, rightWidth)
+			}
+			out = append(out, menuItem{heading: true, pieces: row})
+		}
+		return out
+	}
+	// at returns the entry in a row of a column, or -1.
+	at := func(list []line, row int) int {
+		if row < 0 || row >= len(list) || list[row].title != "" {
+			return -1
+		}
+		return list[row].entry
+	}
+	keys := rows()
+	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
+	d.resize = func() *menu { return m.keysMenu(marked) }
 	fits := func(header []menuItem) bool {
 		cand := *d
 		cand.items = slices.Concat(header, keys)
@@ -290,18 +339,147 @@ func (m *model) keysMenu() *menu {
 	default:
 		d.items = keys
 	}
+	header := len(d.items) - len(keys)
+	mark := func(entry int) {
+		marked = max(-1, min(entry, len(entries)-1))
+		d.cursor, d.enter = 0, noEnter
+		if marked >= 0 {
+			if entries[marked].key.Code != 0 {
+				d.enter = i18n.T("run")
+			}
+			is := func(l line) bool { return l.title == "" && l.entry == marked }
+			d.cursor = header + max(slices.IndexFunc(left, is), slices.IndexFunc(right, is))
+		}
+		d.items = append(d.items[:header:header], rows()...)
+	}
+	mark(marked)
+	d.move = func(delta int) { mark(marked + delta) }
+	run := func(entry int) tea.Cmd {
+		if entry < 0 || entries[entry].key.Code == 0 {
+			return m.closeMenu()
+		}
+		return m.act(entries[entry])
+	}
+	d.click = func(item, x int) tea.Cmd {
+		list := left
+		if right != nil && x >= leftWidth+gap {
+			list = right
+		}
+		if entry := at(list, item-header); entry >= 0 && entries[entry].key.Code != 0 {
+			return run(entry)
+		}
+		return nil
+	}
+	d.keys = []menuKey{{key: '/', text: i18n.T("search the keys"), start: func(int) tea.Cmd {
+		m.searchKeys(d, func() *menu { return m.keysMenu(marked) }, "")
+		return nil
+	}}}
 	d.other = func(name string) (tea.Cmd, bool) {
 		for _, a := range slices.Concat(here, every) {
 			if (a.name == name || a.key.Mod == tea.ModCtrl && a.key.String() == name) && name != "q" {
 				return m.act(a), true
 			}
 		}
-		if name == "?" {
+		switch name {
+		case "?":
 			return m.closeMenu(), true
+		case "enter":
+			return run(marked), true
+		case "space":
+			return nil, true
+		case "home":
+			mark(0)
+			return nil, true
+		case "end", "G":
+			mark(len(entries) - 1)
+			return nil, true
+		case "left", "h", "right", "l":
+			if right == nil || marked < 0 {
+				return nil, false
+			}
+			from, to := left, right
+			if name == "left" || name == "h" {
+				from, to = right, left
+			}
+			row := slices.IndexFunc(from, func(l line) bool { return l.title == "" && l.entry == marked })
+			if row < 0 { // it is in that column already
+				return nil, false
+			}
+			row = max(1, min(row, len(to)-1)) // below the title
+			for row > 1 && at(to, row) < 0 {
+				row--
+			}
+			mark(at(to, row))
+			return nil, true
 		}
 		return nil, false
 	}
 	return d
+}
+
+// searchKeys finds keys by their name or by what they do. Letters are text here, and
+// Enter runs the marked entry. The window stays as large as the overview behind it.
+func (m *model) searchKeys(from *menu, overview func() *menu, query string) {
+	d := &menu{title: i18n.Tf("Search the keys: %s", query+"█"), info: true, passes: true, typing: true, back: from, enter: noEnter}
+	b := m.boxOf(from)
+	d.size = [2]int{b.width, b.rows + b.note + len(b.foot)}
+	for _, a := range findKeys(slices.Concat(m.actions(), moves()), query) {
+		it := menuItem{label: a.text, key: a.name, heading: true}
+		if a.key.Code != 0 {
+			it.heading, it.run, d.enter = false, func() tea.Cmd { return m.act(a) }, i18n.T("run")
+		}
+		d.items = append(d.items, it)
+	}
+	if len(d.items) == 0 {
+		d.items = []menuItem{{label: noMarker + i18n.T("no key fits"), heading: true}}
+	}
+	if first := slices.IndexFunc(d.items, func(it menuItem) bool { return !it.heading }); first > 0 {
+		d.cursor = first
+	}
+	d.cancel = func() tea.Cmd {
+		m.openMenu(overview())
+		return nil
+	}
+	d.resize = func() *menu {
+		m.searchKeys(overview(), overview, query)
+		next := m.menu
+		next.cursor = d.cursor
+		return next
+	}
+	d.other = func(name string) (tea.Cmd, bool) {
+		switch name {
+		case "esc", "up", "down", "pgup", "pgdown", "home", "end", "ctrl+p", "ctrl+n":
+			return nil, false
+		case "enter":
+			return nil, d.enter == noEnter // nothing to run
+		}
+		if text := editText(query, typedKey(name), name); text != query {
+			m.searchKeys(from, overview, text)
+		}
+		return nil, true
+	}
+	m.openMenu(d)
+}
+
+// findKeys returns the actions with all words of the query in the key or the text. The
+// one with exactly this key comes first, then the one with the other case.
+func findKeys(list []action, query string) []action {
+	query = strings.TrimSpace(query)
+	var found [3][]action
+	for _, a := range list {
+		names, text := append(strings.Fields(a.name), a.name), strings.ToLower(a.name+" "+a.text)
+		same := func(name string) bool { return strings.EqualFold(name, query) }
+		switch {
+		case a.name == "?": // it is open already
+		case slices.Contains(names, query):
+			found[0] = append(found[0], a)
+		case slices.ContainsFunc(names, same):
+			found[1] = append(found[1], a)
+		case !slices.ContainsFunc(strings.Fields(strings.ToLower(query)), func(word string) bool { return !strings.Contains(text, word) }):
+			found[2] = append(found[2], a)
+		}
+	}
+	return slices.Concat(found[:]...)
 }
 
 // logoHeader joins pixel logo rows with optional text beside them, followed by a blank line.
@@ -327,39 +505,6 @@ func logoHeader(art [][]draw.Piece, gap string, side map[int][]draw.Piece) []men
 func (m *model) act(a action) tea.Cmd {
 	m.menu, m.prompt = nil, nil
 	return m.key(a.key)
-}
-
-// askCommand lists all commands by name. Typing narrows the list.
-func (m *model) askCommand() {
-	run := map[string]action{}
-	keys := map[string]string{}
-	var names []string
-	for _, a := range m.actions() {
-		if a.name != ":" {
-			name := a.text
-			if _, twice := run[name]; twice {
-				name += " (" + a.name + ")"
-			}
-			run[name], keys[name] = a, a.name
-			names = append(names, name)
-		}
-	}
-	m.prompt = newPrompt(":", "", names, func(text string) tea.Cmd {
-		a, ok := run[text]
-		if list := m.prompt.matches(); !ok && strings.TrimSpace(text) != "" && len(list) > 0 {
-			a, ok = run[list[0]]
-		}
-		switch {
-		case ok:
-			return m.act(a)
-		case strings.TrimSpace(text) == "":
-			m.prompt = nil
-		default:
-			m.prompt.err = i18n.T("There is no such command.")
-		}
-		return nil
-	})
-	m.prompt.title, m.prompt.enter, m.prompt.keys = i18n.T("Commands"), i18n.T("run"), keys
 }
 
 // findApplies works out once which hosts each pattern applies to.

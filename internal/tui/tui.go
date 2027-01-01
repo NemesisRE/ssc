@@ -653,10 +653,8 @@ func (m *model) command(name string) tea.Cmd {
 		return m.undo()
 	case "ctrl+y":
 		return m.redo()
-	case ":":
-		m.askCommand()
 	case "?":
-		m.openMenu(m.keysMenu())
+		m.openMenu(m.keysMenu(-1))
 	case "m":
 		if d := m.rowMenu(); d != nil {
 			m.openMenu(d)

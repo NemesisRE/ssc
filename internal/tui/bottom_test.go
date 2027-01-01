@@ -74,12 +74,12 @@ func TestBottomLine(t *testing.T) {
 	}
 }
 
-// The menu of commands opens right above its line, like in other programs with one.
+// Lists open right above the last line, always in the same place.
 func TestMenusOpenAtTheBottom(t *testing.T) {
 	for _, height := range []int{minHeight, 24, 50} {
 		m := start(t, 100, height)
 		var size [2]int
-		for _, keys := range [][]string{{":"}, {"esc", ":", "sort"}, {"esc", "f"}, {"esc", "m"}} {
+		for _, keys := range [][]string{{"f"}, {"esc", "o"}, {"esc", "m"}, {"esc", "t"}} {
 			press(m, keys...)
 			lines := strings.Split(screen(m), "\n")
 			// Always the same size, whatever is in it.
@@ -94,9 +94,6 @@ func TestMenusOpenAtTheBottom(t *testing.T) {
 			}
 			if l := lines[height-2]; !strings.HasPrefix(l, "╰") {
 				t.Errorf("height %d, %q: no menu above the last line: %q", height, keys, l)
-			}
-			if keys[len(keys)-1] == "sort" && !strings.HasPrefix(lines[height-1], ": sort") {
-				t.Errorf("%q", lines[height-1])
 			}
 		}
 	}

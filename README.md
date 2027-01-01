@@ -150,7 +150,7 @@ ssc check-list hosts.yaml   # check a list
 ```
 
 > [!TIP]
-> Press `?` in ssc for all keys, and `:` to find a command by its name.
+> Press `?` in ssc for all keys, and `/` there to find one by what it does.
 
 ## Documentation
 

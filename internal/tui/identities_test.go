@@ -28,6 +28,12 @@ func TestIdentities(t *testing.T) {
 	if !ok || msg.err != nil || msg.name == "" {
 		t.Fatalf("got %+v", msg)
 	}
+	// A jump host is asked about by the name that ssh uses.
+	press(m, "2")
+	if msg, ok := press(m, "K")().(identitiesMsg); !ok || msg.err != nil || msg.name != "gate" {
+		t.Errorf("jump host: got %+v", msg)
+	}
+	press(m, "1")
 	keys, err := identity.For(t.Context(), sshconfig.Options{"identityfile": {file, file + "-gone"}, "identityagent": {"none"}})
 	if err != nil {
 		t.Fatal(err)

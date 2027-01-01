@@ -88,7 +88,7 @@ func (d *menu) hints() []hint {
 	}
 	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	switch {
-	case d.info || same != 0 || enter == noEnter:
+	case d.info && d.enter == "" || same != 0 || enter == noEnter:
 	case toggle && d.next == nil:
 		out = append(out, hint{space, i18n.T("Enter") + "/" + i18n.T("Space"), i18n.T("on or off")})
 	default:
@@ -111,7 +111,7 @@ func (d *menu) hints() []hint {
 		esc = map[bool]string{false: i18n.T("close"), true: i18n.T("back")}[d.back != nil]
 	}
 	out = append(out, hint{tea.KeyPressMsg{Code: tea.KeyEscape}, i18n.T("Esc"), esc})
-	if choices > 1 {
+	if choices > 1 || d.move != nil {
 		out = append(out, hint{name: "↑ ↓", text: i18n.T("move")})
 	}
 	return out

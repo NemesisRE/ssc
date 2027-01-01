@@ -38,7 +38,10 @@ type menu struct {
 	next   func() tea.Cmd // Enter goes on with everything that Space has selected
 	same   rune           // one of keys if Enter does the same
 	other  func(key string) (cmd tea.Cmd, known bool)
-	typing bool // letters are text for a search
+	typing bool                      // letters are text for a search
+	move   func(delta int)           // instead of moving the cursor by rows
+	click  func(item, x int) tea.Cmd // instead of choosing the item, for more than one in a row
+	size   [2]int                    // width and lines below the title, if they are not up to the items
 }
 
 // noEnter leaves Enter out of the hints, because it does nothing useful.
@@ -60,7 +63,7 @@ type menuItem struct {
 	label   string
 	key     string       // runs the item at once, and stands in front of it
 	enter   string       // what Enter does here, if it differs from the menu
-	heading bool         // not selectable
+	heading bool         // not selectable, with a key only to read
 	cancel  bool         // the same as Esc
 	toggle  bool         // on or off, Space changes it
 	choice  bool         // it has a box, see choice
@@ -80,13 +83,11 @@ func (it menuItem) cap() string {
 // prompt asks for one line of text in the status line.
 type prompt struct {
 	*input
-	title   string // of the suggestions
 	enter   string // what Enter does, "save" by default
 	err     string
 	suggest []string
-	keys    map[string]string // the key of a suggestion
-	picked  int               // position in matches, -1 for the text itself
-	typed   bool              // the text has changed
+	picked  int  // position in matches, -1 for the text itself
+	typed   bool // the text has changed
 	submit  func(string) tea.Cmd
 	back    *menu // where it was opened, Esc leads there
 }
@@ -134,13 +135,9 @@ func (p *prompt) menu() *menu {
 		return nil
 	}
 	list := p.matches()
-	title := p.title
-	if title == "" {
-		title = i18n.T("Suggestions")
-	}
-	d := &menu{title: title, cursor: p.picked}
+	d := &menu{title: i18n.T("Suggestions"), cursor: p.picked}
 	for _, s := range list {
-		d.items = append(d.items, menuItem{label: s, key: p.keys[s], run: func() tea.Cmd { return p.submit(s) }})
+		d.items = append(d.items, menuItem{label: s, run: func() tea.Cmd { return p.submit(s) }})
 	}
 	if len(list) == 0 {
 		d.items = []menuItem{{label: i18n.T("no suggestion fits"), heading: true}}
@@ -157,6 +154,10 @@ func (m *model) openMenu(d *menu) {
 
 // step moves the cursor and skips headings.
 func (d *menu) step(delta int) {
+	if d.move != nil {
+		d.move(delta)
+		return
+	}
 	next := d.cursor + delta
 	if delta == 0 {
 		delta = 1
@@ -391,11 +392,17 @@ func (m *model) menuRoom(d *menu, foot int) int {
 // menuSpace returns the inner width of d and how many item rows fit without
 // scrolling, using the same sizing logic as menuBox.
 func (m *model) menuSpace(d *menu) (width, room int) {
+	b := m.boxOf(d)
+	return b.width, m.menuRoom(d, len(b.foot))
+}
+
+// boxOf returns the place that d has as soon as it is open.
+func (m *model) boxOf(d *menu) menuBox {
 	prev := m.menu
 	m.menu = d
 	b := m.menuBox(d)
 	m.menu = prev
-	return b.width, m.menuRoom(d, len(b.foot))
+	return b
 }
 
 // box works out the place of a menu and how many items fit.
@@ -425,6 +432,9 @@ func (m *model) menuBox(d *menu) menuBox {
 			b.width = max(b.width, full)
 		}
 	}
+	if d.size[0] > 0 {
+		b.width = d.size[0]
+	}
 	b.foot = m.foot(min(max(b.width, 30), most))
 	for _, l := range b.foot {
 		if !list {
@@ -441,6 +451,11 @@ func (m *model) menuBox(d *menu) menuBox {
 	b.rows = len(d.items)
 	if b.rows > room || list {
 		b.rows, b.note = room-1, 1
+	}
+	if lines := d.size[1] - len(b.foot); d.size[1] > 0 {
+		if b.rows, b.note = lines, 0; len(d.items) > lines {
+			b.rows, b.note = lines-1, 1
+		}
 	}
 	_, formY, _, formHeight := m.formArea()
 	if d.wizard {
@@ -498,7 +513,7 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		case it.pieces != nil:
 			lines = append(lines, line(it.pieces, plain.Background(draw.Edge(it.pieces, draw.Panel)), d.side))
 			continue
-		case it.heading:
+		case it.heading && it.key == "":
 			lines = append(lines, draw.Dim.Background(draw.Panel).Render(m.window(label, d.side, b.width)))
 			continue
 		}
@@ -567,6 +582,9 @@ func (m *model) clickMenu(x, y int) tea.Cmd {
 	switch {
 	case !inside:
 		return m.closeMenu()
+	case m.menu.click != nil:
+		b := m.menuBox(m.menu)
+		return m.menu.click(y-b.y-2+b.first, x-b.x-2+m.menu.side)
 	case item < 0:
 		return nil
 	}

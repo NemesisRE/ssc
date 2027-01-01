@@ -12,7 +12,7 @@ import (
 )
 
 // The last line of the screen has the keys and, behind them, the last message. A
-// prompt such as the one for commands takes it over, and its menu opens above it.
+// prompt such as the one for a tag takes it over, and its menu opens above it.
 
 // How long messages stay. Errors take longer to read and matter more, and work
 // that goes on replaces its message at the end.
