@@ -166,6 +166,7 @@ func TestMouse(t *testing.T) {
 	term.click("cancel")
 	term.sees("STATE")
 	term.click("quit")
+	term.click("q again quits ssc.")
 	term.exits()
 }
 
