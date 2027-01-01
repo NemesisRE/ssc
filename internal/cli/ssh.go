@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"os/signal"
 
+	"golang.org/x/term"
+
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/hostlist"
@@ -22,8 +24,11 @@ const sshFailed = 255
 
 // ssh takes the place of the ssh program, for example by an alias.
 func ssh(ctx context.Context, args []string, cfg config.Config, stderr io.Writer) int {
-	raw := args
-	program, args, env, err := connect.Command(ctx, self(), args)
+	raw, kitten := args, ""
+	if cfg.KittenSSH && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+		kitten = connect.Kitten(os.Getenv)
+	}
+	program, args, env, err := connect.Command(ctx, self(), kitten, args)
 	if err == nil {
 		listDir, _ := hostlist.DefaultDir()
 		networkPath, _ := network.DefaultPath()

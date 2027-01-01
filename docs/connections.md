@@ -69,6 +69,21 @@ many Linux systems have as well.
 On Windows, `ssh` has no such sockets, so ssc has no socket view there. The views of the jump
 hosts and tunnels show what ssc keeps open.
 
+## kitty
+
+[kitty](https://sw.kovidgoyal.net/kitty/kittens/ssh/) has its own way to start `ssh`. It brings its
+terminfo along, so that programs on the host know the terminal, and its shell integration. Turn
+on `kitten ssh` in the settings (`,`), and ssc uses it for sessions, also for those of `ssc ssh`
+and side by side.
+
+- **Your SSH config applies** with its jump hosts. ssc makes kitten use the shared connections of
+  your config instead of its own, so an open jump host needs no second login.
+- **Only for a shell in kitty itself:** not in tmux, for commands, or for hosts with a
+  `RemoteCommand`. There, ssc starts plain `ssh` as always.
+- **kitten writes to the host,** into `~/.terminfo` and `~/.local/share`, and needs a POSIX shell
+  there. For a switch or another host without one, write `hostname name` and `delegate ssh` into
+  `~/.config/kitty/ssh.conf`.
+
 ## Host keys
 
 A host key tells whether you talk to the right server. `ssh` asks once whether you trust

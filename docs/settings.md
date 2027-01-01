@@ -24,6 +24,7 @@ snippet_timeout: 60       # seconds that a snippet may take on a host
 keep_results: 7           # days to save the results of snippets, 0 for not at all
 sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
 sessions_layout: grid     # grid, columns or rows, how these sessions share the window
+kitten_ssh: false         # open sessions in kitty with "kitten ssh"
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git
@@ -43,6 +44,7 @@ A change made in ssc shows at once and keeps your comments.
 - **Cleaning up:** `unused_after_days` counts days [without an answer or a connection](cleanup.md).
 - **Side by side:** `sessions_in` is the program for [several sessions at
   once](usage.md#sessions-side-by-side). If a computer does not have it, ssc decides by itself there.
+- **kitty:** `kitten_ssh` opens sessions with [`kitten ssh`](connections.md#kitty).
 - **Date and time:** ssc writes `2026-12-29 16:20` in English and `29.12.2026 16:20` in
   German. Your own formats use the letters of `strftime`: `%d`, `%e` (day without a zero),
   `%m`, `%y` and `%Y` in `date_format`, `%H`, `%I` (12 hours), `%M`, `%S` and `%p` (AM or PM)
