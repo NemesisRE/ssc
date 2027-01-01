@@ -22,12 +22,12 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("no way to the first command:\n%s", s)
 	}
 	out := filepath.Join(dir, "{{name}} {{address}}")
-	typed(m, "enter", "mark", "tab", `touch "`+out+`"`)
+	typed(m, "enter", "mark", "tab", "touch {{address}}")
 	settle(m, m.replan())
-	if s := screen(m); !strings.Contains(s, "web01 192.0.2.1") {
+	if s := screen(m); !strings.Contains(s, "touch 192.0.2.1") {
 		t.Errorf("no preview:\n%s", s)
 	}
-	typed(m, "ctrl+s")
+	typed(m, "ctrl+u", `touch "`+out+`"`, "ctrl+s")
 	if len(m.own.Commands) != 1 || m.menu == nil {
 		t.Fatalf("status %q", m.status)
 	}
