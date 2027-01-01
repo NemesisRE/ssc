@@ -18,7 +18,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
 | `←` `→`, or `h` `l` | To the [column](#columns) beside this one: to the left the shared lists, to the right the details |
 | `Shift+←` `Shift+→` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
-| `Shift+↑` `Shift+↓` | Scroll the text below the left column |
+| `Shift+↑` `Shift+↓` | [Select](#several-hosts-at-once) the rows that you pass. In a column without anything to select, scroll the text below the left column |
 | `Home` `End`, or `gg` `G` | First or last row, also in a menu |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
@@ -57,6 +57,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import, export and networks view |
 | `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
+| `-` | Select all rows [from the last selected one up to here](#several-hosts-at-once) |
 | `i` | In the import and the export: read an Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
@@ -185,7 +186,22 @@ Numbers in names count as numbers when ssc sorts them: `web2` comes before `web1
 
 `Space` selects the host under the cursor, and `a` all that search and filter show. From then
 on, every host has a box that you can also click. `Enter` lists what can be done with the
-selection, and these keys do it at once:
+selection.
+
+To select from one host to another, select the first one with `Space`, go to the last one and
+press `-`. `Space` still adds or removes single hosts beside that:
+
+| Key | What it selects |
+| :--- | :--- |
+| `-` | Everything from the host that `Space` has selected last up to here. Further up or down, `-` makes the selection shorter or longer. If `Space` has taken a selection back, so does `-` |
+| `Ctrl+Space` | The same, as in k9s, on Linux and macOS. The Windows console cannot tell it from `Ctrl` alone, and macOS may use it to switch the keyboard |
+| `Shift+↑` `Shift+↓` | What you pass, also with `PgUp` `PgDn` `Home` `End`, unless your terminal scrolls with them |
+| `Alt` and a click | Everything up to there. `Shift` and a click do so, too, but most terminals keep that to select text |
+
+All of this is the same in the import, the export, the archive, when you clean up, and for
+[files](files.md).
+
+These keys work at once with the selection:
 
 | Key | What it does with all selected hosts |
 | :--- | :--- |

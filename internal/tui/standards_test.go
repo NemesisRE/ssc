@@ -67,6 +67,7 @@ var meanings = map[string][]string{
 	"!": {"start a program on this computer"}, // as in vi and less
 	"#": {"sudo on or off"},                   // as the prompt of root
 	",": {"settings"},
+	"-": {"select up to here"},
 	".": {"where ssc keeps its files"}, // as the names of hidden files
 	"/": {"search the keys"},
 	"?": {"keys"},
