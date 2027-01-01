@@ -54,7 +54,7 @@ connection, if the process still tells. A file that a crash has left behind can 
 
 The details help with a connection that you do not recognize:
 
-- **Service:** GitHub, GitLab and others by their name. `git fetch` shares its connection as
+- **Service:** GitHub, GitLab and others by their name, `–` if ssc does not know it. `git fetch` shares its connection as
   well if your config says so for all hosts, and `ControlPersist` keeps it open afterwards.
 - **DNS:** the names of the address. ssc asks the DNS server of your system for them.
   *Not confirmed* means that the name does not lead back to the address, so it proves nothing.

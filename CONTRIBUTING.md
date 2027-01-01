@@ -48,6 +48,9 @@ most of these rules, also after every step of a test with random keys and clicks
    filter or search is not, because hidden hosts would look like missing ones.
 9. **What waits for the user is a message** (`internal/tui/messages.go`), not a notice in a
    corner. Each one is an error, a warning or an info, and `Enter` does something about it.
+10. **Details do not jump.** A line stays when its value is empty and shows `–`, a section
+   without entries says `None`. Otherwise everything moves while the cursor goes through a
+   list. What only a few rows have, such as a hint, comes last.
 
 ## Set up
 

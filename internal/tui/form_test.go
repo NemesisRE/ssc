@@ -979,6 +979,7 @@ func TestRowMenu(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "Applies to (1)") {
 		t.Errorf("the hosts of a pattern are missing:\n%s", s)
 	}
+	m.height = 40
 	typed(m, "1", "up")
 	if s := screen(m); !strings.Contains(s, "Patterns") || !strings.Contains(s, "ProxyJump Host *.example.com") {
 		t.Errorf("the origin of a value is missing:\n%s", s)

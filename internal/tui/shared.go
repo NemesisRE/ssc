@@ -403,95 +403,87 @@ func (m *model) askEnd(c control.Connection, end func() error) tea.Cmd {
 	return nil
 }
 
-// sharedDetail describes a connection. title and field add to the lines.
-func (m *model) sharedDetail(c control.Connection, title func(icon, text string), field func(name, value string, look lipgloss.Style), text func(string)) {
+// sharedDetail describes a connection. Everything that not each of them has comes last, so
+// that nothing moves while the cursor goes through the list.
+func (m *model) sharedDetail(c control.Connection, title func(icon, text string), status func(open bool, text string), field func(name, value string, look lipgloss.Style), text func(string)) {
+	dim := func(s string) { text(draw.Dim.Render(s)) }
+	list := func(names []string) {
+		for _, n := range names[:min(len(names), maxApplies)] {
+			text(draw.Base.Render(sshconfig.Clean(n)))
+		}
+		if more := len(names) - maxApplies; more > 0 {
+			dim(i18n.Tf("and %d more", more))
+		}
+	}
+	names := strings.Join(c.Origin.Names, ", ")
+	switch {
+	case c.Origin.Nameless:
+		names = i18n.T("no name")
+	case names != "" && !c.Origin.Confirmed:
+		names = i18n.Tf("%s (not confirmed)", names)
+	}
+	stays := ""
+	if after, forever, ok := c.Persist(); forever {
+		stays = i18n.T("until somebody ends it")
+	} else if ok {
+		stays = i18n.Tf("%s after the last use", shortTime(after))
+	}
+
 	title(draw.IconPath, i18n.T("Connection"))
+	status(c.State == control.Open, connectionState(c))
 	field(i18n.T("Kind"), connectionKind(c), draw.Base)
 	field(i18n.T("Service"), c.Origin.Service, draw.Base)
-	target := connectionTarget(c)
-	field(i18n.T("Target"), target, draw.Base)
-	if s := c.Known.Settings; c.Details.Peer != target && c.Details.Peer != net.JoinHostPort(s.HostName, s.Port) {
-		field(i18n.T("Address"), c.Details.Peer, draw.Base)
-	}
-	if len(c.Origin.Names) > 0 {
-		names := strings.Join(c.Origin.Names, ", ")
-		if !c.Origin.Confirmed {
-			names = i18n.Tf("%s (not confirmed)", names)
-		}
-		field("DNS", names, draw.Base)
-	} else if c.Origin.Nameless {
-		field("DNS", i18n.T("no name"), draw.Base)
-	}
+	field(i18n.T("Target"), connectionTarget(c), draw.Base)
+	field(i18n.T("Address"), c.Details.Peer, draw.Base)
+	field("DNS", names, draw.Base)
 	field(i18n.T("Same host key"), strings.Join(c.SameKey, ", "), draw.Base)
 	field(i18n.T("Own address"), c.Details.Local, draw.Base)
 	field(i18n.T("Since"), m.connectionAge(c), draw.Base)
-	if after, forever, ok := c.Persist(); forever {
-		field(i18n.T("Stays open"), i18n.T("until somebody ends it"), draw.Base)
-	} else if ok {
-		field(i18n.T("Stays open"), i18n.Tf("%s after the last use", shortTime(after)), draw.Base)
-	}
+	field(i18n.T("Stays open"), stays, draw.Base)
 	field(i18n.T("Traffic"), c.Details.Traffic, draw.Base)
-	if c.PID != 0 {
-		title(draw.IconApp, i18n.T("Process"))
-		field(i18n.T("Number"), processID(c), draw.Base)
-		field(i18n.T("User"), c.Process.User, draw.Base)
-		field(i18n.T("Started by"), c.Process.Parent, draw.Base)
-		field(i18n.T("Started in"), c.Process.Folder, draw.Base)
+	title(draw.IconApp, i18n.T("Process"))
+	field(i18n.T("Number"), processID(c), draw.Base)
+	field(i18n.T("User"), c.Process.User, draw.Base)
+	field(i18n.T("Started by"), c.Process.Parent, draw.Base)
+	field(i18n.T("Started in"), c.Process.Folder, draw.Base)
+	field(i18n.T("Started with"), c.Command, draw.Base)
+	title(draw.IconFile, i18n.T("Socket"))
+	if c.Socket == "" {
+		dim(i18n.T("ssc itself keeps this connection open."))
+	} else {
+		dim(sshconfig.Clean(c.Socket))
 	}
-	if c.Origin.Service != "" && !c.Tunnel {
+	title(draw.IconHost, i18n.T("In use now"))
+	switch {
+	case !c.Details.Known:
+		dim(noValue)
+	case len(c.Details.Sessions) == 0:
+		dim(i18n.T("nothing"))
+	}
+	for _, s := range c.Details.Sessions {
+		text(draw.Base.Render(sshconfig.Clean(s)))
+	}
+
+	switch {
+	case c.State == control.Dead:
 		text("")
-		if m.fetchesFrom(c) {
-			text(draw.Dim.Render(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor, or by ssc for a shared list.")))
-		} else {
-			text(draw.Dim.Render(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor.")))
-		}
-	}
-	if c.Details.Known {
-		title(draw.IconHost, i18n.T("In use now"))
-		if len(c.Details.Sessions) == 0 {
-			text(draw.Dim.Render(i18n.T("nothing")))
-		}
-		for _, s := range c.Details.Sessions {
-			text(draw.Base.Render(sshconfig.Clean(s)))
-		}
+		dim(i18n.T("The process is gone, only the file is left. Enter removes it."))
+	case c.Origin.Service != "" && !c.Tunnel && m.fetchesFrom(c):
+		text("")
+		dim(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor, or by ssc for a shared list."))
+	case c.Origin.Service != "" && !c.Tunnel:
+		text("")
+		dim(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor."))
+	case len(c.Names) == 0 && c.Command == "" && c.Hashed():
+		text("")
+		dim(i18n.T("The name of the socket is a hash, and no host that ssc knows fits to it."))
 	}
 	if len(c.Names) > 1 {
 		title(draw.IconHost, i18n.T("Also used for"))
-		for _, n := range c.Names[1:min(len(c.Names), maxApplies+1)] {
-			text(draw.Base.Render(sshconfig.Clean(n)))
-		}
-		if more := len(c.Names) - 1 - maxApplies; more > 0 {
-			text(draw.Dim.Render(i18n.Tf("and %d more", more)))
-		}
+		list(c.Names[1:])
 	}
-	if list := m.passengers(c); len(list) > 0 {
+	if hosts := m.passengers(c); len(hosts) > 0 {
 		title(draw.IconHost, i18n.T("Hosts through it"))
-		for _, h := range list[:min(len(list), maxApplies)] {
-			text(draw.Base.Render(sshconfig.Clean(h)))
-		}
-		if more := len(list) - maxApplies; more > 0 {
-			text(draw.Dim.Render(i18n.Tf("and %d more", more)))
-		}
+		list(hosts)
 	}
-	if len(c.Names) == 0 {
-		switch {
-		case c.Command != "":
-			title(draw.IconApp, i18n.T("Started with"))
-			text(draw.Dim.Render(sshconfig.Clean(c.Command)))
-		case c.State != control.Dead && c.Hashed():
-			text("")
-			text(draw.Dim.Render(i18n.T("The name of the socket is a hash, and no host that ssc knows fits to it.")))
-		}
-	}
-	switch {
-	case c.Socket == "":
-		text("")
-		text(draw.Dim.Render(i18n.T("ssc itself keeps this connection open.")))
-		return
-	case c.State == control.Dead:
-		text("")
-		text(draw.Dim.Render(i18n.T("The process is gone, only the file is left. Enter removes it.")))
-	}
-	title(draw.IconFile, i18n.T("Socket"))
-	text(draw.Dim.Render(sshconfig.Clean(c.Socket)))
 }

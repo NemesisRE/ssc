@@ -374,9 +374,11 @@ func (g resultGroup) explain() string {
 func (m *model) describeResult(g resultGroup, title func(symbol, s string), field func(name, value string, look lipgloss.Style), add func(string)) {
 	field(i18n.T("Snippet"), m.runs.snippet.Name, draw.Base)
 	field(i18n.T("Result"), g.label(), g.look())
+	took := ""
 	if len(g.hosts) == 1 && g.Took > 0 {
-		field(i18n.T("Time"), i18n.Tf("%.1f s", g.Took.Seconds()), draw.Base)
+		took = i18n.Tf("%.1f s", g.Took.Seconds())
 	}
+	field(i18n.T("Time"), took, draw.Base)
 	if text := g.explain(); text != "" {
 		add(draw.Dim.Render(sshconfig.Clean(text)))
 	}
@@ -386,10 +388,11 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 	if more := len(g.hosts) - most; more > 0 {
 		add(draw.Dim.Render(i18n.Tf("and %d more", more)))
 	}
+	title(draw.IconCommand, i18n.T("Output"))
 	if g.Text == "" {
+		add(draw.Dim.Render(i18n.T("nothing")))
 		return
 	}
-	title(draw.IconCommand, i18n.T("Output"))
 	lines := strings.Split(g.Text, "\n")
 	room := m.rowsHeight()
 	for _, l := range lines[:min(len(lines), room)] {
