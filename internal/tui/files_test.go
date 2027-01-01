@@ -140,7 +140,7 @@ func TestUpload(t *testing.T) {
 	}
 	// The same hosts again show the same folders.
 	typed(m, "z")
-	sees(t, m, "assets/", filepath.Join(dir, "web"))
+	sees(t, m, "assets/", filepath.Join(filepath.Base(dir), "web"))
 }
 
 // Enter is for the way through the folders. It must never copy a file.
@@ -148,7 +148,7 @@ func TestEnterOnlyOpensFolders(t *testing.T) {
 	m, dir := filesLab(t)
 	open(t, m, dir, "web01")
 	typed(m, "down", "enter")
-	sees(t, m, "app.js", filepath.Join(dir, "src", "assets"))
+	sees(t, m, "app.js", filepath.Join(filepath.Base(dir), "src", "assets"))
 	typed(m, "down")
 	if fileAt(m) != "app.js" {
 		t.Fatalf("cursor on %q", fileAt(m))
@@ -260,7 +260,7 @@ func TestHostWithoutSFTP(t *testing.T) {
 	sees(t, m, "This host has no SFTP", "To: old")
 	typed(m, "tab")
 	goes(m, filepath.ToSlash(filepath.Join(dir, "web")))
-	sees(t, m, filepath.Join(dir, "web"))
+	sees(t, m, filepath.Join(filepath.Base(dir), "web"))
 	typed(m, "backspace", "tab", "down", "down", "z")
 	sees(t, m, "Copy to old?", "not known, because the host has no SFTP")
 	typed(m, "down", "enter")
