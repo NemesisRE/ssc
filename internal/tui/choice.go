@@ -151,6 +151,7 @@ func (m *model) choicePieces(i int) []draw.Piece {
 			}
 		}
 		click := func() tea.Cmd {
+			m.closeDrop(false)
 			m.form.cursor, in.chosen = i, c
 			if in.onChange != nil {
 				in.onChange(in.chosen)

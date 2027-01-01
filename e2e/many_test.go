@@ -37,7 +37,7 @@ Host *
 	term.sees("Edit 2 hosts", "different")
 	term.send("gate", "\t")
 	term.send("\x7f")
-	term.send(enter)
+	term.send(ctrlS)
 	term.sees("Change 2 hosts?", "ProxyJump gate")
 	term.pick("Save")
 	term.sees("2 hosts saved")

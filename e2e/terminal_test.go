@@ -26,6 +26,7 @@ const (
 	tab   = "\t"
 	enter = "\r"
 	ctrlC = "\x03"
+	ctrlS = "\x13"
 	ctrlU = "\x15"
 )
 

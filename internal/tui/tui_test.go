@@ -486,6 +486,112 @@ func TestSettingsMenu(t *testing.T) {
 	}
 }
 
+func TestSettingsDropdownLivePreview(t *testing.T) {
+	m := start(t, 160, 40)
+	t.Cleanup(func() { i18n.SetLanguage("en"); draw.Use("", "", false) })
+	draw.Use(theme.Frames, "", false)
+	m.settings = filepath.Join(t.TempDir(), "ssc", "config.yaml")
+	m.own.Theme = theme.Frames
+	m.own.ColorTheme = theme.Find("").ID
+
+	startStyle := draw.Style
+	startColors := draw.Background
+	press(m, ",")
+
+	// Theme preview on Down without persisting, reverted on Esc.
+	press(m, "enter", "down")
+	if draw.Style == startStyle {
+		t.Fatalf("expected Theme dropdown navigation to preview another style, still %q", draw.Style)
+	}
+	if _, err := os.Stat(m.settings); err == nil {
+		t.Fatal("preview must not write settings file")
+	}
+	press(m, "esc")
+	if draw.Style != startStyle {
+		t.Fatalf("expected Esc to restore theme %q, got %q", startStyle, draw.Style)
+	}
+
+	// Theme preview reverted on Tab.
+	press(m, "enter", "down")
+	if draw.Style == startStyle {
+		t.Fatalf("expected Theme preview before Tab, still %q", draw.Style)
+	}
+	press(m, "tab")
+	if draw.Style != startStyle {
+		t.Fatalf("expected Tab to restore theme %q, got %q", startStyle, draw.Style)
+	}
+	if m.form.fields[m.form.cursor].label != "Colors" {
+		t.Fatalf("expected Tab to move to Colors, got %q", m.form.fields[m.form.cursor].label)
+	}
+
+	// Colors preview via keyboard Down and mouse wheel, reverted on Esc.
+	press(m, "enter", "down")
+	if draw.Background == startColors {
+		t.Fatal("expected Colors dropdown navigation to preview another color scheme")
+	}
+	afterFirst := draw.Background
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if draw.Background == afterFirst {
+		t.Fatal("expected mouse wheel in Colors dropdown to preview next color scheme")
+	}
+	if _, err := os.Stat(m.settings); err == nil {
+		t.Fatal("color preview must not write settings file")
+	}
+	press(m, "esc")
+	if draw.Background != startColors {
+		t.Fatal("expected Esc to restore original color scheme")
+	}
+
+	// Clicking another field row while previewing restores the original theme/colors.
+	press(m, "enter", "down")
+	if draw.Background == startColors {
+		t.Fatal("expected Colors preview before clicking another field")
+	}
+	_, at, _ := m.formLines()
+	left, top, _, _ := m.formArea()
+	m.Update(tea.MouseClickMsg{X: left + 1, Y: top + at[0], Button: tea.MouseLeft})
+	if draw.Background != startColors {
+		t.Fatal("expected clicking another field row to restore original color scheme")
+	}
+
+	// Clicking outside the form while previewing closes the dropdown and restores the original color scheme.
+	press(m, "tab", "enter", "down")
+	if draw.Background == startColors {
+		t.Fatal("expected Colors preview before clicking outside the form")
+	}
+	m.Update(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
+	if m.form.drop != nil || draw.Background != startColors {
+		t.Fatal("expected clicking outside the form to close dropdown and restore original color scheme")
+	}
+
+	// Clicking an inline choice (Icons) while previewing restores the original theme/colors.
+	press(m, "enter", "down")
+	if draw.Background == startColors {
+		t.Fatal("expected Colors preview before clicking Icons inline choice")
+	}
+	_, at, _ = m.formLines()
+	left, top, _, _ = m.formArea()
+	iconsZones := m.zonesOf(strip{x: left + m.labelWidth() + 4, y: top + at[2], pieces: m.choicePieces(2)})
+	if len(iconsZones) == 0 {
+		t.Fatal("expected clickable zone for Icons inline choice")
+	}
+	m.Update(tea.MouseClickMsg{X: iconsZones[0].from, Y: iconsZones[0].y, Button: tea.MouseLeft})
+	if m.form.drop != nil || draw.Background != startColors {
+		t.Fatal("expected clicking an inline choice to close dropdown and restore original color scheme")
+	}
+
+	// Confirming with Enter persists the previewed color scheme.
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	press(m, "enter", "down", "enter")
+	if draw.Background == startColors {
+		t.Fatal("expected Enter to commit previewed color scheme")
+	}
+	got, err := config.Load(m.settings)
+	if err != nil || got.ColorTheme == "" {
+		t.Fatalf("expected committed color scheme persisted to disk, got %+v, err=%v", got, err)
+	}
+}
+
 // Every look must fill the window exactly, and a click must hit what is drawn.
 func TestLooks(t *testing.T) {
 	t.Cleanup(func() { draw.Use("", "", false) })

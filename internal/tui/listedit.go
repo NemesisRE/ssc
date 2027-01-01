@@ -345,6 +345,7 @@ func (m *model) draftJump(old *hostlist.JumpHost) tea.Cmd {
 	)
 	domains.note = i18n.T("Everything below these domains goes through the jump host, also hosts that the list does not have. A user before the @ and a port behind the colon count for the whole domain.")
 	vpnIn.note = i18n.T("Name of a VPN that is needed to reach this jump host.")
+	suggest(vpnIn, m.suggestVPNs(l.work))
 	f.fields = []*input{name, address, portIn, domains, vpnIn}
 	var change hostlist.JumpChange
 	f.read = func() func() (*edit.Plan, error) {

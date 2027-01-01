@@ -146,6 +146,7 @@ func (m *model) listTunnelForm(l sharedList, now hostlist.List, old *hostlist.Tu
 		portIn = newExample(i18n.T("Local port"), "3000", port)
 		target = newExample(i18n.T("Service, seen from the target"), "localhost:3000", v.Target)
 	)
+	suggest(host, m.suggestListHosts(now, old == nil))
 	f.fields = []*input{name, host, portIn}
 	if v.IsSocks() {
 		f.info = i18n.T("Programs that use this proxy reach everything that the host can reach. Only your own computer can use its port.")

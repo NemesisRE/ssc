@@ -437,6 +437,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.menu.step(delta)
 		case m.prompt != nil:
 			m.prompt.step(delta)
+		case m.form != nil && m.form.drop != nil:
+			m.moveDrop(delta)
 		case m.form == nil:
 			m.move(delta)
 		}
@@ -537,6 +539,9 @@ func (m *model) typing() bool {
 func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.Code == tea.KeyCapsLock || msg.Code >= tea.KeyLeftShift && msg.Code <= tea.KeyIsoLevel5Shift {
 		return nil // only some terminals report these
+	}
+	if msg.Code == tea.KeySpace && msg.Mod.Contains(tea.ModCtrl) {
+		return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
 	}
 	if !m.typing() || msg.Text == "" {
 		var foreign bool
@@ -890,6 +895,7 @@ func (m *model) click(x, y int) tea.Cmd {
 		}
 	}
 	if m.form != nil {
+		m.closeDrop(false)
 		return nil
 	}
 	row, ok := m.rowAt(x, y)

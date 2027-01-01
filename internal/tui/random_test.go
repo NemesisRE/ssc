@@ -56,13 +56,13 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
+		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
 		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "enter": {Code: tea.KeyEnter},
 		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "}, "backspace": {Code: tea.KeyBackspace},
-		"delete": {Code: tea.KeyDelete}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
+		"delete": {Code: tea.KeyDelete}, "ctrl+s": {Code: 's', Mod: tea.ModCtrl}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
 		"ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+z": {Code: 'z', Mod: tea.ModCtrl}, "ctrl+y": {Code: 'y', Mod: tea.ModCtrl},
 	}
 	rounds := 24
@@ -148,7 +148,7 @@ Host web[1-3].example.com *.example.net
 					m.prompt = nil // would create one
 				}
 				before, isEsc := depth(m), fmt.Sprint(msg) == "esc"
-				if m.form != nil && m.form.saving || m.width < minWidth || m.height < minHeight { // no key works now
+				if m.form != nil && (m.form.saving || (m.form.drop == nil && m.form.dirty())) || m.width < minWidth || m.height < minHeight { // no key works now, or Esc asks to discard
 					before = 0
 				}
 				_, cmd := m.Update(msg)

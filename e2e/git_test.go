@@ -79,7 +79,7 @@ Host git.example.com
 		term.sees("New in the list hosts")
 		term.send(enter)
 		term.sees("New host in the list hosts")
-		term.send(host, enter)
+		term.send(host, ctrlS)
 		term.sees("1 change, w saves it.")
 		term.send("w")
 		term.sees("Change the list hosts?")

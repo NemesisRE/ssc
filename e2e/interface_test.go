@@ -61,7 +61,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("New jump host")
 	term.send("gate.example.org", tab, tab, tab, "me", tab, tab, tab, "*.example.com")
 	term.sees("zz-ssc-patterns.conf")
-	term.send(enter)
+	term.send(ctrlS)
 	term.sees("gate created", "disconnected")
 	says("db07.example.com", "proxyjump gate")
 
@@ -69,7 +69,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("New host")
 	term.send("web01.example.com")
 	term.sees("Host web01 web01.example.com")
-	term.send(enter)
+	term.send(ctrlS)
 	term.sees("web01 created, also usable without ssc: ssh web01")
 	says("web01", "hostname web01.example.com", "proxyjump gate")
 	says("web01.example.com", "proxyjump gate")
@@ -78,7 +78,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("Edit web01")
 	term.send(tab, tab, tab, tab, ctrlU, "admin")
 	term.sees("User admin")
-	term.send(enter)
+	term.send(ctrlS)
 	term.sees("web01 saved", "backup in")
 	says("web01", "user admin", "proxyjump gate")
 	if list, _ := filepath.Glob(filepath.Join(dir, "config.backup", "*hosts.conf.*")); len(list) != 2 { // the first one is empty
@@ -100,7 +100,7 @@ func TestFromNothing(t *testing.T) {
 	term.sees("Open a service of the target here (-L)")
 	term.send(enter)
 	term.sees("Port on your computer")
-	term.send(fmt.Sprint(service), tab, "localhost:80", enter)
+	term.send(fmt.Sprint(service), tab, "localhost:80", ctrlS)
 	term.sees("saved, Enter starts it", "stopped")
 	says(fmt.Sprintf("web01-%d", service), fmt.Sprintf("localforward %d [localhost]:80", service), "proxyjump gate")
 

@@ -105,7 +105,7 @@ func TestCreateEditDelete(t *testing.T) {
 			t.Errorf("%q is missing in\n%s", want, s)
 		}
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if m.form != nil || current(m) != "web01" || m.statusBad {
 		t.Fatalf("selected %q, status %q", current(m), m.status)
 	}
@@ -120,7 +120,7 @@ func TestCreateEditDelete(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "│Host web01 web01.example.com") || !strings.Contains(s, "│Host www web01.example.com") {
 		t.Errorf("the entry before and after is missing:\n%s", s)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if current(m) != "www" || len(m.tagsOf(m.visible(tabHosts)[m.cursor[tabHosts]])) != 1 {
 		t.Errorf("selected %q, status %q", current(m), m.status)
 	}
@@ -139,7 +139,7 @@ func TestCreateEditDelete(t *testing.T) {
 
 func TestFormErrorsAndCancel(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "n", "db01.example.com", "enter")
+	typed(m, "n", "db01.example.com", "ctrl+s")
 	if m.form == nil || !m.form.failed || !strings.Contains(screen(m), "exists already") {
 		t.Fatalf("an existing host must be refused:\n%s", screen(m))
 	}
@@ -147,9 +147,9 @@ func TestFormErrorsAndCancel(t *testing.T) {
 	if m.form == nil || m.form.fields[0].value() != "db01.example.comq" {
 		t.Error("letters belong to the field")
 	}
-	typed(m, "esc")
+	typed(m, "esc", "down", "enter")
 	if m.form != nil {
-		t.Error("Esc must close the form")
+		t.Error("Discard must close the form")
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, "config.d")); len(entries) != 1 {
 		t.Error("nothing may be written")
@@ -223,27 +223,27 @@ func TestExamples(t *testing.T) {
 
 func TestOtherForms(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "2", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "tab", "*.example.net", "enter")
+	typed(m, "2", "n", "gate2.example.net", "tab", "tab", "tab", "tab", "tab", "tab", "*.example.net", "ctrl+s")
 	if len(m.survey.Bastions) != 2 {
 		t.Fatalf("bastions %+v, status %q\n%s", m.survey.Bastions, m.status, screen(m))
 	}
-	typed(m, "4", "n", "*.example.org", "tab", "gate2", "enter")
+	typed(m, "4", "n", "*.example.org", "tab", "gate2", "ctrl+s")
 	if len(m.survey.Patterns) != 5 { // three of them old, one from the jump host
 		t.Errorf("%d patterns, status %q", len(m.survey.Patterns), m.status)
 	}
-	typed(m, "1", "T", "enter", "8080", "tab", "localhost:80", "enter")
+	typed(m, "1", "T", "enter", "8080", "tab", "localhost:80", "ctrl+s")
 	if m.tab != tabTunnels || !strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "e", "up", "ctrl+u", "shop", "enter")
+	typed(m, "e", "up", "up", "ctrl+u", "shop", "ctrl+s")
 	if h, ok := m.selected(); !ok || m.survey.Hosts[m.tunnels()[h]].Name != "shop" || strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "e", "up", "ctrl+u", "db01", "enter")
+	typed(m, "e", "up", "up", "ctrl+u", "db01", "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "exists already") {
 		t.Errorf("a name that is taken, status %q", m.status)
 	}
-	typed(m, "esc")
+	typed(m, "esc", "down", "enter")
 	typed(m, "D", "down", "enter")
 	if strings.Contains(hostNames(m), "shop") {
 		t.Errorf("status %q", m.status)
@@ -284,7 +284,7 @@ Host *.example.org
 	for range at - m.form.cursor {
 		typed(m, "tab")
 	}
-	typed(m, "ctrl+u", "new", "enter")
+	typed(m, "ctrl+u", "new", "ctrl+s")
 	if m.form != nil || current(m) != "b.example.org" || !strings.Contains(file(), "Host a.example.org b.example.org\n  User new\n") {
 		t.Fatalf("status %q, selected %q\n%s\n%s", m.status, current(m), file(), screen(m))
 	}
@@ -301,7 +301,7 @@ Host *.example.org
 	if s := screen(m); m.form == nil || !strings.Contains(s, "Port on the target") {
 		t.Errorf("a remote forward opens its port over there:\n%s", s)
 	}
-	typed(m, "ctrl+u", "9091", "enter")
+	typed(m, "ctrl+u", "9091", "ctrl+s")
 	typed(m, "D")
 	pickItem(t, m, "LocalForward 8080 localhost:80")
 	pickItem(t, m, "Delete")
@@ -312,7 +312,7 @@ Host *.example.org
 	// A pattern.
 	typed(m, "4")
 	m.cursor[tabPatterns] = slices.IndexFunc(m.survey.Patterns, func(b sshconfig.Block) bool { return b.Patterns[0] == "*.example.org" })
-	typed(m, "e", "tab", "gate", "enter")
+	typed(m, "e", "tab", "gate", "ctrl+s")
 	if !strings.Contains(file(), "Host *.example.org\n  Compression yes\n  ProxyJump gate\n") {
 		t.Errorf("status %q, file\n%s", m.status, file())
 	}
@@ -336,7 +336,7 @@ func TestSetupInTheInterface(t *testing.T) {
 	if m.survey == nil || m.loadErr != nil {
 		t.Fatalf("status %q, error %v", m.status, m.loadErr)
 	}
-	typed(m, "n", "web.example.com", "enter")
+	typed(m, "n", "web.example.com", "ctrl+s")
 	if hostNames(m) != "web" {
 		t.Errorf("hosts %q", hostNames(m))
 	}
@@ -431,7 +431,7 @@ func TestSwitches(t *testing.T) {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	data, _ := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf"))
 	want := strings.Replace(work, "  Compression yes\n", "", 1)
 	want = strings.Replace(want, "  LogLevel ERROR\n", "  LogLevel ERROR\n  IdentitiesOnly yes\n", 1)
@@ -442,13 +442,13 @@ func TestSwitches(t *testing.T) {
 	// The same option twice is a mistake.
 	typed(m, "e")
 	field("Further options").insert("; IdentitiesOnly no")
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "IdentitiesOnly") {
 		t.Error("the option is set twice")
 	}
 
 	// With the mouse.
-	typed(m, "esc", "n", "web01.example.com")
+	typed(m, "esc", "down", "enter", "n", "web01.example.com")
 	for y, l := range strings.Split(screen(m), "\n") {
 		if before, _, ok := strings.Cut(l, "□ yes"); ok && strings.Contains(l, "ForwardAgent ") {
 			_, cmd := m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
@@ -847,7 +847,7 @@ func TestRowMenuAndCommands(t *testing.T) {
 
 func TestAliases(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
-	typed(m, "n", "test.example.com", "tab", "tab", "test_example 192.0.2.7", "enter")
+	typed(m, "n", "test.example.com", "tab", "tab", "test_example 192.0.2.7", "ctrl+s")
 	h, _ := m.selectedHost()
 	if m.form != nil || strings.Join(h.Names(), " ") != "test test_example test.example.com 192.0.2.7" {
 		t.Fatalf("host %+v, screen:\n%s", h, screen(m))
@@ -1079,7 +1079,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error: %s", m.form.err)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	db01Names := []string{"db01", "db01.example.com"}
 	if got := m.tags.Get(db01Names); !slices.Equal(got, []string{"ENV::prod", "SVC:db"}) {
 		t.Fatalf("expected db01 tags [ENV::prod SVC:db], got %v", got)
@@ -1106,7 +1106,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	focusField("VPN")
 	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if got := m.tags.Get([]string{"web09", "web09.example.com"}); !slices.Equal(got, []string{"SVC:web"}) {
 		t.Fatalf("expected web09 tags [SVC:web], got %v", got)
 	}
@@ -1168,7 +1168,7 @@ func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
 	focusField("VPN")
 	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if !strings.Contains(m.status, "The VPNs could not be saved") {
 		t.Fatalf("expected VPN save error in status, got %q", m.status)
 	}
@@ -1208,10 +1208,10 @@ func TestFormVPNDropdown(t *testing.T) {
 		t.Fatalf("expected compact closed VPN dropdown arrow:\n%s", closed)
 	}
 
-	// Open with Space, scroll past dropMaxRows, and cancel with Esc.
-	typed(m, " ")
+	// Open with Enter, scroll past dropMaxRows, and cancel with Esc.
+	typed(m, "enter")
 	if m.form.drop == nil || m.form.drop.field != vpnIdx {
-		t.Fatal("expected Space to open VPN dropdown")
+		t.Fatal("expected Enter to open VPN dropdown")
 	}
 	if s := ansi.Strip(screen(m)); !strings.Contains(s, "none ▴") || !strings.Contains(s, radioMark(true)+"none") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"none") || !strings.Contains(s, "↓") {
 		t.Fatalf("expected open scrollable VPN dropdown with radio marks:\n%s", s)
@@ -1234,12 +1234,12 @@ func TestFormVPNDropdown(t *testing.T) {
 	}
 
 	// Select via keyboard (choices are sorted alphabetically after "none").
-	typed(m, " ", "down", "down", "enter")
+	typed(m, "enter", "down", "down", "enter")
 	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "corp" {
 		t.Fatalf("expected corp selected, got chosen=%d choices=%v", m.form.fields[vpnIdx].chosen, m.form.fields[vpnIdx].choices)
 	}
 
-	// Select via mouse click on dropdown row ("none").
+	// Select via Space opening and mouse click on dropdown row ("none").
 	typed(m, " ")
 	clicked := false
 	_, at, extra := m.formLines()
@@ -1253,6 +1253,55 @@ func TestFormVPNDropdown(t *testing.T) {
 	}
 	if !clicked || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
 		t.Fatalf("expected mouse click to select first VPN dropdown item: clicked=%v drop=%v chosen=%d", clicked, m.form.drop, m.form.fields[vpnIdx].chosen)
+	}
+
+	// Open with Shift+Tab close, Space select inside dropdown, and clicking header to toggle.
+	typed(m, "enter")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if m.form.drop != nil || m.form.cursor != vpnIdx-1 {
+		t.Fatalf("expected Shift+Tab to close dropdown and move cursor back: drop=%v cursor=%d", m.form.drop, m.form.cursor)
+	}
+	m.form.cursor = vpnIdx
+	typed(m, "enter", "down", " ")
+	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "beta" {
+		t.Fatalf("expected Space inside choice dropdown to select beta: drop=%v chosen=%d", m.form.drop, m.form.fields[vpnIdx].chosen)
+	}
+	_, at, extra = m.formLines()
+	left, top, _, _ = m.formArea()
+	for _, z := range extra {
+		if z.y == at[vpnIdx] {
+			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
+			if m.form.drop == nil || m.form.drop.field != vpnIdx {
+				t.Fatal("expected click on choice dropdown header to open it")
+			}
+			_, atOpen, extraOpen := m.formLines()
+			for _, zo := range extraOpen {
+				if zo.y == atOpen[vpnIdx] {
+					m.Update(tea.MouseClickMsg{X: left + zo.from, Y: top + zo.y, Button: tea.MouseLeft})
+					break
+				}
+			}
+			if m.form.drop != nil {
+				t.Fatal("expected second click on choice dropdown header to close it")
+			}
+			break
+		}
+	}
+	// Defensive no-op guards on openDrop/moveDrop.
+	m.openDrop(-1)
+	m.moveDrop(0)
+	m.moveDrop(1)
+	m.openDrop(0)
+	m.form.drop = &formDrop{field: 0}
+	m.moveDrop(1)
+	m.form.drop = &formDrop{field: vpnIdx, cursor: 0}
+	m.moveDrop(-1)
+	m.form.drop = nil
+
+	// Ctrl+S saves even while a dropdown is open.
+	typed(m, "enter", "down", "down", "enter", "enter", "ctrl+s")
+	if m.form != nil {
+		t.Fatalf("expected Ctrl+S to save and close form even with dropdown open, status=%q", m.status)
 	}
 }
 
@@ -1275,11 +1324,19 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	if tagsIn.value() != "" {
 		t.Fatalf("applyCompletion with no match should keep value empty, got %q", tagsIn.value())
 	}
-	if got := (&input{locked: true, suggest: tagsIn.suggest}).tagSuggestions(); got != nil {
-		t.Fatalf("locked tagSuggestions should return nil, got %v", got)
+	if got := (&input{locked: true, suggest: tagsIn.suggest}).hasDropdown(); got {
+		t.Fatal("locked field should not report hasDropdown")
 	}
 	if got := m.form.dropItems(0); got != nil {
 		t.Fatalf("plain text field dropItems should return nil, got %v", got)
+	}
+
+	// Inline dropdown arrow is shown on the Tags row (no horizontal chip strip below).
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "▾") || strings.Contains(s, "ENV::prod  ENV::staging") {
+		t.Fatalf("expected inline ▾ on Tags row without chip strip:\n%s", s)
+	}
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Ctrl+S") || !strings.Contains(s, "select") {
+		t.Fatalf("expected Ctrl+S save and Enter select hints:\n%s", s)
 	}
 
 	// Inline completion with → renders seamlessly with no gap before the suffix.
@@ -1298,50 +1355,25 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 		t.Fatalf("expected → to complete to ENV::prod, got %q", tagsIn.value())
 	}
 
-	// Adding a tag when current is already a complete suggested tag without a trailing comma preserves it.
-	tagsIn.addTag("SVC:web")
-	if tagsIn.value() != "ENV::prod, SVC:web" {
-		t.Fatalf("expected addTag to keep ENV::prod and append SVC:web, got %q", tagsIn.value())
-	}
-	typed(m, "ctrl+u", "ENV::prod")
-
-	// Click the first suggestion chip (ENV::staging) after typing a comma: replaces scoped ENV::prod.
-	typed(m, ", ")
-	clickChip := func() bool {
-		_, at, extra := m.formLines()
-		left, top, _, _ := m.formArea()
-		for _, z := range extra {
-			if z.y == at[tagsIdx]+1 {
-				m.Update(tea.MouseClickMsg{X: left + z.from + 2, Y: top + z.y, Button: tea.MouseLeft})
-				return true
-			}
-		}
-		return false
-	}
-	if !clickChip() || tagsIn.value() != "ENV::staging" {
-		t.Fatalf("expected clicking ENV::staging chip to replace ENV::prod, got %q", tagsIn.value())
-	}
-	typed(m, ", svc")
-	if !clickChip() || tagsIn.value() != "ENV::staging, SVC:web" {
-		t.Fatalf("expected clicking SVC:web chip to append tag, got %q", tagsIn.value())
-	}
-
-	// Click the ▾ button on the suggestion strip to open the tag checklist dropdown.
-	typed(m, "ctrl+u", ", ")
+	// Click the inline ▾ button on the Tags row to open the tag checklist dropdown.
+	typed(m, "ctrl+u")
 	_, at, extra := m.formLines()
 	left, top, _, _ := m.formArea()
 	var btnZone *zone
 	for i := range extra {
-		if extra[i].y == at[tagsIdx]+1 {
+		if extra[i].y == at[tagsIdx] {
 			btnZone = &extra[i]
 		}
 	}
 	if btnZone == nil {
-		t.Fatal("expected ▾ button zone on tag suggestion strip")
+		t.Fatal("expected inline ▾ button zone on Tags row")
 	}
 	m.Update(tea.MouseClickMsg{X: left + btnZone.from, Y: top + btnZone.y, Button: tea.MouseLeft})
 	if m.form.drop == nil || m.form.drop.field != tagsIdx {
-		t.Fatal("expected clicking ▾ button to open tag checklist dropdown")
+		t.Fatal("expected clicking inline ▾ button to open tag checklist dropdown")
+	}
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "▴") {
+		t.Fatalf("expected open tag dropdown arrow ▴:\n%s", s)
 	}
 
 	// Click a row inside the open tag checklist dropdown to toggle it, then close with Enter.
@@ -1362,13 +1394,20 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 		t.Fatalf("expected Enter to close tag dropdown without closing form: form=%v drop=%v", m.form != nil, m.form.drop)
 	}
 
-	// Open multi-select checklist dropdown with Ctrl+T, toggle a tag on and off, and verify mixed radio/checkbox marks.
-	typed(m, "ctrl+u")
-	if cmd := press(m, "ctrl+t"); cmd != nil {
-		settle(m, cmd)
+	// Clicking the inline ▾ arrow while open closes it via toggle.
+	m.Update(tea.MouseClickMsg{X: left + btnZone.from, Y: top + btnZone.y, Button: tea.MouseLeft})
+	if m.form.drop == nil {
+		t.Fatal("expected click on ▾ to open tag dropdown")
 	}
+	m.Update(tea.MouseClickMsg{X: left + btnZone.from, Y: top + btnZone.y, Button: tea.MouseLeft})
+	if m.form.drop != nil {
+		t.Fatal("expected click on ▴ to close tag dropdown")
+	}
+
+	// Open multi-select checklist dropdown with Enter, toggle a tag on and off, and verify mixed radio/checkbox marks.
+	typed(m, "ctrl+u", "enter")
 	if m.form.drop == nil || m.form.drop.field != tagsIdx {
-		t.Fatal("expected Ctrl+T to open tag checklist dropdown")
+		t.Fatal("expected Enter to open tag checklist dropdown")
 	}
 	typed(m, " ") // select first standard tag (ENV::prod)
 	if !tagsIn.hasTag("ENV::prod") {
@@ -1388,5 +1427,56 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	typed(m, "esc")
 	if m.form == nil || m.form.drop != nil {
 		t.Fatalf("expected Esc to close tag dropdown without closing form: form=%v drop=%v", m.form != nil, m.form.drop)
+	}
+
+	// Enter on a plain text field advances to the next field instead of saving.
+	m.form.cursor = 0
+	typed(m, "enter")
+	if m.form == nil || m.form.cursor != 1 {
+		t.Fatalf("expected Enter on plain text field to advance cursor to 1, got form=%v cursor=%d", m.form != nil, m.form.cursor)
+	}
+}
+
+func TestFormDiscardChangesDialog(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+
+	// Unmodified form closes immediately on Esc.
+	typed(m, "n", "esc")
+	if m.form != nil || m.menu != nil {
+		t.Fatalf("expected unmodified form to close immediately on Esc, got form=%v menu=%v", m.form != nil, m.menu != nil)
+	}
+
+	// Modified form opens "Discard changes?" dialog with Cancel selected first.
+	typed(m, "n", "web99.example.com", "esc")
+	if m.form != nil || m.menu == nil || m.menu.title != "Discard changes?" || m.menu.cursor != 0 {
+		t.Fatalf("expected Discard changes? dialog on dirty Esc: form=%v menu=%v", m.form != nil, m.menu)
+	}
+	// Esc inside dialog returns to the form preserving edits.
+	typed(m, "esc")
+	if m.form == nil || m.menu != nil || m.form.fields[0].value() != "web99.example.com" {
+		t.Fatalf("expected Esc in dialog to return to form with edits preserved")
+	}
+	// Selecting Cancel returns to the form preserving edits.
+	typed(m, "esc", "enter")
+	if m.form == nil || m.menu != nil || m.form.fields[0].value() != "web99.example.com" {
+		t.Fatalf("expected Cancel in dialog to return to form with edits preserved")
+	}
+	// Selecting Discard closes the form without writing anything.
+	typed(m, "esc", "down", "enter")
+	if m.form != nil || m.menu != nil {
+		t.Fatalf("expected Discard to close form and dialog, got form=%v menu=%v", m.form != nil, m.menu != nil)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(dir, "config.d")); len(entries) != 1 {
+		t.Fatalf("expected nothing written after discard, got %d files", len(entries))
+	}
+
+	// When opened from a host menu, Discard returns cleanly to that menu without corrupting back pointers.
+	typed(m, "m", "e", "tab", "x", "esc", "down", "enter")
+	if m.form != nil || m.menu == nil {
+		t.Fatalf("expected Discard from menu-opened form to return to menu, got form=%v menu=%v", m.form != nil, m.menu != nil)
+	}
+	typed(m, "esc")
+	if m.menu != nil {
+		t.Fatalf("expected Esc to close the menu cleanly after Discard, got menu=%q", m.menu.title)
 	}
 }

@@ -64,7 +64,7 @@ exec %s "$@"
 			term.sees("New host")
 			term.send("web01.example.com")
 			term.sees("Host web01 web01.example.com")
-			term.send(enter)
+			term.send(ctrlS)
 			for deadline := time.Now().Add(10 * time.Second); !exists(hosts); time.Sleep(5 * time.Millisecond) {
 				if time.Now().After(deadline) {
 					t.Fatalf("nothing was written, the screen is:\n%s", term.screen())

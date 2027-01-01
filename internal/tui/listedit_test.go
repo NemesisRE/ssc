@@ -23,12 +23,12 @@ func TestEditList(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "This list does not exist yet") {
 		t.Errorf("no hint:\n%s", s)
 	}
-	typed(m, "n", "down", "enter", "gate", "tab", "gate.example.com", "tab", "2222", "tab", "*.example.com", "enter")
+	typed(m, "n", "down", "enter", "gate", "tab", "gate.example.com", "tab", "2222", "tab", "*.example.com", "ctrl+s")
 	if s := screen(m); !strings.Contains(s, "1 change, w saves it") || !strings.Contains(s, "+ gate: gate.example.com:2222 ") || !strings.Contains(s, "Save (1)") {
 		t.Fatalf("the draft is missing:\n%s", s)
 	}
-	typed(m, "n", "enter", "db01.example.com", "tab", "tab", "tab", "gate", "enter")
-	typed(m, "n", "enter", "db02.example.com", "enter")
+	typed(m, "n", "enter", "db01.example.com", "tab", "tab", "tab", "gate", "ctrl+s")
+	typed(m, "n", "enter", "db02.example.com", "ctrl+s")
 	if len(m.edited().edits) != 3 || m.rowCount() != 3 || read() != "" {
 		t.Fatalf("%d edits, %d rows, file %q, status %q", len(m.edited().edits), m.rowCount(), read(), m.status)
 	}
@@ -61,7 +61,7 @@ func TestEditList(t *testing.T) {
 	if m.form == nil {
 		t.Fatalf("no form, status %q", m.status)
 	}
-	typed(m, "backspace", "backspace", "backspace", "backspace", "bastion", "enter")
+	typed(m, "backspace", "backspace", "backspace", "backspace", "bastion", "ctrl+s")
 	if err := os.WriteFile(list, []byte(want+"  - name: db03.example.com # theirs\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestEditList(t *testing.T) {
 	}
 
 	// Both change the same host: theirs stays, the draft waits.
-	typed(m, "g", "r", "end", "e", "tab", "192.0.2.9", "enter")
+	typed(m, "g", "r", "end", "e", "tab", "192.0.2.9", "ctrl+s")
 	if err := os.WriteFile(list, []byte(strings.Replace(read(), "db03.example.com", "db03.example.com\n    port: 7", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}

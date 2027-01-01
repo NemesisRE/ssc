@@ -60,7 +60,7 @@ func TestEditMany(t *testing.T) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "nothing to change") {
 		t.Fatalf("nothing is filled in, status %q", m.status)
 	}
@@ -79,7 +79,7 @@ func TestEditMany(t *testing.T) {
 	if fs := screen(m); !strings.Contains(fs, "⋮  4 │  IdentityFile ~/.ssh/work") || !strings.Contains(fs, "⋮  5 │  Compression yes") {
 		t.Fatalf("expected live diff in manyForm:\n%s", fs)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if cs := screen(m); m.menu == nil || !strings.Contains(cs, "Change 2 hosts?") || !strings.Contains(cs, "+4 -0") || !strings.Contains(cs, "⋮ 13 │  Compression yes") {
 		t.Fatalf("expected diff with +4 -0 in confirm dialog, form error %v\n%s", m.form, cs)
 	}
@@ -87,7 +87,7 @@ func TestEditMany(t *testing.T) {
 	if m.form == nil || m.form.fields[3].value() != "~/.ssh/work" {
 		t.Fatal("Esc has to lead back to the form")
 	}
-	typed(m, "enter", "down", "enter")
+	typed(m, "ctrl+s", "down", "enter")
 	want := strings.NewReplacer(
 		"  User root\n", "  User root\n  IdentityFile ~/.ssh/work\n  Compression yes\n",
 		"  User admin\n  Port 2222\n", "  User admin\n  Port 2222\n  IdentityFile ~/.ssh/work\n  Compression yes\n",
@@ -135,7 +135,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error: %s", m.form.err)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if m.menu == nil || !strings.Contains(screen(m), "Tags: ENV::prod, SVC:web") || !strings.Contains(screen(m), "VPN: corp") {
 		t.Fatalf("expected Tags and VPN summary in confirm dialog:\n%s", screen(m))
 	}
@@ -160,7 +160,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error for Tags/VPN only: %s", m.form.err)
 	}
-	typed(m, "enter", "down", "enter")
+	typed(m, "ctrl+s", "down", "enter")
 	if len(m.tags.Get([]string{"web1"})) != 0 || m.vpns.store.HostVPN([]string{"web2"}) != "" {
 		t.Fatalf("expected tags and VPN removed: tags=%v vpn=%q", m.tags.Get([]string{"web1"}), m.vpns.store.HostVPN([]string{"web2"}))
 	}
@@ -184,7 +184,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	typed(m, "e")
 	focus("Tags")
 	typed(m, "bad", "backspace")
-	press(m, "ctrl+t")
+	press(m, "enter")
 	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" || m.form.drop != nil {
 		t.Fatal("differing Tags field must stay locked and refuse dropdown")
 	}
@@ -229,7 +229,7 @@ func TestEditManyEdgeCases(t *testing.T) {
 	if m.form.err == "" {
 		t.Fatal("expected invalid tag error in manyForm")
 	}
-	typed(m, "esc", "esc", "esc")
+	typed(m, "esc", "down", "enter", "esc", "esc")
 
 	// Hidden selected hosts and skipped hosts are noted when editing Tags/VPN alongside SSH fields.
 	typed(m, "s", "web1", "enter", " ", "s", "ctrl+u", "pair1", "enter", " ", "e")
@@ -238,21 +238,21 @@ func TestEditManyEdgeCases(t *testing.T) {
 	focus(m, "Tags")
 	typed(m, "SVC:web")
 	settle(m, m.replan())
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if cs := screen(m); !strings.Contains(cs, "These stay as they are:") {
 		t.Fatalf("expected skipped hosts note in confirm dialog:\n%s", cs)
 	}
-	typed(m, "esc", "esc", "esc", "esc")
+	typed(m, "esc", "esc", "down", "enter", "esc", "esc")
 
 	typed(m, "a", "s", "web1", "enter", "e")
 	focus(m, "Tags")
 	typed(m, "SVC:web")
 	settle(m, m.replan())
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if cs := screen(m); !strings.Contains(cs, "hidden by search or filter") {
 		t.Fatalf("expected hidden hosts note when editing Tags:\n%s", cs)
 	}
-	typed(m, "esc", "esc", "esc", "esc")
+	typed(m, "esc", "esc", "down", "enter", "esc", "esc")
 
 	// Save errors from tags and VPN stores surface in status.
 	blocker := filepath.Join(t.TempDir(), "blocker")
@@ -277,7 +277,7 @@ func TestEditManyEdgeCases(t *testing.T) {
 	focus(m, "VPN")
 	typed(m, " ", "down", "down", "enter") // unchanged -> not set -> corp
 	settle(m, m.replan())
-	typed(m, "enter", "down", "enter")
+	typed(m, "ctrl+s", "down", "enter")
 	if !strings.Contains(m.status, "The VPNs could not be saved") {
 		t.Fatalf("expected VPN save error in status, got %q", m.status)
 	}
@@ -290,7 +290,7 @@ func TestHiddenHostsStay(t *testing.T) {
 	if !strings.Contains(screen(m), "4 of them hidden") && !strings.Contains(screen(m), "3 of them hidden") {
 		t.Errorf("the hidden ones are not mentioned\n%s", screen(m))
 	}
-	typed(m, "e", "gate.example.com", "enter")
+	typed(m, "e", "gate.example.com", "ctrl+s")
 	if !strings.Contains(screen(m), "hidden by search or filter") {
 		t.Errorf("no note in the question\n%s", screen(m))
 	}

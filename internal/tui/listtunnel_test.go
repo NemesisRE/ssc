@@ -68,7 +68,7 @@ func TestTunnelOfList(t *testing.T) {
 	if m.form == nil || !strings.Contains(m.form.err, "from 1 to 65535") {
 		t.Fatal("a wrong port must be reported")
 	}
-	typed(m, "ctrl+u", "13000", "enter")
+	typed(m, "ctrl+u", "13000", "ctrl+s")
 	early := filepath.Join(dir, "config.d", "00-ssc-shared-01-file-hosts.conf")
 	if m.form != nil || !strings.Contains(content(t, early), "LocalForward localhost:13000 localhost:3000") || content(t, list) != tunnelText {
 		t.Fatalf("status %q\n%s", m.status, content(t, early))
@@ -80,13 +80,13 @@ func TestTunnelOfList(t *testing.T) {
 	if m.lists.outdated {
 		t.Error("the files must fit the settings")
 	}
-	typed(m, "e", "enter", "ctrl+u", "enter")
+	typed(m, "e", "enter", "ctrl+u", "ctrl+s")
 	if !strings.Contains(content(t, early), "LocalForward localhost:3000 ") || strings.Contains(content(t, m.settings), "tunnel_ports") {
 		t.Errorf("not back to the port of the list:\n%s\n%s", content(t, early), content(t, m.settings))
 	}
 
 	// For everybody.
-	typed(m, "e", "down", "enter", "tab", "tab", "ctrl+u", "3001", "enter", "down", "enter")
+	typed(m, "e", "down", "enter", "tab", "tab", "ctrl+u", "3001", "ctrl+s", "down", "enter")
 	if got := content(t, list); got != strings.Replace(tunnelText, "3000", "3001", 1) {
 		t.Fatalf("status %q, list:\n%s", m.status, got)
 	}
@@ -107,7 +107,7 @@ func TestEditTunnelsOfList(t *testing.T) {
 		t.Fatalf("form %+v", m.form)
 	}
 	// A host of the own config comes along, but not its user.
-	typed(m, "up", "up", "ctrl+u", "db01", "enter")
+	typed(m, "up", "up", "ctrl+u", "db01", "ctrl+s")
 	if row := m.listRow(m.visible(tabList)[m.cursor[tabList]]); row.name() != "db" || m.rowCount() != 4 {
 		t.Fatalf("%d rows, status %q", m.rowCount(), m.status)
 	}
@@ -128,7 +128,7 @@ func TestAddProxyToList(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "reach everything that the host can reach") || strings.Contains(s, "Service, seen") {
 		t.Errorf("form for a proxy:\n%s", s)
 	}
-	typed(m, "enter")
+	typed(m, "ctrl+s")
 	if s := screen(m); !strings.Contains(s, "SOCKS") {
 		t.Errorf("no proxy:\n%s", s)
 	}
@@ -142,8 +142,8 @@ func TestShareOwnProxy(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
 	typed(m, "down", "enter")
 	m.selectHost("db01")
-	typed(m, "T", "down", "down", "enter", "1080", "enter")
-	typed(m, "3", "home", "L", "enter")
+	typed(m, "T", "down", "down", "enter", "1080", "ctrl+s")
+	typed(m, "3", "home", "L", "ctrl+s")
 	if s := screen(m); !strings.Contains(s, "SOCKS proxy on local port 1080 through db01.example.org") {
 		t.Fatalf("no question, status %q:\n%s", m.status, s)
 	}
@@ -157,7 +157,7 @@ func TestShareOwnTunnel(t *testing.T) {
 	m, dir, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
 	typed(m, "down", "enter")
 	m.selectHost("db01")
-	typed(m, "T", "enter", "8080", "tab", "localhost:80", "enter")
+	typed(m, "T", "enter", "8080", "tab", "localhost:80", "ctrl+s")
 	if own := content(t, filepath.Join(dir, "config.d", "00-ssc-tunnels.conf")); !strings.Contains(own, "Host db01-8080") {
 		t.Fatalf("status %q", m.status)
 	}

@@ -55,8 +55,8 @@ Host *
 	term.pick("Merge them, db1 stays")
 	term.sees("Merge db1-root into db1")
 	term.send(" ") // the user of the other one
-	term.sees("User root")
-	term.send(enter)
+	term.sees("■ root", "User root")
+	term.send(ctrlS)
 	term.sees("db1 and db1-root are one host now")
 	for _, name := range []string{"db1", "db1-root"} {
 		if out := ask(t, config, name); !strings.Contains(out, "user root\n") || !strings.Contains(out, "hostname 192.0.2.4\n") {
