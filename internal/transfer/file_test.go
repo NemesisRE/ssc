@@ -148,6 +148,14 @@ func TestBackups(t *testing.T) {
 	}
 }
 
+func TestPlaceOfBackups(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+	if got, err := DefaultBackups(); err != nil || got.Dir != filepath.Join(dir, "ssc", "files") {
+		t.Errorf("%s, %v", got.Dir, err)
+	}
+}
+
 func TestLocalName(t *testing.T) {
 	if got := LocalName("nginx.conf"); got != "nginx.conf" {
 		t.Errorf("%q", got)

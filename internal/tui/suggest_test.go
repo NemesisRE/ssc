@@ -162,3 +162,20 @@ func TestLongDropdown(t *testing.T) {
 		}
 	}
 }
+
+func TestPickSuggestionWithTheMouse(t *testing.T) {
+	m := start(t, 100, 30)
+	in := newInput("Network", "", "")
+	in.one, in.dropdown, in.suggest = true, true, func() []string { return []string{"office", "lab"} }
+	m.form = &form{fields: []*input{in, newInput("Two", "", "")}}
+	typed(m, "enter")
+	for y, line := range strings.Split(screen(m), "\n") {
+		if before, _, ok := strings.Cut(line, "lab"); ok {
+			m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before), Y: y, Button: tea.MouseLeft})
+			break
+		}
+	}
+	if in.value() != "lab" || m.form.drop != nil {
+		t.Errorf("%q is chosen:\n%s", in.value(), screen(m))
+	}
+}

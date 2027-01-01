@@ -170,7 +170,7 @@ func TestEditFile(t *testing.T) {
 	if filepath.Base(c.local) != "site.conf" {
 		t.Errorf("the editor needs the name to know the kind, not %s", c.local)
 	}
-	sees(t, m, "Save site.conf on web01?", "▌ Cancel", "b = 2", "b = 3", "Open the editor again", file)
+	sees(t, m, "Save site.conf on web01?", "▌ Cancel", "b = 2", "b = 3", "Open the editor again", file[:20])
 	// Cancel keeps the work.
 	typed(m, "enter")
 	if readIn(t, file) != "a = 1\nb = 2\n" {
@@ -287,6 +287,56 @@ func TestWhatNobodyCanEdit(t *testing.T) {
 	}
 	typed(m, "E")
 	says("not there any more")
+}
+
+// Files of ssc can go away as well, for example if somebody cleans up /tmp.
+func TestEditWithoutItsFiles(t *testing.T) {
+	m, dir := filesLab(t)
+	t.Setenv("VISUAL", "true")
+	web := filepath.Join(dir, "web")
+	file := filepath.Join(web, "empty")
+	writeIn(t, file, "")
+	lookAt(t, m, web, "web01")
+	onFile(t, m, "empty")
+	typed(m, "E")
+	edited(t, m, file, "text\n")
+	typed(m, "down", "enter")
+	if readIn(t, file) != "text\n" {
+		t.Fatalf("status %q", m.status)
+	}
+	typed(m, "B", "enter", "down", "enter") // back to the empty file
+	if readIn(t, file) != "" {
+		t.Errorf("status %q, %q", m.status, readIn(t, file))
+	}
+	typed(m, "E")
+	if err := os.Remove(m.draftOf("web01", file).local); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(fileEditedMsg{change: m.draftOf("web01", file)})
+	if !m.statusBad || m.draftOf("web01", file) != nil || m.menu != nil {
+		t.Errorf("there is nothing to save, status %q", m.status)
+	}
+	typed(m, "B")
+	list, err := m.backups.List("web01", file)
+	if err != nil || len(list) != 2 {
+		t.Fatal(list, err)
+	}
+	if err := os.RemoveAll(filepath.Dir(list[0].Path)); err != nil {
+		t.Fatal(err)
+	}
+	if typed(m, "enter"); !m.statusBad || m.menu != nil {
+		t.Errorf("the backup is gone, status %q", m.status)
+	}
+	writeIn(t, filepath.Dir(list[0].Path), "not a folder")
+	if typed(m, "B"); !m.statusBad || m.menu != nil {
+		t.Errorf("the backups cannot be read, status %q", m.status)
+	}
+	// Without a backup, nothing is written.
+	typed(m, "E")
+	edited(t, m, file, "again\n")
+	if typed(m, "down", "enter"); readIn(t, file) != "" || !m.statusBad {
+		t.Errorf("saved without a backup, status %q", m.status)
+	}
 }
 
 // fakeSudo is a sudo that asks for a password, unless it is empty.

@@ -178,3 +178,14 @@ func TestShareOwnTunnel(t *testing.T) {
 		t.Fatalf("status %q, list:\n%s", m.status, got)
 	}
 }
+
+func TestShareRemoteTunnel(t *testing.T) {
+	m, _, _ := tunnelList(t, "Host back\n  HostName db01.example.org\n  RemoteForward 9000 localhost:80\n  SessionType none\n")
+	typed(m, "down", "enter", "3", "s", "back", "enter")
+	if file, line := m.place(); filepath.Base(file) != "10-work.conf" || line != 1 {
+		t.Errorf("E would open %s:%d", file, line)
+	}
+	if typed(m, "L"); m.form != nil || !strings.Contains(m.status, "A list can only have tunnels") {
+		t.Errorf("a tunnel of this kind opens a port on the host, status %q\n%s", m.status, screen(m))
+	}
+}
