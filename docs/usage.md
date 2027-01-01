@@ -82,7 +82,8 @@ frame or a line, and the one that the keys move in has the accent color. In the 
 `Tab` or `Esc` leads back to the list. All other keys still act on the selected row, so `Enter`
 connects from there too. Another row begins at the top again.
 
-If the details are closed, `Tab` opens them. With the mouse, turn the wheel over them.
+If the details are closed, `Tab` opens them. In a narrow window they open in the middle, and
+the keys do the same there, only `q` closes them. With the mouse, turn the wheel over them.
 
 ## Undo
 

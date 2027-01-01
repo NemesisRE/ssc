@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -34,12 +35,25 @@ func (m *model) toggleDetails() {
 	for _, l := range lines {
 		d.items = append(d.items, menuItem{heading: true, pieces: []draw.Piece{{Text: draw.OnPanel(l)}}})
 	}
+	// The keys do the same as in a wide window: those that move scroll, and all others act
+	// on the row.
+	actions := m.actions()
+	if at := slices.IndexFunc(actions, func(a action) bool { return a.key.Code == tea.KeyEnter }); at >= 0 {
+		d.enter = actions[at].text
+	}
 	d.other = func(name string) (tea.Cmd, bool) {
 		switch name {
 		case "d", "tab", "shift+tab":
 			return m.closeMenu(), true
+		case "esc", "q":
+			return nil, false
 		}
-		return nil, false
+		for _, a := range actions {
+			if a.key.String() == name {
+				return m.act(a), true
+			}
+		}
+		return nil, name == "enter" || name == "space" // nothing to do here
 	}
 	m.openMenu(d)
 }

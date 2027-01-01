@@ -226,3 +226,30 @@ func TestTabInNarrowWindow(t *testing.T) {
 		t.Error("Tab must close them")
 	}
 }
+
+// Making the window smaller must not change what a key does.
+func TestKeysInNarrowDetails(t *testing.T) {
+	m := start(t, 80, 24)
+	press(m, "d")
+	if s := bottomLine(m); !strings.Contains(s, "connect") || !strings.Contains(s, "close") {
+		t.Errorf("the last line does not say what Enter does: %s", s)
+	}
+	if cmd := press(m, "enter"); cmd == nil || m.menu != nil {
+		t.Error("Enter must connect")
+	}
+	if press(m, "d", "j"); m.menu == nil || current(m) != "db01" {
+		t.Error("the keys that move must stay in the details")
+	}
+	if press(m, "t"); m.menu == nil || m.menu.title == "db01" {
+		t.Error("t must open the tags of the host")
+	}
+	if press(m, "esc", "d", "2"); m.tab != tabBastions || m.menu != nil {
+		t.Errorf("2 must lead to the jump hosts, not to view %d", m.tab)
+	}
+	if press(m, "4", "d", "enter"); m.menu == nil {
+		t.Error("Enter does nothing with a pattern, also in its details")
+	}
+	if press(m, "q"); m.menu != nil {
+		t.Error("q must close them")
+	}
+}
