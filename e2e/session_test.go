@@ -700,6 +700,21 @@ Host *
 	if c := got["gate"]; c.State != control.Open || c.PID == 0 || c.Socket != gate || time.Since(c.Since) > time.Minute {
 		t.Errorf("gate: %+v", c)
 	}
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if here, err = filepath.EvalSymlinks(here); err != nil {
+		t.Fatal(err)
+	}
+	if p := got["gate"].Process; p.User != me.Username || p.Folder != here {
+		t.Errorf("the process: %+v, want %s in %s", p, me.Username, here)
+	}
+	if _, err := exec.LookPath("lsof"); err == nil {
+		if c := got["gate"]; !c.Address().IsLoopback() || !strings.HasSuffix(c.Details.Peer, fmt.Sprintf(":%d", port)) || c.Details.Local == "" {
+			t.Errorf("the other end: %+v", c.Details)
+		}
+	}
 	if c := got["a.example"]; c.State != control.Open || len(c.Names) != 0 {
 		t.Errorf("a host that is not in the config: %+v", c)
 	}

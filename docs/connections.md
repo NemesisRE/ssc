@@ -48,9 +48,23 @@ and which process keeps them. With OpenSSH 10.3 or newer it also shows what uses
   windows. ssc asks first and lists the hosts behind it. `D` leads there directly.
 
 The name of a socket is often only a hash (`%C`). ssc compares it with the hosts of your
-config, with earlier connections through ssc and with `known_hosts`. For others it shows
-the command that started the connection, if the process still tells. A file that a crash
-has left behind can be removed.
+config, with earlier connections through ssc, with `known_hosts` and with servers for git
+such as GitHub, also for other users. For others it shows the command that started the
+connection, if the process still tells. A file that a crash has left behind can be removed.
+
+The details help with a connection that you do not recognize:
+
+- **Service:** GitHub, GitLab and others by their name. `git fetch` shares its connection as
+  well if your config says so for all hosts, and `ControlPersist` keeps it open afterwards.
+- **DNS:** the names of the address. ssc asks the DNS server of your system for them.
+  *Not confirmed* means that the name does not lead back to the address, so it proves nothing.
+- **Same host key:** names that have the same key in `known_hosts` as the address.
+- **Process:** whose it is, what has started it, if that still runs, and in which folder.
+  The folder often tells which repository it was.
+- **Stays open:** how long your config keeps the connection after its last use.
+
+Older versions of OpenSSH do not tell the address. ssc then needs `lsof`, which macOS has and
+many Linux systems have as well.
 
 On Windows, `ssh` has no such sockets, so ssc has no socket view there. The views of the jump
 hosts and tunnels show what ssc keeps open.

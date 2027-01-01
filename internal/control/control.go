@@ -40,10 +40,14 @@ type Manager struct {
 	Children bool
 	// Self is the program that holds logins, ssc itself.
 	Self string
+	// DNS is for tests. nil asks the system.
+	DNS Resolver
 
 	mu       sync.Mutex
 	children map[string]*child
-	commands map[started]string
+	// processes and dns keep answers, because ssc looks again every few seconds.
+	processes map[started]about
+	dns       map[string]*answer
 	// noDetails is set if this ssh is older than 10.3.
 	noDetails bool
 }
