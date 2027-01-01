@@ -10,9 +10,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/natural"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // markedHosts returns the rows of the selected hosts in the list of hosts, as markedRows.
@@ -229,8 +229,8 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	}
 	keys = append(keys, edit.MoreKey)
 
-	var tagsIn, vpnIn *input
-	var vpnValues []string
+	var tagsIn, networkIn *input
+	var networkValues []string
 	if m.tags != nil {
 		val, same := common(rows, func(i int) string {
 			list := slices.Clone(m.tags.Get(m.survey.Hosts[i].Names()))
@@ -243,24 +243,24 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			tagsIn.suggest = func() []string { return m.suggestTags(nil) }
 		}
 	}
-	if m.vpns.store != nil {
+	if m.networks.store != nil {
 		_, same := common(rows, func(i int) string {
-			return strings.ToLower(m.vpns.store.HostVPN(m.survey.Hosts[i].Names()))
+			return strings.ToLower(m.networks.store.HostNetwork(m.survey.Hosts[i].Names()))
 		})
 		current := ""
 		if same {
-			current = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
+			current = m.networks.store.HostNetwork(m.survey.Hosts[rows[0]].Names())
 		}
-		labels, values := m.vpnChoices(current)
-		vpnChoices := append([]string{""}, labels...)
-		vpnValues = append([]string{""}, values...)
-		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, keeps: true, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		labels, values := m.networkChoices(current)
+		networkChoices := append([]string{""}, labels...)
+		networkValues = append([]string{""}, values...)
+		networkIn = &input{label: i18n.T("Network"), choices: networkChoices, keeps: true, dropdown: true, note: i18n.T("The VPN or LAN that is needed to reach this host.")}
 		if same {
-			vpnIn.hint = labels[slices.IndexFunc(values, func(o string) bool { return strings.EqualFold(o, current) })]
+			networkIn.hint = labels[slices.IndexFunc(values, func(o string) bool { return strings.EqualFold(o, current) })]
 		} else {
-			lockField(vpnIn)
+			lockField(networkIn)
 		}
-		f.fields = append(f.fields, vpnIn)
+		f.fields = append(f.fields, networkIn)
 	}
 
 	parseTags := func() ([]string, error) {
@@ -276,7 +276,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		}
 		return out, nil
 	}
-	read := func() (changes []edit.Setting, tagsChanged, vpnChanged bool) {
+	read := func() (changes []edit.Setting, tagsChanged, networkChanged bool) {
 		for i, key := range keys {
 			in := f.fields[i]
 			if in.locked {
@@ -291,11 +291,11 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			}
 		}
 		tagsChanged = tagsIn != nil && !tagsIn.locked && (tagsIn.removed || strings.TrimSpace(tagsIn.value()) != "")
-		vpnChanged = vpnIn != nil && !vpnIn.locked && vpnIn.chosen > 0
-		return changes, tagsChanged, vpnChanged
+		networkChanged = networkIn != nil && !networkIn.locked && networkIn.chosen > 0
+		return changes, tagsChanged, networkChanged
 	}
 	f.read = func() func() (*edit.Plan, error) {
-		changes, tagsChanged, vpnChanged := read()
+		changes, tagsChanged, networkChanged := read()
 		var tagErr error
 		if tagsChanged {
 			_, tagErr = parseTags()
@@ -304,14 +304,14 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			if tagErr != nil {
 				return nil, tagErr
 			}
-			if len(changes) == 0 && !tagsChanged && !vpnChanged {
+			if len(changes) == 0 && !tagsChanged && !networkChanged {
 				return nil, errNothing
 			}
 			if len(changes) == 0 {
 				return &edit.Plan{}, nil
 			}
 			p, skipped, err := e.EditHosts(m.ctx, hosts, changes)
-			if err == nil && !tagsChanged && !vpnChanged {
+			if err == nil && !tagsChanged && !networkChanged {
 				err = whyNothing(p, skipped)
 			}
 			return p, err
@@ -319,7 +319,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	}
 	here := &menu{title: f.title, open: func() tea.Cmd { return m.openForm(f) }}
 	f.then = func() tea.Cmd {
-		changes, tagsChanged, vpnChanged := read()
+		changes, tagsChanged, networkChanged := read()
 		var (
 			p       = &edit.Plan{}
 			skipped []edit.Skipped
@@ -329,7 +329,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			p, skipped, err = e.EditHosts(m.ctx, hosts, changes)
 		}
 		n := len(hosts)
-		if !tagsChanged && !vpnChanged {
+		if !tagsChanged && !networkChanged {
 			n = len(hosts) - len(skipped)
 		}
 		saved := func() string {
@@ -345,14 +345,14 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 					}
 				}
 			}
-			if vpnChanged && m.vpns.store != nil {
-				wantVPN := vpnValues[vpnIn.chosen]
-				entries := make([]vpn.HostEntry, len(hosts))
+			if networkChanged && m.networks.store != nil {
+				wantNetwork := networkValues[networkIn.chosen]
+				entries := make([]network.HostEntry, len(hosts))
 				for i, h := range hosts {
-					entries[i] = vpn.HostEntry{Names: h.Names(), VPN: wantVPN}
+					entries[i] = network.HostEntry{Names: h.Names(), Network: wantNetwork}
 				}
-				if err := m.vpns.store.SetAllHostVPNs(entries); err != nil {
-					saveErr = i18n.Tf("The VPNs could not be saved: %v", err)
+				if err := m.networks.store.SetAllHostNetworks(entries); err != nil {
+					saveErr = i18n.Tf("The networks could not be saved: %v", err)
 				}
 			}
 			if saveErr != "" {
@@ -362,7 +362,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		}
 		title := i18n.Count(n, "Change %d host?", "Change %d hosts?", n)
 		var cmd tea.Cmd
-		if !tagsChanged && !vpnChanged {
+		if !tagsChanged && !networkChanged {
 			cmd = m.confirmMany(title, i18n.T("Save"), p, skipped, hidden, err, saved)
 		} else {
 			cmd = m.confirm(title, i18n.T("Save"), p, err, saved)
@@ -379,8 +379,8 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 					}
 					notes = append(notes, i18n.T("Tags")+": "+val)
 				}
-				if vpnChanged {
-					notes = append(notes, i18n.T("VPN")+": "+vpnIn.choices[vpnIn.chosen])
+				if networkChanged {
+					notes = append(notes, i18n.T("Network")+": "+networkIn.choices[networkIn.chosen])
 				}
 				if len(changes) > 0 && len(skipped) > 0 {
 					notes = append(notes, i18n.T("These stay as they are:"))
@@ -501,7 +501,7 @@ func (m *model) askDeleteHosts(rows []int, hidden int) tea.Cmd {
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
 		}
-		if text := m.dropVPNsAndFavorites(deleted); text != "" {
+		if text := m.dropNetworksAndFavorites(deleted); text != "" {
 			return text
 		}
 		return i18n.Count(n, "%d host deleted", "%d hosts deleted", n)

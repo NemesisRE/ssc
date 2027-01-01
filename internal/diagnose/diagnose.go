@@ -18,16 +18,16 @@ import (
 	"github.com/NemesisRE/ssc/internal/detach"
 	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // State is the result of a step.
 type State int
 
 // Unclear means that ssc cannot tell, and that the next steps still make sense.
-// Warn means a required VPN is disconnected and stops further checks.
+// Warn means a required network is disconnected and stops further checks.
 const (
 	Open State = iota // not checked
 	Good
@@ -64,21 +64,21 @@ type Jump struct {
 	Ask    bool // commands can use it, which is not so on Windows
 }
 
-// VPN describes the VPN check for a host.
-type VPN struct {
+// Network describes the network check for a host.
+type Network struct {
 	Name    string
-	Via     string // jump host requiring the VPN, empty if direct
+	Via     string // jump host requiring the network, empty if direct
 	Unclear bool   // Name has several, and only the user can tell which one it is
 	Defined bool
-	Check   func(context.Context) vpn.Result
+	Check   func(context.Context) network.Result
 }
 
 // Way is what the steps follow.
 type Way struct {
 	Host     string
 	Settings sshconfig.Settings
-	VPN      *VPN  // nil if no VPN is required
-	Jump     *Jump // nil for a direct connection
+	Network  *Network // nil if no network is required
+	Jump     *Jump    // nil for a direct connection
 	Checker  reach.Checker
 	Via      []string // options that lead ssh through a login of ssc
 }
@@ -96,11 +96,11 @@ type Run struct {
 	// OfJump tells that the offer is about the host key of the jump host.
 	OfJump bool
 
-	configIdx, vpnIdx, jumpIdx, nameIdx, portIdx, keyIdx, loginIdx int
-	todo                                                           []task
+	configIdx, networkIdx, jumpIdx, nameIdx, portIdx, keyIdx, loginIdx int
+	todo                                                               []task
 }
 
-// The default places in Run.Steps when no VPN step is inserted.
+// The default places in Run.Steps when no network step is inserted.
 const (
 	config = iota
 	jump
@@ -119,11 +119,11 @@ func New(w Way) *Run {
 		return idx
 	}
 	r.configIdx = add(i18n.T("SSH config"))
-	r.vpnIdx = -1
+	r.networkIdx = -1
 	r.todo = []task{{r.configIdx, r.config}}
-	if w.VPN != nil {
-		r.vpnIdx = add(i18n.T("VPN"))
-		r.todo = append(r.todo, task{r.vpnIdx, r.vpn})
+	if w.Network != nil {
+		r.networkIdx = add(i18n.T("Network"))
+		r.todo = append(r.todo, task{r.networkIdx, r.inNetwork})
 	}
 	r.jumpIdx = add(i18n.T("Jump host"))
 	r.nameIdx = add(i18n.T("Name"))
@@ -176,34 +176,34 @@ func (r *Run) config(context.Context) {
 	r.set(r.configIdx, Good, text, "")
 }
 
-func (r *Run) vpn(ctx context.Context) {
-	v := r.VPN
+func (r *Run) inNetwork(ctx context.Context) {
+	v := r.Network
 	if v.Unclear {
-		r.set(r.vpnIdx, Unclear, i18n.Tf("maybe %s", v.Name), i18n.T("The shared lists have different VPNs for this address. Choose the right one in the messages (0)."))
+		r.set(r.networkIdx, Unclear, i18n.Tf("maybe %s", v.Name), i18n.T("The shared lists have different networks for this address. Choose the right one in the messages (0)."))
 		return
 	}
 	if !v.Defined {
-		r.set(r.vpnIdx, Unclear, i18n.Tf("%s is not defined", v.Name), i18n.T("Define it in 6 or in a shared list so ssc can check it."))
+		r.set(r.networkIdx, Unclear, i18n.Tf("%s is not defined", v.Name), i18n.T("Define it in 6 or in a shared list so ssc can check it."))
 		return
 	}
 	res := v.Check(ctx)
-	if res.State == vpn.Up {
+	if res.State == network.Up {
 		text := i18n.Tf("%s connected", v.Name)
 		if res.Via != "" {
 			text += " (" + res.Via + ")"
 		}
-		r.set(r.vpnIdx, Good, text, "")
+		r.set(r.networkIdx, Good, text, "")
 		return
 	}
-	advice := i18n.Tf("%s needs VPN %s. Connect the VPN and try again.", r.Host, v.Name)
+	advice := i18n.Tf("%s needs the network %s. Connect to it, for example with its VPN, and try again.", r.Host, v.Name)
 	if v.Via != "" {
-		advice = i18n.Tf("%s needs VPN %s (via %s). Connect the VPN and try again.", r.Host, v.Name, v.Via)
+		advice = i18n.Tf("%s needs the network %s (via %s). Connect to it, for example with its VPN, and try again.", r.Host, v.Name, v.Via)
 	}
 	text := i18n.Tf("%s is not connected", v.Name)
 	if res.Reason != "" {
 		text += " (" + res.Reason + ")"
 	}
-	r.set(r.vpnIdx, Warn, text, advice)
+	r.set(r.networkIdx, Warn, text, advice)
 }
 
 // custom reports whether the way leads through a program that ssc does not know.

@@ -11,8 +11,8 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 const manyHosts = `Host web1
@@ -111,7 +111,7 @@ func TestEditMany(t *testing.T) {
 
 func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	m, file := manyModel(t)
-	addVPNs(t, m)
+	addNetworks(t, m)
 	focus := func(label string) {
 		t.Helper()
 		for i, f := range m.form.fields {
@@ -123,21 +123,21 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 		t.Fatalf("field %q not found", label)
 	}
 
-	// Select web1 and web2: Further options, Tags, and VPN all match initially (empty).
+	// Select web1 and web2: Further options, Tags, and network all match initially (empty).
 	typed(m, "s", "web", "enter", "a", "e")
 	focus("Further options")
 	typed(m, "ConnectTimeout 10")
 	focus("Tags")
 	typed(m, "ENV::prod, SVC:web")
-	focus("VPN")
+	focus("Network")
 	typed(m, " ", "down", "down", "enter") // unchanged -> not set -> corp
 	settle(m, m.replan())
 	if m.form.err != "" {
 		t.Fatalf("unexpected form error: %s", m.form.err)
 	}
 	typed(m, "ctrl+s")
-	if m.menu == nil || !strings.Contains(screen(m), "Tags: ENV::prod, SVC:web") || !strings.Contains(screen(m), "VPN: corp") {
-		t.Fatalf("expected Tags and VPN summary in confirm dialog:\n%s", screen(m))
+	if m.menu == nil || !strings.Contains(screen(m), "Tags: ENV::prod, SVC:web") || !strings.Contains(screen(m), "Network: corp") {
+		t.Fatalf("expected Tags and network summary in confirm dialog:\n%s", screen(m))
 	}
 	typed(m, "down", "enter")
 	if got := file(); strings.Count(got, "ConnectTimeout 10") != 2 {
@@ -146,23 +146,23 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	if got := strings.Join(m.tags.Get([]string{"web1"}), ","); got != "ENV::prod,SVC:web" {
 		t.Fatalf("expected web1 tags, got %q", got)
 	}
-	if got := m.vpns.store.HostVPN([]string{"web2"}); got != "corp" {
-		t.Fatalf("expected web2 VPN corp, got %q", got)
+	if got := m.networks.store.HostNetwork([]string{"web2"}); got != "corp" {
+		t.Fatalf("expected web2 network corp, got %q", got)
 	}
 
-	// Editing only Tags and VPN (no SSH changes) works and is undoable with Ctrl+Z.
+	// Editing only Tags and network (no SSH changes) works and is undoable with Ctrl+Z.
 	typed(m, "e")
 	focus("Tags")
 	typed(m, "backspace") // remove tags from both
-	focus("VPN")
-	typed(m, " ", "down", "enter") // unchanged -> not set (remove VPN)
+	focus("Network")
+	typed(m, " ", "down", "enter") // unchanged -> not set (remove network)
 	settle(m, m.replan())
 	if m.form.err != "" {
-		t.Fatalf("unexpected form error for Tags/VPN only: %s", m.form.err)
+		t.Fatalf("unexpected form error for Tags/network only: %s", m.form.err)
 	}
 	typed(m, "ctrl+s", "down", "enter")
-	if len(m.tags.Get([]string{"web1"})) != 0 || m.vpns.store.HostVPN([]string{"web2"}) != "" {
-		t.Fatalf("expected tags and VPN removed: tags=%v vpn=%q", m.tags.Get([]string{"web1"}), m.vpns.store.HostVPN([]string{"web2"}))
+	if len(m.tags.Get([]string{"web1"})) != 0 || m.networks.store.HostNetwork([]string{"web2"}) != "" {
+		t.Fatalf("expected tags and network removed: tags=%v network=%q", m.tags.Get([]string{"web1"}), m.networks.store.HostNetwork([]string{"web2"}))
 	}
 	if cmd := press(m, "ctrl+z"); cmd != nil {
 		settle(m, cmd)
@@ -170,15 +170,15 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	if got := strings.Join(m.tags.Get([]string{"web1"}), ","); got != "ENV::prod,SVC:web" {
 		t.Fatalf("expected Ctrl+Z to restore tags, got %q", got)
 	}
-	if got := m.vpns.store.HostVPN([]string{"web2"}); got != "corp" {
-		t.Fatalf("expected Ctrl+Z to restore VPN, got %q", got)
+	if got := m.networks.store.HostNetwork([]string{"web2"}); got != "corp" {
+		t.Fatalf("expected Ctrl+Z to restore network, got %q", got)
 	}
 
-	// Diverging Tags and VPN must lock those fields in multi-edit and block dropdowns.
+	// Diverging Tags and network must lock those fields in multi-edit and block dropdowns.
 	if err := m.tags.Set([]string{"web1"}, []string{"only-one"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.vpns.store.SetHostVPN([]string{"web1"}, ""); err != nil {
+	if err := m.networks.store.SetHostNetwork([]string{"web1"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	typed(m, "e")
@@ -188,10 +188,10 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" || m.form.drop != nil {
 		t.Fatal("differing Tags field must stay locked and refuse dropdown")
 	}
-	focus("VPN")
+	focus("Network")
 	typed(m, " ")
 	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].chosen != 0 || m.form.drop != nil {
-		t.Fatal("differing VPN field must stay locked and refuse dropdown")
+		t.Fatal("differing network field must stay locked and refuse dropdown")
 	}
 }
 
@@ -210,7 +210,7 @@ func TestEditManyEdgeCases(t *testing.T) {
 	// Differing switch field is locked, and pasting into a locked field is ignored.
 	work := strings.Replace(manyHosts, "  User root\n", "  User root\n  ForwardAgent yes\n", 1)
 	m, _ := realConfig(t, "Include @DIR@/config.d/*\nHost *\n  User me\n", work)
-	addVPNs(t, m)
+	addNetworks(t, m)
 	typed(m, "s", "web", "enter", "a", "e")
 	focus(m, "ForwardAgent")
 	if !m.form.fields[m.form.cursor].locked {
@@ -231,7 +231,7 @@ func TestEditManyEdgeCases(t *testing.T) {
 	}
 	typed(m, "esc", "down", "enter", "esc", "esc")
 
-	// Hidden selected hosts and skipped hosts are noted when editing Tags/VPN alongside SSH fields.
+	// Hidden selected hosts and skipped hosts are noted when editing Tags/network alongside SSH fields.
 	typed(m, "s", "web1", "enter", " ", "s", "ctrl+u", "pair1", "enter", " ", "e")
 	focus(m, "Jump host")
 	typed(m, "gate.example.com")
@@ -254,13 +254,13 @@ func TestEditManyEdgeCases(t *testing.T) {
 	}
 	typed(m, "esc", "esc", "down", "enter", "esc", "esc")
 
-	// Save errors from tags and VPN stores surface in status.
+	// Save errors from tags and network stores surface in status.
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	tagStore, err := tags.Open(filepath.Join(blocker, "tags.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	vpnStore, err := vpn.Open(filepath.Join(blocker, "vpns.yaml"))
+	networkStore, err := network.Open(filepath.Join(blocker, "networks.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,18 +268,18 @@ func TestEditManyEdgeCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.tags = tagStore
-	m.vpns.path = ""
-	m.vpns.store = vpnStore
-	m.lists.combined.VPNs = []hostlist.VPN{{Name: "corp"}}
+	m.networks.path = ""
+	m.networks.store = networkStore
+	m.lists.combined.Networks = []hostlist.Network{{Name: "corp"}}
 	typed(m, "s", "web", "enter", "a", "e")
 	focus(m, "Tags")
 	typed(m, "SVC:web")
-	focus(m, "VPN")
+	focus(m, "Network")
 	typed(m, " ", "down", "down", "enter") // unchanged -> not set -> corp
 	settle(m, m.replan())
 	typed(m, "ctrl+s", "down", "enter")
-	if !strings.Contains(m.status, "The VPNs could not be saved") {
-		t.Fatalf("expected VPN save error in status, got %q", m.status)
+	if !strings.Contains(m.status, "The networks could not be saved") {
+		t.Fatalf("expected network save error in status, got %q", m.status)
 	}
 }
 

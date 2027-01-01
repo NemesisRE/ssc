@@ -106,7 +106,7 @@ helps:
 | Step | What ssc looks at |
 | :--- | :--- |
 | SSH config | Which user, address, port and jump host `ssh` would use |
-| VPN | If the host or a jump host requires a VPN, whether it is connected |
+| Network | If the host or a jump host needs a certain VPN or LAN, whether it is connected |
 | Jump host | Whether it is connected. If not, whether it answers and shows the saved host key |
 | Name | Whether the name is known where it has to be: on the jump host, or on this computer |
 | Port | Whether an SSH server answers there |
@@ -165,7 +165,7 @@ The list shows the result in front of each host:
 | :--- | :--- |
 | `●` green | Reachable |
 | `○` red | Not reachable |
-| `◆` yellow/orange | Required VPN is not connected |
+| `◆` yellow/orange | Required network, such as a VPN, is not connected |
 | `·` | Not checked, or no clear result |
 | `…` | Being checked |
 
@@ -174,13 +174,13 @@ The list shows the result in front of each host:
 A jump host with a shared login has to be connected first, with `b`: ssc never sends a
 login in the background that may need a code.
 
-If a host or one of its jump hosts requires a [VPN](lists.md#vpns) that is not connected,
+If a host or one of its jump hosts needs a [network](lists.md#networks), such as a VPN or LAN, that is not connected,
 ssc skips the reachability check in the background, shows `◆` in yellow/orange, includes
-the VPN in the host's connection path, and asks before connecting in the interface
+the network in the host's connection path, and asks before connecting in the interface
 (`Cancel` is selected by default). `ssc ssh` prints a warning to `stderr` and still
-starts `ssh`. When local network interfaces change and the VPN connects, ssc re-checks
-the VPN and the affected hosts automatically. In the details, `Path` also shows the live
-state of the VPN and shared jump hosts and highlights only the next disconnected link
+starts `ssh`. When local network interfaces change and the network is there, ssc re-checks
+the network and the affected hosts automatically. In the details, `Path` also shows the live
+state of the network and shared jump hosts and highlights only the next disconnected link
 in yellow/orange.
 
 ssc also checks by itself, if that needs no login: hosts without a jump host, and those

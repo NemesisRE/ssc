@@ -60,12 +60,12 @@ func (m *model) suggestListJumps(l hostlist.List) []string {
 	return withDirect(distinct(out))
 }
 
-func (m *model) suggestVPNs(l hostlist.List) []string {
+func (m *model) suggestNetworks(l hostlist.List) []string {
 	var out []string
-	for _, v := range l.VPNs {
+	for _, v := range l.Networks {
 		out = append(out, v.Name)
 	}
-	for _, v := range m.vpnRows() {
+	for _, v := range m.networkRows() {
 		out = append(out, v.Name)
 	}
 	return distinct(out)

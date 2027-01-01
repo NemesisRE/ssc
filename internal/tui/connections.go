@@ -140,8 +140,8 @@ func (m *model) toggleBastion(b sshconfig.Bastion) tea.Cmd {
 		m.say(m.whyNotShared(), true)
 		return nil
 	}
-	if req, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked {
-		return m.confirmVPN(b.Name, req, i18n.T("Connect anyway"), func() tea.Cmd {
+	if req, blocked := m.networkBlocked(b.Names(), b.Settings); blocked {
+		return m.confirmNetwork(b.Name, req, i18n.T("Connect anyway"), func() tea.Cmd {
 			return m.openBastionNow(b)
 		})
 	}
@@ -207,8 +207,8 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 			return nil
 		}
 	}
-	if req, blocked := m.vpnBlocked(names, settings); blocked {
-		return m.confirmVPN(host, req, i18n.T("Start anyway"), func() tea.Cmd {
+	if req, blocked := m.networkBlocked(names, settings); blocked {
+		return m.confirmNetwork(host, req, i18n.T("Start anyway"), func() tea.Cmd {
 			return m.openTunnelNow(host, settings)
 		})
 	}

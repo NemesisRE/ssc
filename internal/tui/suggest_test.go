@@ -100,12 +100,12 @@ func TestOwnJumpHostIsNotSuggested(t *testing.T) {
 func TestSuggestionsInLists(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	l := hostlist.List{
-		VPNs:      []hostlist.VPN{{Name: "corp"}},
+		Networks:  []hostlist.Network{{Name: "corp"}},
 		JumpHosts: []hostlist.JumpHost{{Name: "bastion", Address: "192.0.2.9"}},
 		Hosts:     []hostlist.Host{{Name: "web7.example.com", Tags: []string{"SVC:seven"}}},
 	}
 	m.listHostForm(sharedList{}, l, nil, hostlist.Host{}, nil)
-	for label, want := range map[string]string{"Jump host": "bastion", "VPN": "corp", "Tags": "SVC:seven"} {
+	for label, want := range map[string]string{"Jump host": "bastion", "Network": "corp", "Tags": "SVC:seven"} {
 		if got := fieldAt(t, m, label).suggest(); !slices.Contains(got, want) {
 			t.Errorf("%s: %q", label, got)
 		}

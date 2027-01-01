@@ -64,8 +64,8 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 	for i, t := range targets {
 		names[i] = t.Host
 	}
-	noVPN := m.withoutVPN(names)
-	if len(hosts) == 1 && len(names) == 1 && len(noVPN) == 0 && hidden == 0 {
+	noNetwork := m.withoutNetwork(names)
+	if len(hosts) == 1 && len(names) == 1 && len(noNetwork) == 0 && hidden == 0 {
 		return m.openPanes(place, names, false)
 	}
 	room := panes.Room(m.own.SessionsLayout, m.width, m.height)
@@ -98,8 +98,8 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 	if len(names) > 0 {
 		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
 	}
-	if len(noVPN) > 0 {
-		section(i18n.T("Without the VPN they need"), draw.Warn, noVPN...)
+	if len(noNetwork) > 0 {
+		section(i18n.T("Without the network they need"), draw.Warn, noNetwork...)
 	}
 	if hidden > 0 {
 		skipped = append(skipped, i18n.Count(hidden, "%d selected host is hidden by search or filter.", "%d selected hosts are hidden by search or filter.", hidden))
@@ -145,14 +145,14 @@ func (m *model) placeMenu(now panes.Place, hosts []string, hidden int) *menu {
 // kindName is the name of a program from the settings.
 func kindName(id string) string { return panes.Kind(slices.Index(panes.IDs(), id)).Name() }
 
-// withoutVPN names the hosts whose VPN is not connected.
-func (m *model) withoutVPN(names []string) (out []string) {
+// withoutNetwork names the hosts whose network is not connected.
+func (m *model) withoutNetwork(names []string) (out []string) {
 	for i, h := range m.survey.Hosts {
 		for _, name := range names {
 			if h.Name != name {
 				continue
 			}
-			if req, blocked := m.vpnBlocked(h.Names(), m.survey.Settings[i]); blocked {
+			if req, blocked := m.networkBlocked(h.Names(), m.survey.Settings[i]); blocked {
 				out = append(out, name+": "+req.Name)
 			}
 		}

@@ -117,11 +117,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("VPNs"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Results"), i18n.T("Messages")}
-	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconVPN, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconResult, draw.IconMessage}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Networks"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Results"), i18n.T("Messages")}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconNetwork, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconResult, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.snippetRows()), len(m.vpnRows()), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), len(m.runs.results), 0}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.snippetRows()), len(m.networkRows()), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), len(m.runs.results), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -135,13 +135,13 @@ func (m *model) tabTitles() []tabTitle {
 				continue // not known yet
 			}
 			out[i].count = " (" + strconv.Itoa(counts[i]) + ")"
-			if (t == tabBastions || t == tabTunnels || t == tabVPNs) && counts[i] > 0 {
+			if (t == tabBastions || t == tabTunnels || t == tabNetworks) && counts[i] > 0 {
 				open := m.connectedBastions()
 				switch t {
 				case tabTunnels:
 					open = m.openTunnels()
-				case tabVPNs:
-					open = m.vpnUpCount()
+				case tabNetworks:
+					open = m.networkUpCount()
 				}
 				out[i].count, out[i].good = " ("+strconv.Itoa(open)+"/"+strconv.Itoa(counts[i])+")", open > 0
 			}
@@ -306,7 +306,7 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name, address or tag=prod")
 	case tabSnippets:
 		return i18n.T("Search: name, command or source=work")
-	case tabVPNs:
+	case tabNetworks:
 		return i18n.T("Search: name, state or source=work")
 	case tabResults:
 		return i18n.T("Search: host, result, output")
@@ -552,7 +552,7 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("USED BY"), i18n.T("KIND"), i18n.T("FINGERPRINT"), i18n.T("SOURCE")}
 	case tabSnippets:
 		return []string{i18n.T("NAME"), i18n.T("DESCRIPTION"), i18n.T("COMMAND"), i18n.T("SOURCE")}
-	case tabVPNs:
+	case tabNetworks:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("CHECKS"), i18n.T("HOSTS"), i18n.T("SOURCE")}
 	case tabResults:
 		return []string{i18n.T("RESULT"), i18n.T("HOSTS"), i18n.T("OUTPUT")}
@@ -618,8 +618,8 @@ func (m *model) readCells(t tab) [][]string {
 		for _, b := range m.survey.Bastions {
 			mark, state := draw.StateMark(m.open.bastions[b.Dest]), m.bastionState(b)
 			if !m.open.bastions[b.Dest] {
-				if _, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked {
-					mark, state = draw.VPNMark, i18n.T("VPN disconnected")
+				if _, blocked := m.networkBlocked(b.Names(), b.Settings); blocked {
+					mark, state = draw.NetworkMark, i18n.T("network disconnected")
 				}
 			}
 			out = append(out, []string{b.Name, mark + state, b.Settings.HostName, b.Settings.User, strconv.Itoa(b.Hosts)})
@@ -629,8 +629,8 @@ func (m *model) readCells(t tab) [][]string {
 			h, s := m.survey.Hosts[i], m.survey.Settings[i]
 			mark, state := draw.StateMark(m.open.tunnels[h.Name]), m.tunnelState(h.Name)
 			if !m.open.tunnels[h.Name] {
-				if _, blocked := m.vpnBlocked(h.Names(), s); blocked {
-					mark, state = draw.VPNMark, i18n.T("VPN disconnected")
+				if _, blocked := m.networkBlocked(h.Names(), s); blocked {
+					mark, state = draw.NetworkMark, i18n.T("network disconnected")
 				}
 			}
 			out = append(out, []string{
@@ -671,11 +671,11 @@ func (m *model) readCells(t tab) [][]string {
 		for _, r := range m.snippetRows() {
 			out = append(out, r.cells())
 		}
-	case tabVPNs:
-		for _, r := range m.vpnRows() {
-			mark := m.vpnMark(r.Name)
-			state, _ := m.vpnStatus(r.Name)
-			out = append(out, []string{r.Name, mark + state, r.Summary(), strconv.Itoa(len(m.vpnAffected(r.Name))), r.source()})
+	case tabNetworks:
+		for _, r := range m.networkRows() {
+			mark := m.networkMark(r.Name)
+			state, _ := m.networkStatus(r.Name)
+			out = append(out, []string{r.Name, mark + state, r.Summary(), strconv.Itoa(len(m.networkAffected(r.Name))), r.source()})
 		}
 	case tabResults:
 		for _, g := range m.runs.groups {
@@ -760,10 +760,10 @@ func (m *model) renderList() []string {
 			text = m.snippets.err
 		case m.tab == tabSnippets && m.query == "":
 			text = i18n.T("No snippet yet, n adds one. It is a command that you can run on several hosts.")
-		case m.tab == tabVPNs && m.vpns.err != "":
-			text = m.vpns.err
-		case m.tab == tabVPNs && m.query == "":
-			text = i18n.T("No VPN yet, n adds one. It checks subnets, DNS or a TCP port.")
+		case m.tab == tabNetworks && m.networks.err != "":
+			text = m.networks.err
+		case m.tab == tabNetworks && m.query == "":
+			text = i18n.T("No network yet, n adds a VPN or LAN. ssc checks subnets, DNS or a TCP port.")
 		case m.tab == tabKeys && !m.keys.done:
 			text = i18n.T("reading host keys …")
 		case m.tab == tabKeys && m.query == "":
@@ -900,10 +900,10 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 	if m.tab == tabSnippets && column == 3 {
 		return draw.Dim
 	}
-	if m.tab == tabVPNs {
+	if m.tab == tabNetworks {
 		switch column {
 		case 1:
-			_, look := m.vpnStatus(m.vpnRows()[row].Name)
+			_, look := m.networkStatus(m.networkRows()[row].Name)
 			return look
 		case 4:
 			return draw.Dim
@@ -922,12 +922,12 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		switch m.tab {
 		case tabBastions:
 			b := m.survey.Bastions[row]
-			if _, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked {
+			if _, blocked := m.networkBlocked(b.Names(), b.Settings); blocked {
 				return draw.Warn
 			}
 		case tabTunnels:
 			at := m.tunnels()[row]
-			if _, blocked := m.vpnBlocked(m.survey.Hosts[at].Names(), m.survey.Settings[at]); blocked {
+			if _, blocked := m.networkBlocked(m.survey.Hosts[at].Names(), m.survey.Settings[at]); blocked {
 				return draw.Warn
 			}
 		}
@@ -1113,8 +1113,8 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		name = sshconfig.Clean(b.Name)
 		title(draw.IconPath, i18n.T("Connection"))
 		open := m.open.bastions[b.Dest]
-		if _, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked && !open {
-			field(i18n.T("Status"), draw.VPNMark+i18n.T("VPN disconnected"), draw.Warn)
+		if _, blocked := m.networkBlocked(b.Names(), b.Settings); blocked && !open {
+			field(i18n.T("Status"), draw.NetworkMark+i18n.T("network disconnected"), draw.Warn)
 		} else {
 			status(open, m.bastionState(b))
 		}
@@ -1143,8 +1143,8 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		name = sshconfig.Clean(h.Name)
 		title(draw.IconPath, i18n.T("Connection"))
 		open := m.open.tunnels[h.Name]
-		if _, blocked := m.vpnBlocked(h.Names(), s); blocked && !open {
-			field(i18n.T("Status"), draw.VPNMark+i18n.T("VPN disconnected"), draw.Warn)
+		if _, blocked := m.networkBlocked(h.Names(), s); blocked && !open {
+			field(i18n.T("Status"), draw.NetworkMark+i18n.T("network disconnected"), draw.Warn)
 		} else {
 			status(open, m.tunnelState(h.Name))
 		}
@@ -1201,10 +1201,10 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		r := m.snippetRows()[i]
 		name = sshconfig.Clean(r.Name)
 		m.describeSnippet(r, title, func(s string) { lines = append(lines, s) })
-	case m.tab == tabVPNs:
-		r := m.vpnRows()[i]
+	case m.tab == tabNetworks:
+		r := m.networkRows()[i]
 		name = sshconfig.Clean(r.Name)
-		m.describeVPN(r, title, field, func(s string) { lines = append(lines, s) })
+		m.describeNetwork(r, title, field, func(s string) { lines = append(lines, s) })
 	case m.tab == tabResults:
 		g := m.runs.groups[i]
 		name = sshconfig.Clean(g.hosts[0])
@@ -1212,11 +1212,11 @@ func (m *model) describe(bars int) (name string, lines []string) {
 			name = i18n.Count(n, "%d host", "%d hosts", n)
 		}
 		m.describeResult(g, title, field, func(s string) { lines = append(lines, s) })
-	case m.tab == tabList && m.listRow(i).vpn != nil:
-		v := m.listRow(i).vpn
+	case m.tab == tabList && m.listRow(i).network != nil:
+		v := m.listRow(i).network
 		name = sshconfig.Clean(v.Name)
-		lines = append(lines, draw.Warn.Render(i18n.T("VPN")))
-		title(draw.IconVPN, i18n.T("Checks"))
+		lines = append(lines, draw.Warn.Render(i18n.T("Network")))
+		title(draw.IconNetwork, i18n.T("Checks"))
 		field(i18n.T("Subnets"), strings.Join(v.Subnets, ", "), draw.Base)
 		field("DNS", v.DNSText(), draw.Base)
 		field(i18n.T("Probe"), v.Probe, draw.Base)
@@ -1244,10 +1244,10 @@ func (m *model) describe(bars int) (name string, lines []string) {
 			field(names[at], c[at], r.style(at))
 		}
 		if r.jump != nil {
-			field(i18n.T("VPN"), r.jump.VPN, draw.Warn)
+			field(i18n.T("Network"), r.jump.Network, draw.Warn)
 		}
 		if r.host != nil {
-			field(i18n.T("VPN"), r.host.VPN, draw.Warn)
+			field(i18n.T("Network"), r.host.Network, draw.Warn)
 		}
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabKeys:
@@ -1348,7 +1348,7 @@ func (m *model) buttons() strip {
 		add(char('e'), i18n.T("Edit"))
 		add(char('D'), i18n.T("Delete"))
 		return s
-	case tabVPNs:
+	case tabNetworks:
 		add(enter, i18n.T("Check"))
 		add(char('e'), i18n.T("Edit"))
 		add(char('D'), i18n.T("Delete"))

@@ -12,9 +12,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/terminal"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // sshFailed is what ssh returns for its own errors.
@@ -26,9 +26,9 @@ func ssh(ctx context.Context, args []string, cfg config.Config, stderr io.Writer
 	program, args, env, err := connect.Command(ctx, self(), args)
 	if err == nil {
 		listDir, _ := hostlist.DefaultDir()
-		vpnPath, _ := vpn.DefaultPath()
-		if cat := vpn.LoadCatalog(cfg, listDir, vpnPath); len(cat.HostVPNs) > 0 {
-			if warn := connect.CheckVPN(ctx, program, raw, cat, vpn.Checker{}); warn != "" {
+		networkPath, _ := network.DefaultPath()
+		if cat := network.LoadCatalog(cfg, listDir, networkPath); len(cat.HostNetworks) > 0 {
+			if warn := connect.CheckNetwork(ctx, program, raw, cat, network.Checker{}); warn != "" {
 				_, _ = fmt.Fprintln(stderr, "ssc:", clean(warn))
 			}
 		}

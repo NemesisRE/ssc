@@ -11,9 +11,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/diagnose"
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // whyMsg brings the result of one step of a diagnosis.
@@ -57,15 +57,15 @@ func (m *model) askWhy() tea.Cmd {
 			names = m.survey.Bastions[i].Names()
 		}
 	}
-	if req, ok := m.vpnOfTarget(names, s); ok {
-		checker := m.vpns.checker
-		way.VPN = &diagnose.VPN{
+	if req, ok := m.networkOfTarget(names, s); ok {
+		checker := m.networks.checker
+		way.Network = &diagnose.Network{
 			Name:    req.Label(),
 			Unclear: len(req.Options) > 0,
 			Via:     req.Via,
 			Defined: req.Defined,
-			Check: func(ctx context.Context) vpn.Result {
-				return checker.Check(ctx, req.VPN)
+			Check: func(ctx context.Context) network.Result {
+				return checker.Check(ctx, req.Network)
 			},
 		}
 	}
@@ -139,7 +139,7 @@ func (m *model) showWhy(d *whyView) {
 		case diagnose.Notice:
 			mark, look = draw.StateMark(true), draw.Heading
 		case diagnose.Warn:
-			mark, look = draw.VPNMark, draw.Warn
+			mark, look = draw.NetworkMark, draw.Warn
 		case diagnose.Bad:
 			mark, look = draw.StateMark(false), draw.Bad
 		case diagnose.Unclear:

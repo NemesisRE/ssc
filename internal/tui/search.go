@@ -33,7 +33,7 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "address": 1, jumpField: 2, "tag": 3, "user": 4, "source": 5}
 	case tabPatterns, tabSnippets:
 		return map[string]int{"host": 0, "source": 3}
-	case tabVPNs:
+	case tabNetworks:
 		return map[string]int{"host": 0, "state": 1, "source": 4}
 	case tabResults:
 		return map[string]int{"host": 1, "state": 0}
@@ -60,7 +60,7 @@ func plainColumns(t tab) []int {
 		return []int{0, 3}
 	case tabMessages, tabSnippets, tabResults:
 		return []int{0, 1, 2}
-	case tabVPNs:
+	case tabNetworks:
 		return []int{0, 1, 2, 4}
 	case tabKeys: // without the fingerprint, see findVisible
 		return []int{0, 1, 2, 4}
@@ -74,7 +74,7 @@ func plainColumns(t tab) []int {
 func fieldNames(t tab) []string {
 	names := slices.Sorted(maps.Keys(searchFields(t)))
 	if t == tabHosts {
-		names = append(names, "port", "vpn") // they have no column
+		names = append(names, "port", "network") // they have no column
 	}
 	if t.hasFavorites() {
 		names = append(names, favoriteField)
@@ -115,7 +115,7 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 		fields["tag"] = strings.Join(m.tagsOf(i), "\n") // the column is only a summary
 		fields["port"] = m.survey.Settings[i].Port
 		fields[jumpField] += "\n" + jumpValue(m.survey.Settings[i]) // "none" in every language
-		fields["vpn"] = strings.Join(m.vpnNames(i), "\n")
+		fields["network"] = strings.Join(m.networkNames(i), "\n")
 	case t == tabCleanup:
 		names = append(names, m.survey.Hosts[m.cleanup.rows[i].host].Aliases...)
 	case t == tabArchive:

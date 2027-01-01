@@ -90,7 +90,7 @@ func (m *model) messages() []message {
 			out = append(out, failed)
 		}
 	}
-	for _, u := range m.unclearVPNs() {
+	for _, u := range m.unclearNetworks() {
 		out = append(out, u.message(m))
 	}
 	if n := m.toCleanUp(); n > 0 {

@@ -39,7 +39,7 @@ func TestSearchGuessesLast(t *testing.T) {
 // Searching for a jump host finds itself, not everything behind it.
 func TestSearchColumns(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabSnippets, tabVPNs, tabResults, tabKeys, tabMessages, tabShared, tabList, tabImport} {
+	for _, tab := range []tab{tabHosts, tabBastions, tabTunnels, tabPatterns, tabSnippets, tabNetworks, tabResults, tabKeys, tabMessages, tabShared, tabList, tabImport} {
 		for name, at := range searchFields(tab) {
 			if at >= len(m.header(tab)) {
 				t.Errorf("%s= has no column in %s", name, m.tabTitles()[tab].name)

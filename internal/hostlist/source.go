@@ -251,12 +251,12 @@ func (s Source) content(ctx context.Context) ([]byte, error) {
 // AcceptedFile has the list as the user has taken it over last.
 func (s Source) AcceptedFile() string { return filepath.Join(s.Dir, "accepted.yaml") }
 
-// accepted is the file of the list in use. It also has the jump hosts and VPNs from other
+// accepted is the file of the list in use. It also has the jump hosts and networks from other
 // files, because these can change or go away before the user agrees to that.
 type accepted struct {
-	List         `yaml:",inline"`
-	Borrowed     []Borrowed    `yaml:"borrowed,omitempty"`
-	BorrowedVPNs []BorrowedVPN `yaml:"borrowed_vpns,omitempty"`
+	List             `yaml:",inline"`
+	Borrowed         []Borrowed        `yaml:"borrowed,omitempty"`
+	BorrowedNetworks []BorrowedNetwork `yaml:"borrowed_networks,omitempty"`
 }
 
 // Accepted returns the list that the user has taken over last, and when. The time
@@ -276,14 +276,14 @@ func (s Source) Accepted() (List, time.Time) {
 		return List{}, time.Time{}
 	}
 	a.List.Borrowed = a.Borrowed
-	a.List.BorrowedVPNs = a.BorrowedVPNs
+	a.List.BorrowedNetworks = a.BorrowedNetworks
 	return a.List, info.ModTime()
 }
 
 // Accept remembers the list that is in use now.
 func (s Source) Accept(l List) error {
 	l.Version = version
-	data, err := yamlfile.Encode(accepted{List: l, Borrowed: l.Borrowed, BorrowedVPNs: l.BorrowedVPNs})
+	data, err := yamlfile.Encode(accepted{List: l, Borrowed: l.Borrowed, BorrowedNetworks: l.BorrowedNetworks})
 	if err != nil {
 		return err
 	}

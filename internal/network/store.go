@@ -1,7 +1,7 @@
-// Package vpn stores the user's own VPNs and host assignments, checks whether
-// VPNs are connected using portable checks, and resolves required VPNs along
+// Package network stores the user's own networks and host assignments, checks whether
+// networks are connected using portable checks, and resolves required networks along
 // ProxyJump chains.
-package vpn
+package network
 
 import (
 	"cmp"
@@ -17,31 +17,31 @@ import (
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
-const title = "# Your own VPNs and host assignments for ssc.\nversion: 1\n"
+const title = "# Your own networks and host assignments for ssc.\nversion: 1\n"
 
-// Store holds the user's own VPN definitions and local host-to-VPN mappings.
+// Store holds the user's own network definitions and local host-to-network mappings.
 // The file uses the shared-list format so entries can be copied to a shared list.
 type Store struct {
 	path  string
 	saves int // counts changes, see Saves
 	list  hostlist.List
-	hosts map[string]string // lower-case host name -> VPN name
+	hosts map[string]string // lower-case host name -> network name
 }
 
-// HostEntry pairs all known names of a host with its local VPN assignment.
-// An empty VPN removes the assignment, and None says that the host needs no VPN.
+// HostEntry pairs all known names of a host with its local network assignment.
+// An empty network removes the assignment, and None says that the host needs no network.
 type HostEntry struct {
-	Names []string
-	VPN   string
+	Names   []string
+	Network string
 }
 
-// DefaultPath returns the VPN file of the current user.
+// DefaultPath returns the network file of the current user.
 func DefaultPath() (string, error) {
 	dir, err := xdg.Data()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "vpns.yaml"), nil
+	return filepath.Join(dir, "networks.yaml"), nil
 }
 
 // Open reads the store. A missing or empty file is an empty store.
@@ -56,7 +56,7 @@ func Open(path string) (*Store, error) {
 func makeStore(path string, list hostlist.List) *Store {
 	hosts := make(map[string]string, len(list.Hosts))
 	for _, h := range list.Hosts {
-		hosts[strings.ToLower(h.Name)] = cmp.Or(h.VPN, None)
+		hosts[strings.ToLower(h.Name)] = cmp.Or(h.Network, None)
 	}
 	return &Store{path: path, list: list, hosts: hosts}
 }
@@ -74,11 +74,11 @@ func read(path string) ([]byte, hostlist.List, error) {
 		return nil, hostlist.List{}, err
 	}
 	if len(l.JumpHosts)+len(l.Tunnels)+len(l.Snippets) > 0 {
-		return nil, hostlist.List{}, errors.New(i18n.Tf("%s can only have VPNs and host VPN assignments", path))
+		return nil, hostlist.List{}, errors.New(i18n.Tf("%s can only have networks, and hosts with their network", path))
 	}
 	for _, h := range l.Hosts {
 		if h.Address != "" || len(h.Aliases) > 0 || h.Port != 0 || h.User != "" || h.Jump != "" || len(h.Tags) > 0 {
-			return nil, hostlist.List{}, errors.New(i18n.Tf("%s: %s can only have name and vpn", path, h.Name))
+			return nil, hostlist.List{}, errors.New(i18n.Tf("%s: %s can only have name and network", path, h.Name))
 		}
 	}
 	return data, l, nil
@@ -93,20 +93,20 @@ func (s *Store) use(list hostlist.List) {
 	*s = *next
 }
 
-// VPNs returns the user's own VPN definitions in the order of the file.
-func (s *Store) VPNs() []hostlist.VPN { return slices.Clone(s.list.VPNs) }
+// Networks returns the user's own network definitions in the order of the file.
+func (s *Store) Networks() []hostlist.Network { return slices.Clone(s.list.Networks) }
 
 // List returns the file content for validating edits against.
 func (s *Store) List() hostlist.List {
 	return hostlist.List{
-		Version: 1,
-		VPNs:    slices.Clone(s.list.VPNs),
-		Hosts:   slices.Clone(s.list.Hosts),
+		Version:  1,
+		Networks: slices.Clone(s.list.Networks),
+		Hosts:    slices.Clone(s.list.Hosts),
 	}
 }
 
-// HostVPN returns the local VPN assigned to any of names, None, or "" without an assignment.
-func (s *Store) HostVPN(names []string) string {
+// HostNetwork returns the local network assigned to any of names, None, or "" without an assignment.
+func (s *Store) HostNetwork(names []string) string {
 	for _, n := range identity(names) {
 		if v, ok := s.hosts[strings.ToLower(n)]; ok {
 			return v
@@ -115,15 +115,15 @@ func (s *Store) HostVPN(names []string) string {
 	return ""
 }
 
-// AllHostVPNs returns a copy of all local host-to-VPN assignments.
-func (s *Store) AllHostVPNs() map[string]string {
+// AllHostNetworks returns a copy of all local host-to-network assignments.
+func (s *Store) AllHostNetworks() map[string]string {
 	out := make(map[string]string, len(s.hosts))
 	maps.Copy(out, s.hosts)
 	return out
 }
 
-// ChangeVPN applies a VPN edit on top of what another window may have saved.
-func (s *Store) ChangeVPN(c hostlist.VPNChange) error {
+// ChangeNetwork applies a network edit on top of what another window may have saved.
+func (s *Store) ChangeNetwork(c hostlist.NetworkChange) error {
 	data, _, err := read(s.path)
 	if err != nil {
 		return err
@@ -142,14 +142,14 @@ func (s *Store) ChangeVPN(c hostlist.VPNChange) error {
 	return nil
 }
 
-// SetHostVPN assigns vpnName (or clears it when empty) for a single host.
-func (s *Store) SetHostVPN(names []string, vpnName string) error {
-	return s.SetAllHostVPNs([]HostEntry{{Names: names, VPN: vpnName}})
+// SetHostNetwork assigns networkName (or clears it when empty) for a single host.
+func (s *Store) SetHostNetwork(names []string, networkName string) error {
+	return s.SetAllHostNetworks([]HostEntry{{Names: names, Network: networkName}})
 }
 
-// SetAllHostVPNs updates local VPN assignments for several hosts at once,
+// SetAllHostNetworks updates local network assignments for several hosts at once,
 // storing each under the last (most complete) name so it survives short-name changes.
-func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
+func (s *Store) SetAllHostNetworks(entries []HostEntry) error {
 	entries = slices.DeleteFunc(slices.Clone(entries), func(e HostEntry) bool { return len(e.Names) == 0 })
 	if len(entries) == 0 {
 		return nil
@@ -162,20 +162,20 @@ func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
 	for _, e := range entries {
 		names := identity(e.Names) // an IP address can be that of another host as well
 		target := names[len(names)-1]
-		vpnName := strings.TrimSpace(e.VPN)
-		saved := strings.TrimPrefix(vpnName, None)
+		networkName := strings.TrimSpace(e.Network)
+		saved := strings.TrimPrefix(networkName, None)
 		updated := false
 		for i := len(list.Hosts) - 1; i >= 0; i-- {
 			old := list.Hosts[i]
 			if !matchesAny(old.Name, names) {
 				continue
 			}
-			if !updated && vpnName != "" && strings.EqualFold(old.Name, target) {
+			if !updated && networkName != "" && strings.EqualFold(old.Name, target) {
 				updated = true
-				if old.VPN == saved {
+				if old.Network == saved {
 					continue
 				}
-				next := hostlist.Host{Name: old.Name, VPN: saved}
+				next := hostlist.Host{Name: old.Name, Network: saved}
 				if data, err = (hostlist.Change{Old: &old, New: &next}).Apply(data); err != nil {
 					return err
 				}
@@ -189,8 +189,8 @@ func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
 			list.Hosts = slices.Delete(list.Hosts, i, i+1)
 			changed = true
 		}
-		if !updated && vpnName != "" {
-			next := hostlist.Host{Name: target, VPN: saved}
+		if !updated && networkName != "" {
+			next := hostlist.Host{Name: target, Network: saved}
 			if data, err = (hostlist.Change{New: &next}).Apply(data); err != nil {
 				return err
 			}

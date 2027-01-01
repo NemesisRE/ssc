@@ -13,10 +13,10 @@ stdout '(?m)^hostname 192\.0\.2\.1\r?$'
 ! exec ssc ssh -F config -o BatchMode=yes closed true
 ! exists state/ssc/connections.jsonl
 
-# ssc ssh warns on stderr when a required VPN is disconnected, and still runs ssh.
+# ssc ssh warns on stderr when a required network is disconnected, and still runs ssh.
 env XDG_DATA_HOME=$WORK/data
 ! exec ssc ssh -F config -o BatchMode=yes closed true
-stderr 'ssc: closed needs VPN corp, which is not connected'
+stderr 'ssc: closed needs the network corp, which is not connected'
 env XDG_DATA_HOME=$WORK/nodata
 
 # If ssh does not start, ssc says why, with the exit code that ssh has for its own errors.
@@ -43,12 +43,12 @@ Host web01
 Host closed
   HostName 127.0.0.1
   Port 1
--- data/ssc/vpns.yaml --
+-- data/ssc/networks.yaml --
 version: 1
-vpns:
+networks:
   - name: corp
     subnets: [192.0.2.0/24]
     dns: intranet.invalid      # never there, even if this computer has such an address
 hosts:
   - name: closed
-    vpn: corp
+    network: corp

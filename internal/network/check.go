@@ -1,4 +1,4 @@
-package vpn
+package network
 
 import (
 	"context"
@@ -17,10 +17,10 @@ import (
 // DefaultTimeout bounds DNS and TCP probe checks.
 const DefaultTimeout = 1500 * time.Millisecond
 
-// State is what is known about a VPN.
+// State is what is known about a network.
 type State int
 
-// Possible states of a VPN check.
+// Possible states of a network check.
 const (
 	Unknown State = iota
 	Up
@@ -38,7 +38,7 @@ const (
 	CheckProbe
 )
 
-// Result is the outcome of checking a VPN.
+// Result is the outcome of checking a network.
 type Result struct {
 	State  State
 	Kind   CheckKind // the check that failed when Down
@@ -46,7 +46,7 @@ type Result struct {
 	Reason string    // what did not when Down
 }
 
-// Checker evaluates VPN definitions using portable checks (subnets, DNS, TCP probe).
+// Checker evaluates network definitions using portable checks (subnets, DNS, TCP probe).
 type Checker struct {
 	Timeout time.Duration
 	Addrs   func() ([]netip.Addr, error)
@@ -61,14 +61,14 @@ func (c Checker) timeout() time.Duration {
 	return DefaultTimeout
 }
 
-// Check runs the checks that a VPN has, fastest first: subnets, DNS, then the TCP probe.
+// Check runs the checks that a network has, fastest first: subnets, DNS, then the TCP probe.
 // All of them have to succeed, so the first one that fails ends it.
-func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
+func (c Checker) Check(ctx context.Context, v hostlist.Network) Result {
 	var via []string
 	for _, one := range []struct {
 		kind CheckKind
 		on   bool
-		run  func(context.Context, hostlist.VPN) (text string, ok bool)
+		run  func(context.Context, hostlist.Network) (text string, ok bool)
 	}{
 		{CheckSubnet, len(v.Subnets) > 0, c.subnets},
 		{CheckDNS, v.DNS != "", c.dns},
@@ -89,7 +89,7 @@ func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
 	return Result{State: Up, Via: strings.Join(via, ", ")}
 }
 
-func (c Checker) subnets(_ context.Context, v hostlist.VPN) (string, bool) {
+func (c Checker) subnets(_ context.Context, v hostlist.Network) (string, bool) {
 	addrsFn := c.Addrs
 	if addrsFn == nil {
 		addrsFn = LocalAddrs
@@ -109,7 +109,7 @@ func (c Checker) subnets(_ context.Context, v hostlist.VPN) (string, bool) {
 	return i18n.Tf("no local address in %s", strings.Join(v.Subnets, ", ")), false
 }
 
-func (c Checker) dns(ctx context.Context, v hostlist.VPN) (string, bool) {
+func (c Checker) dns(ctx context.Context, v hostlist.Network) (string, bool) {
 	lookupFn := c.Lookup
 	if lookupFn == nil {
 		lookupFn = net.DefaultResolver.LookupHost
@@ -133,7 +133,7 @@ func (c Checker) dns(ctx context.Context, v hostlist.VPN) (string, bool) {
 	return i18n.Tf("%s resolves to %s instead of %s", v.DNS, strings.Join(found, ", "), v.DNSAddress), false
 }
 
-func (c Checker) probe(ctx context.Context, v hostlist.VPN) (string, bool) {
+func (c Checker) probe(ctx context.Context, v hostlist.Network) (string, bool) {
 	dialFn := c.Dial
 	if dialFn == nil {
 		var d net.Dialer
@@ -174,7 +174,7 @@ func LocalAddrs() ([]netip.Addr, error) {
 }
 
 // Fingerprint returns a digest of active non-loopback interfaces and their IPs.
-// Reading it is local and cheap so ssc can notice VPN connects and disconnects.
+// Reading it is local and cheap so ssc can notice network connects and disconnects.
 func Fingerprint() string {
 	ifaces, err := net.Interfaces()
 	if err != nil {

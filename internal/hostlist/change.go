@@ -27,10 +27,10 @@ type Edit interface {
 // Change is a new, changed or deleted host in a list. If the name changes, its
 // tunnels follow.
 type Change struct {
-	Old  *Host     // nil for a new one
-	New  *Host     // nil to delete it
-	Jump *JumpHost // to add as well, if the list does not have it yet
-	VPN  *VPN      // to add as well, if the list does not have it yet
+	Old     *Host     // nil for a new one
+	New     *Host     // nil to delete it
+	Jump    *JumpHost // to add as well, if the list does not have it yet
+	Network *Network  // to add as well, if the list does not have it yet
 }
 
 // Title describes the change.
@@ -56,8 +56,8 @@ func (c Change) Diff() Changes {
 	if c.Jump != nil {
 		after.JumpHosts = []JumpHost{*c.Jump}
 	}
-	if c.VPN != nil {
-		after.VPNs = []VPN{*c.VPN}
+	if c.Network != nil {
+		after.Networks = []Network{*c.Network}
 	}
 	return after.Diff(before)
 }
@@ -70,11 +70,11 @@ func (c Change) Apply(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	want := before.clone()
-	if c.VPN != nil && !slices.ContainsFunc(before.VPNs, func(v VPN) bool { return strings.EqualFold(v.Name, c.VPN.Name) }) {
-		if data, err = yamlfile.AddItem(data, keyVPNs, "", *c.VPN); err != nil {
+	if c.Network != nil && !slices.ContainsFunc(before.Networks, func(v Network) bool { return strings.EqualFold(v.Name, c.Network.Name) }) {
+		if data, err = yamlfile.AddItem(data, keyNetworks, "", *c.Network); err != nil {
 			return nil, err
 		}
-		want.VPNs = append(want.VPNs, *c.VPN)
+		want.Networks = append(want.Networks, *c.Network)
 	}
 	if c.Jump != nil && !slices.ContainsFunc(before.JumpHosts, func(j JumpHost) bool { return strings.EqualFold(j.Name, c.Jump.Name) }) {
 		if data, err = yamlfile.AddItem(data, keyJumps, "", *c.Jump); err != nil {
@@ -375,7 +375,7 @@ func (h Host) set(item *yaml.Node, old Host) error {
 		{"port", old.Port, h.Port, h.Port == 0},
 		{"user", old.User, h.User, h.User == ""},
 		{"jump", old.Jump, h.Jump, h.Jump == ""},
-		{"vpn", old.VPN, h.VPN, h.VPN == ""},
+		{"network", old.Network, h.Network, h.Network == ""},
 		{"tags", old.Tags, h.Tags, len(h.Tags) == 0},
 	})
 }
@@ -385,7 +385,7 @@ func (j JumpHost) set(item *yaml.Node, old JumpHost) error {
 		{"name", old.Name, j.Name, false},
 		{"address", old.Address, j.Address, false},
 		{"port", old.Port, j.Port, j.Port == 0},
-		{"vpn", old.VPN, j.VPN, j.VPN == ""},
+		{"network", old.Network, j.Network, j.Network == ""},
 		{"domains", old.Domains, j.Domains, len(j.Domains) == 0},
 	})
 }
@@ -401,14 +401,14 @@ func (t Tunnel) set(item *yaml.Node, old Tunnel) error {
 
 // Empty reports whether nothing is in the list.
 func (l List) Empty() bool {
-	return len(l.VPNs)+len(l.JumpHosts)+len(l.Hosts)+len(l.Tunnels)+len(l.Snippets) == 0
+	return len(l.Networks)+len(l.JumpHosts)+len(l.Hosts)+len(l.Tunnels)+len(l.Snippets) == 0
 }
 
 // clone copies the entries, but not what is known of other files.
 func (l List) clone() List {
 	return List{
 		Version:   l.Version,
-		VPNs:      slices.Clone(l.VPNs),
+		Networks:  slices.Clone(l.Networks),
 		JumpHosts: slices.Clone(l.JumpHosts),
 		Hosts:     slices.Clone(l.Hosts),
 		Tunnels:   slices.Clone(l.Tunnels),
@@ -416,7 +416,7 @@ func (l List) clone() List {
 	}
 }
 
-// Additions are several new hosts and tunnels, with the jump hosts and VPNs that they need.
+// Additions are several new hosts and tunnels, with the jump hosts and networks that they need.
 type Additions List
 
 // Title describes the additions.
@@ -442,9 +442,9 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	haveVPNs := map[string]bool{}
-	for _, v := range before.VPNs {
-		haveVPNs[strings.ToLower(v.Name)] = true
+	haveNetworks := map[string]bool{}
+	for _, v := range before.Networks {
+		haveNetworks[strings.ToLower(v.Name)] = true
 	}
 	have := map[string]bool{}
 	for _, j := range before.JumpHosts {
@@ -459,11 +459,11 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 	for _, t := range before.Tunnels {
 		have[strings.ToLower(t.Name)] = true
 	}
-	var vpns, jumps, hosts, tunnels []any
+	var networks, jumps, hosts, tunnels []any
 	want := before.clone()
-	for _, v := range a.VPNs {
-		if !haveVPNs[strings.ToLower(v.Name)] {
-			vpns, want.VPNs = append(vpns, v), append(want.VPNs, v)
+	for _, v := range a.Networks {
+		if !haveNetworks[strings.ToLower(v.Name)] {
+			networks, want.Networks = append(networks, v), append(want.Networks, v)
 		}
 	}
 	for _, j := range a.JumpHosts {
@@ -481,13 +481,13 @@ func (a Additions) Apply(data []byte) ([]byte, error) {
 			tunnels, want.Tunnels = append(tunnels, t), append(want.Tunnels, t)
 		}
 	}
-	if len(vpns)+len(hosts)+len(tunnels) == 0 {
+	if len(networks)+len(hosts)+len(tunnels) == 0 {
 		return nil, errors.New(i18n.T("The list has these entries already."))
 	}
 	for _, add := range []struct {
 		key   string
 		items []any
-	}{{keyVPNs, vpns}, {keyJumps, jumps}, {keyHosts, hosts}, {keyTunnels, tunnels}} {
+	}{{keyNetworks, networks}, {keyJumps, jumps}, {keyHosts, hosts}, {keyTunnels, tunnels}} {
 		if len(add.items) == 0 {
 			continue
 		}
@@ -533,8 +533,8 @@ func says(data []byte, want List, what string) error {
 	if err != nil {
 		return err
 	}
-	want.Borrowed, want.BorrowedVPNs = nil, nil // never in the text
-	if !after.Diff(want).None() || len(after.VPNs) != len(want.VPNs) || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) || len(after.Tunnels) != len(want.Tunnels) || len(after.Snippets) != len(want.Snippets) {
+	want.Borrowed, want.BorrowedNetworks = nil, nil // never in the text
+	if !after.Diff(want).None() || len(after.Networks) != len(want.Networks) || len(after.Hosts) != len(want.Hosts) || len(after.JumpHosts) != len(want.JumpHosts) || len(after.Tunnels) != len(want.Tunnels) || len(after.Snippets) != len(want.Snippets) {
 		return errors.New(i18n.Tf("Please change %s in the file by hand.", what))
 	}
 	return nil

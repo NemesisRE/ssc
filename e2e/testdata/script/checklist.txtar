@@ -1,6 +1,6 @@
 # A pipeline checks lists by the exit code.
 exec ssc check-list good.yaml
-stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1, tunnels: 0, snippets: 0, VPNs: 0$'
+stdout '^good.yaml: No problems found\. Jump hosts: 1, hosts: 1, tunnels: 0, snippets: 0, networks: 0$'
 stdin good.yaml
 exec ssc check-list -
 stdout 'No problems found'
@@ -37,18 +37,18 @@ stdout 'second.yaml: warning: web01.example.com: User is "me" in second.yaml, "d
 
 # Snippets: what nobody could see is an error.
 exec ssc check-list snippets.yaml
-stdout 'tunnels: 0, snippets: 1, VPNs: 0$'
+stdout 'tunnels: 0, snippets: 1, networks: 0$'
 ! exec ssc check-list hidden.yaml
 stdout '^hidden.yaml:4: error: look: the command has the invisible character U\+202E$'
 
-# VPNs: portable checks are validated and missing references warn.
-exec ssc check-list vpns.yaml
-stdout 'snippets: 0, VPNs: 1$'
-! exec ssc check-list badvpn.yaml
+# networks: portable checks are validated and missing references warn.
+exec ssc check-list networks.yaml
+stdout 'snippets: 0, networks: 1$'
+! exec ssc check-list badnetwork.yaml
 stdout 'at least one of subnets, dns or probe'
 stdout 'subnets "nope" is not valid'
-exec ssc check-list missingvpn.yaml
-stdout 'warning: web01.example.com: the list has no VPN corp'
+exec ssc check-list missingnetwork.yaml
+stdout 'warning: web01.example.com: the list has no network corp'
 
 ! exec ssc check-list missing.yaml
 stderr 'missing.yaml'
@@ -121,24 +121,24 @@ warn.yaml:5: warning: web01.example.com: the list has no jump host gate, so the 
 warn.yaml:7: warning: web02.example.com has the same address as web01.example.com
 warn.yaml:8: warning: web02.example.com: the list has no jump host gate, so the host is missing for everybody without one of that name
 warn.yaml:9: warning: web02.example.com: the tag ENV::test excludes another one of the same host
--- vpns.yaml --
+-- networks.yaml --
 version: 1
-vpns:
+networks:
   - name: corp
     subnets: [192.0.2.0/24]
     dns: intranet.example.com
     probe: 192.0.2.1:443
 hosts:
   - name: web01.example.com
-    vpn: corp
--- badvpn.yaml --
+    network: corp
+-- badnetwork.yaml --
 version: 1
-vpns:
+networks:
   - name: empty
   - name: bad
     subnets: [nope]
--- missingvpn.yaml --
+-- missingnetwork.yaml --
 version: 1
 hosts:
   - name: web01.example.com
-    vpn: corp
+    network: corp

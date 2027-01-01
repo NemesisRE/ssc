@@ -1,4 +1,4 @@
-package vpn
+package network
 
 import (
 	"cmp"
@@ -13,22 +13,22 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
-// None is the user's own statement that a host needs no VPN, whatever the lists say. No
-// VPN can have this name. In the file, it is a host without a VPN.
+// None is the user's own statement that a host needs no network, whatever the lists say. No
+// network can have this name. In the file, it is a host without a network.
 const None = "-"
 
-// Requirement is a VPN that a host needs directly or through one of its jump hosts.
+// Requirement is a network that a host needs directly or through one of its jump hosts.
 type Requirement struct {
-	Name    string       // VPN name as configured, empty if Options has something
-	Via     string       // jump host requiring the VPN, empty if direct on the target host
-	VPN     hostlist.VPN // definition when Defined is true
-	Defined bool         // false if referenced without a matching definition
-	// Options are the VPNs in question if only the user can tell which one it is. An
-	// empty one stands for no VPN.
+	Name    string           // network name as configured, empty if Options has something
+	Via     string           // jump host requiring the network, empty if direct on the target host
+	Network hostlist.Network // definition when Defined is true
+	Defined bool             // false if referenced without a matching definition
+	// Options are the networks in question if only the user can tell which one it is. An
+	// empty one stands for no network.
 	Options []string
 }
 
-// Label names the VPN, or all in question.
+// Label names the network, or all in question.
 func (r Requirement) Label() string {
 	label := r.Name
 	for i, o := range r.Options {
@@ -42,65 +42,65 @@ func (r Requirement) Label() string {
 	return label
 }
 
-// Catalog holds merged VPN definitions and host-to-VPN assignments.
-// Local entries in vpns.yaml take precedence over shared lists.
+// Catalog holds merged network definitions and host-to-network assignments.
+// Local entries in networks.yaml take precedence over shared lists.
 type Catalog struct {
-	VPNs map[string]hostlist.VPN // lower-case VPN name -> definition
-	// HostVPNs has the VPN for the lower-case names of hosts, which is empty for a host
+	Networks map[string]hostlist.Network // lower-case network name -> definition
+	// HostNetworks has the network for the lower-case names of hosts, which is empty for a host
 	// that is known to need none itself.
-	HostVPNs map[string]string
+	HostNetworks map[string]string
 	// Own are the user's own assignments among them. They count under any name of a
 	// host before a list does.
 	Own map[string]string
-	// Addresses has the VPNs of everything in the lists with the same IP address. Several
+	// Addresses has the networks of everything in the lists with the same IP address. Several
 	// customers can use the same private addresses, so there can be more than one.
 	Addresses map[netip.Addr][]string
 }
 
-// BuildCatalog combines accepted shared lists with the user's own VPN store.
+// BuildCatalog combines accepted shared lists with the user's own network store.
 func BuildCatalog(combined hostlist.Combined, own *Store) Catalog {
 	cat := Catalog{
-		VPNs:      make(map[string]hostlist.VPN, len(combined.VPNs)),
-		HostVPNs:  make(map[string]string),
-		Addresses: make(map[netip.Addr][]string),
+		Networks:     make(map[string]hostlist.Network, len(combined.Networks)),
+		HostNetworks: make(map[string]string),
+		Addresses:    make(map[netip.Addr][]string),
 	}
-	for _, v := range combined.VPNs {
-		cat.VPNs[strings.ToLower(v.Name)] = v
+	for _, v := range combined.Networks {
+		cat.Networks[strings.ToLower(v.Name)] = v
 	}
 	if own != nil {
-		for _, v := range own.VPNs() {
-			cat.VPNs[strings.ToLower(v.Name)] = v
+		for _, v := range own.Networks() {
+			cat.Networks[strings.ToLower(v.Name)] = v
 		}
-		cat.Own = own.AllHostVPNs()
+		cat.Own = own.AllHostNetworks()
 	}
 	for _, j := range combined.JumpHosts {
-		cat.HostVPNs[strings.ToLower(j.Name)] = j.VPN
+		cat.HostNetworks[strings.ToLower(j.Name)] = j.Network
 	}
 	for _, h := range combined.Hosts {
 		for _, n := range append([]string{h.Name}, h.Aliases...) {
 			if _, err := netip.ParseAddr(n); err != nil || n == h.Name {
-				cat.HostVPNs[strings.ToLower(n)] = h.VPN
+				cat.HostNetworks[strings.ToLower(n)] = h.Network
 			}
 		}
 	}
 
-	certain := map[netip.Addr]bool{} // has a VPN itself, not only because of a jump host
-	address := func(text, vpnName, jump string) {
+	certain := map[netip.Addr]bool{} // has a network itself, not only because of a jump host
+	address := func(text, networkName, jump string) {
 		ip, err := netip.ParseAddr(text)
 		if err != nil {
 			// A full name is as good as the name of the host, if that says nothing else.
-			if key := strings.ToLower(text); text != "" && cat.HostVPNs[key] == "" {
-				cat.HostVPNs[key] = vpnName
+			if key := strings.ToLower(text); text != "" && cat.HostNetworks[key] == "" {
+				cat.HostNetworks[key] = networkName
 			}
 			return
 		}
 		ip = ip.Unmap()
-		certain[ip] = certain[ip] || vpnName != ""
-		if vpnName == "" {
-			vpnName, _ = cat.assigned([]string{jump})
+		certain[ip] = certain[ip] || networkName != ""
+		if networkName == "" {
+			networkName, _ = cat.assigned([]string{jump})
 		}
-		if !slices.ContainsFunc(cat.Addresses[ip], func(o string) bool { return strings.EqualFold(o, vpnName) }) {
-			cat.Addresses[ip] = append(cat.Addresses[ip], vpnName)
+		if !slices.ContainsFunc(cat.Addresses[ip], func(o string) bool { return strings.EqualFold(o, networkName) }) {
+			cat.Addresses[ip] = append(cat.Addresses[ip], networkName)
 		}
 	}
 	for _, j := range combined.JumpHosts {
@@ -115,18 +115,18 @@ func BuildCatalog(combined hostlist.Combined, own *Store) Catalog {
 	}
 	maps.DeleteFunc(cat.Addresses, func(ip netip.Addr, _ []string) bool { return !certain[ip] })
 
-	for name, vpnName := range cat.Own {
-		cat.HostVPNs[name] = strings.TrimPrefix(vpnName, None)
+	for name, networkName := range cat.Own {
+		cat.HostNetworks[name] = strings.TrimPrefix(networkName, None)
 	}
-	if len(cat.Addresses) == 0 && !slices.ContainsFunc(slices.Collect(maps.Values(cat.HostVPNs)), func(v string) bool { return v != "" }) {
-		clear(cat.HostVPNs) // nobody needs a VPN, so there is nothing to ask for each host
+	if len(cat.Addresses) == 0 && !slices.ContainsFunc(slices.Collect(maps.Values(cat.HostNetworks)), func(v string) bool { return v != "" }) {
+		clear(cat.HostNetworks) // nobody needs a network, so there is nothing to ask for each host
 	}
 	return cat
 }
 
-// LoadCatalog reads accepted shared lists and vpns.yaml from disk without any
+// LoadCatalog reads accepted shared lists and networks.yaml from disk without any
 // Git or network calls.
-func LoadCatalog(cfg config.Config, listDir, vpnPath string) Catalog {
+func LoadCatalog(cfg config.Config, listDir, networkPath string) Catalog {
 	var lists []hostlist.Named
 	if listDir != "" {
 		for _, t := range cfg.Lists {
@@ -139,8 +139,8 @@ func LoadCatalog(cfg config.Config, listDir, vpnPath string) Catalog {
 	}
 	combined := hostlist.Combine(lists, func(string) bool { return false })
 	var own *Store
-	if vpnPath != "" {
-		if store, err := Open(vpnPath); err == nil {
+	if networkPath != "" {
+		if store, err := Open(networkPath); err == nil {
 			own = store
 		}
 	}
@@ -150,20 +150,20 @@ func LoadCatalog(cfg config.Config, listDir, vpnPath string) Catalog {
 // HopFunc resolves a jump host name to all its known names and its own ProxyJump.
 type HopFunc func(name string) (names []string, proxyJump string, ok bool)
 
-// Require returns all VPNs needed to reach a host, outermost jump host first. What counts is
-// the user's own assignment, then the name, then the VPN of a jump host, and last an IP address.
+// Require returns all networks needed to reach a host, outermost jump host first. What counts is
+// the user's own assignment, then the name, then the network of a jump host, and last an IP address.
 // It is cycle-safe across multi-hop ProxyJump chains.
 func (c Catalog) Require(names []string, proxyJump string, hop HopFunc) []Requirement {
-	if len(c.HostVPNs) == 0 {
+	if len(c.HostNetworks) == 0 {
 		return nil
 	}
 	var out []Requirement
 	added := map[string]bool{}
 	add := func(names []string, via string) {
-		vpnName, known := c.assigned(names)
-		if vpnName == "" {
+		networkName, known := c.assigned(names)
+		if networkName == "" {
 			// An address is only a hint. It does not count if a list names the host, or if
-			// the way there has a VPN already.
+			// the way there has a network already.
 			if known || len(out) > 0 {
 				return
 			}
@@ -171,22 +171,22 @@ func (c Catalog) Require(names []string, proxyJump string, hop HopFunc) []Requir
 			case 0:
 				return
 			case 1:
-				vpnName = options[0]
+				networkName = options[0]
 			default:
 				out = append(out, Requirement{Via: via, Options: options})
 				return
 			}
 		}
-		key := strings.ToLower(vpnName)
+		key := strings.ToLower(networkName)
 		if added[key] {
 			return
 		}
 		added[key] = true
-		def, ok := c.VPNs[key]
+		def, ok := c.Networks[key]
 		if ok {
-			vpnName = def.Name
+			networkName = def.Name
 		}
-		out = append(out, Requirement{Name: vpnName, Via: via, VPN: def, Defined: ok})
+		out = append(out, Requirement{Name: networkName, Via: via, Network: def, Defined: ok})
 	}
 
 	seen := map[string]bool{}
@@ -219,9 +219,9 @@ func (c Catalog) Require(names []string, proxyJump string, hop HopFunc) []Requir
 	return out
 }
 
-// assigned returns the VPN that somebody has given to a host under one of its names. known
-// reports that the host is named at all, maybe without a VPN.
-func (c Catalog) assigned(names []string) (vpnName string, known bool) {
+// assigned returns the network that somebody has given to a host under one of its names. known
+// reports that the host is named at all, maybe without a network.
+func (c Catalog) assigned(names []string) (networkName string, known bool) {
 	names = identity(names)
 	for _, n := range names {
 		if v, ok := c.Own[strings.ToLower(n)]; ok {
@@ -229,7 +229,7 @@ func (c Catalog) assigned(names []string) (vpnName string, known bool) {
 		}
 	}
 	for _, n := range names {
-		v, ok := c.HostVPNs[strings.ToLower(n)]
+		v, ok := c.HostNetworks[strings.ToLower(n)]
 		if v != "" {
 			return v, true
 		}
@@ -238,7 +238,7 @@ func (c Catalog) assigned(names []string) (vpnName string, known bool) {
 	return "", known
 }
 
-// byAddress returns all VPNs that the IP addresses among names can stand for.
+// byAddress returns all networks that the IP addresses among names can stand for.
 func (c Catalog) byAddress(names []string) (out []string) {
 	for _, n := range names {
 		ip, err := netip.ParseAddr(n)

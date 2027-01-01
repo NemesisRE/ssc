@@ -398,8 +398,8 @@ func (m *model) fields() []field {
 		{jumpField, i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[i])} }},
 		{"source", i18n.T("Source"), m.sources},
 	}
-	if len(m.hostVPNs()) > 0 {
-		out = append(out, field{"vpn", i18n.T("VPN"), m.vpnNames})
+	if len(m.hostNetworks()) > 0 {
+		out = append(out, field{"network", i18n.T("Network"), m.networkNames})
 	}
 	return append(out, tagFields(m.allTags(), m.tagsOf)...)
 }
