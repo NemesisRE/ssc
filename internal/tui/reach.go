@@ -103,14 +103,14 @@ func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	loop := m.jumpLoop()
 	behind := map[string][]reachTarget{}
 	var now []tea.Cmd
-	vpnSkipped := false
+	networkSkipped := false
 	for _, t := range hosts {
 		if r.waiting[t.name] {
 			continue
 		}
-		if req, blocked := m.vpnBlocked(t.names, t.settings); blocked {
-			r.skipped = i18n.Tf("Connect VPN %s first.", req.Name)
-			vpnSkipped = true
+		if req, blocked := m.networkBlocked(t.names, t.settings); blocked {
+			r.skipped = i18n.Tf("Connect to the network %s first.", req.Name)
+			networkSkipped = true
 			continue
 		}
 		dest := sshconfig.FirstHop(t.settings.ProxyJump)
@@ -136,8 +136,8 @@ func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	for _, list := range behind {
 		now = append(now, m.reachCommand(list[0], list[1:], false))
 	}
-	if vpnSkipped {
-		if cmd := m.checkVPNs(false); cmd != nil {
+	if networkSkipped {
+		if cmd := m.checkNetworks(false); cmd != nil {
 			now = append(now, cmd)
 		}
 	}
@@ -230,12 +230,12 @@ func (m *model) sayWaiting() {
 // reachText describes what is known about a host and why. Both are "" if it was
 // not checked.
 func (m *model) reachText(host reachTarget) (text, why string, look lipgloss.Style) {
-	if req, blocked := m.vpnBlocked(host.names, host.settings); blocked {
-		why = i18n.Tf("Needs VPN %s", req.Name)
+	if req, blocked := m.networkBlocked(host.names, host.settings); blocked {
+		why = i18n.Tf("Needs the network %s", req.Name)
 		if req.Via != "" {
-			why = i18n.Tf("Needs VPN %s (via %s)", req.Name, req.Via)
+			why = i18n.Tf("Needs the network %s (via %s)", req.Name, req.Via)
 		}
-		return i18n.T("VPN disconnected"), why, draw.Warn
+		return i18n.T("network disconnected"), why, draw.Warn
 	}
 	if m.reach.waiting[host.name] {
 		return i18n.T("checking …"), "", draw.Dim
@@ -276,10 +276,10 @@ func reachReason(err error) string {
 }
 
 // reachMark is shown in front of every host: a dot if it answers, a circle if
-// not, a diamond if its VPN is disconnected, so that they differ without colours.
+// not, a diamond if its network is disconnected, so that they differ without colours.
 func (m *model) reachMark(host reachTarget) (string, lipgloss.Style) {
-	if _, blocked := m.vpnBlocked(host.names, host.settings); blocked {
-		return draw.VPNMark, draw.Warn
+	if _, blocked := m.networkBlocked(host.names, host.settings); blocked {
+		return draw.NetworkMark, draw.Warn
 	}
 	if m.reach.waiting[host.name] {
 		return "… ", draw.Dim

@@ -205,10 +205,10 @@ func (m *model) combineWith(at int, list *hostlist.List) hostlist.Combined {
 			}
 		}
 	}
-	for _, vpnName := range out.LacksVPNs {
+	for _, networkName := range out.LacksNetworks {
 		for i, l := range m.lists.all {
-			if i != at && l.next != nil && slices.ContainsFunc(l.next.VPNs, func(v hostlist.VPN) bool { return strings.EqualFold(v.Name, vpnName) }) {
-				out.Notes = append(out.Notes, i18n.Tf("The new version of the list %s has the VPN %s, so take that over as well.", l.source.Name, vpnName))
+			if i != at && l.next != nil && slices.ContainsFunc(l.next.Networks, func(v hostlist.Network) bool { return strings.EqualFold(v.Name, networkName) }) {
+				out.Notes = append(out.Notes, i18n.Tf("The new version of the list %s has the network %s, so take that over as well.", l.source.Name, networkName))
 			}
 		}
 	}
@@ -274,9 +274,9 @@ func (m *model) showList(i int) tea.Cmd {
 		m.query, m.searching = "source="+l.source.Name, false
 		return m.show(tabSnippets)
 	}
-	if !some && len(l.used.VPNs) > 0 {
+	if !some && len(l.used.Networks) > 0 {
 		m.query, m.searching = "source="+l.source.Name, false
-		return m.show(tabVPNs)
+		return m.show(tabNetworks)
 	}
 	if !some {
 		m.say(i18n.Tf("The list %s has no hosts to show, g and e open it.", l.source.Name), false)
@@ -587,9 +587,9 @@ func listPreview(next, old hostlist.List, notes []string) string {
 	change := next.Diff(old)
 	hosts := change.Hosts
 	var out []string
-	if len(change.VPNs) > 0 {
-		out = append(out, i18n.T("VPNs. They only check subnets, DNS or a TCP port:"))
-		out = append(append(out, change.VPNs...), "")
+	if len(change.Networks) > 0 {
+		out = append(out, i18n.T("Networks. ssc only checks subnets, DNS or a TCP port for them:"))
+		out = append(append(out, change.Networks...), "")
 	}
 	if len(change.Jumps) > 0 {
 		out = append(out, i18n.T("Jump hosts. Your logins go through them, so only accept what you expect:"))
@@ -645,8 +645,8 @@ func (m *model) removeList(i int) tea.Cmd {
 		if n := len(l.used.Snippets); n > 0 {
 			p.Preview += "\n" + i18n.Count(n, "Its %d snippet goes away as well.", "Its %d snippets go away as well.", n)
 		}
-		if n := len(l.used.VPNs); n > 0 {
-			p.Preview += "\n" + i18n.Count(n, "Its %d VPN goes away as well.", "Its %d VPNs go away as well.", n)
+		if n := len(l.used.Networks); n > 0 {
+			p.Preview += "\n" + i18n.Count(n, "Its %d network goes away as well.", "Its %d networks go away as well.", n)
 		}
 	}
 	return m.confirm(i18n.Tf("Stop using the list %s?", l.source.Name), i18n.T("Stop using it"), p, err, forget)

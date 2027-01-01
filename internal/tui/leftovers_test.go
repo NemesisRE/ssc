@@ -14,7 +14,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/favorites"
 	"github.com/NemesisRE/ssc/internal/hostlist"
-	"github.com/NemesisRE/ssc/internal/vpn"
+	"github.com/NemesisRE/ssc/internal/network"
 )
 
 func addFavorites(t *testing.T, m *model) {
@@ -24,16 +24,16 @@ func addFavorites(t *testing.T, m *model) {
 	}
 }
 
-// star gives a host a star and the VPN corp.
+// star gives a host a star and the network corp.
 func star(t *testing.T, m *model, names ...string) {
 	t.Helper()
-	if err := errors.Join(m.favs.Set(favorites.Host, names, true), m.vpns.store.SetHostVPN(names, "corp")); err != nil {
+	if err := errors.Join(m.favs.Set(favorites.Host, names, true), m.networks.store.SetHostNetwork(names, "corp")); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func has(m *model, name string) (favorite, needs bool) {
-	return m.favs.Has(favorites.Host, []string{name}), m.vpns.store.HostVPN([]string{name}) != ""
+	return m.favs.Has(favorites.Host, []string{name}), m.networks.store.HostNetwork([]string{name}) != ""
 }
 
 const threeHosts = "Host web01\n  HostName 192.0.2.1\nHost web02\n  HostName 192.0.2.2\nHost web03\n  HostName 192.0.2.3\n"
@@ -45,21 +45,21 @@ func TestDeletedHostsLeaveNothingBehind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := realConfig(t, mainText, threeHosts)
-			addVPNs(t, m)
+			addNetworks(t, m)
 			addFavorites(t, m)
 			star(t, m, "web01")
 			star(t, m, "web03")
 			settle(m, drop(m))
 			typed(m, "down", "enter")
 			if fav, needs := has(m, "web01"); fav || needs {
-				t.Errorf("web01 is gone, but has a star: %v, a VPN: %v (%s)", fav, needs, m.status)
+				t.Errorf("web01 is gone, but has a star: %v, a network: %v (%s)", fav, needs, m.status)
 			}
 			if fav, needs := has(m, "web03"); !fav || !needs {
-				t.Errorf("web03 has lost its star: %v or its VPN: %v", !fav, !needs)
+				t.Errorf("web03 has lost its star: %v or its network: %v", !fav, !needs)
 			}
 			typed(m, "ctrl+z")
 			if fav, needs := has(m, "web01"); !fav || !needs {
-				t.Errorf("undo did not bring back the star: %v or the VPN: %v (%s)", fav, needs, m.status)
+				t.Errorf("undo did not bring back the star: %v or the network: %v (%s)", fav, needs, m.status)
 			}
 		})
 	}
@@ -73,7 +73,7 @@ func TestDeletedHostsWithBrokenFavorites(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := realConfig(t, mainText, threeHosts)
-			addVPNs(t, m)
+			addNetworks(t, m)
 			addFavorites(t, m)
 			star(t, m, "web01")
 			settle(m, drop(m))
@@ -147,51 +147,51 @@ func TestSnippetStarFollowsItsName(t *testing.T) {
 }
 
 // The further names of a jump host depend on the hosts that use it.
-func TestJumpHostKeepsStarAndVPN(t *testing.T) {
+func TestJumpHostKeepsStarAndNetwork(t *testing.T) {
 	m, _ := realConfig(t, mainText, "Host gate gate.example.com\n  HostName 192.0.2.1\nHost a\n  HostName 192.0.2.5\n  ProxyJump me@gate:22\n")
-	addVPNs(t, m)
+	addNetworks(t, m)
 	addFavorites(t, m)
 	typed(m, "2", "F", "N", "down", "enter")
 	name := m.survey.Bastions[0].Name
-	if !m.favs.Has(favorites.Bastion, []string{name}) || m.vpns.store.HostVPN([]string{name}) != "corp" {
+	if !m.favs.Has(favorites.Bastion, []string{name}) || m.networks.store.HostNetwork([]string{name}) != "corp" {
 		t.Fatalf("not saved as %s: %s", name, m.status)
 	}
 }
 
-func TestHostNeedsSeveralVPNs(t *testing.T) {
+func TestHostNeedsSeveralNetworks(t *testing.T) {
 	m, _ := realConfig(t, mainText, "Host gate\n  HostName 192.0.2.1\nHost a\n  HostName 192.0.2.5\n  ProxyJump gate\n")
-	addVPNs(t, m)
-	lab := hostlist.VPN{Name: "lab", DNS: "lab.example.com"}
+	addNetworks(t, m)
+	lab := hostlist.Network{Name: "lab", DNS: "lab.example.com"}
 	if err := errors.Join(
-		m.vpns.store.ChangeVPN(hostlist.VPNChange{New: &lab}),
-		m.vpns.store.SetHostVPN([]string{"gate"}, "corp"),
-		m.vpns.store.SetHostVPN([]string{"a"}, "lab"),
+		m.networks.store.ChangeNetwork(hostlist.NetworkChange{New: &lab}),
+		m.networks.store.SetHostNetwork([]string{"gate"}, "corp"),
+		m.networks.store.SetHostNetwork([]string{"a"}, "lab"),
 	); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.vpnAffected("lab"); !slices.Equal(got, []string{"a"}) {
+	if got := m.networkAffected("lab"); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("lab: %q", got)
 	}
-	if got := m.vpnAffected("corp"); !slices.Equal(got, []string{"a", "gate"}) {
+	if got := m.networkAffected("corp"); !slices.Equal(got, []string{"a", "gate"}) {
 		t.Errorf("corp: %q", got)
 	}
-	m.setQuery("vpn=lab")
+	m.setQuery("network=lab")
 	if got := m.visible(tabHosts); len(got) != 1 {
-		t.Errorf("vpn=lab finds %d hosts", len(got))
+		t.Errorf("network=lab finds %d hosts", len(got))
 	}
 }
 
-// The name server of a VPN often answers only some seconds after its address is there.
-func TestVPNThatComesUpSlowly(t *testing.T) {
+// The name server of a network often answers only some seconds after its address is there.
+func TestNetworkThatComesUpSlowly(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	addVPNs(t, m)
-	lab := hostlist.VPN{Name: "lab", DNS: "lab.example.com"}
-	if err := m.vpns.store.ChangeVPN(hostlist.VPNChange{New: &lab}); err != nil {
+	addNetworks(t, m)
+	lab := hostlist.Network{Name: "lab", DNS: "lab.example.com"}
+	if err := m.networks.store.ChangeNetwork(hostlist.NetworkChange{New: &lab}); err != nil {
 		t.Fatal(err)
 	}
 	now, ready := time.Now(), false
 	m.now = func() time.Time { return now }
-	m.vpns.checker.Lookup = func(context.Context, string) ([]string, error) {
+	m.networks.checker.Lookup = func(context.Context, string) ([]string, error) {
 		if ready {
 			return []string{"192.0.2.1"}, nil
 		}
@@ -199,9 +199,9 @@ func TestVPNThatComesUpSlowly(t *testing.T) {
 	}
 	check := func(cmd tea.Cmd) {
 		if cmd != nil {
-			msg := cmd().(vpnsCheckedMsg)
+			msg := cmd().(networksCheckedMsg)
 			msg.fingerprint = "new"
-			m.gotVPNs(msg)
+			m.gotNetworks(msg)
 		}
 	}
 	check(m.followNetwork("new"))
@@ -211,27 +211,27 @@ func TestVPNThatComesUpSlowly(t *testing.T) {
 	}
 	now = now.Add(5 * time.Second)
 	check(m.followNetwork("new"))
-	if r, _ := m.vpnResultOf("lab"); r.State != vpn.Up {
+	if r, _ := m.networkResultOf("lab"); r.State != network.Up {
 		t.Fatalf("lab is still %v", r.State)
 	}
-	m.vpns.results["corp"] = vpnResult{State: vpn.Up}
+	m.networks.results["corp"] = networkResult{State: network.Up}
 	now = now.Add(time.Minute)
 	if m.followNetwork("new") != nil {
-		t.Error("it checks again although all VPNs are connected")
+		t.Error("it checks again although all networks are connected")
 	}
 }
 
-// BenchmarkVPNs draws the host list of a large config in which many hosts need a VPN.
-func BenchmarkVPNs(b *testing.B) {
+// BenchmarkNetworks draws the host list of a large config in which many hosts need a network.
+func BenchmarkNetworks(b *testing.B) {
 	m := largeModel(b)
-	m.vpns.path = b.TempDir() + "/vpns.yaml"
-	m.openVPNs()
-	corp := hostlist.VPN{Name: "corp", Subnets: []string{"192.0.2.0/24"}}
-	var hosts []vpn.HostEntry
+	m.networks.path = b.TempDir() + "/networks.yaml"
+	m.openNetworks()
+	corp := hostlist.Network{Name: "corp", Subnets: []string{"192.0.2.0/24"}}
+	var hosts []network.HostEntry
 	for _, h := range m.survey.Hosts[:200] {
-		hosts = append(hosts, vpn.HostEntry{Names: h.Names(), VPN: "corp"})
+		hosts = append(hosts, network.HostEntry{Names: h.Names(), Network: "corp"})
 	}
-	if err := errors.Join(m.vpns.store.ChangeVPN(hostlist.VPNChange{New: &corp}), m.vpns.store.SetAllHostVPNs(hosts)); err != nil {
+	if err := errors.Join(m.networks.store.ChangeNetwork(hostlist.NetworkChange{New: &corp}), m.networks.store.SetAllHostNetworks(hosts)); err != nil {
 		b.Fatal(err)
 	}
 	for b.Loop() {

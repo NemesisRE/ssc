@@ -1,6 +1,6 @@
 # Shared lists
 
-A list has jump hosts, hosts, tunnels, [snippets](snippets.md) and VPNs in one YAML file, for a team or just for all your own
+A list has jump hosts, hosts, tunnels, [snippets](snippets.md) and [networks](#networks) in one YAML file, for a team or just for all your own
 computers. You see what changes before it is used, and the hosts also work with plain
 `ssh`.
 
@@ -23,7 +23,7 @@ host, or on this computer:
 ```yaml
 # hosts.yaml
 version: 1
-vpns:
+networks:                      # a VPN or LAN that hosts need
   - name: corp
     subnets: [192.0.2.0/24, 198.51.100.0/24]
     dns: intranet.example.com
@@ -32,11 +32,11 @@ vpns:
 jump_hosts:
   - name: bastion
     address: bastion.example.com
-    vpn: corp
+    network: corp
     domains: [example.com, root@example.net:2222]  # with user and port if needed
 hosts:
   - name: web01.example.com
-    jump: bastion              # also possible: address, port, user, vpn
+    jump: bastion              # also possible: address, port, user, network
     aliases: [shop, 192.0.2.7]
     tags: [ENV::prod, SVC:web]
 tunnels:
@@ -123,45 +123,47 @@ review.
 `L` in the snippets view (`5`) puts one of your own snippets into a list. A list can also have
 nothing but snippets.
 
-### VPNs
+### Networks
 
-A list can declare VPNs with portable checks so that the same file works on Linux, macOS
-and Windows for WireGuard, OpenVPN, Cisco, FortiClient and GlobalProtect:
+Some hosts can only be reached in a certain network: through a VPN, or in the LAN of an
+office. A list can declare these networks with portable checks, so that the same file works on
+Linux, macOS and Windows. It does not matter how you get there, for example with WireGuard,
+OpenVPN, Cisco, FortiClient, GlobalProtect or a cable:
 
 - `subnets`: CIDR ranges. This computer needs an address in one of them, which ssc checks
   first and without network traffic.
-- `dns`: an internal host name that resolves only while the VPN is connected.
-- `dns_address`: the address or CIDR range that this name has to lead to. It helps in
-  networks whose DNS server has an answer for every name.
-- `probe`: an internal `host:port` reachable over TCP while the VPN is connected.
+- `dns`: an internal host name that resolves only in this network.
+- `dns_address`: the address or CIDR range that this name has to lead to. It helps where a
+  DNS server has an answer for every name.
+- `probe`: an internal `host:port` that only answers in this network, over TCP.
 
-At least one check is required, and **all that a VPN has must succeed**. So if two customers
-or your network at home use the same range, `subnets` together with `dns` or `probe` tells
-them apart. Whoever reaches the network without the VPN as well, for example in the office,
-adds the range of the office to `subnets`. The details of a VPN show which check failed.
-Interface names and shell commands are not supported, so a
-shared list never depends on OS-specific adapters or runs arbitrary commands.
+At least one check is required, and **all that a network has must succeed**. So if two
+customers or your network at home use the same range, `subnets` together with `dns` or `probe`
+tells them apart. If a network can be reached through a VPN and in the office, `subnets` needs
+the ranges of both. The details of a network show which check failed. Interface names and shell
+commands are not supported, so a shared list never depends on one operating system or runs
+arbitrary commands.
 
-Attach `vpn: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
-host automatically inherit its VPN along the full `ProxyJump` chain. You can also keep
-personal VPNs and local host assignments in `~/.local/share/ssc/vpns.yaml` (using the same
-`version: 1`, `vpns:`, and `hosts:` format with `name` and `vpn` only); `~/.ssh/config`
-remains standard OpenSSH. `L` in the VPNs view (`6`) writes a local VPN to a shared list.
+Attach `network: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
+host automatically inherit its network along the full `ProxyJump` chain. You can also keep
+your own networks and those of your hosts in `~/.local/share/ssc/networks.yaml` (using the same
+`version: 1`, `networks:`, and `hosts:` format with `name` and `network` only); `~/.ssh/config`
+remains standard OpenSSH. `L` in the networks view (`6`) writes one of your own to a shared list.
 
-#### Which VPN a host needs
+#### Which network a host needs
 
 The first of these that has an answer counts:
 
 1. Your own choice, with `N` or in the form. It can also be `none`, for a host that needs no
-   VPN whatever the lists say. `automatic` takes the choice back.
-2. The name of the host in the lists. A host that is there without a VPN needs none itself.
-3. The VPN of its jump hosts. Hosts with a VPN of their own need both.
-4. Its IP address, if a list has the same one with a VPN.
+   certain network whatever the lists say. `automatic` takes the choice back.
+2. The name of the host in the lists. A host that is there without a network needs none itself.
+3. The network of its jump hosts. Hosts with a network of their own need both.
+4. Its IP address, if a list has the same one with a network.
 
-Several customers can use the same private addresses. If the lists have an address with
-different VPNs, ssc does not guess: the path shows `VPN customer-a or customer-b`, and a
+Several customers can use the same private addresses. If the lists have an address in
+different networks, ssc does not guess: the path shows `network customer-a or customer-b`, and a
 [message](usage.md#messages) asks you to choose. Until then ssc neither warns nor skips a
-check for this host. In `vpns.yaml`, a host without `vpn` needs none.
+check for this host. In `networks.yaml`, a host without `network` needs none.
 
 ### Several lists in one repository
 
@@ -192,7 +194,7 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 
 `g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
 `g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
-hosts, tunnels, snippets and VPNs. If a host or jump host gets a new name, what goes through it follows, and
+hosts, tunnels, snippets and networks. If a host or jump host gets a new name, what goes through it follows, and
 one that is still in use cannot be deleted. ssc collects the changes, `Ctrl+Z` takes back the last one, `u` that one or all, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 

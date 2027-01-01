@@ -1,4 +1,4 @@
-package vpn
+package network
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 
 // All checks have to succeed, and the cheap ones spare the others.
 func TestCheckerNeedsAllChecks(t *testing.T) {
-	v := hostlist.VPN{Name: "corp", Subnets: []string{"198.51.100.0/24", "2001:db8::/32"}, DNS: "intranet.example.com", DNSAddress: "192.0.2.0/24", Probe: "192.0.2.1:443"}
+	v := hostlist.Network{Name: "corp", Subnets: []string{"198.51.100.0/24", "2001:db8::/32"}, DNS: "intranet.example.com", DNSAddress: "192.0.2.0/24", Probe: "192.0.2.1:443"}
 	for _, tc := range []struct {
 		name, local, dns string
 		closed           bool
@@ -26,7 +26,7 @@ func TestCheckerNeedsAllChecks(t *testing.T) {
 		{"all", "198.51.100.7", "192.0.2.10", false, Result{State: Up, Via: "subnet 198.51.100.0/24 (198.51.100.7), DNS intranet.example.com = 192.0.2.10, probe 192.0.2.1:443"}, "dns tcp"},
 		{"IPv6", "2001:db8::7", "::ffff:192.0.2.10", false, Result{State: Up, Via: "subnet 2001:db8::/32 (2001:db8::7), DNS intranet.example.com = ::ffff:192.0.2.10, probe 192.0.2.1:443"}, "dns tcp"},
 		{"other network", "203.0.113.7", "192.0.2.10", false, Result{State: Down, Kind: CheckSubnet, Reason: "no local address in 198.51.100.0/24, 2001:db8::/32"}, ""},
-		{"same network without the VPN", "198.51.100.7", "", false, Result{State: Down, Kind: CheckDNS, Reason: "intranet.example.com does not resolve"}, "dns"},
+		{"same network without the network", "198.51.100.7", "", false, Result{State: Down, Kind: CheckDNS, Reason: "intranet.example.com does not resolve"}, "dns"},
 		{"every name resolves", "198.51.100.7", "203.0.113.1", false, Result{State: Down, Kind: CheckDNS, Reason: "intranet.example.com resolves to 203.0.113.1 instead of 192.0.2.0/24"}, "dns"},
 		{"no answer", "198.51.100.7", "192.0.2.10", true, Result{State: Down, Kind: CheckProbe, Reason: "no answer from 192.0.2.1:443"}, "dns tcp"},
 	} {
@@ -64,43 +64,43 @@ func TestCheckerNeedsAllChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = ln.Close() }()
-	if res := (Checker{}).Check(t.Context(), hostlist.VPN{Name: "p", Probe: ln.Addr().String()}); res.State != Up {
+	if res := (Checker{}).Check(t.Context(), hostlist.Network{Name: "p", Probe: ln.Addr().String()}); res.State != Up {
 		t.Errorf("a real port: %+v", res)
 	}
-	if res := (Checker{}).Check(t.Context(), hostlist.VPN{Name: "nothing"}); res.State != Down {
+	if res := (Checker{}).Check(t.Context(), hostlist.Network{Name: "nothing"}); res.State != Down {
 		t.Errorf("without checks: %+v", res)
 	}
 }
 
 func TestStoreRoundTripAndHostAssignments(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "vpns.yaml")
+	path := filepath.Join(t.TempDir(), "networks.yaml")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.VPNs()) != 0 {
-		t.Fatalf("expected empty store, got %+v", s.VPNs())
+	if len(s.Networks()) != 0 {
+		t.Fatalf("expected empty store, got %+v", s.Networks())
 	}
-	home := hostlist.VPN{Name: "home", Subnets: []string{"192.0.2.0/24"}}
-	if err := s.ChangeVPN(hostlist.VPNChange{New: &home}); err != nil {
+	home := hostlist.Network{Name: "home", Subnets: []string{"192.0.2.0/24"}}
+	if err := s.ChangeNetwork(hostlist.NetworkChange{New: &home}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetHostVPN([]string{"nas", "nas.example.com"}, "home"); err != nil {
+	if err := s.SetHostNetwork([]string{"nas", "nas.example.com"}, "home"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.HostVPN([]string{"nas"}); got != "" {
+	if got := s.HostNetwork([]string{"nas"}); got != "" {
 		t.Fatalf("expected stored under last name only, got %q", got)
 	}
-	if got := s.HostVPN([]string{"nas", "nas.example.com"}); got != "home" {
+	if got := s.HostNetwork([]string{"nas", "nas.example.com"}); got != "home" {
 		t.Fatalf("expected home, got %q", got)
 	}
 	// Rename propagates to local host assignment.
-	lab := hostlist.VPN{Name: "lab", Subnets: []string{"192.0.2.0/24"}}
-	if err := s.ChangeVPN(hostlist.VPNChange{Old: &home, New: &lab}); err != nil {
+	lab := hostlist.Network{Name: "lab", Subnets: []string{"192.0.2.0/24"}}
+	if err := s.ChangeNetwork(hostlist.NetworkChange{Old: &home, New: &lab}); err != nil {
 		t.Fatal(err)
 	}
 	// Delete refused while still referenced by local host.
-	if err := s.ChangeVPN(hostlist.VPNChange{Old: &lab}); err == nil {
+	if err := s.ChangeNetwork(hostlist.NetworkChange{Old: &lab}); err == nil {
 		t.Fatal("expected delete refusal while referenced")
 	}
 	// Re-open from disk and clear host assignment.
@@ -108,37 +108,37 @@ func TestStoreRoundTripAndHostAssignments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reopened.HostVPN([]string{"nas.example.com"}); got != "lab" {
+	if got := reopened.HostNetwork([]string{"nas.example.com"}); got != "lab" {
 		t.Fatalf("expected lab after reopen, got %q", got)
 	}
-	if err := reopened.SetHostVPN([]string{"nas.example.com"}, ""); err != nil {
+	if err := reopened.SetHostNetwork([]string{"nas.example.com"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened.ChangeVPN(hostlist.VPNChange{Old: &lab}); err != nil {
+	if err := reopened.ChangeNetwork(hostlist.NetworkChange{Old: &lab}); err != nil {
 		t.Fatalf("expected delete after unassign, got %v", err)
 	}
 }
 
 func TestCatalogRequireInheritanceAndCycles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "vpns.yaml")
+	path := filepath.Join(t.TempDir(), "networks.yaml")
 	own, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := own.ChangeVPN(hostlist.VPNChange{New: &hostlist.VPN{Name: "corp", Subnets: []string{"198.51.100.0/24"}}}); err != nil {
+	if err := own.ChangeNetwork(hostlist.NetworkChange{New: &hostlist.Network{Name: "corp", Subnets: []string{"198.51.100.0/24"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := own.SetHostVPN([]string{"direct.example.com"}, "corp"); err != nil {
+	if err := own.SetHostNetwork([]string{"direct.example.com"}, "corp"); err != nil {
 		t.Fatal(err)
 	}
 	combined := hostlist.Combined{
-		VPNs:      []hostlist.VPN{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
-		JumpHosts: []hostlist.JumpHost{{Name: "bastion", Address: "bastion.example.com", VPN: "corp"}},
+		Networks:  []hostlist.Network{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
+		JumpHosts: []hostlist.JumpHost{{Name: "bastion", Address: "bastion.example.com", Network: "corp"}},
 		Hosts:     []hostlist.Host{{Name: "web01.example.com", Jump: "bastion"}},
 	}
 	cat := BuildCatalog(combined, own)
-	if cat.VPNs["corp"].Subnets[0] != "198.51.100.0/24" {
-		t.Fatalf("own VPN should override shared list, got %+v", cat.VPNs["corp"])
+	if cat.Networks["corp"].Subnets[0] != "198.51.100.0/24" {
+		t.Fatalf("own network should override shared list, got %+v", cat.Networks["corp"])
 	}
 	reqs := cat.Require([]string{"web01.example.com"}, "bastion", func(name string) ([]string, string, bool) {
 		if name == "bastion" {
@@ -158,13 +158,13 @@ func TestCatalogRequireInheritanceAndCycles(t *testing.T) {
 		return []string{"b"}, "a", true
 	})
 	if len(reqs) != 0 {
-		t.Fatalf("expected no requirements for cyclic jump without VPN, got %+v", reqs)
+		t.Fatalf("expected no requirements for cyclic jump without network, got %+v", reqs)
 	}
 
-	// Direct host VPN overrides nothing needed for jump.
+	// Direct host network overrides nothing needed for jump.
 	reqs = cat.Require([]string{"direct.example.com"}, "", nil)
 	if len(reqs) != 1 || reqs[0].Name != "corp" || reqs[0].Via != "" {
-		t.Fatalf("expected direct corp VPN, got %+v", reqs)
+		t.Fatalf("expected direct corp network, got %+v", reqs)
 	}
 }
 
@@ -182,14 +182,14 @@ func TestCheckEdgeCases(t *testing.T) {
 			return []netip.Addr{netip.MustParseAddr("192.0.2.5")}, nil
 		},
 	}
-	res := c.Check(t.Context(), hostlist.VPN{Name: "corp", Subnets: []string{"not-a-cidr", "192.0.2.0/24"}})
+	res := c.Check(t.Context(), hostlist.Network{Name: "corp", Subnets: []string{"not-a-cidr", "192.0.2.0/24"}})
 	if res.State != Up || !strings.Contains(res.Via, "192.0.2.0/24") {
 		t.Fatalf("expected invalid CIDR skipped and valid matched, got %+v", res)
 	}
 
 	// The real DNS.
 	def := Checker{Timeout: time.Second}
-	res = def.Check(t.Context(), hostlist.VPN{Name: "local", DNS: "localhost"})
+	res = def.Check(t.Context(), hostlist.Network{Name: "local", DNS: "localhost"})
 	if res.State != Up {
 		t.Fatalf("expected localhost to resolve, got %+v", res)
 	}
@@ -220,19 +220,19 @@ func TestCheckEdgeCases(t *testing.T) {
 func TestLoadCatalogAndRequireEdges(t *testing.T) {
 	// Empty inputs return empty catalog.
 	empty := LoadCatalog(config.Config{}, "", "")
-	if len(empty.VPNs) != 0 || len(empty.HostVPNs) != 0 {
+	if len(empty.Networks) != 0 || len(empty.HostNetworks) != 0 {
 		t.Fatalf("expected empty catalog, got %+v", empty)
 	}
 	if reqs := empty.Require([]string{"web01"}, "", nil); reqs != nil {
-		t.Fatalf("expected nil requirements for empty HostVPNs, got %+v", reqs)
+		t.Fatalf("expected nil requirements for empty HostNetworks, got %+v", reqs)
 	}
 
 	// BuildCatalog with combined.Hosts (address + aliases) and nil own store.
 	combined := hostlist.Combined{
-		VPNs: []hostlist.VPN{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
+		Networks: []hostlist.Network{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
 		Hosts: []hostlist.Host{
-			{Name: "web01.example.com", Address: "192.0.2.10", Aliases: []string{"w1"}, VPN: "corp"},
-			{Name: "missing.example.com", VPN: "unknown"},
+			{Name: "web01.example.com", Address: "192.0.2.10", Aliases: []string{"w1"}, Network: "corp"},
+			{Name: "missing.example.com", Network: "unknown"},
 		},
 	}
 	cat := BuildCatalog(combined, nil)
@@ -241,27 +241,27 @@ func TestLoadCatalogAndRequireEdges(t *testing.T) {
 			t.Fatalf("expected %s -> corp, got %+v", key, got)
 		}
 	}
-	// Undefined VPN returns Defined: false.
+	// Undefined network returns Defined: false.
 	reqs := cat.Require([]string{"missing.example.com"}, "", nil)
 	if len(reqs) != 1 || reqs[0].Defined || reqs[0].Name != "unknown" {
-		t.Fatalf("expected undefined VPN requirement, got %+v", reqs)
+		t.Fatalf("expected undefined network requirement, got %+v", reqs)
 	}
-	// Duplicate VPN required by both jump and host is deduplicated.
-	cat.HostVPNs["gate"] = "corp"
+	// Duplicate network required by both jump and host is deduplicated.
+	cat.HostNetworks["gate"] = "corp"
 	reqs = cat.Require([]string{"web01.example.com"}, "gate", nil)
 	if len(reqs) != 1 || reqs[0].Via != "gate" {
 		t.Fatalf("expected deduplicated requirement via gate, got %+v", reqs)
 	}
 
-	// LoadCatalog merges accepted lists and local vpns.yaml, ignoring unaccepted lists.
+	// LoadCatalog merges accepted lists and local networks.yaml, ignoring unaccepted lists.
 	dir := t.TempDir()
 	listDir := filepath.Join(dir, "lists")
 	sharedFile := filepath.Join(dir, "shared.yaml")
 	ignoredFile := filepath.Join(dir, "ignored.yaml")
-	if err := os.WriteFile(sharedFile, []byte("version: 1\nvpns:\n  - name: shared\n    subnets: [192.0.2.0/24]\nhosts:\n  - name: app.example.com\n    vpn: shared\n"), 0o600); err != nil {
+	if err := os.WriteFile(sharedFile, []byte("version: 1\nnetworks:\n  - name: shared\n    subnets: [192.0.2.0/24]\nhosts:\n  - name: app.example.com\n    network: shared\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(ignoredFile, []byte("version: 1\nvpns:\n  - name: ignored\n    subnets: [198.51.100.0/24]\n"), 0o600); err != nil {
+	if err := os.WriteFile(ignoredFile, []byte("version: 1\nnetworks:\n  - name: ignored\n    subnets: [198.51.100.0/24]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
@@ -278,27 +278,27 @@ func TestLoadCatalogAndRequireEdges(t *testing.T) {
 	if err := src.Accept(l); err != nil {
 		t.Fatal(err)
 	}
-	vpnPath := filepath.Join(dir, "vpns.yaml")
-	if err := os.WriteFile(vpnPath, []byte("version: 1\nvpns:\n  - name: local\n    dns: local.example.com\nhosts:\n  - name: box.example.com\n    vpn: local\n"), 0o600); err != nil {
+	networkPath := filepath.Join(dir, "networks.yaml")
+	if err := os.WriteFile(networkPath, []byte("version: 1\nnetworks:\n  - name: local\n    dns: local.example.com\nhosts:\n  - name: box.example.com\n    network: local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	loaded := LoadCatalog(cfg, listDir, vpnPath)
-	if _, ok := loaded.VPNs["shared"]; !ok {
-		t.Fatalf("expected shared VPN loaded, got %+v", loaded.VPNs)
+	loaded := LoadCatalog(cfg, listDir, networkPath)
+	if _, ok := loaded.Networks["shared"]; !ok {
+		t.Fatalf("expected shared network loaded, got %+v", loaded.Networks)
 	}
-	if _, ok := loaded.VPNs["local"]; !ok {
-		t.Fatalf("expected local VPN loaded, got %+v", loaded.VPNs)
+	if _, ok := loaded.Networks["local"]; !ok {
+		t.Fatalf("expected local network loaded, got %+v", loaded.Networks)
 	}
-	if _, ok := loaded.VPNs["ignored"]; ok {
-		t.Fatalf("unaccepted list VPN must be ignored, got %+v", loaded.VPNs)
+	if _, ok := loaded.Networks["ignored"]; ok {
+		t.Fatalf("unaccepted list network must be ignored, got %+v", loaded.Networks)
 	}
-	if loaded.HostVPNs["app.example.com"] != "shared" || loaded.HostVPNs["box.example.com"] != "local" {
-		t.Fatalf("unexpected HostVPNs: %+v", loaded.HostVPNs)
+	if loaded.HostNetworks["app.example.com"] != "shared" || loaded.HostNetworks["box.example.com"] != "local" {
+		t.Fatalf("unexpected HostNetworks: %+v", loaded.HostNetworks)
 	}
-	// Missing vpns.yaml still loads shared lists.
+	// Missing networks.yaml still loads shared lists.
 	onlyShared := LoadCatalog(cfg, listDir, filepath.Join(dir, "missing.yaml"))
-	if _, ok := onlyShared.VPNs["shared"]; !ok || len(onlyShared.VPNs) != 1 {
-		t.Fatalf("expected only shared VPN, got %+v", onlyShared.VPNs)
+	if _, ok := onlyShared.Networks["shared"]; !ok || len(onlyShared.Networks) != 1 {
+		t.Fatalf("expected only shared network, got %+v", onlyShared.Networks)
 	}
 }
 
@@ -306,7 +306,7 @@ func TestStoreErrorsAndUpdates(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataDir)
 	gotPath, err := DefaultPath()
-	if err != nil || gotPath != filepath.Join(dataDir, "ssc", "vpns.yaml") {
+	if err != nil || gotPath != filepath.Join(dataDir, "ssc", "networks.yaml") {
 		t.Fatalf("DefaultPath() = (%q, %v)", gotPath, err)
 	}
 
@@ -319,15 +319,15 @@ func TestStoreErrorsAndUpdates(t *testing.T) {
 		text string
 		want string
 	}{
-		{"malformed", "version: 1\nvpns: [\n", ""},
-		{"jump_hosts", "version: 1\njump_hosts:\n  - {name: gate, address: 192.0.2.1}\n", "can only have VPNs and host VPN assignments"},
-		{"tunnels", "version: 1\ntunnels:\n  - {name: t, host: gate, local_port: 8080, target: localhost:80}\n", "can only have VPNs and host VPN assignments"},
-		{"snippets", "version: 1\nsnippets:\n  - {name: s, command: uptime}\n", "can only have VPNs and host VPN assignments"},
-		{"host_address", "version: 1\nhosts:\n  - {name: a.example.com, address: 192.0.2.1, vpn: corp}\n", "can only have name and vpn"},
-		{"host_user", "version: 1\nhosts:\n  - {name: a.example.com, user: root, vpn: corp}\n", "can only have name and vpn"},
+		{"malformed", "version: 1\nnetworks: [\n", ""},
+		{"jump_hosts", "version: 1\njump_hosts:\n  - {name: gate, address: 192.0.2.1}\n", "can only have networks, and hosts"},
+		{"tunnels", "version: 1\ntunnels:\n  - {name: t, host: gate, local_port: 8080, target: localhost:80}\n", "can only have networks, and hosts"},
+		{"snippets", "version: 1\nsnippets:\n  - {name: s, command: uptime}\n", "can only have networks, and hosts"},
+		{"host_address", "version: 1\nhosts:\n  - {name: a.example.com, address: 192.0.2.1, network: corp}\n", "can only have name and network"},
+		{"host_user", "version: 1\nhosts:\n  - {name: a.example.com, user: root, network: corp}\n", "can only have name and network"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := filepath.Join(t.TempDir(), "vpns.yaml")
+			p := filepath.Join(t.TempDir(), "networks.yaml")
 			if err := os.WriteFile(p, []byte(tc.text), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -338,68 +338,68 @@ func TestStoreErrorsAndUpdates(t *testing.T) {
 		})
 	}
 
-	// Store.List returns a clone and SetAllHostVPNs covers no-op, update, and alias migration.
-	path := filepath.Join(t.TempDir(), "vpns.yaml")
+	// Store.List returns a clone and SetAllHostNetworks covers no-op, update, and alias migration.
+	path := filepath.Join(t.TempDir(), "networks.yaml")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := hostlist.VPN{Name: "home", Subnets: []string{"192.0.2.0/24"}}
-	lab := hostlist.VPN{Name: "lab", Subnets: []string{"198.51.100.0/24"}}
-	if err := s.ChangeVPN(hostlist.VPNChange{New: &home}); err != nil {
+	home := hostlist.Network{Name: "home", Subnets: []string{"192.0.2.0/24"}}
+	lab := hostlist.Network{Name: "lab", Subnets: []string{"198.51.100.0/24"}}
+	if err := s.ChangeNetwork(hostlist.NetworkChange{New: &home}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeVPN(hostlist.VPNChange{New: &lab}); err != nil {
+	if err := s.ChangeNetwork(hostlist.NetworkChange{New: &lab}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAllHostVPNs(nil); err != nil {
+	if err := s.SetAllHostNetworks(nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAllHostVPNs([]HostEntry{{}}); err != nil {
+	if err := s.SetAllHostNetworks([]HostEntry{{}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAllHostVPNs([]HostEntry{
-		{Names: []string{"nas"}, VPN: "home"},
-		{Names: []string{"other.example.com"}, VPN: "lab"},
+	if err := s.SetAllHostNetworks([]HostEntry{
+		{Names: []string{"nas"}, Network: "home"},
+		{Names: []string{"other.example.com"}, Network: "lab"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// Setting the exact same assignment is a no-op.
-	if err := s.SetHostVPN([]string{"nas"}, "home"); err != nil {
+	if err := s.SetHostNetwork([]string{"nas"}, "home"); err != nil {
 		t.Fatal(err)
 	}
-	// Changing VPN in place keeps unrelated host intact.
-	if err := s.SetHostVPN([]string{"nas"}, "lab"); err != nil {
+	// Changing network in place keeps unrelated host intact.
+	if err := s.SetHostNetwork([]string{"nas"}, "lab"); err != nil {
 		t.Fatal(err)
 	}
-	if s.HostVPN([]string{"nas"}) != "lab" || s.HostVPN([]string{"other.example.com"}) != "lab" {
-		t.Fatalf("unexpected assignments: %+v", s.AllHostVPNs())
+	if s.HostNetwork([]string{"nas"}) != "lab" || s.HostNetwork([]string{"other.example.com"}) != "lab" {
+		t.Fatalf("unexpected assignments: %+v", s.AllHostNetworks())
 	}
 	// Migrating short name to full name removes the old entry.
-	if err := s.SetHostVPN([]string{"nas", "nas.example.com"}, "home"); err != nil {
+	if err := s.SetHostNetwork([]string{"nas", "nas.example.com"}, "home"); err != nil {
 		t.Fatal(err)
 	}
-	if s.HostVPN([]string{"nas"}) != "" || s.HostVPN([]string{"nas.example.com"}) != "home" {
-		t.Fatalf("alias migration failed: %+v", s.AllHostVPNs())
+	if s.HostNetwork([]string{"nas"}) != "" || s.HostNetwork([]string{"nas.example.com"}) != "home" {
+		t.Fatalf("alias migration failed: %+v", s.AllHostNetworks())
 	}
 	list := s.List()
-	if list.Version != 1 || len(list.VPNs) != 2 || len(list.Hosts) != 2 {
+	if list.Version != 1 || len(list.Networks) != 2 || len(list.Hosts) != 2 {
 		t.Fatalf("unexpected List(): %+v", list)
 	}
 
-	// Stale ChangeVPN and corrupted file errors.
-	stale := hostlist.VPN{Name: "home", Subnets: []string{"203.0.113.0/24"}}
-	if err := s.ChangeVPN(hostlist.VPNChange{Old: &stale, New: &home}); err == nil {
-		t.Fatal("expected stale ChangeVPN error")
+	// Stale ChangeNetwork and corrupted file errors.
+	stale := hostlist.Network{Name: "home", Subnets: []string{"203.0.113.0/24"}}
+	if err := s.ChangeNetwork(hostlist.NetworkChange{Old: &stale, New: &home}); err == nil {
+		t.Fatal("expected stale ChangeNetwork error")
 	}
-	if err := os.WriteFile(path, []byte("version: 1\nvpns: [\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("version: 1\nnetworks: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeVPN(hostlist.VPNChange{New: &home}); err == nil {
-		t.Fatal("expected ChangeVPN error on corrupt file")
+	if err := s.ChangeNetwork(hostlist.NetworkChange{New: &home}); err == nil {
+		t.Fatal("expected ChangeNetwork error on corrupt file")
 	}
-	if err := s.SetHostVPN([]string{"nas"}, "home"); err == nil {
-		t.Fatal("expected SetHostVPN error on corrupt file")
+	if err := s.SetHostNetwork([]string{"nas"}, "home"); err == nil {
+		t.Fatal("expected SetHostNetwork error on corrupt file")
 	}
 
 	// Unwritable path (parent is a regular file).
@@ -407,26 +407,26 @@ func TestStoreErrorsAndUpdates(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	unwritable := makeStore(filepath.Join(blocker, "vpns.yaml"), hostlist.List{Version: 1})
-	if err := unwritable.ChangeVPN(hostlist.VPNChange{New: &home}); err == nil {
-		t.Fatal("expected write error for unwritable ChangeVPN path")
+	unwritable := makeStore(filepath.Join(blocker, "networks.yaml"), hostlist.List{Version: 1})
+	if err := unwritable.ChangeNetwork(hostlist.NetworkChange{New: &home}); err == nil {
+		t.Fatal("expected write error for unwritable ChangeNetwork path")
 	}
-	if err := unwritable.SetHostVPN([]string{"nas"}, "home"); err == nil {
-		t.Fatal("expected write error for unwritable SetHostVPN path")
+	if err := unwritable.SetHostNetwork([]string{"nas"}, "home"); err == nil {
+		t.Fatal("expected write error for unwritable SetHostNetwork path")
 	}
 }
 
 // A list may name the host by its short name, while the own assignment has the full one.
 func TestOwnAssignmentWinsUnderAnyName(t *testing.T) {
-	own, err := Open(filepath.Join(t.TempDir(), "vpns.yaml"))
+	own, err := Open(filepath.Join(t.TempDir(), "networks.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	names := []string{"web01", "web01.example.com"}
-	if err := own.SetHostVPN(names, "mine"); err != nil {
+	if err := own.SetHostNetwork(names, "mine"); err != nil {
 		t.Fatal(err)
 	}
-	combined := hostlist.Combined{Hosts: []hostlist.Host{{Name: "web01", VPN: "theirs"}}}
+	combined := hostlist.Combined{Hosts: []hostlist.Host{{Name: "web01", Network: "theirs"}}}
 	if got := BuildCatalog(combined, own).Require(names, "", nil); len(got) != 1 || got[0].Name != "mine" {
 		t.Fatalf("got %+v", got)
 	}
@@ -435,29 +435,29 @@ func TestOwnAssignmentWinsUnderAnyName(t *testing.T) {
 // Customers use the same private addresses, so an address alone must not decide.
 func TestAddressIsOnlyAHint(t *testing.T) {
 	combined := hostlist.Combine([]hostlist.Named{{Name: "a", List: hostlist.List{
-		VPNs: []hostlist.VPN{{Name: "A", DNS: "a.example.com"}, {Name: "B", DNS: "b.example.com"}},
+		Networks: []hostlist.Network{{Name: "A", DNS: "a.example.com"}, {Name: "B", DNS: "b.example.com"}},
 		JumpHosts: []hostlist.JumpHost{
-			{Name: "gate-a", Address: "192.0.2.1", VPN: "A", Domains: []string{"a.example.com"}},
-			{Name: "gate-b", Address: "192.0.2.1", VPN: "B"},
+			{Name: "gate-a", Address: "192.0.2.1", Network: "A", Domains: []string{"a.example.com"}},
+			{Name: "gate-b", Address: "192.0.2.1", Network: "B"},
 		},
 		Hosts: []hostlist.Host{
-			{Name: "only.b.example.com", Address: "192.0.2.10", VPN: "B"},
+			{Name: "only.b.example.com", Address: "192.0.2.10", Network: "B"},
 			{Name: "web.a.example.com", Address: "192.0.2.20"}, // needs A because of its domain
-			{Name: "web.b.example.com", Address: "192.0.2.20", VPN: "B"},
-			{Name: "db.example.com", Address: "192.0.2.30", VPN: "A"},
+			{Name: "web.b.example.com", Address: "192.0.2.20", Network: "B"},
+			{Name: "db.example.com", Address: "192.0.2.30", Network: "A"},
 			{Name: "nas.example.com", Address: "192.0.2.30"},
 			{Name: "behind.a.example.com", Address: "192.0.2.40"},
-			{Name: "192.0.2.50", VPN: "A"},
-			{Name: "alias.example.com", Address: "192.0.2.60", Aliases: []string{"192.0.2.50"}, VPN: "B"},
+			{Name: "192.0.2.50", Network: "A"},
+			{Name: "alias.example.com", Address: "192.0.2.60", Aliases: []string{"192.0.2.50"}, Network: "B"},
 		},
 	}}}, func(string) bool { return false })
-	own, err := Open(filepath.Join(t.TempDir(), "vpns.yaml"))
+	own, err := Open(filepath.Join(t.TempDir(), "networks.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := own.SetAllHostVPNs([]HostEntry{
-		{Names: []string{"mine", "192.0.2.20"}, VPN: "A"}, // the address is not the name
-		{Names: []string{"home"}, VPN: None},
+	if err := own.SetAllHostNetworks([]HostEntry{
+		{Names: []string{"mine", "192.0.2.20"}, Network: "A"}, // the address is not the name
+		{Names: []string{"home"}, Network: None},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestAddressIsOnlyAHint(t *testing.T) {
 		{"x 192.0.2.10", "", "B"},
 		{"x 192.0.2.20", "", "A or B"},
 		{"x 192.0.2.30", "", "A or none"},
-		{"x 192.0.2.40", "", ""}, // nobody says that it needs a VPN without the jump host
+		{"x 192.0.2.40", "", ""}, // nobody says that it needs a network without the jump host
 		{"x 192.0.2.99", "", ""},
 		{"nas.example.com 192.0.2.30", "", ""}, // the list says that it needs none
 		{"db.example.com 192.0.2.30", "", "A"},
@@ -496,19 +496,19 @@ func TestAddressIsOnlyAHint(t *testing.T) {
 		}
 	}
 
-	// The same file again: a host without a VPN needs none.
+	// The same file again: a host without a network needs none.
 	again, err := Open(own.path)
-	if err != nil || again.HostVPN([]string{"home"}) != None || again.HostVPN([]string{"other", "192.0.2.20"}) != "" {
+	if err != nil || again.HostNetwork([]string{"home"}) != None || again.HostNetwork([]string{"other", "192.0.2.20"}) != "" {
 		t.Fatalf("%v: %+v", err, again)
 	}
-	if err := again.SetHostVPN([]string{"home"}, ""); err != nil || again.HostVPN([]string{"home"}) != "" {
-		t.Fatalf("%v: %+v", err, again.AllHostVPNs())
+	if err := again.SetHostNetwork([]string{"home"}, ""); err != nil || again.HostNetwork([]string{"home"}) != "" {
+		t.Fatalf("%v: %+v", err, again.AllHostNetworks())
 	}
 }
 
-func TestNoVPNAsksNothing(t *testing.T) {
+func TestNoNetworkAsksNothing(t *testing.T) {
 	cat := BuildCatalog(hostlist.Combined{Hosts: []hostlist.Host{{Name: "web.example.com", Address: "192.0.2.1"}}}, nil)
-	if len(cat.HostVPNs)+len(cat.Addresses) != 0 {
+	if len(cat.HostNetworks)+len(cat.Addresses) != 0 {
 		t.Errorf("%+v", cat)
 	}
 }

@@ -20,11 +20,11 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // realConfig starts the interface with a config that it can change.
@@ -652,7 +652,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           VPNs", "0           Messages", "g           Shared lists", "Move", "between the list and the details"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           Networks (VPN, LAN)", "0           Messages", "g           Shared lists", "Move", "between the list and the details"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -946,7 +946,7 @@ func TestKeysMenuLogo(t *testing.T) {
 func TestRowMenu(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "m")
-	if m.menu == nil || m.menu.title != "db01" || !slices.ContainsFunc(m.menu.items, func(it menuItem) bool { return it.key == "p" && it.label == "check connection" }) || !strings.Contains(screen(m), " N       VPN") {
+	if m.menu == nil || m.menu.title != "db01" || !slices.ContainsFunc(m.menu.items, func(it menuItem) bool { return it.key == "p" && it.label == "check connection" }) || !strings.Contains(screen(m), " N       Network") {
 		t.Fatalf("no menu for the row:\n%s", screen(m))
 	}
 	typed(m, "t") // the keys of the view work in the menu
@@ -1031,6 +1031,11 @@ func TestSharedConnections(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "me@192.0.2.9:2222") || !strings.Contains(s, "1 d 2 h") || !strings.Contains(s, "42") || !strings.Contains(s, "left over") {
 		t.Errorf("screen:\n%s", s)
 	}
+	m.Update(openMsg{turn: 99, shared: []control.Connection{{Socket: "/run/b", State: control.Silent, Since: now}}})
+	if s := screen(m); !strings.Contains(s, "does not answer") {
+		t.Errorf("screen:\n%s", s)
+	}
+	m.Update(openMsg{turn: 99, shared: []control.Connection{gate, dead}})
 	// The list changes by itself. The selection must stay with its connection.
 	m.Update(openMsg{turn: 99, shared: []control.Connection{{Socket: "/run/a", Names: []string{"a"}}, gate, dead}})
 	if c, _ := m.selectedConnection(); c.Socket != gate.Socket {
@@ -1189,9 +1194,9 @@ func TestChoicesAreInColumns(t *testing.T) {
 	}
 }
 
-func TestHostFormTagsAndVPN(t *testing.T) {
+func TestHostFormTagsAndNetwork(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	addVPNs(t, m)
+	addNetworks(t, m)
 
 	focusField := func(label string) {
 		t.Helper()
@@ -1204,7 +1209,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 		t.Fatalf("field %q not found in form", label)
 	}
 
-	// Edit db01: change only Tags and VPN.
+	// Edit db01: change only Tags and network.
 	m.selectHost("db01")
 	typed(m, "e")
 	focusField("Tags")
@@ -1214,7 +1219,7 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 		t.Fatal("expected scoped tag conflict error in hostForm")
 	}
 	typed(m, "ctrl+u", "ENV::prod, SVC:db")
-	focusField("VPN")
+	focusField("Network")
 	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	if m.form.err != "" {
@@ -1225,40 +1230,40 @@ func TestHostFormTagsAndVPN(t *testing.T) {
 	if got := m.tags.Get(db01Names); !slices.Equal(got, []string{"ENV::prod", "SVC:db"}) {
 		t.Fatalf("expected db01 tags [ENV::prod SVC:db], got %v", got)
 	}
-	if got := m.vpns.store.HostVPN(db01Names); got != "corp" {
-		t.Fatalf("expected db01 VPN corp, got %q", got)
+	if got := m.networks.store.HostNetwork(db01Names); got != "corp" {
+		t.Fatalf("expected db01 network corp, got %q", got)
 	}
 
-	// Undo reverts Tags and VPN changes.
+	// Undo reverts Tags and network changes.
 	if cmd := press(m, "ctrl+z"); cmd != nil {
 		settle(m, cmd)
 	}
 	if got := m.tags.Get(db01Names); len(got) != 0 {
 		t.Fatalf("expected Ctrl+Z to clear db01 tags, got %v", got)
 	}
-	if got := m.vpns.store.HostVPN(db01Names); got != "" {
-		t.Fatalf("expected Ctrl+Z to clear db01 VPN, got %q", got)
+	if got := m.networks.store.HostNetwork(db01Names); got != "" {
+		t.Fatalf("expected Ctrl+Z to clear db01 network, got %q", got)
 	}
 
-	// Create a new host with Tags and VPN.
+	// Create a new host with Tags and network.
 	typed(m, "n", "web09.example.com")
 	focusField("Tags")
 	typed(m, "SVC:web")
-	focusField("VPN")
+	focusField("Network")
 	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	typed(m, "ctrl+s")
 	if got := m.tags.Get([]string{"web09", "web09.example.com"}); !slices.Equal(got, []string{"SVC:web"}) {
 		t.Fatalf("expected web09 tags [SVC:web], got %v", got)
 	}
-	if got := m.vpns.store.HostVPN([]string{"web09", "web09.example.com"}); got != "corp" {
-		t.Fatalf("expected web09 VPN corp, got %q", got)
+	if got := m.networks.store.HostNetwork([]string{"web09", "web09.example.com"}); got != "corp" {
+		t.Fatalf("expected web09 network corp, got %q", got)
 	}
 }
 
-func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
+func TestHostFormTagsAndNetworkEdgeCases(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	addVPNs(t, m)
+	addNetworks(t, m)
 
 	focusField := func(label string) {
 		t.Helper()
@@ -1271,27 +1276,27 @@ func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
 		t.Fatalf("field %q not found in form", label)
 	}
 
-	// A stored VPN name missing from vpns.yaml is preserved and preselected.
+	// A stored network name missing from networks.yaml is preserved and preselected.
 	db01Names := []string{"db01", "db01.example.com"}
-	if err := m.vpns.store.SetHostVPN(db01Names, "legacy-vpn"); err != nil {
+	if err := m.networks.store.SetHostNetwork(db01Names, "legacy-network"); err != nil {
 		t.Fatal(err)
 	}
 	m.selectHost("db01")
 	typed(m, "e")
-	focusField("VPN")
-	vpnIn := m.form.fields[m.form.cursor]
-	if vpnIn.chosen == 0 || vpnIn.choices[vpnIn.chosen] != "legacy-vpn" {
-		t.Fatalf("expected legacy-vpn selected, got chosen=%d choices=%v", vpnIn.chosen, vpnIn.choices)
+	focusField("Network")
+	networkIn := m.form.fields[m.form.cursor]
+	if networkIn.chosen == 0 || networkIn.choices[networkIn.chosen] != "legacy-network" {
+		t.Fatalf("expected legacy-network selected, got chosen=%d choices=%v", networkIn.chosen, networkIn.choices)
 	}
 	typed(m, "esc")
 
-	// Save errors from tags and VPN stores surface in status.
+	// Save errors from tags and network stores surface in status.
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	tagStore, err := tags.Open(filepath.Join(blocker, "tags.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	vpnStore, err := vpn.Open(filepath.Join(blocker, "vpns.yaml"))
+	networkStore, err := network.Open(filepath.Join(blocker, "networks.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1299,28 +1304,28 @@ func TestHostFormTagsAndVPNEdgeCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.tags = tagStore
-	m.vpns.path = ""
-	m.vpns.store = vpnStore
-	m.lists.combined.VPNs = []hostlist.VPN{{Name: "corp"}}
+	m.networks.path = ""
+	m.networks.store = networkStore
+	m.lists.combined.Networks = []hostlist.Network{{Name: "corp"}}
 	m.selectHost("db01")
 	typed(m, "e")
 	focusField("Tags")
 	typed(m, "SVC:db")
-	focusField("VPN")
+	focusField("Network")
 	typed(m, " ", "down", "enter") // none -> corp
 	settle(m, m.replan())
 	typed(m, "ctrl+s")
-	if !strings.Contains(m.status, "The VPNs could not be saved") {
-		t.Fatalf("expected VPN save error in status, got %q", m.status)
+	if !strings.Contains(m.status, "The networks could not be saved") {
+		t.Fatalf("expected network save error in status, got %q", m.status)
 	}
 }
 
-func TestFormVPNDropdown(t *testing.T) {
+func TestFormNetworkDropdown(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	addVPNs(t, m)
-	m.vpns.path = ""
-	m.lists.combined.VPNs = []hostlist.VPN{
-		{Name: "very-long-vpn-alpha"},
+	addNetworks(t, m)
+	m.networks.path = ""
+	m.lists.combined.Networks = []hostlist.Network{
+		{Name: "very-long-network-alpha"},
 		{Name: "beta"},
 		{Name: "gamma"},
 		{Name: "delta"},
@@ -1331,31 +1336,31 @@ func TestFormVPNDropdown(t *testing.T) {
 
 	m.selectHost("db01")
 	typed(m, "e")
-	widthsWithVPN := m.form.choiceWidths()
-	var vpnIdx int
+	widthsWithNetwork := m.form.choiceWidths()
+	var networkIdx int
 	for i, f := range m.form.fields {
-		if f.label == "VPN" {
-			vpnIdx = i
+		if f.label == "Network" {
+			networkIdx = i
 			break
 		}
 	}
-	// Long VPN names in a dropdown must not widen horizontal switch columns.
-	if len(widthsWithVPN) == 0 || widthsWithVPN[0] >= len("very-long-vpn-alpha") {
-		t.Fatalf("expected dropdown VPN excluded from choiceWidths, got %v", widthsWithVPN)
+	// Long network names in a dropdown must not widen horizontal switch columns.
+	if len(widthsWithNetwork) == 0 || widthsWithNetwork[0] >= len("very-long-network-alpha") {
+		t.Fatalf("expected dropdown network excluded from choiceWidths, got %v", widthsWithNetwork)
 	}
-	m.form.cursor = vpnIdx
+	m.form.cursor = networkIdx
 	closed := ansi.Strip(screen(m))
 	if !strings.Contains(closed, "automatic ▾") {
-		t.Fatalf("expected compact closed VPN dropdown arrow:\n%s", closed)
+		t.Fatalf("expected compact closed network dropdown arrow:\n%s", closed)
 	}
 
 	// Open with Enter, scroll past dropMaxRows, and cancel with Esc.
 	typed(m, "enter")
-	if m.form.drop == nil || m.form.drop.field != vpnIdx {
-		t.Fatal("expected Enter to open VPN dropdown")
+	if m.form.drop == nil || m.form.drop.field != networkIdx {
+		t.Fatal("expected Enter to open network dropdown")
 	}
 	if s := ansi.Strip(screen(m)); !strings.Contains(s, "automatic ▴") || !strings.Contains(s, radioMark(true)+"automatic") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"automatic") || !strings.Contains(s, "↓") {
-		t.Fatalf("expected open scrollable VPN dropdown with radio marks:\n%s", s)
+		t.Fatalf("expected open scrollable network dropdown with radio marks:\n%s", s)
 	}
 	for range 7 {
 		typed(m, "down")
@@ -1370,14 +1375,14 @@ func TestFormVPNDropdown(t *testing.T) {
 		t.Fatalf("expected dropdown to scroll back to top, got scroll=%d cursor=%d", m.form.drop.scroll, m.form.drop.cursor)
 	}
 	typed(m, "esc")
-	if m.form == nil || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
-		t.Fatalf("expected Esc to close dropdown without changing selection: form=%v drop=%v chosen=%d", m.form != nil, m.form.drop, m.form.fields[vpnIdx].chosen)
+	if m.form == nil || m.form.drop != nil || m.form.fields[networkIdx].chosen != 0 {
+		t.Fatalf("expected Esc to close dropdown without changing selection: form=%v drop=%v chosen=%d", m.form != nil, m.form.drop, m.form.fields[networkIdx].chosen)
 	}
 
 	// Select via keyboard (choices are sorted alphabetically after "automatic").
 	typed(m, "enter", "down", "down", "enter")
-	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "corp" {
-		t.Fatalf("expected corp selected, got chosen=%d choices=%v", m.form.fields[vpnIdx].chosen, m.form.fields[vpnIdx].choices)
+	if m.form.drop != nil || m.form.fields[networkIdx].choices[m.form.fields[networkIdx].chosen] != "corp" {
+		t.Fatalf("expected corp selected, got chosen=%d choices=%v", m.form.fields[networkIdx].chosen, m.form.fields[networkIdx].choices)
 	}
 
 	// Select via Space opening and mouse click on dropdown row ("automatic").
@@ -1386,38 +1391,38 @@ func TestFormVPNDropdown(t *testing.T) {
 	_, at, extra := m.formLines()
 	left, top, _, _ := m.formArea()
 	for _, z := range extra {
-		if z.y == at[vpnIdx]+1 {
+		if z.y == at[networkIdx]+1 {
 			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
 			clicked = true
 			break
 		}
 	}
-	if !clicked || m.form.drop != nil || m.form.fields[vpnIdx].chosen != 0 {
-		t.Fatalf("expected mouse click to select first VPN dropdown item: clicked=%v drop=%v chosen=%d", clicked, m.form.drop, m.form.fields[vpnIdx].chosen)
+	if !clicked || m.form.drop != nil || m.form.fields[networkIdx].chosen != 0 {
+		t.Fatalf("expected mouse click to select first network dropdown item: clicked=%v drop=%v chosen=%d", clicked, m.form.drop, m.form.fields[networkIdx].chosen)
 	}
 
 	// Open with Shift+Tab close, Space select inside dropdown, and clicking header to toggle.
 	typed(m, "enter")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if m.form.drop != nil || m.form.cursor != vpnIdx-1 {
+	if m.form.drop != nil || m.form.cursor != networkIdx-1 {
 		t.Fatalf("expected Shift+Tab to close dropdown and move cursor back: drop=%v cursor=%d", m.form.drop, m.form.cursor)
 	}
-	m.form.cursor = vpnIdx
+	m.form.cursor = networkIdx
 	typed(m, "enter", "down", " ")
-	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "beta" {
-		t.Fatalf("expected Space inside choice dropdown to select beta: drop=%v chosen=%d", m.form.drop, m.form.fields[vpnIdx].chosen)
+	if m.form.drop != nil || m.form.fields[networkIdx].choices[m.form.fields[networkIdx].chosen] != "beta" {
+		t.Fatalf("expected Space inside choice dropdown to select beta: drop=%v chosen=%d", m.form.drop, m.form.fields[networkIdx].chosen)
 	}
 	_, at, extra = m.formLines()
 	left, top, _, _ = m.formArea()
 	for _, z := range extra {
-		if z.y == at[vpnIdx] {
+		if z.y == at[networkIdx] {
 			m.Update(tea.MouseClickMsg{X: left + z.from, Y: top + z.y, Button: tea.MouseLeft})
-			if m.form.drop == nil || m.form.drop.field != vpnIdx {
+			if m.form.drop == nil || m.form.drop.field != networkIdx {
 				t.Fatal("expected click on choice dropdown header to open it")
 			}
 			_, atOpen, extraOpen := m.formLines()
 			for _, zo := range extraOpen {
-				if zo.y == atOpen[vpnIdx] {
+				if zo.y == atOpen[networkIdx] {
 					m.Update(tea.MouseClickMsg{X: left + zo.from, Y: top + zo.y, Button: tea.MouseLeft})
 					break
 				}
@@ -1435,7 +1440,7 @@ func TestFormVPNDropdown(t *testing.T) {
 	m.openDrop(0)
 	m.form.drop = &formDrop{field: 0}
 	m.moveDrop(1)
-	m.form.drop = &formDrop{field: vpnIdx, cursor: 0}
+	m.form.drop = &formDrop{field: networkIdx, cursor: 0}
 	m.moveDrop(-1)
 	m.form.drop = nil
 

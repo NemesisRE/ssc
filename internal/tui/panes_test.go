@@ -142,7 +142,7 @@ func TestAskConnect(t *testing.T) {
 // A single host needs no question, and an error of the program reaches the user.
 func TestOpenPanes(t *testing.T) {
 	m, _ := realConfig(t, "Include @DIR@/config.d/*\n", gateHosts)
-	addVPNs(t, m)
+	addNetworks(t, m)
 	in(m, panes.Place{Kind: panes.Tmux, Inside: true}) // without a program
 	if cmd := m.command("M"); m.menu != nil || cmd == nil {
 		t.Fatalf("one host, status %q", m.status)
@@ -153,14 +153,14 @@ func TestOpenPanes(t *testing.T) {
 	if !strings.Contains(m.status, "opened in tmux") {
 		t.Errorf("status %q", m.status)
 	}
-	// A missing VPN is worth a question, also for one host.
-	if err := m.vpns.store.SetHostVPN([]string{"db01"}, "corp"); err != nil {
+	// A missing network is worth a question, also for one host.
+	if err := m.networks.store.SetHostNetwork([]string{"db01"}, "corp"); err != nil {
 		t.Fatal(err)
 	}
-	settle(m, m.checkVPNs(false))
+	settle(m, m.checkNetworks(false))
 	m.askConnect([]string{"db01"}, 0)
 	if s := screen(m); !strings.Contains(s, "Connect to 1 host?") || !strings.Contains(s, "db01: corp") {
-		t.Errorf("VPN:\n%s", s)
+		t.Errorf("Network:\n%s", s)
 	}
 	if cmd := m.openedPanes(panesMsg{show: exec.Command("tmux"), done: func() {}}); cmd == nil {
 		t.Error("the sessions have to be shown")

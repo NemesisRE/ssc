@@ -29,6 +29,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/keyboard"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/release"
 	"github.com/NemesisRE/ssc/internal/search"
@@ -37,7 +38,6 @@ import (
 	"github.com/NemesisRE/ssc/internal/state"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/terminal"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 const doubleClick = 500 * time.Millisecond
@@ -52,7 +52,7 @@ const (
 	tabPatterns
 	tabSnippets
 	// Hidden by default, opened via 6 or the command prompt.
-	tabVPNs
+	tabNetworks
 	// These are needed rarely, see shown.
 	tabShared
 	tabImport
@@ -125,7 +125,7 @@ type model struct {
 	cleanup      cleanup
 	archive      archived
 	snippets     snippetState
-	vpns         vpnState
+	networks     networkState
 	runs         runState
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
@@ -212,9 +212,9 @@ func Run(ctx context.Context, path, version string, r sshconfig.Resolver, own Se
 	if file, err := snippets.DefaultPath(); err == nil {
 		m.snippets.path = file
 	}
-	if file, err := vpn.DefaultPath(); err == nil {
-		m.vpns.path = file
-		m.openVPNs()
+	if file, err := network.DefaultPath(); err == nil {
+		m.networks.path = file
+		m.openNetworks()
 	}
 	if file, err := state.DefaultPath(); err == nil {
 		m.loadView(file)
@@ -377,8 +377,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotResults(msg)
 	case reachMsg:
 		return m, m.reached(msg)
-	case vpnsCheckedMsg:
-		return m, m.gotVPNs(msg)
+	case networksCheckedMsg:
+		return m, m.gotNetworks(msg)
 	case listsMsg:
 		m.fetchedLists(msg)
 	case publishedMsg:
@@ -504,7 +504,7 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 	m.readConnections()
 	m.openArchive()
 	m.openSnippets()
-	m.openVPNs()
+	m.openNetworks()
 	m.readRecords()
 	m.keepOn(tabCleanup, suspect)
 	m.clamp()
@@ -517,8 +517,8 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		m.say(m.archive.err, true)
 	case m.snippets.err != "":
 		m.say(m.snippets.err, true)
-	case m.vpns.err != "":
-		m.say(m.vpns.err, true)
+	case m.networks.err != "":
+		m.say(m.networks.err, true)
 	case msg.quiet && n <= problems:
 		m.say(i18n.T("The SSH config has changed, ssc has read it again."), false)
 	case n > 0:
@@ -527,8 +527,8 @@ func (m *model) loaded(msg surveyMsg) (cmd tea.Cmd) {
 		m.say(i18n.T("Config reloaded."), false)
 	}
 	var cmds []tea.Cmd
-	if len(m.vpnRows()) > 0 && !m.vpns.checking {
-		cmds = append(cmds, m.checkVPNs(false))
+	if len(m.networkRows()) > 0 && !m.networks.checking {
+		cmds = append(cmds, m.checkNetworks(false))
 	}
 	if m.imports.done || m.tab.picks() { // some may be in the config now
 		cmds = append(cmds, m.scanImports(m.imports.done))
@@ -714,12 +714,12 @@ func (m *model) command(name string) tea.Cmd {
 		if m.tab == tabSnippets {
 			return m.snippetCommand(name)
 		}
-		if m.tab == tabVPNs {
-			return m.vpnCommand(name)
+		if m.tab == tabNetworks {
+			return m.networkCommand(name)
 		}
 	case "N":
 		if m.survey != nil && (m.tab == tabHosts || m.tab == tabBastions) {
-			m.vpnMenu()
+			m.networkMenu()
 		}
 	case "H":
 		return m.askHostKeys()
@@ -777,8 +777,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.listCommand(name)
 		case m.tab == tabSnippets:
 			return m.snippetCommand(name)
-		case m.tab == tabVPNs:
-			return m.vpnCommand(name)
+		case m.tab == tabNetworks:
+			return m.networkCommand(name)
 		case m.tab == tabResults:
 			if name == "D" {
 				m.stopRun()
@@ -797,8 +797,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
-		case m.tab == tabVPNs:
-			return m.vpnCommand(name)
+		case m.tab == tabNetworks:
+			return m.networkCommand(name)
 		case m.tab == tabCleanup, m.tab == tabArchive:
 			return m.cleanupCommand(name)
 		case m.tab.picks():
@@ -887,8 +887,8 @@ func (m *model) enter() tea.Cmd {
 		return m.cleanupCommand("enter")
 	case tabSnippets:
 		return m.runSelectedSnippet()
-	case tabVPNs:
-		return m.vpnCommand("enter")
+	case tabNetworks:
+		return m.networkCommand("enter")
 	case tabResults:
 		m.showOutput(m.runs.groups[i])
 	case tabMessages:
@@ -1146,8 +1146,8 @@ func (m *model) connect(host string) tea.Cmd {
 		if m.refuseLoop(s) {
 			return nil
 		}
-		if req, blocked := m.vpnBlocked(h.Names(), s); blocked {
-			return m.confirmVPN(host, req, i18n.T("Connect anyway"), func() tea.Cmd { return m.connectNow(host) })
+		if req, blocked := m.networkBlocked(h.Names(), s); blocked {
+			return m.confirmNetwork(host, req, i18n.T("Connect anyway"), func() tea.Cmd { return m.connectNow(host) })
 		}
 	}
 	return m.connectNow(host)

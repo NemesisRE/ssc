@@ -16,9 +16,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/terminal"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // publishedMsg tells how saving a change in a list went.
@@ -87,8 +87,8 @@ func (m *model) askList(name string, then func(at int) tea.Cmd) tea.Cmd {
 func (m *model) shared(host int) (hostlist.Host, error) {
 	h, s := m.survey.Hosts[host], m.survey.Settings[host]
 	out := hostlist.Host{Name: s.HostName, User: otherUser(s), Tags: slices.Clone(m.ownTags(host))}
-	if m.vpns.store != nil {
-		out.VPN = strings.TrimPrefix(m.vpns.store.HostVPN(h.Names()), vpn.None)
+	if m.networks.store != nil {
+		out.Network = strings.TrimPrefix(m.networks.store.HostNetwork(h.Names()), network.None)
 	}
 	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
 		full := func(n string) bool { _, err := netip.ParseAddr(n); return err != nil && strings.Contains(n, ".") }
@@ -174,24 +174,24 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		port = strconv.Itoa(v.Port)
 	}
 	var (
-		name    = newExample(i18n.T("Full name"), "web03.example.com", v.Name)
-		address = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
-		alias   = newExample(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
-		jumpTo  = newInput(i18n.T("Jump host"), i18n.T("as its domain says"), v.Jump)
-		user    = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
-		portIn  = newExample(i18n.T("Port"), "22", port)
-		tagsIn  = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
-		vpnIn   = newExample(i18n.T("VPN"), "corp", v.VPN)
+		name      = newExample(i18n.T("Full name"), "web03.example.com", v.Name)
+		address   = newInput(i18n.T("Address"), i18n.T("the same as the name"), v.Address)
+		alias     = newExample(i18n.T("Aliases"), "test_example 192.0.2.7", strings.Join(v.Aliases, " "))
+		jumpTo    = newInput(i18n.T("Jump host"), i18n.T("as its domain says"), v.Jump)
+		user      = newInput(i18n.T("User"), i18n.T("everybody their own"), v.User)
+		portIn    = newExample(i18n.T("Port"), "22", port)
+		tagsIn    = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(v.Tags, ", "))
+		networkIn = newExample(i18n.T("Network"), "corp", v.Network)
 	)
 	jumpTo.note = i18n.T("Empty leaves it to the domain of a jump host. \"none\" always goes directly.")
-	vpnIn.note = i18n.T("Name of a VPN that is needed to reach this host.")
+	networkIn.note = i18n.T("The VPN or LAN that is needed to reach this host.")
 	who := func() string { return strings.TrimSpace(user.value()) }
 	if old == nil && v.User != "" { // can be personal, so it never goes along unasked
 		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
 		who = func() string { return []string{"", v.User}[user.chosen] }
 	}
 	suggest(jumpTo, m.suggestListJumps(now))
-	suggest(vpnIn, m.suggestVPNs(now))
+	suggest(networkIn, m.suggestNetworks(now))
 	known := m.suggestTags(nil)
 	for _, h := range now.Hosts {
 		for _, t := range h.Tags {
@@ -201,14 +201,14 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		}
 	}
 	tagsIn.suggest = func() []string { return known }
-	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, vpnIn}
+	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, networkIn}
 	var change hostlist.Change
 	f.read = func() func() (*edit.Plan, error) {
 		c, err := m.listChange(now, old, hostlist.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
 			Aliases: edit.SplitNames(alias.value()),
 			Jump:    readJump(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
-			VPN: strings.TrimSpace(vpnIn.value()),
+			Network: strings.TrimSpace(networkIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c
 		return func() (*edit.Plan, error) { return editPreview(c), err }
@@ -236,7 +236,7 @@ func splitTags(text string) []string {
 	return out
 }
 
-// listChange puts the values of the form together. A jump host or VPN that the list
+// listChange puts the values of the form together. A jump host or network that the list
 // does not know yet comes along, because nobody else could use the host.
 func (m *model) listChange(l hostlist.List, old *hostlist.Host, now hostlist.Host, port string) (hostlist.Change, error) {
 	c := hostlist.Change{Old: old, New: &now}
@@ -252,8 +252,8 @@ func (m *model) listChange(l hostlist.List, old *hostlist.Host, now hostlist.Hos
 			return c, err
 		}
 	}
-	if now.VPN != "" && !l.HasVPN(now.VPN) {
-		if c.VPN, err = m.vpnFor(now.VPN); err != nil {
+	if now.Network != "" && !l.HasNetwork(now.Network) {
+		if c.Network, err = m.networkFor(now.Network); err != nil {
 			return c, err
 		}
 	}
@@ -262,12 +262,12 @@ func (m *model) listChange(l hostlist.List, old *hostlist.Host, now hostlist.Hos
 	return c, d.Add(c)
 }
 
-// vpnFor describes a VPN from the combined lists or local store for a list.
-func (m *model) vpnFor(name string) (*hostlist.VPN, error) {
-	if v, ok := m.vpnCatalog().VPNs[strings.ToLower(name)]; ok {
+// networkFor describes a network from the combined lists or local store for a list.
+func (m *model) networkFor(name string) (*hostlist.Network, error) {
+	if v, ok := m.networkCatalog().Networks[strings.ToLower(name)]; ok {
 		return &v, nil
 	}
-	return nil, errors.New(i18n.Tf("Neither the list nor your VPNs have %s.", name))
+	return nil, errors.New(i18n.Tf("Neither the list nor your networks have %s.", name))
 }
 
 // jumpFor describes a jump host of the user's config for a list.

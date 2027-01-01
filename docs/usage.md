@@ -25,7 +25,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` | From the list to the [details](#details) and back |
 | `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
-| `6` | [VPNs](lists.md#vpns), hidden by default, `Esc` leads back |
+| `6` | [Networks](lists.md#networks): VPNs and LANs that hosts need, hidden by default, `Esc` leads back |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
@@ -44,10 +44,10 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f`, `F` | Filter, clear the filter, also when you clean up and in the archive. It ends with ssc |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
-| `N` | Assign a local [VPN](lists.md#vpns) to the selected host, selection or jump host |
-| `L` | Write the selected host, tunnel, snippet or VPN to a list |
+| `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
+| `L` | Write the selected host, tunnel, snippet or network to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
-| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import, export and VPNs view |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import, export and networks view |
 | `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
 | `i` | In the import and the export: read an Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
@@ -89,7 +89,7 @@ the keys do the same there, only `q` closes them. With the mouse, turn the wheel
 
 `Ctrl+Z` takes the last change back at once, and again the one before it. `Ctrl+Y` makes it
 again. This works for everything that you change in your SSH config, also in your own editor,
-together with the tags and local VPN assignments of the hosts, and for tags, the archive, your own snippets and your own VPNs. As
+together with the tags and networks of the hosts, and for tags, the archive, your own snippets and your own networks. As
 after every change of the SSH config, ssc makes a backup and asks `ssh` whether it can use the
 result.
 
@@ -123,13 +123,13 @@ it is.
 | Name | Where |
 | :--- | :--- |
 | `host` | The name and the aliases, in every view except the check |
-| `state` | Jump hosts, tunnels, VPNs, sockets and the results of a snippet |
+| `state` | Jump hosts, tunnels, networks, sockets and the results of a snippet |
 | `address` | Hosts, jump hosts, import, export, shared lists and the archive |
 | `jump` | Hosts, tunnels, import, export, shared lists and the archive, `jump=none` for a direct connection |
-| `vpn` | Hosts |
+| `network` | Hosts |
 | `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and the archive, and `port` of tunnels |
 | `tag` | Hosts, shared lists and the archive |
-| `source` | Hosts, import, export, patterns, snippets, VPNs, host keys, the archive, the view for cleaning up and the check |
+| `source` | Hosts, import, export, patterns, snippets, networks, host keys, the archive, the view for cleaning up and the check |
 | `target` | Tunnels and sockets |
 
 The view for host keys only finds what you typed and never guesses by the beginnings of
@@ -148,7 +148,7 @@ selection, and these keys do it at once:
 | `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
 | `e` | Change the jump host, user, port, key file and the switches |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
-| `N` | Assign a local VPN, none, or what the lists say |
+| `N` | Assign a network (VPN or LAN), none, or what the lists say |
 | `D` | Delete them, with their tags |
 | `x` | [Archive](cleanup.md#archive) them, with their tags |
 | `p` | Check the connection |
@@ -296,7 +296,7 @@ does something about each of them:
 | :--- | :--- | :--- |
 | Error | A pattern that `ssh` never matches, a jump host that leads back to itself | Corrects it, or opens the file in your editor if ssc cannot do that |
 | Warning | Names that stand in two entries, outdated SSH files of shared lists | The same, or updates the files |
-| Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md), a host whose [VPN](lists.md#which-vpn-a-host-needs) is not clear | Shows them or what changes, logs in, or offers the VPNs |
+| Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md), a host whose [network](lists.md#which-network-a-host-needs) is not clear | Shows them or what changes, logs in, or offers the networks |
 
 ## Tags
 

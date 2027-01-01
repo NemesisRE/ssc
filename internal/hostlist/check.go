@@ -30,7 +30,7 @@ type problem struct {
 }
 
 const (
-	keyVPNs     = "vpns"
+	keyNetworks = "networks"
 	keyJumps    = "jump_hosts"
 	keyHosts    = "hosts"
 	keyTunnels  = "tunnels"
@@ -40,9 +40,9 @@ const (
 // validate finds what makes a list invalid. It also cleans the domains.
 func (l *List) validate() []problem {
 	var out []problem
-	vpns := map[string]bool{} // no names for ssh, so they can be the same as others
-	for i, v := range l.VPNs {
-		out = append(append(out, once(vpns, keyVPNs, i, "name", v.Name)...), entry(keyVPNs, i, v.Check())...)
+	networks := map[string]bool{} // no names for ssh, so they can be the same as others
+	for i, v := range l.Networks {
+		out = append(append(out, once(networks, keyNetworks, i, "name", v.Name)...), entry(keyNetworks, i, v.Check())...)
 	}
 	seen := map[string]bool{}
 	for i, j := range l.JumpHosts {
@@ -98,15 +98,15 @@ func (l *List) lint(together []List) []problem {
 	if l.Empty() {
 		warn("", 0, "", i18n.T("The list has no hosts."))
 	}
-	knownVPN := func(name string) bool {
-		return l.HasVPN(name) || slices.ContainsFunc(together, func(t List) bool { return t.HasVPN(name) })
+	knownNetwork := func(name string) bool {
+		return l.HasNetwork(name) || slices.ContainsFunc(together, func(t List) bool { return t.HasNetwork(name) })
 	}
 	known, addresses, domains := map[string]bool{}, map[string]string{}, map[string]string{}
 	for i, j := range l.JumpHosts {
 		known[strings.ToLower(j.Name)] = true
 		addresses[strings.ToLower(j.Address)] = j.Name
-		if j.VPN != "" && !knownVPN(j.VPN) {
-			warn(keyJumps, i, "vpn", i18n.Tf("%s: the list has no VPN %s", j.Name, j.VPN))
+		if j.Network != "" && !knownNetwork(j.Network) {
+			warn(keyJumps, i, "network", i18n.Tf("%s: the list has no network %s", j.Name, j.Network))
 		}
 		for _, text := range j.Domains {
 			d := ParseDomain(text).Name
@@ -128,8 +128,8 @@ func (l *List) lint(together []List) []problem {
 		if jump != "" && !h.direct() && !known[jump] && !slices.ContainsFunc(together, func(t List) bool { return t.HasJump(jump) }) {
 			warn(keyHosts, i, "jump", i18n.Tf("%s: the list has no jump host %s, so the host is missing for everybody without one of that name", h.Name, h.Jump))
 		}
-		if h.VPN != "" && !knownVPN(h.VPN) {
-			warn(keyHosts, i, "vpn", i18n.Tf("%s: the list has no VPN %s", h.Name, h.VPN))
+		if h.Network != "" && !knownNetwork(h.Network) {
+			warn(keyHosts, i, "network", i18n.Tf("%s: the list has no network %s", h.Name, h.Network))
 		}
 		for _, a := range h.Aliases {
 			if other, taken := addresses[strings.ToLower(a)]; taken {

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/NemesisRE/ssc/internal/hostlist"
-	"github.com/NemesisRE/ssc/internal/vpn"
+	"github.com/NemesisRE/ssc/internal/network"
 )
 
 func TestParse(t *testing.T) {
@@ -46,7 +46,7 @@ func TestHostOf(t *testing.T) {
 	}
 }
 
-func TestCheckVPN(t *testing.T) {
+func TestCheckNetwork(t *testing.T) {
 	sshBin, err := exec.LookPath("ssh")
 	if err != nil {
 		t.Skip("needs ssh")
@@ -65,43 +65,43 @@ Host named named.example.com
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cat := vpn.Catalog{
-		VPNs: map[string]hostlist.VPN{
+	cat := network.Catalog{
+		Networks: map[string]hostlist.Network{
 			"corp": {Name: "corp", Subnets: []string{"192.0.2.0/24"}},
 		},
-		HostVPNs: map[string]string{
+		HostNetworks: map[string]string{
 			"gate":   "corp",
 			"direct": "corp",
 		},
 	}
-	down := vpn.Checker{Addrs: func() ([]netip.Addr, error) { return nil, nil }}
-	up := vpn.Checker{Addrs: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.5")}, nil }}
+	down := network.Checker{Addrs: func() ([]netip.Addr, error) { return nil, nil }}
+	up := network.Checker{Addrs: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.5")}, nil }}
 
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, cat, down); !strings.Contains(got, "corp") || strings.Contains(got, "via") {
-		t.Fatalf("expected direct VPN warning, got %q", got)
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "direct"}, cat, down); !strings.Contains(got, "corp") || strings.Contains(got, "via") {
+		t.Fatalf("expected direct network warning, got %q", got)
 	}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, down); !strings.Contains(got, "corp") || !strings.Contains(got, "gate") {
-		t.Fatalf("expected inherited VPN warning via gate, got %q", got)
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, down); !strings.Contains(got, "corp") || !strings.Contains(got, "gate") {
+		t.Fatalf("expected inherited network warning via gate, got %q", got)
 	}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, up); got != "" {
-		t.Fatalf("expected no warning when VPN is up, got %q", got)
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "web01"}, cat, up); got != "" {
+		t.Fatalf("expected no warning when network is up, got %q", got)
 	}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "-G", "web01"}, cat, down); got != "" {
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "-G", "web01"}, cat, down); got != "" {
 		t.Fatalf("expected no warning for special flag -G, got %q", got)
 	}
 	// ssc saves the last name of a host, but it may be called by another one.
-	long := vpn.Catalog{VPNs: cat.VPNs, HostVPNs: map[string]string{"named.example.com": "corp"}}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "named"}, long, down); !strings.Contains(got, "corp") {
+	long := network.Catalog{Networks: cat.Networks, HostNetworks: map[string]string{"named.example.com": "corp"}}
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "named"}, long, down); !strings.Contains(got, "corp") {
 		t.Fatalf("expected a warning for the short name, got %q", got)
 	}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, vpn.Catalog{}, down); got != "" {
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "direct"}, network.Catalog{}, down); got != "" {
 		t.Fatalf("expected no warning for empty catalog, got %q", got)
 	}
-	if got := CheckVPN(t.Context(), filepath.Join(t.TempDir(), "missing-ssh"), []string{"-F", cfg, "direct"}, cat, down); got != "" {
+	if got := CheckNetwork(t.Context(), filepath.Join(t.TempDir(), "missing-ssh"), []string{"-F", cfg, "direct"}, cat, down); got != "" {
 		t.Fatalf("expected no warning when ssh cannot run, got %q", got)
 	}
-	undef := vpn.Catalog{HostVPNs: map[string]string{"direct": "missing"}}
-	if got := CheckVPN(t.Context(), sshBin, []string{"-F", cfg, "direct"}, undef, down); got != "" {
-		t.Fatalf("expected no warning for undefined VPN, got %q", got)
+	undef := network.Catalog{HostNetworks: map[string]string{"direct": "missing"}}
+	if got := CheckNetwork(t.Context(), sshBin, []string{"-F", cfg, "direct"}, undef, down); got != "" {
+		t.Fatalf("expected no warning for undefined network, got %q", got)
 	}
 }

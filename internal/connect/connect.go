@@ -18,9 +18,9 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/state"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // ConnectedCommand is what ssh starts after the login. It is not for users.
@@ -123,11 +123,11 @@ func Connected() {
 	}
 }
 
-// CheckVPN checks whether any VPN required by the target host (directly or
+// CheckNetwork checks whether any network required by the target host (directly or
 // through ProxyJump) is disconnected and returns a warning message, or "".
-func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalog, checker vpn.Checker) string {
+func CheckNetwork(ctx context.Context, program string, args []string, cat network.Catalog, checker network.Checker) string {
 	call := parse(args)
-	if call.host == "" || call.special || len(cat.HostVPNs) == 0 {
+	if call.host == "" || call.special || len(cat.HostNetworks) == 0 {
 		return ""
 	}
 	resolve := func(ask []string) (sshconfig.Options, bool) {
@@ -161,18 +161,18 @@ func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalo
 		if !req.Defined {
 			continue
 		}
-		if checker.Check(ctx, req.VPN).State != vpn.Up {
+		if checker.Check(ctx, req.Network).State != network.Up {
 			if req.Via != "" {
-				return i18n.Tf("%s needs VPN %s (via %s), which is not connected", target, req.Name, req.Via)
+				return i18n.Tf("%s needs the network %s (via %s), which is not connected", target, req.Name, req.Via)
 			}
-			return i18n.Tf("%s needs VPN %s, which is not connected", target, req.Name)
+			return i18n.Tf("%s needs the network %s, which is not connected", target, req.Name)
 		}
 	}
 	return ""
 }
 
 // allNames finds the other names of a host in the config. ssh does not tell them, but the
-// VPN may be known under one of them.
+// network may be known under one of them.
 func allNames(config string) func(name, address string) []string {
 	if config == "" {
 		config, _ = sshconfig.DefaultPath()

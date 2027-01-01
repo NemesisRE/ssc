@@ -13,9 +13,9 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/favorites"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
-	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 func (m *model) editor() edit.Editor {
@@ -148,27 +148,27 @@ func (m *model) askDeleteHost(h sshconfig.Host) tea.Cmd {
 				return i18n.Tf("The tags could not be saved: %v", err)
 			}
 		}
-		if text := m.dropVPNsAndFavorites([]sshconfig.Host{h}); text != "" {
+		if text := m.dropNetworksAndFavorites([]sshconfig.Host{h}); text != "" {
 			return text
 		}
 		return i18n.Tf("%s deleted", h.Name)
 	})
 }
 
-// dropVPNsAndFavorites forgets hosts that are gone. A new one with the same name would
-// otherwise get their VPN and star. It returns what went wrong.
-func (m *model) dropVPNsAndFavorites(hosts []sshconfig.Host) string {
-	var vpns []vpn.HostEntry
+// dropNetworksAndFavorites forgets hosts that are gone. A new one with the same name would
+// otherwise get their network and star. It returns what went wrong.
+func (m *model) dropNetworksAndFavorites(hosts []sshconfig.Host) string {
+	var networks []network.HostEntry
 	var names [][]string
 	for _, h := range hosts {
 		names = append(names, h.Names())
-		if m.vpns.store != nil && m.vpns.store.HostVPN(h.Names()) != "" {
-			vpns = append(vpns, vpn.HostEntry{Names: h.Names()})
+		if m.networks.store != nil && m.networks.store.HostNetwork(h.Names()) != "" {
+			networks = append(networks, network.HostEntry{Names: h.Names()})
 		}
 	}
-	if len(vpns) > 0 {
-		if err := m.vpns.store.SetAllHostVPNs(vpns); err != nil {
-			return i18n.Tf("The VPNs could not be saved: %v", err)
+	if len(networks) > 0 {
+		if err := m.networks.store.SetAllHostNetworks(networks); err != nil {
+			return i18n.Tf("The networks could not be saved: %v", err)
 		}
 	}
 	for _, kind := range []favorites.Kind{favorites.Host, favorites.Tunnel} {
@@ -188,7 +188,7 @@ func (m *model) dropTunnel(h sshconfig.Host) string {
 	same := func(o sshconfig.Host) bool { return o.Name == h.Name }
 	switch {
 	case !slices.ContainsFunc(m.survey.Hosts, same):
-		return m.dropVPNsAndFavorites([]sshconfig.Host{h})
+		return m.dropNetworksAndFavorites([]sshconfig.Host{h})
 	case slices.ContainsFunc(m.tunnels(), func(i int) bool { return same(m.survey.Hosts[i]) }):
 		return ""
 	case m.favs != nil && m.favs.Has(favorites.Tunnel, h.Names()):
@@ -245,10 +245,10 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		more    = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
 	var (
-		tagsIn *input
-		vpnIn  *input
+		tagsIn    *input
+		networkIn *input
 
-		vpnValues []string
+		networkValues []string
 	)
 	if h != nil {
 		suggest(jumpTo, m.suggestJumps(h.Names()...))
@@ -277,16 +277,16 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		tagsIn.suggest = func() []string { return m.suggestTags(nil) }
 		f.fields = append(f.fields, tagsIn)
 	}
-	if !several && m.vpns.store != nil {
-		currentVPN := ""
+	if !several && m.networks.store != nil {
+		currentNetwork := ""
 		if h != nil {
-			currentVPN = m.vpns.store.HostVPN(h.Names())
+			currentNetwork = m.networks.store.HostNetwork(h.Names())
 		}
 		var labels []string
-		labels, vpnValues = m.vpnChoices(currentVPN)
-		at := slices.IndexFunc(vpnValues, func(o string) bool { return strings.EqualFold(o, currentVPN) })
-		vpnIn = &input{label: i18n.T("VPN"), choices: labels, chosen: at, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
-		f.fields = append(f.fields, vpnIn)
+		labels, networkValues = m.networkChoices(currentNetwork)
+		at := slices.IndexFunc(networkValues, func(o string) bool { return strings.EqualFold(o, currentNetwork) })
+		networkIn = &input{label: i18n.T("Network"), choices: labels, chosen: at, dropdown: true, note: i18n.T("The VPN or LAN that is needed to reach this host.")}
+		f.fields = append(f.fields, networkIn)
 	}
 	parseTags := func() ([]string, error) {
 		var out []string
@@ -340,7 +340,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		}
 		if h != nil {
 			m.moveTags(h.Names(), saved)
-			m.moveVPN(h.Names(), saved)
+			m.moveNetwork(h.Names(), saved)
 			m.moveFavorite(h.Names(), saved)
 		}
 		names := []string{saved}
@@ -355,11 +355,11 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 				}
 			}
 		}
-		if vpnIn != nil && m.vpns.store != nil {
-			wantVPN := vpnValues[vpnIn.chosen]
-			if !strings.EqualFold(m.vpns.store.HostVPN(names), wantVPN) {
-				if err := m.vpns.store.SetHostVPN(names, wantVPN); err != nil {
-					saveErr = i18n.Tf("The VPNs could not be saved: %v", err)
+		if networkIn != nil && m.networks.store != nil {
+			wantNetwork := networkValues[networkIn.chosen]
+			if !strings.EqualFold(m.networks.store.HostNetwork(names), wantNetwork) {
+				if err := m.networks.store.SetHostNetwork(names, wantNetwork); err != nil {
+					saveErr = i18n.Tf("The networks could not be saved: %v", err)
 				}
 			}
 		}

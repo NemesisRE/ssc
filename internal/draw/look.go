@@ -87,7 +87,7 @@ const (
 	IconPattern = "\U000f06c4"
 	IconBastion = "\U000f099d"
 	IconTunnel  = "\U000f183d"
-	IconVPN     = "\U000f0582"
+	IconNetwork = "\U000f0582"
 	IconCheck   = "\U000f05e0"
 	IconProblem = "\U000f0026"
 	IconMessage = "\U000f009c"
@@ -118,8 +118,8 @@ const (
 	roundLeft  = "\ue0b6"
 	roundRight = "\ue0b4"
 
-	// VPNMark shows without colours that a required VPN is disconnected.
-	VPNMark = "◆ "
+	// NetworkMark shows without colours that a required network is disconnected.
+	NetworkMark = "◆ "
 	// FavMark marks a favorited entry in lists.
 	FavMark = "★ "
 )

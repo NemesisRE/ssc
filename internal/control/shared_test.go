@@ -3,6 +3,7 @@ package control
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -63,5 +64,53 @@ func TestSimilar(t *testing.T) {
 	}
 	if byHash, ok := got[filepath.Join(dir, "me@web02:22")]; !ok || byHash {
 		t.Errorf("found %v", got)
+	}
+}
+
+// What ssh says about a socket tells a master that hangs from a file that one left behind.
+func TestBrokenSockets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no control sockets")
+	}
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("no ssh")
+	}
+	dir, err := os.MkdirTemp("/tmp", "ssc") // short, for the sockets
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	m := New(sshconfig.Resolver{SSH: ssh, Config: os.DevNull})
+	socket := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	go func() { // hangs up on everybody
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	c := Connection{Socket: socket}
+	if m.look(t.Context(), &c); c.State != Silent {
+		t.Errorf("a master that says nothing has the state %v", c.State)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if m.look(t.Context(), &c); c.State != Dead {
+		t.Errorf("a file without a master has the state %v", c.State)
+	}
+	if m.Alive(t.Context(), "web01", socket) {
+		t.Error("nobody is there any more")
+	}
+	if err := m.exit(t.Context(), "web01", socket); err == nil || !strings.Contains(strings.ToLower(err.Error()), "connection refused") {
+		t.Errorf("the reason of ssh is missing: %v", err)
 	}
 }

@@ -38,8 +38,8 @@ var meanings = map[string][]string{
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
 	"M": {"connect in a window beside ssc"},
-	"n": {"new", "new tag", "new list", "new snippet", "new VPN"},
-	"N": {"VPN"},
+	"n": {"new", "new tag", "new list", "new snippet", "new network"},
+	"N": {"Network (VPN or LAN)"},
 	"o": {"sort"},
 	"O": {"open in the browser"},
 	"p": {"check connection"},
@@ -79,7 +79,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	m.imports = imports{done: true, rows: []importRow{{Address: "new01.example.com"}}}
 	m.filter = map[string][]string{"jump": {"none"}}
 	addSnippets(t, m)
-	addVPNs(t, m)
+	addNetworks(t, m)
 	someResults(m)
 
 	seen := map[string]bool{}
@@ -207,7 +207,7 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 func TestEscGoesOneStepBack(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	addSnippets(t, m)
-	addVPNs(t, m)
+	addNetworks(t, m)
 	for _, path := range [][]string{
 		{"m", "t", "n"},
 		{"m", "e"},

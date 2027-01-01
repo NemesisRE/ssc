@@ -48,10 +48,10 @@ type Borrowed struct {
 	Other string `yaml:"other,omitempty"`
 }
 
-// BorrowedVPN is a VPN that entries of a list need, but which only another file
+// BorrowedNetwork is a network that entries of a list need, but which only another file
 // of the same repository defines.
-type BorrowedVPN struct {
-	VPN `yaml:",inline"`
+type BorrowedNetwork struct {
+	Network `yaml:",inline"`
 
 	File  string `yaml:"file"`
 	Other string `yaml:"other,omitempty"`
@@ -161,17 +161,17 @@ func looksLikeList(text []byte) bool {
 		return listKey.Match(text)
 	}
 	_, versioned := top["version"]
-	_, vpns := top[keyVPNs]
+	_, networks := top[keyNetworks]
 	_, hosts := top[keyHosts]
 	_, jumps := top[keyJumps]
 	_, tunnels := top[keyTunnels]
 	_, snippets := top[keySnippets]
-	return versioned && (vpns || hosts || jumps || tunnels || snippets || len(top) == 1)
+	return versioned && (networks || hosts || jumps || tunnels || snippets || len(top) == 1)
 }
 
-var listKey = regexp.MustCompile(`(?m)^(vpns|hosts|jump_hosts|tunnels|snippets):`)
+var listKey = regexp.MustCompile(`(?m)^(networks|hosts|jump_hosts|tunnels|snippets):`)
 
-// borrow finds the jump hosts and VPNs that l needs from the other files of the repository.
+// borrow finds the jump hosts and networks that l needs from the other files of the repository.
 func (s Source) borrow(ctx context.Context, l *List) error {
 	files, _, err := s.Files(ctx)
 	if err != nil {
@@ -186,14 +186,14 @@ func (s Source) borrow(ctx context.Context, l *List) error {
 			l.Borrowed = append(l.Borrowed, b)
 		}
 	}
-	l.nearVPNs = nearbyVPNs(files, s.repoPath())
-	l.BorrowedVPNs = nil
-	for _, b := range l.nearVPNs {
-		needed := slices.ContainsFunc(l.JumpHosts, func(j JumpHost) bool { return strings.EqualFold(j.VPN, b.Name) }) ||
-			slices.ContainsFunc(l.Borrowed, func(j Borrowed) bool { return strings.EqualFold(j.VPN, b.Name) }) ||
-			slices.ContainsFunc(l.Hosts, func(h Host) bool { return strings.EqualFold(h.VPN, b.Name) })
-		if needed && !l.hasOwnVPN(b.Name) {
-			l.BorrowedVPNs = append(l.BorrowedVPNs, b)
+	l.nearNetworks = nearbyNetworks(files, s.repoPath())
+	l.BorrowedNetworks = nil
+	for _, b := range l.nearNetworks {
+		needed := slices.ContainsFunc(l.JumpHosts, func(j JumpHost) bool { return strings.EqualFold(j.Network, b.Name) }) ||
+			slices.ContainsFunc(l.Borrowed, func(j Borrowed) bool { return strings.EqualFold(j.Network, b.Name) }) ||
+			slices.ContainsFunc(l.Hosts, func(h Host) bool { return strings.EqualFold(h.Network, b.Name) })
+		if needed && !l.hasOwnNetwork(b.Name) {
+			l.BorrowedNetworks = append(l.BorrowedNetworks, b)
 		}
 	}
 	return nil
@@ -219,18 +219,18 @@ func nearby(files []File, except string) []Borrowed {
 	return out
 }
 
-// nearbyVPNs returns the VPNs of all files but one.
-func nearbyVPNs(files []File, except string) []BorrowedVPN {
-	var out []BorrowedVPN
+// nearbyNetworks returns the networks of all files but one.
+func nearbyNetworks(files []File, except string) []BorrowedNetwork {
+	var out []BorrowedNetwork
 	for _, f := range files {
 		if f.Path == path.Clean(except) || f.Err != nil {
 			continue
 		}
-		for _, v := range f.List.VPNs {
-			at := slices.IndexFunc(out, func(b BorrowedVPN) bool { return strings.EqualFold(b.Name, v.Name) })
+		for _, v := range f.List.Networks {
+			at := slices.IndexFunc(out, func(b BorrowedNetwork) bool { return strings.EqualFold(b.Name, v.Name) })
 			switch {
 			case at < 0:
-				out = append(out, BorrowedVPN{VPN: v, File: f.Path})
+				out = append(out, BorrowedNetwork{Network: v, File: f.Path})
 			case !out[at].sameChecks(v) && out[at].Other == "":
 				out[at].Other = f.Path
 			}
@@ -239,34 +239,34 @@ func nearbyVPNs(files []File, except string) []BorrowedVPN {
 	return out
 }
 
-// borrowedVPNs resolves borrowed VPNs against other lists from the same repository
-// that are already in use, so a VPN is taken from their accepted state.
-func (src Named) borrowedVPNs(lists []Named) (vpns []VPN, unclear []BorrowedVPN) {
-	for _, b := range src.List.BorrowedVPNs {
+// borrowedNetworks resolves borrowed networks against other lists from the same repository
+// that are already in use, so a network is taken from their accepted state.
+func (src Named) borrowedNetworks(lists []Named) (networks []Network, unclear []BorrowedNetwork) {
+	for _, b := range src.List.BorrowedNetworks {
 		if b.Other != "" {
 			unclear = append(unclear, b)
 			continue
 		}
-		v := b.VPN
+		v := b.Network
 		for _, l := range lists {
 			if l.Git != src.Git || l.Path != b.File {
 				continue
 			}
-			for _, o := range l.List.VPNs {
+			for _, o := range l.List.Networks {
 				if strings.EqualFold(o.Name, v.Name) {
 					v = o
 				}
 			}
 		}
-		vpns = append(vpns, v)
+		networks = append(networks, v)
 	}
-	return vpns, unclear
+	return networks, unclear
 }
 
-// Near makes the jump hosts and VPNs of files known to a new list in the same repository.
+// Near makes the jump hosts and networks of files known to a new list in the same repository.
 func (l List) Near(files []File) List {
 	l.near = nearby(files, "")
-	l.nearVPNs = nearbyVPNs(files, "")
+	l.nearNetworks = nearbyNetworks(files, "")
 	return l
 }
 
@@ -284,20 +284,20 @@ func (l List) HasJump(name string) bool {
 	return strings.EqualFold(name, NoJump) || l.hasOwnJump(name) || slices.ContainsFunc(l.near, func(b Borrowed) bool { return strings.EqualFold(b.Name, name) && b.Other == "" })
 }
 
-func (l List) hasOwnVPN(name string) bool {
-	return slices.ContainsFunc(l.VPNs, func(v VPN) bool { return strings.EqualFold(v.Name, name) })
+func (l List) hasOwnNetwork(name string) bool {
+	return slices.ContainsFunc(l.Networks, func(v Network) bool { return strings.EqualFold(v.Name, name) })
 }
 
-// HasVPN reports whether entries of the list can use a VPN, because the list itself
+// HasNetwork reports whether entries of the list can use a network, because the list itself
 // or another file of its repository defines it.
-func (l List) HasVPN(name string) bool {
-	return l.hasOwnVPN(name) || slices.ContainsFunc(l.nearVPNs, func(b BorrowedVPN) bool { return strings.EqualFold(b.Name, name) && b.Other == "" })
+func (l List) HasNetwork(name string) bool {
+	return l.hasOwnNetwork(name) || slices.ContainsFunc(l.nearNetworks, func(b BorrowedNetwork) bool { return strings.EqualFold(b.Name, name) && b.Other == "" })
 }
 
 // Follow keeps for a changed list what is known of the other files.
 func (l List) Follow(before List) List {
 	l.near, l.Borrowed = before.near, before.Borrowed
-	l.nearVPNs, l.BorrowedVPNs = before.nearVPNs, before.BorrowedVPNs
+	l.nearNetworks, l.BorrowedNetworks = before.nearNetworks, before.BorrowedNetworks
 	return l
 }
 

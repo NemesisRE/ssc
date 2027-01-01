@@ -689,16 +689,16 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
 	var text string
 	m.steps.title = ""
-	var vpnChanges, favChanges []edit.FileChange
+	var networkChanges, favChanges []edit.FileChange
 	labels := watching(m.tagFile, func() {
-		vpnChanges = watching(m.vpns.path, func() {
+		networkChanges = watching(m.networks.path, func() {
 			favChanges = watching(m.favFile, func() { text = msg.saved() })
 		})
 	})
-	if !m.vpns.checking {
-		for _, r := range m.vpnRows() {
-			if _, ok := m.vpnResultOf(r.Name); !ok {
-				cmd = tea.Batch(cmd, m.checkVPNs(false))
+	if !m.networks.checking {
+		for _, r := range m.networkRows() {
+			if _, ok := m.networkResultOf(r.Name); !ok {
+				cmd = tea.Batch(cmd, m.checkNetworks(false))
 				break
 			}
 		}
@@ -708,7 +708,7 @@ func (m *model) applied(msg appliedMsg) tea.Cmd {
 		text += ", " + i18n.Tf("changed hosts: %d", n)
 	}
 	if !first {
-		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels, vpnChanges, favChanges)}
+		s := step{title: title, names: msg.plan.Names, changes: slices.Concat(msg.plan.Changes, labels, networkChanges, favChanges)}
 		if m.remember(s); len(s.changes) > 0 && !slices.ContainsFunc(s.changes, edit.FileChange.OfList) {
 			text = canUndo(text)
 		}

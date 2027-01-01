@@ -28,11 +28,11 @@ import (
 var fixedNames = strings.Fields("Host HostName archive shared file Compression ConnectTimeout ForwardAgent IdentitiesOnly LocalForward LogLevel ProxyJump ServerAliveInterval " +
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
-	"corp vpns " + // for the VPNs
+	"corp networks " + // for the networks
 	"kitty tmux Zellij " + // for the sessions side by side
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
-	"address host jump port source state target user favorite") // the columns for the search
+	"address host jump network port source state target user favorite") // the columns for the search
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
@@ -97,7 +97,7 @@ Host web[1-3].example.com *.example.net
 		m.own.Lists = []config.List{{Name: "infra", File: "/nope/infra.yaml"}, {Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
 		m.openLists()
 		m.Update(listsMsg{found: map[string]fetched{"infra": {list: hostlist.List{
-			VPNs:      []hostlist.VPN{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
+			Networks:  []hostlist.Network{{Name: "corp", Subnets: []string{"192.0.2.0/24"}}},
 			JumpHosts: []hostlist.JumpHost{{Name: "gate", Address: "gate.example.com", Domains: []string{"example.com"}}},
 			Hosts:     []hostlist.Host{{Name: "web01.example.com", Jump: "gate", Tags: []string{"ENV::prod", "SVC:web"}}, {Name: "db01.example.com"}},
 			Tunnels:   []hostlist.Tunnel{{Name: "grafana", Host: "db01.example.com", LocalPort: 3000, Target: "localhost:3000"}},
@@ -113,7 +113,7 @@ Host web[1-3].example.com *.example.net
 		}
 		m.openArchive()
 		addSnippets(t, m)
-		addVPNs(t, m)
+		addNetworks(t, m)
 		if seed%2 == 0 {
 			someResults(m)
 		}
