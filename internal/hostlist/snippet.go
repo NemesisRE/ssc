@@ -22,6 +22,8 @@ type Snippet struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description,omitempty"`
 	Command     string `yaml:"command"` // for the shell on the host, with several lines if needed
+	// Interactive runs it in a shell that reads files such as .bashrc, like after a login.
+	Interactive bool `yaml:"interactive,omitempty"`
 }
 
 const (
@@ -101,10 +103,14 @@ func (s Snippet) lines(mark string) []string {
 }
 
 func (s Snippet) title(sign string) string {
-	if s.Description == "" {
-		return sign + " " + Visible(s.Name)
+	out := sign + " " + Visible(s.Name)
+	if s.Interactive {
+		out += " (" + i18n.T("interactive shell") + ")"
 	}
-	return sign + " " + Visible(s.Name) + ": " + Visible(s.Description)
+	if s.Description != "" {
+		out += ": " + Visible(s.Description)
+	}
+	return out
 }
 
 // diffSnippets has the whole command of everything that is new or different.
@@ -196,5 +202,6 @@ func (s Snippet) set(item *yaml.Node, old Snippet) error {
 		{"name", old.Name, s.Name, false},
 		{"description", old.Description, s.Description, s.Description == ""},
 		{"command", old.Command, s.Command, false},
+		{"interactive", old.Interactive, s.Interactive, !s.Interactive},
 	})
 }

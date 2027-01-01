@@ -1297,6 +1297,8 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		lines = append(lines, draw.Dim.Render(i18n.T("snippet")), "", draw.Base.Render(sshconfig.Clean(cmp.Or(s.Description, noValue))))
 		title(draw.IconCommand, i18n.T("Command"))
 		m.addCommand(s.Command, func(s string) { lines = append(lines, s) })
+		title(draw.IconCommand, i18n.T("Shell"))
+		lines = append(lines, draw.Base.Render(shellText(s.Interactive)))
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabList:
 		r := m.listRow(i)

@@ -4,8 +4,10 @@ package fleet
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +79,8 @@ type Runner struct {
 	SSH     sshconfig.Resolver
 	Self    string        // the program of ssc, for connections that it holds
 	Timeout time.Duration // for each host
+	// Interactive runs the command in an interactive shell, see interactive.
+	Interactive bool
 }
 
 // Run is a command that is running on several hosts.
@@ -250,6 +254,12 @@ func (r Runner) run(ctx context.Context, t Target, command string) (out Result, 
 	start := time.Now()
 	limited, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
+	var text collector
+	var output io.Writer = &text
+	if r.Interactive {
+		from := &after{to: &text, mark: rand.Text()}
+		command, output = interactive(command, from.mark), from
+	}
 	program, args, env, err := connect.Quiet(limited, r.Self, append(r.SSH.Args(t.Host, options(log)...), command))
 	if err != nil {
 		return fail(err)
@@ -261,9 +271,11 @@ func (r Runner) run(ctx context.Context, t Target, command string) (out Result, 
 	// An empty input ends at once. On Windows, ssh never passes on the end of the null
 	// device, and a command that reads its input would wait until the time is over.
 	cmd.Stdin = strings.NewReader("")
-	var text collector
-	cmd.Stdout, cmd.Stderr = &text, &text // in the order in which they come
+	cmd.Stdout, cmd.Stderr = output, output // in the order in which they come
 	err = cmd.Run()
+	if from, ok := output.(*after); ok {
+		from.end()
+	}
 	out.Took, out.Output = time.Since(start), text.output()
 	said, _ := os.ReadFile(log) //nolint:gosec // our own file
 	exit, exited := errors.AsType[*exec.ExitError](err)

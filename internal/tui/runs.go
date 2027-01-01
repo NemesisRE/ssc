@@ -169,6 +169,7 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 	for _, l := range draw.Code(strings.TrimRight(r.Command, "\n"), width) {
 		line(l...)
 	}
+	section(i18n.T("Shell"), draw.Base, shellText(r.Interactive))
 	origin := i18n.T("your own snippet")
 	for _, l := range m.lists.all {
 		if r.list != "" && l.source.Name == r.list {
@@ -198,7 +199,7 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 }
 
 func (m *model) startRun(r snippetRow, targets []fleet.Target) tea.Cmd {
-	runner := fleet.Runner{SSH: m.resolver, Self: m.control.Self, Timeout: m.own.SnippetTimeout()}
+	runner := fleet.Runner{SSH: m.resolver, Self: m.control.Self, Timeout: m.own.SnippetTimeout(), Interactive: r.Interactive}
 	next := runState{snippet: r, results: make([]fleet.Result, len(targets))}
 	for i, t := range targets {
 		next.results[i].Host = t.Host
@@ -414,6 +415,8 @@ func (g resultGroup) explain() string {
 		return i18n.T("The time was over. The command may still be running on the host.")
 	case g.State == fleet.Stopped:
 		return i18n.T("You have stopped it. The command may still be running on the host.")
+	case g.State == fleet.Failed && g.Code == 127:
+		return i18n.T("The shell has not found a program. If it works after a login, choose the interactive shell in the snippet, which also reads files such as .bashrc.")
 	case g.State == fleet.Failed && g.Code == 255:
 		return i18n.T("ssh itself uses this code as well, if a connection breaks.")
 	}

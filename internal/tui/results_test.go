@@ -273,3 +273,11 @@ func TestResultsDoNotMoveDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingProgram(t *testing.T) {
+	g := resultGroup{}
+	g.State, g.Code = fleet.Failed, 127
+	if text := g.explain(); !strings.Contains(text, "interactive shell") {
+		t.Errorf("no hint: %q", text)
+	}
+}
