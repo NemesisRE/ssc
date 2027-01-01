@@ -206,7 +206,7 @@ func run(ctx context.Context, program string, args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, program, args...).CombinedOutput() //nolint:gosec // no shell, and nothing from a list without label or command
 	text := strings.TrimSpace(string(out))
 	if err != nil {
-		return "", failed(program, cmp.Or(text, err.Error())+" DIAG "+strings.Join(args[:min(2, len(args))], " ")+" "+os.Getenv("ZELLIJ_SESSION_NAME")+" "+os.Getenv("ZELLIJ_SESSION_ID")+" "+os.Getenv("ZELLIJ_SOCKET_DIR"))
+		return "", failed(program, cmp.Or(text, err.Error()))
 	}
 	return text, nil
 }

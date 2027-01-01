@@ -136,8 +136,6 @@ func TestPanesInZellij(t *testing.T) {
 	term.sees("4 of 4", "web03")
 	term.send("sweb", enter, "a", "M")
 	term.sees("Connect to 3 hosts?", "This opens a new tab in Zellij")
-	diagnose(t, dir, env, "before")
-	defer diagnose(t, dir, env, "after")
 	term.pick("Connect and type on all hosts at once")
 	term.wait("three sessions", func() bool { return strings.Count(term.emu.String(), "[target-reached]") == 3 })
 	term.sees("web01", "web03", "3 hosts")
@@ -190,30 +188,4 @@ func TestPanesInOwnZellij(t *testing.T) {
 	}
 	term.send("q")
 	term.exits()
-}
-
-// diagnose is temporary.
-func diagnose(t *testing.T, dir string, env []string, when string) {
-	_ = filepath.Walk(filepath.Join(dir, "z"), func(path string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
-			data, _ := os.ReadFile(path)
-			t.Logf("%s: %s %q", when, path, data)
-		}
-		return nil
-	})
-	for _, more := range [][]string{{"ZELLIJ_SESSION_NAME=ssc"}, {"ZELLIJ_SESSION_NAME=ssc", "ZELLIJ=0", "HOME=" + dir, "XDG_RUNTIME_DIR=" + filepath.Join(dir, "run")}} {
-		for _, args := range [][]string{{"list-sessions", "-n"}, {"action", "query-tab-names"}, {"action", "dump-layout"}} {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			cmd := exec.CommandContext(ctx, "zellij", args...)
-			cmd.Env = append(append(os.Environ(), env...), more...)
-			out, err := cmd.CombinedOutput()
-			cancel()
-			t.Logf("%s: %d %v: %v\n%s", when, len(more), args, err, out)
-		}
-	}
-	for _, e := range os.Environ() {
-		if strings.Contains(strings.ToUpper(e), "TEMP") || strings.Contains(e, "ZELLIJ") || strings.Contains(strings.ToUpper(e), "APPDATA") {
-			t.Logf("%s", e)
-		}
-	}
 }

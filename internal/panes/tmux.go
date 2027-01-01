@@ -29,7 +29,7 @@ func (p Place) openTmux(ctx context.Context, j Job) (*exec.Cmd, error) {
 	}
 	// A warning about the config can come first.
 	id := strings.Fields(out[strings.LastIndexByte(out, '\n')+1:])
-	if len(id) != 3 {
+	if len(id) != 3 || id[0][0] != '$' || id[1][0] != '@' || id[2][0] != '%' {
 		return nil, failed(p.path, out)
 	}
 	session, window, pane := id[0], id[1], id[2]

@@ -1,0 +1,93 @@
+//go:build unix
+
+package panes
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// standIn is a program that notes how it was called, and then runs the script.
+func standIn(t *testing.T, name, script string) (path string, calls func() string) {
+	t.Helper()
+	dir := t.TempDir()
+	path = filepath.Join(dir, name)
+	log := filepath.Join(dir, "calls")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\n"+script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path, func() string {
+		data, _ := os.ReadFile(log)
+		return string(data)
+	}
+}
+
+// If Zellij does not find its session by the name, the id still leads there.
+func TestZellijByID(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("ZELLIJ_SESSION_ID", "8e1af34289e2")
+	j := job("web01", "web02")
+	j.TypeOnAll = true
+	path, calls := standIn(t, "zellij", "[ \"$1\" = --session ] && exit 0\necho 'Error: the session is not running' >&2\nexit 1\n")
+	p := Place{Kind: Zellij, Inside: true, path: path}
+	if _, _, err := p.Open(t.Context(), j); err != nil {
+		t.Error(err)
+	}
+	for _, want := range []string{"--session 8e1af34289e2 action new-tab --name hosts", "--session 8e1af34289e2 action toggle-active-sync-tab"} {
+		if !strings.Contains(calls(), want) {
+			t.Errorf("%q is missing in\n%s", want, calls())
+		}
+	}
+	// Without an id, the user gets to know the reason.
+	t.Setenv("ZELLIJ_SESSION_ID", "")
+	if _, _, err := p.Open(t.Context(), j); err == nil || !strings.Contains(err.Error(), "zellij: Error: the session is not running") {
+		t.Errorf("error %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(os.TempDir(), "ssc-*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestOpenKitty(t *testing.T) {
+	got := filepath.Join(t.TempDir(), "session")
+	path, calls := standIn(t, "kitty", "cat > '"+got+"'\n")
+	if _, _, err := (Place{Kind: Kitty, path: path}).Open(t.Context(), job("web01")); err != nil || calls() != "--session -\n" {
+		t.Errorf("%v, calls %q", err, calls())
+	}
+	if data, _ := os.ReadFile(got); !strings.Contains(string(data), "--title 'web01'") {
+		t.Errorf("session %q", data)
+	}
+	path, _ = standIn(t, "kitty", "echo 'no display' >&2\nexit 1\n")
+	if _, _, err := (Place{Kind: Kitty, path: path}).Open(t.Context(), job("web01")); err == nil || !strings.Contains(err.Error(), "kitty: no display") {
+		t.Errorf("error %v", err)
+	}
+	// A kitty that stays open must not hold up ssc.
+	path, _ = standIn(t, "kitty", "exec sleep 5\n")
+	start := time.Now()
+	if _, _, err := (Place{Kind: Kitty, path: path}).Open(t.Context(), job("web01")); err != nil || time.Since(start) > 4*time.Second {
+		t.Errorf("%v after %s", err, time.Since(start))
+	}
+}
+
+// Half of the hosts would look like all of them, so tmux has to close the window again.
+func TestTmuxWithoutRoom(t *testing.T) {
+	path, calls := standIn(t, "tmux", "case \"$1\" in\nnew-window) echo '$1 @2 %3' ;;\nsplit-window) echo 'no space for new pane' >&2; exit 1 ;;\nesac\n")
+	_, _, err := Place{Kind: Tmux, Inside: true, path: path}.Open(t.Context(), job("web01", "web02"))
+	if err == nil || !strings.Contains(err.Error(), "no space for new pane") || !strings.HasSuffix(calls(), "kill-window -t @2\n") {
+		t.Errorf("%v, calls:\n%s", err, calls())
+	}
+	path, _ = standIn(t, "tmux", "echo something else entirely\nexit 0\n")
+	if _, _, err := (Place{Kind: Tmux, path: path}).Open(t.Context(), job("web01")); err == nil {
+		t.Error("an answer without ids has to be an error")
+	}
+}
+
+func TestOpenWindowsTerminal(t *testing.T) {
+	path, calls := standIn(t, "wt.exe", "")
+	if _, _, err := (Place{Kind: WindowsTerminal, Inside: true, path: path}).Open(t.Context(), job("web01")); err != nil || !strings.HasPrefix(calls(), "-w 0 new-tab --title web01") {
+		t.Errorf("%v, calls %q", err, calls())
+	}
+}
