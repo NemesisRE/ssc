@@ -113,31 +113,35 @@ func (r Remote) Home(ctx context.Context) (home string, err error) {
 // List returns what is in a folder, folders first.
 func (r Remote) List(ctx context.Context, dir string) ([]Entry, error) {
 	var out []Entry
-	err := r.do(ctx, func(c *sftp.Client) error {
-		list, err := c.ReadDir(dir)
-		if err != nil {
-			return err
-		}
-		out = nil
-		for _, info := range list {
-			name := info.Name()
-			if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
-				continue // no host may lead a path somewhere else
-			}
-			link := info.Mode()&os.ModeSymlink != 0
-			if link {
-				if to, err := c.Stat(path.Join(dir, name)); err == nil {
-					info = to
-				}
-			}
-			e := entry(name, info)
-			e.Link = link
-			out = append(out, e)
-		}
-		return nil
+	err := r.do(ctx, func(c *sftp.Client) (err error) {
+		out, err = list(c, dir)
+		return err
 	})
-	sortEntries(out)
 	return out, err
+}
+
+func list(c *sftp.Client, dir string) (out []Entry, err error) {
+	all, err := c.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, info := range all {
+		name := info.Name()
+		if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
+			continue // no host may lead a path somewhere else
+		}
+		link := info.Mode()&os.ModeSymlink != 0
+		if link {
+			if to, err := c.Stat(path.Join(dir, name)); err == nil {
+				info = to
+			}
+		}
+		e := entry(name, info)
+		e.Link = link
+		out = append(out, e)
+	}
+	sortEntries(out)
+	return out, nil
 }
 
 // Has returns an error if a folder is not there.
@@ -217,7 +221,7 @@ func (r Remote) open(ctx context.Context, l *link) error {
 	defer func() { _ = os.RemoveAll(dir) }()
 	log := filepath.Join(dir, "log")
 	life, stop := context.WithCancel(context.Background())
-	cmd, err := r.command(life, append([]string{"-s", "-T", "-E", log}, fleet.Unattended()...), "sftp")
+	cmd, err := r.command(life, append([]string{"-s", "-T", "-E", log, "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"}, fleet.Unattended()...), "sftp")
 	if err != nil {
 		stop()
 		return err

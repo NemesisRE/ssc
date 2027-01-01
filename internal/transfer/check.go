@@ -73,8 +73,8 @@ type Plan struct {
 	Missing bool
 	// Blind says that the host has no SFTP, so nobody knows what is there.
 	Blind bool
-	// OnlyScp is why rsync cannot be used with this host, empty if it can.
-	OnlyScp string
+	// NoRsync is why rsync cannot be used with this host, empty if it can.
+	NoRsync string
 }
 
 // Replaces returns the files that are there already.
@@ -87,7 +87,7 @@ func (p Plan) Replaces() (out []File) {
 	return out
 }
 
-// Changes returns the files that rsync would copy.
+// Changes returns the files that differ.
 func (p Plan) Changes() (out []File) {
 	for _, f := range p.Files {
 		if f.Old == nil || !f.Same(*f.Old) {
@@ -143,7 +143,7 @@ func walk(ctx context.Context, in Place, dir string, names []string) (files []Fi
 }
 
 // compare finds what is there already. rsync would replace links, or fail because of them,
-// while scp follows them.
+// while ssc and scp follow them.
 func compare(ctx context.Context, in Place, dir string, p *Plan) error {
 	files, links := p.Files, false
 	known := map[string]map[string]Entry{} // the folders that the files go to
@@ -182,8 +182,8 @@ func compare(ctx context.Context, in Place, dir string, p *Plan) error {
 			links = links || old.Link
 		}
 	}
-	if links && p.OnlyScp == "" {
-		p.OnlyScp = i18n.T("there are links, which rsync would replace")
+	if links && p.NoRsync == "" {
+		p.NoRsync = i18n.T("there are links, which rsync would replace")
 	}
 	return nil
 }
@@ -242,10 +242,12 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 	}
 	can := on.abilities(ctx, dir)
 	switch {
+	case s.rsync == noRsync:
+		p.NoRsync = i18n.T("no rsync on this computer")
 	case can.rsync == noRsync: // also without a shell
-		p.OnlyScp = i18n.T("no rsync on the host")
+		p.NoRsync = i18n.T("no rsync on the host")
 	case can.rsync == oldRsync && s.rsync > oldRsync: // it does not know --protect-args
-		p.OnlyScp = i18n.T("the rsync of the host is too old")
+		p.NoRsync = i18n.T("the rsync of the host is too old")
 	}
 	if p.Job.Up {
 		if p.Blind || p.Missing {

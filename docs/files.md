@@ -1,8 +1,8 @@
 # Files
 
 `z` in the list of hosts shows the files of this computer and of the selected hosts side by
-side, and copies them with `scp` or `rsync`. Without a selection, it does so for the host under
-the cursor. As everything in ssc, this uses your SSH config with its jump hosts.
+side, and copies them with `rsync`, over SFTP or with `scp`. Without a selection, it does so for
+the host under the cursor. As everything in ssc, this uses your SSH config with its jump hosts.
 
 ![This computer at the left, a host at the right, and below it which hosts have the folder](images/files.png)
 
@@ -35,28 +35,29 @@ files would be overwritten, which hosts are left out and why, and the command:
 ![The question before a copy, with the files that it overwrites](images/files-copy.png)
 
 - **Missing folder:** hosts without the folder are left out, unless you let ssc create it.
-- **rsync** copies, if it is here and on the host, and only what differs in size or time. Without
-  it, `scp` copies. With several hosts, ssc decides for each of them and says why one gets `scp`.
-  `Copy only what differs` in the question turns rsync off, until ssc ends.
-- **Trial run:** lets rsync say for each host what is new and what would be replaced, before you
-  decide. It changes nothing.
-- **Links at the target:** rsync would replace a link by a file. Where ssc finds one, it takes
-  `scp`, which writes to what the link leads to.
+- **Only what differs** in size or time is copied, unless you turn that off. Then `scp` copies
+  everything again, until ssc ends.
+- **Trial run:** shows for each host what is new and what would be replaced, before you decide. It
+  changes nothing.
 - **Download from several hosts:** each host gets a folder with its name, because all files
   would have the same names.
 
 `Y` shows how far each host is, and `D` stops. One file on a host may then not be complete.
-rsync 3.1 or newer on your computer also says how far it is.
 
-## Which rsync
+## How ssc copies
 
-| Your computer | What ssc uses |
+ssc decides for each host, and the question says so:
+
+| With | When |
 | :--- | :--- |
-| Linux | rsync 2.6 or newer |
-| macOS | The one from Homebrew if it is installed, also if it is not in `PATH`. Otherwise the one that macOS brings along, which does not show how far it is and does not compress |
-| Windows | Always `scp`. Neither Windows nor Git for Windows has rsync. In WSL, ssc uses the rsync there |
+| `rsync` | It is on your computer and on the host. Of a large file, it only sends the parts that have changed |
+| ssc itself, over SFTP | There is no rsync on one of the sides, for example on Windows, or the host has an older one than rsync 3. Also if there are links at the target: rsync would replace them by files, ssc writes to what they lead to |
+| `scp` | The host has no SFTP, or you want to copy everything |
 
-If your computer has rsync 3 and the host an older one, such as a Mac, `scp` copies.
+- On a Mac, ssc takes the rsync from Homebrew if it is installed, also if it is not in `PATH`, and
+  otherwise the one that macOS brings along.
+- rsync from 3.1 on and ssc itself say how far they are. `scp` and the rsync of macOS do not.
+- Files keep their time, and their rights unless one of the sides is Windows.
 
 ## Good to know
 

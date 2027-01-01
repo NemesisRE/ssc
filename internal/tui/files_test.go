@@ -209,12 +209,9 @@ func TestTrialRun(t *testing.T) {
 	m, dir := filesLab(t)
 	open(t, m, dir, "web")
 	typed(m, "a", "z")
-	if !m.files.session.HasRsync() {
-		t.Skip("needs rsync")
-	}
-	sees(t, m, "■ Copy only what differs, with rsync", "Trial run", "rsync -rLpt")
+	sees(t, m, "■ Copy only what differs", "Trial run")
 	typed(m, "down", "down", "enter")
-	sees(t, m, "This is what rsync would do", "web01, web02", "+ assets/app.js", "~ index.html", "+ new, ~ replaced")
+	sees(t, m, "This would be copied", "web01, web02", "+ assets/app.js", "~ index.html", "+ new, ~ replaced")
 	if readIn(t, dir, "web", "index.html") != "old text" {
 		t.Fatal("the trial run has changed something")
 	}
@@ -222,7 +219,7 @@ func TestTrialRun(t *testing.T) {
 		t.Fatal("Esc leads back to the first question")
 	}
 	typed(m, "enter")
-	sees(t, m, "This is what rsync would do")
+	sees(t, m, "This would be copied")
 	typed(m, "down", "enter")
 	sees(t, m, "Copying: 2 ok")
 	typed(m, "esc", "a", "z")
@@ -240,35 +237,39 @@ func TestTrialRun(t *testing.T) {
 	sees(t, m, "□ Copy only what differs", "scp -rp")
 }
 
-// Hosts without rsync get the files with scp, in the same run.
-func TestWithAndWithoutRsync(t *testing.T) {
+// Each host gets the files in the best way that it allows, in the same run.
+func TestWaysToCopy(t *testing.T) {
 	m, dir := filesLab(t)
-	open(t, m, dir, "web")
-	if !m.files.session.HasRsync() {
-		t.Skip("needs rsync")
-	}
+	typed(m, "s", "web", "enter", "a", "s", "esc", "s", "old", "enter", " ", "s", "esc", "z")
 	job := transfer.Job{Up: true, From: filepath.Join(dir, "src"), Names: []string{"index.html"}, To: filepath.Join(dir, "web")}
-	plans, err := m.files.session.Check(t.Context(), m.files.targets, job)
+	targets := []fleet.Target{{Host: "old"}, {Host: "web01"}, {Host: "web02"}}
+	plans, err := m.files.session.Check(t.Context(), targets, job)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans[1].OnlyScp = "no rsync on the host"
-	m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans})
+	plans[0].NoRsync, plans[2].NoRsync = "no rsync on the host", "no rsync on the host"
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 60}) // the paths of a Mac are long
-	sees(t, m, "With scp instead of rsync", "no rsync on the host:", "rsync -rLpt", "scp -rp")
-	typed(m, "down", "down", "enter")
-	sees(t, m, "This is what rsync would do", "Not tried, scp copies everything")
-	typed(m, "down", "enter")
-	sees(t, m, "Copying: 2 ok")
-	if a, b := m.runs.copy.commands["web01"], m.runs.copy.commands["web02"]; !strings.Contains(a, "rsync") || !strings.HasPrefix(b, "scp") {
-		t.Errorf("%s, %s", a, b)
+	ask := func() { m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans}) }
+	ask()
+	sees(t, m, "With scp, because these hosts have no SFTP", "scp -rp", "none, ssc copies by itself over SFTP")
+	if m.files.session.HasRsync() {
+		sees(t, m, "Without rsync", "no rsync on the host:", "rsync -rLpt")
 	}
-	plans[0].OnlyScp = "no rsync on the host"
+	typed(m, "down", "down", "enter")
+	sees(t, m, "This would be copied", "web01, web02", "~ index.html", "Not tried, scp copies everything")
+	typed(m, "down", "enter")
+	sees(t, m, "Copying: 3 ok")
+	typed(m, "end")
+	sees(t, m, "none, ssc copies by itself over SFTP")
+	typed(m, "enter")
+	sees(t, m, "none, ssc copies by itself over SFTP", "no output")
+	typed(m, "esc")
 	m.runs = runState{}
 	m.show(tabFiles)
-	m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans})
-	if s := screen(m); !strings.Contains(s, "Copy to 2 hosts?") || strings.Contains(s, "rsync") {
-		t.Errorf("no host has rsync:\n%s", s)
+	plans = plans[:1]
+	ask()
+	if s := screen(m); !strings.Contains(s, "Copy to old?") || strings.Contains(s, "Copy only what differs") || strings.Contains(s, "Trial") {
+		t.Errorf("scp copies everything:\n%s", s)
 	}
 }
 
@@ -466,13 +467,15 @@ func TestOverwritten(t *testing.T) {
 	}
 	i18n.SetLanguage("en")
 	files := []transfer.File{file("a", nil), file("b", &transfer.Entry{Time: now.Add(time.Hour)}), file("c", &transfer.Entry{Dir: true})}
-	got := overwritten([]transfer.Plan{{Files: files, More: true}}, false)
+	m := start(t, 120, 34)
+	someFiles(m)
+	got := m.overwritten([]transfer.Plan{{Files: files, More: true}}, true)
 	if want := "b (newer there), c (a folder there), maybe more"; len(got) != 1 || got[0] != want {
 		t.Errorf("%q, not %q", got, want)
 	}
 	files = []transfer.File{file("same", &transfer.Entry{Time: now}), file("link", &transfer.Entry{Time: now, Size: 1})}
-	got = overwritten([]transfer.Plan{{Host: "a", Files: files}, {Host: "b", Files: files, OnlyScp: "links"}}, true)
-	if want := "a: |  link|b: |  same, link"; strings.ReplaceAll(strings.Join(got, "|"), ":|", ": |") != want {
+	got = m.overwritten([]transfer.Plan{{Host: "a", Files: files}, {Host: "b", Files: files, Blind: true}}, false)
+	if want := "a: |  link|b: |  not known, because the host has no SFTP"; strings.ReplaceAll(strings.Join(got, "|"), ":|", ": |") != want {
 		t.Errorf("%q, not %q", got, want)
 	}
 	files = []transfer.File{file("a", nil), file("b", nil), file("c", nil)}

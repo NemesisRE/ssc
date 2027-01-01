@@ -435,7 +435,11 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 	}
 	if g.copy != nil {
 		title(draw.IconCommand, i18n.T("Command"))
-		m.addCommand(g.copy.commands[g.Host], add)
+		if command := g.copy.commands[g.Host]; command != "" {
+			m.addCommand(command, add)
+		} else {
+			add(draw.Dim.Render(byItself()))
+		}
 	}
 	title(draw.IconCommand, i18n.T("Output"))
 	if g.Text == "" || g.State == fleet.Running {
@@ -478,7 +482,11 @@ func (m *model) showOutput(g resultGroup) {
 		add(" ", draw.Base)
 	}
 	if g.copy != nil {
-		add(g.copy.commands[g.Host], draw.Accent)
+		if command := g.copy.commands[g.Host]; command != "" {
+			add(command, draw.Accent)
+		} else {
+			add(byItself(), draw.Dim)
+		}
 		add(" ", draw.Base)
 	}
 	if g.Text == "" || g.State == fleet.Running {

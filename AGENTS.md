@@ -32,7 +32,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/detach` | Runs programs that must not use the terminal |
 | `internal/snippets` | The user's own snippets and their file |
 | `internal/fleet` | Runs a command on several hosts, with limits, and collects the results |
-| `internal/transfer` | Looks into folders here and on hosts, copies with scp or rsync |
+| `internal/transfer` | Looks into folders here and on hosts, copies with rsync, over SFTP or with scp |
 | `internal/panes` | Opens several sessions side by side, in tmux, Zellij, Windows Terminal or kitty |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |
