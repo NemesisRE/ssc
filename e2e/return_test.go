@@ -87,7 +87,7 @@ Host web01
 		term.expect("Press Enter to return to ssc.")
 		term.send(enter)
 		term.sees("ended with an error", "1 of 1")
-		term.send("q")
+		term.send("qq")
 		term.exits()
 	}
 	t.Run("usual terminal", func(t *testing.T) { refused(t, ssc(t, dir, config, offline)) })

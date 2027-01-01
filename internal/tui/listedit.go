@@ -291,6 +291,9 @@ func (m *model) unsaved() []string {
 }
 
 // quit leaves ssc, but not without a word about a draft.
+//
+// One q too many, for example after closing a menu, must not end ssc. So it takes a second
+// one while the message about that is there. Questions are enough of a hurdle.
 func (m *model) quit() tea.Cmd {
 	names := m.unsaved()
 	if m.runs.going() {
@@ -305,13 +308,31 @@ func (m *model) quit() tea.Cmd {
 		return nil
 	}
 	if len(names) == 0 {
-		return tea.Quit
+		if m.leaving() {
+			return tea.Quit
+		}
+		m.say(i18n.T("q again quits ssc."), false)
+		m.quitSaid = m.said
+		return nil
 	}
 	m.openMenu(&menu{title: i18n.Tf("Changes not saved in: %s", strings.Join(names, ", ")), dialog: true, items: []menuItem{
 		cancelItem(),
 		{label: i18n.T("Quit without saving"), run: func() tea.Cmd { return tea.Quit }},
 	}})
 	return nil
+}
+
+// leaving reports whether the last key was the first q of two.
+func (m *model) leaving() bool {
+	return m.quitSaid > 0 && m.quitSaid == m.said && m.status != ""
+}
+
+// stay takes the message of the first q back, because something else was pressed.
+func (m *model) stay() {
+	if m.leaving() {
+		m.status = ""
+	}
+	m.quitSaid = 0
 }
 
 // draftHost asks for a host of the list in the view.

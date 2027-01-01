@@ -87,6 +87,6 @@ Host *
 	host("shut")
 	term.sees("refuses the connection")
 	term.esc()
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }

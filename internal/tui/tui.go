@@ -149,6 +149,7 @@ type model struct {
 	status        string
 	statusBad     bool
 	said          int                                 // counts the messages
+	quitSaid      int                                 // the message of the first q, see quit
 	showURL       func(context.Context, string) error // for tests, nil starts the browser
 	drawing       *drawing                            // only while render runs
 	menu          *menu
@@ -287,8 +288,14 @@ func (m *model) load(reload bool) tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	said := m.said
+	said, leaving := m.said, m.leaving()
 	next, cmd := m.update(msg)
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg:
+		if leaving {
+			m.stay()
+		}
+	}
 	if m.said != said {
 		if forget := m.forget(); forget != nil {
 			cmd = tea.Batch(cmd, forget)

@@ -173,7 +173,7 @@ Host *
 	}
 	term.send("\x1b")
 	term.sees("3 of 3")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
 
@@ -281,7 +281,7 @@ tunnels:
 	}
 	term.send("\r")
 	term.sees("Tunnel hello stopped")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	for deadline := time.Now().Add(5 * time.Second); reachable(local); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -417,7 +417,7 @@ Host *
 	}
 
 	// Both outlive ssc and are found again.
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	term = openSSC(t, dir, config)
 	term.sees("Jump hosts (1/1)")
@@ -436,7 +436,7 @@ Host *
 	term.sees("Really disconnect gate at once?", "web01")
 	term.send("\x1b[B\r")
 	term.sees("gate disconnected")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
 
@@ -562,7 +562,7 @@ Host *
 			if data, err := os.ReadFile(list); err != nil || !strings.HasSuffix(string(data), "\n  - name: db02.example.com\n") && !strings.Contains(string(data), "  - name: db02.example.com\njump_hosts:") {
 				t.Errorf("error %v, list:\n%s", err, data)
 			}
-			term.send("q")
+			term.send("qq")
 			term.exits()
 			if data, err := os.ReadFile(filepath.Join(dir, "config.d", "zz-ssc-shared-01-ssh-infra.conf")); err != nil || !strings.Contains(string(data), "db01.example.com") {
 				t.Errorf("error %v, file:\n%s", err, data)
@@ -790,7 +790,7 @@ Host *
 		t.Error("the session must end")
 	}
 	_ = in.Close()
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
 
@@ -894,7 +894,7 @@ Host *
 	if text, err := os.ReadFile(known); err != nil || string(text) != gate {
 		t.Errorf("%v\n%s", err, text)
 	}
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
 
@@ -979,6 +979,6 @@ Host *
 			t.Errorf("%s: %q, %v", program, got, err)
 		}
 	}
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }

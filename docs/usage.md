@@ -65,7 +65,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `Esc` | One step back: from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
-| `q` | Close an open menu, otherwise quit |
+| `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
 disconnected, ssc asks. Everything also works with the mouse.

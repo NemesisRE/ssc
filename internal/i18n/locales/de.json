@@ -1220,6 +1220,7 @@
   "print the settings and do not connect": "Einstellungen ausgeben und nicht verbinden",
   "print the version": "Version ausgeben",
   "probe %s": "Probe %s",
+  "q again quits ssc.": "Noch einmal q beendet ssc.",
   "quit": "beenden",
   "reachable, all or none": "erreichbare, alle oder keine",
   "reading host keys …": "lese Hostschlüssel …",

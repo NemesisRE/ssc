@@ -124,7 +124,7 @@ Host *
 	term.sees("[target-reached]")
 	term.send("hello" + enter)
 	term.sees("Connection to web01 closed.", "1 of 3")
-	term.send("q")
+	term.send("qq")
 	// Not from Zellij: on Windows, 0.46.2 sometimes does not notice that a program is gone.
 	term.wait("the end of ssc", func() bool {
 		data, err := xdg.ReadFile(ended)

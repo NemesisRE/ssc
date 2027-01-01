@@ -120,7 +120,7 @@ Host git.example.com
 	if got := git("show", "main:hosts.yaml"); strings.Contains(got, "db01") {
 		t.Errorf("main has changed:\n%s", got)
 	}
-	term.send("q")
+	term.send("qq")
 	term.exits()
 
 	// After the merge, the next start offers the new version.
@@ -131,7 +131,7 @@ Host git.example.com
 	term.sees("+ db01.example.com")
 	term.pick("Take over")
 	term.sees("List hosts taken over", "db01")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if got := read(t, filepath.Join(dir, "config.d", "zz-ssc-shared-01-git-hosts.conf")); !strings.Contains(got, "db01.example.com") {
 		t.Errorf("for ssh:\n%s", got)
@@ -193,6 +193,6 @@ Host git.example.com
 	if got := read(t, remote); got != "version: 1\n" {
 		t.Errorf("on the other computer:\n%s", got)
 	}
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }

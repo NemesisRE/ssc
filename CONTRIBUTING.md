@@ -24,8 +24,8 @@ most of these rules, also after every step of a test with random keys and clicks
    Only the menu of a right click opens at the mouse. `Tab` goes between the list and the
    details, and the part that the keys move in has the accent color. Steps that belong
    together, such as those for a new list, all have one place and size in the middle.
-2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu, and
-   quits if there is none.
+2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu. If
+   there is none, a second `q` right after the first one quits, or the answer to a question.
 3. **One key, one meaning.** `n` creates, `e` edits, `D` deletes or disconnects, `d` shows
    details. A new action gets a key without a meaning so far, and a line in `meanings` in
    the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.

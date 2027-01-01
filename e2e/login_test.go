@@ -157,7 +157,7 @@ Host *
 	term.sees("Tunnel service stopped")
 
 	// The login outlives ssc.
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	term = openSSC(t, dir, config)
 	term.sees("Jump hosts (1/")
@@ -167,7 +167,7 @@ Host *
 	term.sees("Really disconnect gate at once?")
 	term.pick("Disconnect")
 	term.sees("gate disconnected")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 	if n := codes.Load(); n != 1 {
 		t.Errorf("the jump host asked for %d codes, want 1", n)

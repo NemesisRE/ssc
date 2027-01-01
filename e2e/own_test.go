@@ -89,7 +89,7 @@ func TestOwnEditor(t *testing.T) {
 	term.pick("Take the old version back")
 	term.sees("web02")
 	term.wait("the old version", func() bool { return read(t, work) == before })
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }
 
@@ -114,6 +114,6 @@ func TestMoveEntries(t *testing.T) {
 	}
 	term.send("v")
 	term.sees("files of ssc already")
-	term.send("q")
+	term.send("qq")
 	term.exits()
 }

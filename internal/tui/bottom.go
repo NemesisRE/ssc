@@ -89,7 +89,11 @@ func (m *model) lastLine() (out strip, rest []hint) {
 	}
 	out.pieces = keys(room)
 	room = max(0, m.width-draw.Width(out.pieces))
-	out.pieces = append(out.pieces, draw.Piece{Text: ansi.Truncate(text, room, "…"), Style: look})
+	said := draw.Piece{Text: ansi.Truncate(text, room, "…"), Style: look}
+	if m.leaving() { // with the mouse, a click on it is the second q
+		said.Key = char('q')
+	}
+	out.pieces = append(out.pieces, said)
 	return out, rest
 }
 
