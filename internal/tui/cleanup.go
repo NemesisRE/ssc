@@ -474,7 +474,7 @@ func (m *model) sideBySide(r suspect) []menuItem {
 func (m *model) cleanupCommand(name string) tea.Cmd {
 	switch name {
 	case "space":
-		m.markSelected()
+		m.toggleSelected()
 		return nil
 	case "o":
 		m.openMenu(m.sortMenu())

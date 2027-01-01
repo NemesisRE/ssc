@@ -50,13 +50,13 @@ func TestSideways(t *testing.T) {
 
 	// The titles sort where they are now, and the arrows work with the mouse.
 	before, _, _ := strings.Cut(last, "LAST")
-	m.click(ansi.StringWidth(before), m.layout().head)
+	m.click(ansi.StringWidth(before), m.layout().head, false)
 	if column, _ := m.order(tabHosts); column != len(m.header(tabHosts))-1 {
 		t.Errorf("a click on the last title sorts by column %d", column)
 	}
 	for range 20 {
 		if before, _, more := strings.Cut(title(), "‹"); more {
-			m.click(ansi.StringWidth(before), m.layout().head)
+			m.click(ansi.StringWidth(before), m.layout().head, false)
 		}
 	}
 	if m.side[tabHosts] != 0 {
