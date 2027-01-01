@@ -778,6 +778,55 @@ func TestTagSuggestions(t *testing.T) {
 	if m.prompt != nil {
 		t.Error("a click elsewhere must close the prompt")
 	}
+
+	// A click on the title of the list is no choice, and the text stays.
+	press(m, "t", "n", "nothing like it")
+	s := ansi.Strip(m.render())
+	if !strings.Contains(s, "no suggestion fits") {
+		t.Errorf("nobody says that nothing fits:\n%s", s)
+	}
+	for y, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, "no suggestion fits") {
+			m.Update(tea.MouseClickMsg{X: 8, Y: y, Button: tea.MouseLeft})
+		}
+	}
+	if m.prompt == nil || m.prompt.value() != "nothing like it" {
+		t.Error("the prompt must stay open with its text")
+	}
+
+	// Up leads from the suggestions back to the text.
+	press(m, "esc", "n", "ENV", "down", "up", "enter")
+	if got := m.tagsOf(1); !slices.Contains(got, "ENV") {
+		t.Errorf("the typed text counts again: %q", got)
+	}
+}
+
+// A tag that is not possible says why, next to what was typed.
+func TestWrongTagSaysWhy(t *testing.T) {
+	m := start(t, 120, 30)
+	press(m, "t", "n", "::", "enter")
+	if m.prompt == nil || m.prompt.err == "" || !strings.Contains(lastLine(m), m.prompt.err) {
+		t.Errorf("no reason in the last line: %q", lastLine(m))
+	}
+}
+
+// c is only for patterns that ssh never matches.
+func TestPatternThatNeedsNoCorrection(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	for row, want := range []string{"Replace mgmt0[1-2] by", ""} {
+		typed(m, "4", "home")
+		for range row {
+			typed(m, "down")
+		}
+		typed(m, "c")
+		switch {
+		case want != "" && (m.menu == nil || m.menu.title != want):
+			t.Errorf("row %d: no correction:\n%s", row, screen(m))
+		case want == "" && (m.menu != nil || m.status != "This pattern needs no correction"):
+			t.Errorf("row %d: status %q", row, m.status)
+		}
+		typed(m, "esc")
+	}
 }
 
 // Whoever finds a host and then clears the search or filter wants to go on with it.

@@ -725,8 +725,27 @@ func TestKeysMenuRunsTheMarkedKey(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "▌  q ") {
 		t.Errorf("the other column has no mark:\n%s", s)
 	}
-	if typed(m, "left"); !strings.Contains(screen(m), "▌  Enter ") {
+	if typed(m, "left", "left"); !strings.Contains(screen(m), "▌  Enter ") {
 		t.Errorf("the first column has no mark:\n%s", screen(m))
+	}
+	// Next to a title, the entry above it gets the mark.
+	line := func(text string) string {
+		for l := range strings.SplitSeq(screen(m), "\n") {
+			if strings.Contains(l, text) {
+				return l
+			}
+		}
+		return ""
+	}
+	for n := 0; n < 40 && !strings.Contains(line("Move around"), "│ ▌  "); n++ {
+		typed(m, "down")
+	}
+	if typed(m, "right"); !strings.Contains(line("view: Sockets"), "▌  S ") {
+		t.Errorf("wrong mark next to a title:\n%s", screen(m))
+	}
+	before := screen(m)
+	if typed(m, "right"); screen(m) != before {
+		t.Errorf("there is no column further right:\n%s", screen(m))
 	}
 }
 

@@ -265,6 +265,9 @@ func TestReturnWithNewName(t *testing.T) {
 	if m.prompt == nil || !strings.Contains(screen(m), "Another host is called gate now") {
 		t.Fatalf("status %q\n%s", m.status, screen(m))
 	}
+	if typed(m, "ctrl+u", "enter"); m.prompt == nil || m.prompt.err != "The name is missing." {
+		t.Fatalf("an empty name: status %q", m.status)
+	}
 	if typed(m, "web1", "enter"); m.prompt == nil || m.prompt.err == "" {
 		t.Fatal("web1 is taken as well")
 	}
