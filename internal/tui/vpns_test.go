@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -190,7 +191,7 @@ func TestVPNAssignMenuAndUndo(t *testing.T) {
 	}
 
 	// Bastion assignment works via N on tabBastions.
-	press(m, "esc", "2", "N", "enter") // select "none"
+	press(m, "esc", "2", "N", "enter") // select "automatic"
 	if got := m.vpns.store.HostVPN(m.survey.Bastions[0].Names()); got != "" {
 		t.Fatalf("expected bastion VPN cleared, got %q", got)
 	}
@@ -395,7 +396,11 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	if m.form == nil || !strings.Contains(m.form.err, "at least one") {
 		t.Fatalf("expected missing checks error, got form=%+v", m.form)
 	}
-	press(m, "tab", "192.0.2.0/24", "tab", "intranet.example.com", "tab", "192.0.2.1:443")
+	press(m, "tab", "192.0.2.0/24", "tab", "intranet.example.com", "tab", "nonsense", "ctrl+s")
+	if m.form == nil || !strings.Contains(m.form.err, "dns_address") {
+		t.Fatalf("expected an error for the address, got form=%+v", m.form)
+	}
+	press(m, "ctrl+u", "192.0.2.0/24", "tab", "192.0.2.1:443")
 	settle(m, m.replan())
 	press(m, "ctrl+s")
 	if data, err := os.ReadFile(m.vpns.path); err != nil || !strings.Contains(string(data), "name: corp") {
@@ -430,7 +435,7 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	if !strings.Contains(m.status, "0 of 1 VPNs connected") {
 		t.Fatalf("unexpected loud down status: %q", m.status)
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "no check succeeded") || !strings.Contains(s, draw.VPNMark) {
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "no local address in") || !strings.Contains(s, draw.VPNMark+"192.0.2.0/24") {
 		t.Fatalf("expected down details:\n%s", s)
 	}
 
@@ -442,14 +447,14 @@ func TestOwnVPNsCRUDAndView(t *testing.T) {
 	}
 	press(m, "6")
 	m.Update(vpnsCheckedMsg{
-		results: map[string]vpn.Result{"corp": {State: vpn.Up, Kind: vpn.CheckSubnet, Via: "subnet 192.0.2.0/24 (192.0.2.10)"}},
+		results: map[string]vpn.Result{"corp": {State: vpn.Up, Via: "subnet 192.0.2.0/24 (192.0.2.10)"}},
 		loud:    true,
 	})
 	if !strings.Contains(m.status, "1 of 1 VPNs connected") || m.vpnUpCount() != 1 {
 		t.Fatalf("unexpected loud up status=%q upCount=%d", m.status, m.vpnUpCount())
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Matched       subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "local") || !strings.Contains(s, "db01") {
-		t.Fatalf("expected up details with Matched, highlighted check, local source, and affected host:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Result        subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "local") || !strings.Contains(s, "db01") {
+		t.Fatalf("expected up details with the result, highlighted check, local source, and affected host:\n%s", s)
 	}
 
 	// Edit corp -> corp2 (propagates to db01).
@@ -814,5 +819,103 @@ Host tun01
 	m.vpnMenu()
 	if m.menu != nil {
 		t.Fatal("vpnMenu without selected host must be a no-op")
+	}
+}
+
+// Two customers with the same private addresses: ssc asks once instead of guessing.
+func TestUnclearVPN(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.d/*\n", `Host gate
+  HostName 192.0.2.1
+Host db01
+  HostName 192.0.2.10
+  ProxyJump gate
+Host web01
+  HostName 192.0.2.20
+Host web02
+  HostName 192.0.2.20
+`)
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
+	addVPNs(t, m)
+	file := filepath.Join(dir, "customers.yaml")
+	if err := os.WriteFile(file, []byte(`version: 1
+vpns:
+  - {name: alpha, dns: a.example.com}
+  - {name: beta, dns: b.example.com}
+jump_hosts:
+  - {name: gate-a, address: 192.0.2.1, vpn: alpha}
+  - {name: gate-b, address: 192.0.2.1, vpn: beta}
+hosts:
+  - {name: web.a.example.com, address: 192.0.2.20, vpn: alpha}
+  - {name: web.b.example.com, address: 192.0.2.20, vpn: beta}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addList(t, m, file)
+	typed(m, "g", "enter", "down", "enter")
+	m.setQuery("")
+	m.Update(vpnsCheckedMsg{results: map[string]vpn.Result{"alpha": {State: vpn.Down}, "beta": {State: vpn.Down}}})
+
+	m.show(tabHosts)
+	m.selectHost("db01")
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "VPN alpha or beta → ") {
+		t.Fatalf("the path does not say that it is unclear:\n%s", s)
+	}
+	if got := m.vpnAffected("alpha"); containsFold(got, "db01") || containsFold(got, "web01") {
+		t.Errorf("alpha has hosts that only might need it: %v", got)
+	}
+
+	unclear := func() (out []string) {
+		for _, n := range m.messages() {
+			if strings.HasPrefix(n.text, "Which VPN") {
+				out = append(out, n.text)
+			}
+		}
+		return out
+	}
+	want := []string{"Which VPN does gate need: alpha or beta?", "Which VPN does web01 need: alpha or beta?", "Which VPN does web02 need: alpha or beta?"}
+	if got := unclear(); !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+
+	// Enter on a message offers the VPNs, the choice counts for what is behind the jump host.
+	choose := func(text string, keys ...string) {
+		t.Helper()
+		m.show(tabMessages)
+		m.cursor[tabMessages] = slices.IndexFunc(m.messages(), func(n message) bool { return strings.Contains(n.text, text) })
+		press(m, "enter")
+		if s := ansi.Strip(screen(m)); m.menu == nil || !strings.Contains(s, "The address fits: alpha or beta") {
+			t.Fatalf("no menu with the VPNs:\n%s", s)
+		}
+		press(m, append(keys, "enter")...)
+	}
+	choose("gate", "down")
+	choose("web01", "end")
+	if got := unclear(); !slices.Equal(got, want[2:]) {
+		t.Errorf("still asks %q (%s)", got, m.status)
+	}
+	if got := m.vpnAffected("alpha"); !containsFold(got, "db01") || containsFold(got, "web01") || containsFold(got, "gate-b") {
+		t.Errorf("alpha is needed by %v", got)
+	}
+
+	// The form shows that web01 needs none, and sharing it writes no VPN.
+	m.show(tabHosts)
+	m.selectHost("web01")
+	typed(m, "e")
+	for _, in := range m.form.fields {
+		if in.label == "VPN" && in.choices[in.chosen] != "none" {
+			t.Errorf("the form has %q", in.choices[in.chosen])
+		}
+	}
+	press(m, "esc")
+	i, _ := m.selected()
+	if h, err := m.shared(i); err != nil || h.VPN != "" {
+		t.Errorf("shared with %q, %v", h.VPN, err)
+	}
+
+	// N knows the possible ones too.
+	m.selectHost("web02")
+	press(m, "N")
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "The address fits: alpha or beta") {
+		t.Errorf("N does not say what fits:\n%s", s)
 	}
 }

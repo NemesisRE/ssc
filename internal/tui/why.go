@@ -60,7 +60,8 @@ func (m *model) askWhy() tea.Cmd {
 	if req, ok := m.vpnOfTarget(names, s); ok {
 		checker := m.vpns.checker
 		way.VPN = &diagnose.VPN{
-			Name:    req.Name,
+			Name:    req.Label(),
+			Unclear: len(req.Options) > 0,
 			Via:     req.Via,
 			Defined: req.Defined,
 			Check: func(ctx context.Context) vpn.Result {

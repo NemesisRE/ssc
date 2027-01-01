@@ -1218,7 +1218,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		lines = append(lines, draw.Warn.Render(i18n.T("VPN")))
 		title(draw.IconVPN, i18n.T("Checks"))
 		field(i18n.T("Subnets"), strings.Join(v.Subnets, ", "), draw.Base)
-		field("DNS", v.DNS, draw.Base)
+		field("DNS", v.DNSText(), draw.Base)
 		field(i18n.T("Probe"), v.Probe, draw.Base)
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
 	case m.tab == tabList && m.listRow(i).snippet != nil:

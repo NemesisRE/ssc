@@ -1345,7 +1345,7 @@ func TestFormVPNDropdown(t *testing.T) {
 	}
 	m.form.cursor = vpnIdx
 	closed := ansi.Strip(screen(m))
-	if !strings.Contains(closed, "none ▾") {
+	if !strings.Contains(closed, "automatic ▾") {
 		t.Fatalf("expected compact closed VPN dropdown arrow:\n%s", closed)
 	}
 
@@ -1354,7 +1354,7 @@ func TestFormVPNDropdown(t *testing.T) {
 	if m.form.drop == nil || m.form.drop.field != vpnIdx {
 		t.Fatal("expected Enter to open VPN dropdown")
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "none ▴") || !strings.Contains(s, radioMark(true)+"none") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"none") || !strings.Contains(s, "↓") {
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "automatic ▴") || !strings.Contains(s, radioMark(true)+"automatic") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"automatic") || !strings.Contains(s, "↓") {
 		t.Fatalf("expected open scrollable VPN dropdown with radio marks:\n%s", s)
 	}
 	for range 7 {
@@ -1374,13 +1374,13 @@ func TestFormVPNDropdown(t *testing.T) {
 		t.Fatalf("expected Esc to close dropdown without changing selection: form=%v drop=%v chosen=%d", m.form != nil, m.form.drop, m.form.fields[vpnIdx].chosen)
 	}
 
-	// Select via keyboard (choices are sorted alphabetically after "none").
+	// Select via keyboard (choices are sorted alphabetically after "automatic").
 	typed(m, "enter", "down", "down", "enter")
 	if m.form.drop != nil || m.form.fields[vpnIdx].choices[m.form.fields[vpnIdx].chosen] != "corp" {
 		t.Fatalf("expected corp selected, got chosen=%d choices=%v", m.form.fields[vpnIdx].chosen, m.form.fields[vpnIdx].choices)
 	}
 
-	// Select via Space opening and mouse click on dropdown row ("none").
+	// Select via Space opening and mouse click on dropdown row ("automatic").
 	typed(m, " ")
 	clicked := false
 	_, at, extra := m.formLines()

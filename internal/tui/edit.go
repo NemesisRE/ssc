@@ -247,6 +247,8 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	var (
 		tagsIn *input
 		vpnIn  *input
+
+		vpnValues []string
 	)
 	if h != nil {
 		suggest(jumpTo, m.suggestJumps(h.Names()...))
@@ -280,20 +282,10 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		if h != nil {
 			currentVPN = m.vpns.store.HostVPN(h.Names())
 		}
-		vpnChoices := []string{i18n.T("none")}
-		for _, r := range m.vpnRows() {
-			vpnChoices = append(vpnChoices, r.Name)
-		}
-		if currentVPN != "" && !containsFold(vpnChoices[1:], currentVPN) {
-			vpnChoices = append(vpnChoices, currentVPN)
-		}
-		vpnChosen := 0
-		if currentVPN != "" {
-			if idx := slices.IndexFunc(vpnChoices[1:], func(o string) bool { return strings.EqualFold(o, currentVPN) }); idx >= 0 {
-				vpnChosen = idx + 1
-			}
-		}
-		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, chosen: vpnChosen, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
+		var labels []string
+		labels, vpnValues = m.vpnChoices(currentVPN)
+		at := slices.IndexFunc(vpnValues, func(o string) bool { return strings.EqualFold(o, currentVPN) })
+		vpnIn = &input{label: i18n.T("VPN"), choices: labels, chosen: at, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
 		f.fields = append(f.fields, vpnIn)
 	}
 	parseTags := func() ([]string, error) {
@@ -364,10 +356,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			}
 		}
 		if vpnIn != nil && m.vpns.store != nil {
-			wantVPN := ""
-			if vpnIn.chosen > 0 {
-				wantVPN = vpnIn.choices[vpnIn.chosen]
-			}
+			wantVPN := vpnValues[vpnIn.chosen]
 			if !strings.EqualFold(m.vpns.store.HostVPN(names), wantVPN) {
 				if err := m.vpns.store.SetHostVPN(names, wantVPN); err != nil {
 					saveErr = i18n.Tf("The VPNs could not be saved: %v", err)

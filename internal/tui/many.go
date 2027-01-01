@@ -230,6 +230,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	keys = append(keys, edit.MoreKey)
 
 	var tagsIn, vpnIn *input
+	var vpnValues []string
 	if m.tags != nil {
 		val, same := common(rows, func(i int) string {
 			list := slices.Clone(m.tags.Get(m.survey.Hosts[i].Names()))
@@ -246,13 +247,16 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		_, same := common(rows, func(i int) string {
 			return strings.ToLower(m.vpns.store.HostVPN(m.survey.Hosts[i].Names()))
 		})
-		vpnChoices := []string{"", ""}
-		for _, r := range m.vpnRows() {
-			vpnChoices = append(vpnChoices, r.Name)
+		current := ""
+		if same {
+			current = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
 		}
+		labels, values := m.vpnChoices(current)
+		vpnChoices := append([]string{""}, labels...)
+		vpnValues = append([]string{""}, values...)
 		vpnIn = &input{label: i18n.T("VPN"), choices: vpnChoices, keeps: true, dropdown: true, note: i18n.T("Name of a VPN that is needed to reach this host.")}
 		if same {
-			vpnIn.hint = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
+			vpnIn.hint = labels[slices.IndexFunc(values, func(o string) bool { return strings.EqualFold(o, current) })]
 		} else {
 			lockField(vpnIn)
 		}
@@ -342,7 +346,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 				}
 			}
 			if vpnChanged && m.vpns.store != nil {
-				wantVPN := vpnIn.choices[vpnIn.chosen]
+				wantVPN := vpnValues[vpnIn.chosen]
 				entries := make([]vpn.HostEntry, len(hosts))
 				for i, h := range hosts {
 					entries[i] = vpn.HostEntry{Names: h.Names(), VPN: wantVPN}
@@ -376,11 +380,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 					notes = append(notes, i18n.T("Tags")+": "+val)
 				}
 				if vpnChanged {
-					val := vpnIn.choices[vpnIn.chosen]
-					if val == "" {
-						val = i18n.T("none")
-					}
-					notes = append(notes, i18n.T("VPN")+": "+val)
+					notes = append(notes, i18n.T("VPN")+": "+vpnIn.choices[vpnIn.chosen])
 				}
 				if len(changes) > 0 && len(skipped) > 0 {
 					notes = append(notes, i18n.T("These stay as they are:"))

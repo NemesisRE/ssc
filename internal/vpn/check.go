@@ -27,10 +27,10 @@ const (
 	Down
 )
 
-// CheckKind identifies which kind of check confirmed a VPN is Up.
+// CheckKind is one of the checks, in the order in which they run.
 type CheckKind int
 
-// Possible check kinds that can succeed.
+// Possible checks.
 const (
 	CheckNone CheckKind = iota
 	CheckSubnet
@@ -41,9 +41,9 @@ const (
 // Result is the outcome of checking a VPN.
 type Result struct {
 	State  State
-	Kind   CheckKind // which check matched when Up
-	Via    string    // which check matched when Up
-	Reason string    // why it is Down, if any detail is useful
+	Kind   CheckKind // the check that failed when Down
+	Via    string    // what matched when Up
+	Reason string    // what did not when Down
 }
 
 // Checker evaluates VPN definitions using portable checks (subnets, DNS, TCP probe).
@@ -61,55 +61,92 @@ func (c Checker) timeout() time.Duration {
 	return DefaultTimeout
 }
 
-// Check runs configured checks fastest-first (subnets, then DNS, then TCP probe)
-// with OR semantics: the first check that succeeds marks the VPN as Up.
+// Check runs the checks that a VPN has, fastest first: subnets, DNS, then the TCP probe.
+// All of them have to succeed, so the first one that fails ends it.
 func (c Checker) Check(ctx context.Context, v hostlist.VPN) Result {
-	if len(v.Subnets) > 0 {
-		addrsFn := c.Addrs
-		if addrsFn == nil {
-			addrsFn = LocalAddrs
+	var via []string
+	for _, one := range []struct {
+		kind CheckKind
+		on   bool
+		run  func(context.Context, hostlist.VPN) (text string, ok bool)
+	}{
+		{CheckSubnet, len(v.Subnets) > 0, c.subnets},
+		{CheckDNS, v.DNS != "", c.dns},
+		{CheckProbe, v.Probe != "", c.probe},
+	} {
+		if !one.on {
+			continue
 		}
-		if addrs, err := addrsFn(); err == nil {
-			for _, raw := range v.Subnets {
-				prefix, err := netip.ParsePrefix(raw)
-				if err != nil {
-					continue
-				}
-				for _, addr := range addrs {
-					if prefix.Contains(addr) {
-						return Result{State: Up, Kind: CheckSubnet, Via: i18n.Tf("subnet %s (%s)", raw, addr)}
-					}
-				}
+		text, ok := one.run(ctx, v)
+		if !ok {
+			return Result{State: Down, Kind: one.kind, Reason: text}
+		}
+		via = append(via, text)
+	}
+	if len(via) == 0 {
+		return Result{State: Down}
+	}
+	return Result{State: Up, Via: strings.Join(via, ", ")}
+}
+
+func (c Checker) subnets(_ context.Context, v hostlist.VPN) (string, bool) {
+	addrsFn := c.Addrs
+	if addrsFn == nil {
+		addrsFn = LocalAddrs
+	}
+	addrs, _ := addrsFn()
+	for _, raw := range v.Subnets {
+		prefix, err := netip.ParsePrefix(raw)
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			if prefix.Contains(addr) {
+				return i18n.Tf("subnet %s (%s)", raw, addr), true
 			}
 		}
 	}
-	if v.DNS != "" {
-		lookupFn := c.Lookup
-		if lookupFn == nil {
-			lookupFn = net.DefaultResolver.LookupHost
-		}
-		lctx, cancel := context.WithTimeout(ctx, c.timeout())
-		addrs, err := lookupFn(lctx, v.DNS)
-		cancel()
-		if err == nil && len(addrs) > 0 {
-			return Result{State: Up, Kind: CheckDNS, Via: i18n.Tf("DNS %s", v.DNS)}
+	return i18n.Tf("no local address in %s", strings.Join(v.Subnets, ", ")), false
+}
+
+func (c Checker) dns(ctx context.Context, v hostlist.VPN) (string, bool) {
+	lookupFn := c.Lookup
+	if lookupFn == nil {
+		lookupFn = net.DefaultResolver.LookupHost
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	found, err := lookupFn(ctx, v.DNS)
+	if err != nil || len(found) == 0 {
+		return i18n.Tf("%s does not resolve", v.DNS), false
+	}
+	if v.DNSAddress == "" {
+		return i18n.Tf("DNS %s", v.DNS), true
+	}
+	if want, err := hostlist.ParseRange(v.DNSAddress); err == nil {
+		for _, raw := range found {
+			if a, err := netip.ParseAddr(raw); err == nil && want.Contains(a.Unmap()) {
+				return i18n.Tf("DNS %s", v.DNS+" = "+raw), true
+			}
 		}
 	}
-	if v.Probe != "" {
-		dialFn := c.Dial
-		if dialFn == nil {
-			var d net.Dialer
-			dialFn = d.DialContext
-		}
-		dctx, cancel := context.WithTimeout(ctx, c.timeout())
-		conn, err := dialFn(dctx, "tcp", v.Probe)
-		cancel()
-		if err == nil {
-			_ = conn.Close()
-			return Result{State: Up, Kind: CheckProbe, Via: i18n.Tf("probe %s", v.Probe)}
-		}
+	return i18n.Tf("%s resolves to %s instead of %s", v.DNS, strings.Join(found, ", "), v.DNSAddress), false
+}
+
+func (c Checker) probe(ctx context.Context, v hostlist.VPN) (string, bool) {
+	dialFn := c.Dial
+	if dialFn == nil {
+		var d net.Dialer
+		dialFn = d.DialContext
 	}
-	return Result{State: Down}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	conn, err := dialFn(ctx, "tcp", v.Probe)
+	if err != nil {
+		return i18n.Tf("no answer from %s", v.Probe), false
+	}
+	_ = conn.Close()
+	return i18n.Tf("probe %s", v.Probe), true
 }
 
 // LocalAddrs returns all IP addresses on active non-loopback interfaces.

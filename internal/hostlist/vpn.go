@@ -14,13 +14,15 @@ import (
 )
 
 // VPN describes how ssc checks whether a VPN is connected, using only portable
-// checks that work on Linux, macOS and Windows. At least one check is required;
-// any matching check counts as connected.
+// checks that work on Linux, macOS and Windows. At least one check is required, and the
+// VPN counts as connected only if all that it has succeed.
 type VPN struct {
 	Name    string   `yaml:"name"`
-	Subnets []string `yaml:"subnets,omitempty,flow"` // local interface CIDRs, e.g. 192.0.2.0/24
+	Subnets []string `yaml:"subnets,omitempty,flow"` // local interface CIDRs, e.g. 192.0.2.0/24, one is enough
 	DNS     string   `yaml:"dns,omitempty"`          // internal host name that resolves only on the VPN
-	Probe   string   `yaml:"probe,omitempty"`        // internal host:port reachable over TCP
+	// DNSAddress is the address or CIDR that DNS has to resolve to, if that matters.
+	DNSAddress string `yaml:"dns_address,omitempty"`
+	Probe      string `yaml:"probe,omitempty"` // internal host:port reachable over TCP
 }
 
 // Check reports values that a VPN cannot have.
@@ -35,6 +37,13 @@ func (v VPN) Check() []error {
 		_, isIP := netip.ParseAddr(v.DNS)
 		c.want(validName.MatchString(v.DNS) && isIP != nil, "dns", v.DNS)
 	}
+	if v.DNSAddress != "" {
+		_, err := ParseRange(v.DNSAddress)
+		c.want(err == nil, "dns_address", v.DNSAddress)
+		if v.DNS == "" {
+			c.wrong = append(c.wrong, invalid{"dns_address", i18n.Tf("%s: dns_address needs dns", v.Name)})
+		}
+	}
 	if v.Probe != "" {
 		ok := splitService(v.Probe)
 		c.want(ok, "probe", v.Probe)
@@ -45,6 +54,14 @@ func (v VPN) Check() []error {
 	return c.wrong
 }
 
+// ParseRange reads a CIDR, or an address as the range with only itself.
+func ParseRange(text string) (netip.Prefix, error) {
+	if a, err := netip.ParseAddr(text); err == nil && a.Zone() == "" {
+		return netip.PrefixFrom(a, a.BitLen()), nil
+	}
+	return netip.ParsePrefix(text)
+}
+
 // Summary returns a short description of the configured checks.
 func (v VPN) Summary() string {
 	var parts []string
@@ -52,12 +69,20 @@ func (v VPN) Summary() string {
 		parts = append(parts, i18n.Tf("subnets %s", strings.Join(v.Subnets, ", ")))
 	}
 	if v.DNS != "" {
-		parts = append(parts, "DNS "+v.DNS)
+		parts = append(parts, "DNS "+v.DNSText())
 	}
 	if v.Probe != "" {
 		parts = append(parts, i18n.Tf("probe %s", v.Probe))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// DNSText is the name for DNS with the address that it must have.
+func (v VPN) DNSText() string {
+	if v.DNSAddress == "" {
+		return v.DNS
+	}
+	return v.DNS + " = " + v.DNSAddress
 }
 
 func (v VPN) describe() string { return v.Summary() }
@@ -78,7 +103,13 @@ func (v VPN) sameChecks(o VPN) bool {
 		slices.Sort(out)
 		return out
 	}
-	return slices.Equal(norm(v.Subnets), norm(o.Subnets))
+	address := func(text string) string {
+		if p, err := ParseRange(text); err == nil {
+			return p.Masked().String()
+		}
+		return text
+	}
+	return address(v.DNSAddress) == address(o.DNSAddress) && slices.Equal(norm(v.Subnets), norm(o.Subnets))
 }
 
 func (v VPN) set(item *yaml.Node, old VPN) error {
@@ -86,6 +117,7 @@ func (v VPN) set(item *yaml.Node, old VPN) error {
 		{"name", old.Name, v.Name, false},
 		{"subnets", old.Subnets, v.Subnets, len(v.Subnets) == 0},
 		{"dns", old.DNS, v.DNS, v.DNS == ""},
+		{"dns_address", old.DNSAddress, v.DNSAddress, v.DNSAddress == ""},
 		{"probe", old.Probe, v.Probe, v.Probe == ""},
 	})
 }

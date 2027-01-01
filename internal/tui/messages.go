@@ -90,6 +90,9 @@ func (m *model) messages() []message {
 			out = append(out, failed)
 		}
 	}
+	for _, u := range m.unclearVPNs() {
+		out = append(out, u.message(m))
+	}
 	if n := m.toCleanUp(); n > 0 {
 		out = append(out, message{
 			level: levelInfo, text: i18n.Count(n, "%d host does not answer any more or is there twice", "%d hosts do not answer any more or are there twice", n),

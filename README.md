@@ -30,7 +30,7 @@ their own.
 version: 1
 vpns:
   - name: corp
-    subnets: [192.0.2.0/24]    # portable checks: subnets, dns or probe
+    subnets: [192.0.2.0/24]    # all checks given must succeed
     dns: intranet.example.com
     probe: 192.0.2.1:443
 jump_hosts:

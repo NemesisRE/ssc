@@ -68,6 +68,7 @@ type Jump struct {
 type VPN struct {
 	Name    string
 	Via     string // jump host requiring the VPN, empty if direct
+	Unclear bool   // Name has several, and only the user can tell which one it is
 	Defined bool
 	Check   func(context.Context) vpn.Result
 }
@@ -177,6 +178,10 @@ func (r *Run) config(context.Context) {
 
 func (r *Run) vpn(ctx context.Context) {
 	v := r.VPN
+	if v.Unclear {
+		r.set(r.vpnIdx, Unclear, i18n.Tf("maybe %s", v.Name), i18n.T("The shared lists have different VPNs for this address. Choose the right one in the messages (0)."))
+		return
+	}
 	if !v.Defined {
 		r.set(r.vpnIdx, Unclear, i18n.Tf("%s is not defined", v.Name), i18n.T("Define it in 6 or in a shared list so ssc can check it."))
 		return
@@ -194,7 +199,11 @@ func (r *Run) vpn(ctx context.Context) {
 	if v.Via != "" {
 		advice = i18n.Tf("%s needs VPN %s (via %s). Connect the VPN and try again.", r.Host, v.Name, v.Via)
 	}
-	r.set(r.vpnIdx, Warn, i18n.Tf("%s is not connected", v.Name), advice)
+	text := i18n.Tf("%s is not connected", v.Name)
+	if res.Reason != "" {
+		text += " (" + res.Reason + ")"
+	}
+	r.set(r.vpnIdx, Warn, text, advice)
 }
 
 // custom reports whether the way leads through a program that ssc does not know.
