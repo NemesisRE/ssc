@@ -188,8 +188,13 @@ func (s *terminal) pick(entry string) {
 		}
 		s.send(down)
 		// A key that the screen does not show yet would move the cursor too far.
-		for deadline := time.Now().Add(5 * time.Second); s.marked() == before && time.Now().Before(deadline); {
-			time.Sleep(10 * time.Millisecond)
+		// The screen can also be half drawn, without the mark at its new place.
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			now := s.marked()
+			time.Sleep(50 * time.Millisecond)
+			if now != "" && now != before && now == s.marked() {
+				break
+			}
 		}
 		if s.marked() == before {
 			break // the last one
