@@ -35,7 +35,7 @@ type BackupFile struct {
 // Backups returns all old versions that differ from the files as they are now, the
 // newest first.
 func (e Editor) Backups() ([]Backup, error) {
-	folder := filepath.Join(filepath.Dir(e.Path), backupFolder)
+	folder := BackupDir(e.Path)
 	entries, err := os.ReadDir(folder)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

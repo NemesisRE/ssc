@@ -165,6 +165,7 @@ func (m *model) actions() []action {
 	}
 	every('B', true, i18n.T("restore a backup"))
 	every(',', false, i18n.T("settings"))
+	every('.', true, i18n.T("where ssc keeps its files"))
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
 	view('6', i18n.T("Networks (VPN, LAN)"))

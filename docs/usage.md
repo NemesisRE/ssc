@@ -7,6 +7,7 @@ ssc             # open the interface
 ssc check       # look for problems, exit code 1 if there are errors
 ssc list        # print all hosts, with --format json or yaml for scripts
 ssc check-list hosts.yaml   # check a list, for example in a pipeline
+ssc paths       # print where ssc keeps its files, and what is in them
 ssc ssh web01   # ssh, but ssc remembers the connection
 ssc -F file     # use another config
 ssc help list   # explain a command, the same as ssc list --help
@@ -70,6 +71,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
+| `.` | [Where ssc keeps its files](settings.md#files), `Enter` copies a path |
 | `Esc` | One step back: search, column, view, selected list, or from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
 | `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
