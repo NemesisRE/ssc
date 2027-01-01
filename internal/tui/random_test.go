@@ -37,6 +37,9 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
+// filePath is in no language, also if a part of it does not fit into the window.
+var filePath = regexp.MustCompile(`\S*/\S*|\S+\.(jsonl?|yaml|conf)\b`)
+
 // TestRandomInput presses keys and clicks at random in windows of all sizes. ssc
 // must never crash, and never draw more than fits.
 func TestRandomInput(t *testing.T) {
@@ -186,7 +189,7 @@ Host web[1-3].example.com *.example.net
 					t.Fatalf("seed %d: %d lines in a window of %d after %s", seed, len(lines), m.height, strings.Join(log[max(0, len(log)-15):], " "))
 				}
 				if seed%3 == 2 {
-					for _, w := range english.FindAllString(ansi.Strip(strings.Join(lines, "\n")), -1) {
+					for _, w := range english.FindAllString(filePath.ReplaceAllString(ansi.Strip(strings.Join(lines, "\n")), ""), -1) {
 						if !words[w] || slices.Contains(fixedNames, w) {
 							continue
 						}

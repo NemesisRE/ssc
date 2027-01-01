@@ -78,6 +78,11 @@ func commands() []command {
   lig         ssc completion lig > ~/.config/lig/specs/ssc.toml`,
 			words: shells(),
 		},
+		{
+			name: "paths", summary: i18n.T("print where ssc keeps its files, and what is in them"),
+			details: i18n.T("The paths are those of this system, so they follow the XDG variables. ssc creates a\nfile only when it needs it."),
+			flags:   []option{config},
+		},
 		{name: "version", summary: i18n.T("print the version")},
 		{name: "help", args: "[" + i18n.T("command") + "]", summary: i18n.T("explain ssc or one of its commands")},
 	}

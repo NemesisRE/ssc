@@ -125,6 +125,9 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return exportAnsible(os.Stdin, stdout, stderr)
 	case "check-list":
 		return checkLists(rest, set, os.Stdin, stdout, stderr)
+	case "paths":
+		printPaths(stdout, path)
+		return exitOK
 	case "version":
 		_, _ = fmt.Fprintln(stdout, "ssc", version)
 		return exitOK
