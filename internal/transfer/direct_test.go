@@ -3,6 +3,10 @@ package transfer
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pkg/sftp"
 
 	"github.com/NemesisRE/ssc/internal/fleet"
 )
@@ -224,5 +230,142 @@ func TestNamesForThisComputer(t *testing.T) {
 	}
 	if !within("/a", "/") {
 		t.Error("everything is in /")
+	}
+}
+
+// broken is a side on which something does not work.
+type broken struct {
+	side
+	on  string
+	err error
+}
+
+func (b broken) List(ctx context.Context, dir string) ([]Entry, error) {
+	if b.on == "list" && filepath.Base(dir) == "d" {
+		return nil, b.err
+	}
+	return b.side.List(ctx, dir)
+}
+
+func (b broken) open(name string) (source, error) {
+	if b.on == "open" {
+		return nil, b.err
+	}
+	return b.side.open(name)
+}
+
+func (b broken) create(name string, mode fs.FileMode, known *Entry) (target, error) {
+	if b.on == "create" {
+		return nil, b.err
+	}
+	f, err := b.side.create(name, mode, known)
+	return brokenFile{f, b}, err
+}
+
+func (b broken) mkdir(name string, mode fs.FileMode) error {
+	if b.on == "mkdir" {
+		return b.err
+	}
+	return b.side.mkdir(name, mode)
+}
+
+type brokenFile struct {
+	target
+	b broken
+}
+
+func (f brokenFile) from(r io.Reader) error {
+	if f.b.on == "write" {
+		return f.b.err
+	}
+	return f.target.from(r)
+}
+
+func (f brokenFile) Close() error {
+	err := f.target.Close()
+	if f.b.on == "close" {
+		return f.b.err
+	}
+	return err
+}
+
+// TestEveryErrorIsSaid breaks one thing after the other. The file must never look complete.
+func TestEveryErrorIsSaid(t *testing.T) {
+	unix(t)
+	full := &fs.PathError{Op: "write", Path: "x", Err: errors.New("no space left on device")}
+	for _, c := range []struct {
+		on, want string
+		err      error
+		source   bool
+	}{
+		{"list", "d: no permission", fs.ErrPermission, true},
+		{"list", "d: no permission", fs.ErrPermission, false},
+		{"open", "d/f: not there any more", fs.ErrNotExist, true},
+		{"create", "d/f: no permission", fs.ErrPermission, false},
+		{"mkdir", "d/new: no permission", fs.ErrPermission, false},
+		{"write", "d/f: no space left on device", full, false},
+		{"close", "d/f: the host refuses it without a reason, its disk may be full", &sftp.StatusError{Code: 4}, false},
+		{"close", "d/f: something else", errors.New("something else"), false},
+	} {
+		here, there := t.TempDir(), t.TempDir()
+		write(t, filepath.Join(here, "d", "f"), "new text")
+		write(t, filepath.Join(here, "d", "new", "x"), "x")
+		write(t, filepath.Join(there, "d", "f"), "old")
+		before := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(filepath.Join(here, "d", "f"), before, before); err != nil {
+			t.Fatal(err)
+		}
+		d := &direct{ctx: t.Context(), from: localSide{}, to: localSide{}, src: here, dst: there}
+		if c.source {
+			d.from = broken{d.from, c.on, c.err}
+		} else {
+			d.to = broken{d.to, c.on, c.err}
+		}
+		d.look([]string{"d"})
+		d.copy(func(string) {})
+		got := d.result(t.Context(), "web01", nil)
+		if got.State != fleet.Failed || !strings.Contains(got.Text+"\n", c.want+"\n") {
+			t.Errorf("%s: %+v, not %q", c.on, got, c.want)
+		}
+		if info, err := os.Stat(filepath.Join(there, "d", "f")); c.on != "mkdir" && err == nil && info.ModTime().Unix() == before.Unix() {
+			t.Errorf("%s: the file looks complete", c.on)
+		}
+	}
+
+	// Nobody reads a list without end.
+	var names []string
+	for i := range mostErrors + 3 {
+		names = append(names, fmt.Sprintf("gone%d", i))
+	}
+	d := &direct{ctx: t.Context(), from: localSide{}, to: localSide{}, src: t.TempDir(), dst: t.TempDir()}
+	d.look(names)
+	if got := d.result(t.Context(), "web01", nil); !strings.HasSuffix(got.Text, "\nand 3 more") || strings.Count(got.Text, "\n") != mostErrors {
+		t.Errorf("%s", got.Text)
+	}
+}
+
+// TestRsyncOfTheHost changes the rsync that the host finds.
+func TestRsyncOfTheHost(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	s.look()
+	s.rsync = newRsync
+	here, there, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	write(t, filepath.Join(here, "x"), "x")
+	job := Job{Up: true, From: here, Names: []string{"x"}, To: there}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	for says, want := range map[string]string{
+		"rsync  version 3.4.1  protocol version 32": "",
+		"rsync version 2.6.9 compatible":            "the rsync of the host is too old",
+		"":                                          "no rsync on the host",
+	} {
+		write(t, filepath.Join(bin, "rsync"), "#!/bin/sh\necho '"+says+"'\n")
+		if err := os.Chmod(filepath.Join(bin, "rsync"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := check(t, s, job, on["web01"])[0]
+		if p.NoRsync != want || (s.Way(p, false) == Rsync) != (want == "") {
+			t.Errorf("%q: %q", says, p.NoRsync)
+		}
 	}
 }

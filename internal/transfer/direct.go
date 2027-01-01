@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -401,17 +400,17 @@ func (d *direct) copy(tell func(string)) {
 			d.fail(s.rel, err)
 		}
 	}
-	var all, done atomic.Int64
+	var all, done int64
 	for _, s := range d.files {
-		all.Add(s.Size)
+		all += s.Size
 	}
 	w := &progress{tell: tell}
 	var mu sync.Mutex
 	count := func(n int) {
-		now := done.Add(int64(n))
 		mu.Lock()
 		defer mu.Unlock()
-		w.reached(int(min(100, now*100/max(1, all.Load()))))
+		done += int64(n)
+		w.reached(int(min(100, done*100/max(1, all)))) // a file can have grown since
 	}
 	d.each(d.files, func(s step) {
 		if err := d.file(s, count); err != nil && d.ctx.Err() == nil {
