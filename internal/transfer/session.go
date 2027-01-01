@@ -41,7 +41,7 @@ type Session struct {
 
 	tools sync.Once
 	scp   [2]int // the version of OpenSSH
-	rsync bool
+	rsync rsyncKind
 }
 
 // link is the connection to a host.
@@ -122,12 +122,15 @@ func (r Remote) List(ctx context.Context, dir string) ([]Entry, error) {
 			if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
 				continue // no host may lead a path somewhere else
 			}
-			if info.Mode()&os.ModeSymlink != 0 {
+			link := info.Mode()&os.ModeSymlink != 0
+			if link {
 				if to, err := c.Stat(path.Join(dir, name)); err == nil {
 					info = to
 				}
 			}
-			out = append(out, entry(name, info))
+			e := entry(name, info)
+			e.Link = link
+			out = append(out, e)
 		}
 		return nil
 	})
@@ -297,14 +300,17 @@ func (r Remote) command(ctx context.Context, options []string, command string) (
 }
 
 // abilities is what only a shell on the host can tell. Without an answer, nothing is known.
-type abilities struct{ known, writable, rsync bool }
+type abilities struct {
+	known, writable bool
+	rsync           rsyncKind
+}
 
 func (r Remote) abilities(ctx context.Context, dir string) (a abilities) {
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	// Other shells than those of Unix do not get to the first echo.
 	cmd, err := r.command(ctx, append([]string{"-T"}, fleet.Unattended()...),
-		"test -d / && echo ssc-unix; test -w "+quote(dir)+" && echo ssc-writable; rsync --version >/dev/null 2>&1 && echo ssc-rsync")
+		"test -d / && echo ssc-unix; test -w "+quote(dir)+" && echo ssc-writable; rsync --version 2>/dev/null")
 	if err != nil {
 		return a
 	}
@@ -315,18 +321,42 @@ func (r Remote) abilities(ctx context.Context, dir string) (a abilities) {
 			a.known = true
 		case "ssc-writable":
 			a.writable = true
-		case "ssc-rsync":
-			a.rsync = true
 		}
 	}
+	a.rsync = kindOf(string(out))
 	return a
 }
 
 var (
-	sshVersion = regexp.MustCompile(`^OpenSSH_(?:for_Windows_)?(\d+)\.(\d+)`)
-	// The rsync of a Mac is another program, which knows only some of the options.
-	rsyncVersion = regexp.MustCompile(`^rsync\s+version v?(\d+)\.(\d+)`)
+	sshVersion   = regexp.MustCompile(`^OpenSSH_(?:for_Windows_)?(\d+)\.(\d+)`)
+	rsyncVersion = regexp.MustCompile(`(?m)^rsync\s+version v?(\d+)\.(\d+)`)
 )
+
+// rsyncKind is what an rsync can do.
+type rsyncKind int
+
+const (
+	noRsync rsyncKind = iota
+	// oldRsync is the one that macOS brings along: openrsync, which calls itself compatible with
+	// 2.6.9, and before macOS 15 that version itself. A shell on the host reads its paths.
+	oldRsync
+	// middleRsync, from 3.0 on, hands paths on without a shell, if the other side can do it too.
+	middleRsync
+	// newRsync, from 3.1 on, also says how far the whole copy is.
+	newRsync
+)
+
+func kindOf(text string) rsyncKind {
+	switch v := version(rsyncVersion, text); {
+	case v[0] > 3 || v[0] == 3 && v[1] >= 1:
+		return newRsync
+	case v[0] == 3:
+		return middleRsync
+	case v[0] == 2 && v[1] >= 6:
+		return oldRsync
+	}
+	return noRsync
+}
 
 func version(of *regexp.Regexp, text string) (v [2]int) {
 	if m := of.FindStringSubmatch(text); m != nil {
@@ -345,8 +375,7 @@ func (s *Session) look() {
 		s.scp = version(sshVersion, string(said))
 		if runtime.GOOS != "windows" { // there it would need an ssh and paths of its own
 			said, _ = exec.CommandContext(ctx, "rsync", "--version").Output()
-			v := version(rsyncVersion, string(said))
-			s.rsync = v[0] > 3 || v[0] == 3 && v[1] >= 1
+			s.rsync = kindOf(string(said))
 		}
 	})
 }
@@ -354,7 +383,7 @@ func (s *Session) look() {
 // HasRsync reports whether this computer has an rsync that ssc can use.
 func (s *Session) HasRsync() bool {
 	s.look()
-	return s.rsync
+	return s.rsync != noRsync
 }
 
 var plain = regexp.MustCompile(`^[A-Za-z0-9_./+@:,%=-]+$`)

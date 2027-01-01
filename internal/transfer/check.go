@@ -73,14 +73,24 @@ type Plan struct {
 	Missing bool
 	// Blind says that the host has no SFTP, so nobody knows what is there.
 	Blind bool
-	// NoRsync says that the host has none.
-	NoRsync bool
+	// OnlyScp is why rsync cannot be used with this host, empty if it can.
+	OnlyScp string
 }
 
 // Replaces returns the files that are there already.
 func (p Plan) Replaces() (out []File) {
 	for _, f := range p.Files {
 		if f.Old != nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Changes returns the files that rsync would copy.
+func (p Plan) Changes() (out []File) {
+	for _, f := range p.Files {
+		if f.Old == nil || !f.Same(*f.Old) {
 			out = append(out, f)
 		}
 	}
@@ -132,8 +142,10 @@ func walk(ctx context.Context, in Place, dir string, names []string) (files []Fi
 	return files, found, more, nil
 }
 
-// compare finds what is there already.
-func compare(ctx context.Context, in Place, dir string, files []File) error {
+// compare finds what is there already. rsync would replace links, or fail because of them,
+// while scp follows them.
+func compare(ctx context.Context, in Place, dir string, p *Plan) error {
+	files, links := p.Files, false
 	known := map[string]map[string]Entry{} // the folders that the files go to
 	var read func(rel string) (map[string]Entry, error)
 	read = func(rel string) (map[string]Entry, error) {
@@ -146,6 +158,7 @@ func compare(ctx context.Context, in Place, dir string, files []File) error {
 			if err != nil || !above[path.Base(rel)].Dir {
 				return nil, err
 			}
+			links = links || above[path.Base(rel)].Link
 		}
 		list, err := in.List(ctx, in.Join(dir, filepath.FromSlash(rel)))
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
@@ -166,7 +179,11 @@ func compare(ctx context.Context, in Place, dir string, files []File) error {
 		}
 		if old, ok := there[f.Name]; ok {
 			files[i].Old = &old
+			links = links || old.Link
 		}
+	}
+	if links && p.OnlyScp == "" {
+		p.OnlyScp = i18n.T("there are links, which rsync would replace")
 	}
 	return nil
 }
@@ -224,7 +241,12 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 		return i18n.Error("the folder is not there")
 	}
 	can := on.abilities(ctx, dir)
-	p.NoRsync = !can.rsync // without a shell, it does not work either
+	switch {
+	case can.rsync == noRsync: // also without a shell
+		p.OnlyScp = i18n.T("no rsync on the host")
+	case can.rsync == oldRsync && s.rsync > oldRsync: // it does not know --protect-args
+		p.OnlyScp = i18n.T("the rsync of the host is too old")
+	}
 	if p.Job.Up {
 		if p.Blind || p.Missing {
 			return nil
@@ -232,7 +254,7 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 		if can.known && !can.writable {
 			return i18n.Error("no permission to write")
 		}
-		return compare(ctx, on, p.Into, p.Files)
+		return compare(ctx, on, p.Into, p)
 	}
 	if p.Blind {
 		return nil
@@ -243,5 +265,5 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 	if len(p.Names) == 0 {
 		return i18n.Error("nothing of this is there")
 	}
-	return compare(ctx, Local{}, p.Into, p.Files)
+	return compare(ctx, Local{}, p.Into, p)
 }

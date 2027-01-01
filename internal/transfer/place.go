@@ -22,6 +22,7 @@ type Entry struct {
 	Dir  bool
 	Size int64
 	Time time.Time
+	Link bool
 }
 
 // Same reports whether rsync would leave a file as it is.
@@ -57,7 +58,9 @@ func (Local) List(_ context.Context, dir string) ([]Entry, error) {
 				continue
 			}
 		}
-		out = append(out, entry(d.Name(), info))
+		e := entry(d.Name(), info)
+		e.Link = d.Type()&os.ModeSymlink != 0
+		out = append(out, e)
 	}
 	sortEntries(out)
 	return out, nil

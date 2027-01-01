@@ -22,9 +22,13 @@ import (
 )
 
 // Arguments returns the program for a plan and its arguments, without what ssc adds so that
-// nothing asks a question.
+// nothing asks a question. Where rsync cannot be used, it is always scp.
 func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []string) {
 	s.look()
+	rsync = rsync && p.OnlyScp == ""
+	shell := func(text string) string {
+		return escape(text, func(r rune) bool { return r < 0x80 && !plain.MatchString(string(r)) })
+	}
 	host := p.Host
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
@@ -33,6 +37,9 @@ func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []str
 		full := upload(dir)
 		if name != "" {
 			full = Remote{}.Join(dir, name)
+		}
+		if rsync && s.rsync == oldRsync {
+			return host + ":" + shell(full)
 		}
 		if rsync {
 			return host + ":" + escapeRsync(full)
@@ -44,14 +51,18 @@ func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []str
 			}
 			return host + ":" + escape(full, func(r rune) bool { return strings.ContainsRune(`\*?[`, r) })
 		}
-		return host + ":" + escape(full, func(r rune) bool { return r < 0x80 && !plain.MatchString(string(r)) })
+		return host + ":" + shell(full)
 	}
 	if rsync {
-		// Links are followed as by scp, and the path reaches the host without a shell.
-		program, args = "rsync", []string{"-rLptz", "--protect-args"}
-		if dry {
+		// Links are followed as by scp. -K is for those at the target that nobody has seen.
+		program, args = "rsync", []string{"-rLptK"}
+		if s.rsync != oldRsync { // the path reaches the host without a shell
+			args = []string{"-rLptzK", "--protect-args"}
+		}
+		switch {
+		case dry:
 			args = append(args, "--dry-run", "--itemize-changes")
-		} else {
+		case s.rsync == newRsync:
 			args = append(args, "--info=progress2")
 		}
 	} else {
@@ -61,6 +72,14 @@ func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []str
 		}
 	}
 	args = append(args, "--")
+	if rsync && s.rsync == oldRsync && !p.Job.Up {
+		// 2.6.9 takes only one source from a host, which the shell there splits.
+		paths := make([]string, len(p.Names))
+		for i, name := range p.Names {
+			paths[i] = shell(Remote{}.Join(p.Job.From, name))
+		}
+		return program, append(args, host+":"+strings.Join(paths, " "), withEnd(p.Into))
+	}
 	for _, name := range p.Names {
 		if p.Job.Up {
 			args = append(args, filepath.Join(p.Job.From, name))
@@ -117,7 +136,7 @@ func (s *Session) Command(p Plan, rsync bool) string {
 	return program + " " + strings.Join(args, " ")
 }
 
-// Start copies, a few hosts at a time. A missing folder on a host is created.
+// Start copies, a few hosts at a time, with rsync only where it can be used. A missing folder on a host is created.
 func (s *Session) Start(ctx context.Context, plans []Plan, rsync bool) *fleet.Run {
 	byHost := map[string]Plan{}
 	targets := make([]fleet.Target, len(plans))
@@ -157,6 +176,7 @@ func (s *Session) copy(ctx context.Context, p Plan, rsync bool, news func(fleet.
 
 // run starts scp or rsync, both with the real ssh.
 func (s *Session) run(ctx context.Context, p Plan, rsync, dry bool, watch *progress) (stdout string, out fleet.Result) {
+	rsync = rsync && p.OnlyScp == ""
 	out = fleet.Result{Host: p.Host, State: fleet.Disconnected}
 	fail := func(err error) (string, fleet.Result) { out.Reason = err.Error(); return "", out }
 	name, args := s.Arguments(p, rsync, dry)

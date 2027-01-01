@@ -79,7 +79,7 @@ Host *
 	term.sees("From: this computer")
 	term.send("G", enter) // on a file, it does nothing
 	term.send("z")
-	term.sees("Copy to 2 hosts?", "Overwritten files", "None", "scp -rp")
+	term.sees("Copy to 2 hosts?", "Overwritten files", "None", " -- ")
 	term.pick("Copy")
 	term.sees("Copying: 2 ok, 0 not", "copied", "1 file, 5 B")
 	if data, err := os.ReadFile(filepath.Join(srv, "index.html")); err != nil || string(data) != "hello" {

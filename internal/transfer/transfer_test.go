@@ -138,6 +138,9 @@ func TestUploadAndDownload(t *testing.T) {
 				}
 			}
 			for _, p := range check(t, s, Job{From: to, Names: names, To: back, Apart: true}, on["web01"]) {
+				if len(p.Changes()) != 0 {
+					t.Errorf("after copying: %+v", p.Changes())
+				}
 				if old := p.Replaces(); len(old) != len(names)+1 || !old[0].Same(*old[0].Old) {
 					t.Errorf("after copying: %+v", old)
 				}
@@ -210,6 +213,34 @@ func TestTrial(t *testing.T) {
 	plans[0].Names = []string{"gone"}
 	if got := s.Try(t.Context(), plans[:1])[0]; got.Err == "" {
 		t.Errorf("a trial that fails: %+v", got)
+	}
+}
+
+// Links at the target stay, because scp follows them.
+func TestLinksAtTheTarget(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	if !s.HasRsync() {
+		t.Skip("no rsync")
+	}
+	here, there, real := t.TempDir(), t.TempDir(), t.TempDir()
+	write(t, filepath.Join(here, "d", "x"), "new")
+	write(t, filepath.Join(here, "f"), "new")
+	write(t, filepath.Join(real, "f"), "old")
+	for link, to := range map[string]string{"d": real, "f": filepath.Join(real, "f")} {
+		if err := os.Symlink(to, filepath.Join(there, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plans := check(t, s, Job{Up: true, From: here, Names: []string{"d", "f"}, To: there}, on["web01"])
+	if old := plans[0].Replaces(); len(old) != 1 || plans[0].OnlyScp == "" {
+		t.Errorf("%+v", plans[0])
+	}
+	if got := results(s.Start(t.Context(), plans, true))["web01"]; got.State != fleet.Done {
+		t.Fatalf("%+v", got)
+	}
+	if read(t, filepath.Join(real, "x")) != "new" || read(t, filepath.Join(real, "f")) != "new" {
+		t.Error("the links were not followed")
 	}
 }
 
@@ -348,23 +379,27 @@ func TestArguments(t *testing.T) {
 	s.look()
 	up := Plan{Host: "web01", Job: Job{Up: true, From: filepath.Join(home, "my files"), To: "/srv/w*w"}, Names: []string{"a"}}
 	down := Plan{Host: "::1", Job: Job{From: "/srv/it's"}, Names: []string{"a*"}, Into: home}
-	blind := up
-	blind.Blind = true
+	blind, without := up, up
+	blind.Blind, without.OnlyScp = true, "none there"
 	for _, c := range []struct {
 		version     int
 		plan        Plan
-		rsync       bool
+		rsync       rsyncKind
 		want, never string
 	}{
-		{9, up, false, `scp -rp -- ~/'my files/a' 'web01:/srv/w*w/'`, "-O"},
-		{9, blind, false, `scp -rp -O -- ~/'my files/a' 'web01:/srv/w\*w/'`, ""},
-		{8, up, false, `scp -rp -- ~/'my files/a' 'web01:/srv/w\*w/'`, "-O"},
-		{9, down, false, `scp -rp -- '[::1]:/srv/it'\''s/a\*' ~/`, ""},
-		{8, down, false, `scp -rp -- '[::1]:/srv/it\'\''s/a\*' ~/`, ""},
-		{9, up, true, `rsync -rLptz --protect-args --info=progress2 -- ~/'my files/a' 'web01:/srv/w\*w/'`, ""},
+		{9, up, noRsync, `scp -rp -- ~/'my files/a' 'web01:/srv/w*w/'`, "-O"},
+		{9, blind, noRsync, `scp -rp -O -- ~/'my files/a' 'web01:/srv/w\*w/'`, ""},
+		{8, up, noRsync, `scp -rp -- ~/'my files/a' 'web01:/srv/w\*w/'`, "-O"},
+		{9, down, noRsync, `scp -rp -- '[::1]:/srv/it'\''s/a\*' ~/`, ""},
+		{8, down, noRsync, `scp -rp -- '[::1]:/srv/it\'\''s/a\*' ~/`, ""},
+		{rsync: newRsync, plan: up, want: `rsync -rLptzK --protect-args --info=progress2 -- ~/'my files/a' 'web01:/srv/w\*w/'`},
+		{rsync: middleRsync, plan: up, want: `rsync -rLptzK --protect-args -- ~/'my files/a' 'web01:/srv/w\*w/'`},
+		{rsync: oldRsync, plan: up, want: `rsync -rLptK -- ~/'my files/a' 'web01:/srv/w\*w/'`},
+		{rsync: oldRsync, plan: down, want: `rsync -rLptK -- '[::1]:/srv/it\'\''s/a\*' ~/`},
+		{version: 9, rsync: newRsync, plan: without, want: `scp -rp -- ~/'my files/a' 'web01:/srv/w*w/'`},
 	} {
-		s.scp = [2]int{c.version, 0}
-		if got := s.Command(c.plan, c.rsync); got != c.want || c.never != "" && strings.Contains(got, c.never) {
+		s.scp, s.rsync = [2]int{c.version, 0}, c.rsync
+		if got := s.Command(c.plan, c.rsync != noRsync); got != c.want || c.never != "" && strings.Contains(got, c.never) {
 			t.Errorf("%d: %s\nwant %s", c.version, got, c.want)
 		}
 	}
@@ -378,8 +413,14 @@ func TestArguments(t *testing.T) {
 			t.Errorf("%s: %v", text, got)
 		}
 	}
-	for text, want := range map[string][2]int{"rsync  version 3.2.7  protocol version 31": {3, 2}, "openrsync: protocol version 29\nrsync version 2.6.9 compatible": {}} {
-		if got := version(rsyncVersion, text); got != want {
+	for text, want := range map[string]rsyncKind{
+		"rsync  version 3.2.7  protocol version 31":                                newRsync,
+		"rsync  version v3.4.1  protocol version 32":                               newRsync,
+		"rsync  version 3.0.9  protocol version 30":                                middleRsync,
+		"ssc-unix\nopenrsync: protocol version 29\nrsync version 2.6.9 compatible": oldRsync,
+		"sh: rsync: not found":                                                     noRsync,
+	} {
+		if got := kindOf(text); got != want {
 			t.Errorf("%s: %v", text, got)
 		}
 	}

@@ -115,7 +115,7 @@ func TestUpload(t *testing.T) {
 	typed(m, "a")
 	sees(t, m, "3 selected", "upload (3)", "■ robots.txt")
 	typed(m, "z")
-	sees(t, m, "Copy to 2 hosts?", "▌ Cancel", "4 files, 13 B", "web01, web02:", "index.html", "scp -rp --")
+	sees(t, m, "Copy to 2 hosts?", "▌ Cancel", "4 files, 13 B", "web01, web02:", "index.html", " -- ")
 	if typed(m, "enter"); m.tab != tabFiles || readIn(t, dir, "web", "index.html") != "old text" {
 		t.Fatal("Cancel has copied something")
 	}
@@ -190,15 +190,15 @@ func TestMissingFolder(t *testing.T) {
 	m.files.sides[there].dir = filepath.Join(dir, "web", "uploads")
 	typed(m, "tab", "end", "z")
 	sees(t, m, "Copy to 2 hosts?", "the folder is not there:", "Create the missing folder on 2 hosts")
-	if strings.Contains(screen(m), "scp -rp") {
+	if strings.Contains(screen(m), " -- ") {
 		t.Error("there is no host to copy to")
 	}
 	typed(m, "down", " ")
-	sees(t, m, "■ Create the missing folder", "scp -rp")
+	sees(t, m, "■ Create the missing folder", " -- ")
 	if d := m.menu; !d.items[d.cursor].toggle {
 		t.Error("the cursor does not stay on what was changed")
 	}
-	typed(m, "up", "enter")
+	typed(m, "home", "down", "enter")
 	sees(t, m, "Copying: 2 ok")
 	if readIn(t, dir, "web", "uploads", "robots.txt") != "same" {
 		t.Error("the file is not there")
@@ -212,9 +212,8 @@ func TestTrialRun(t *testing.T) {
 	if !m.files.session.HasRsync() {
 		t.Skip("needs rsync")
 	}
-	typed(m, "down", "down", " ")
-	sees(t, m, "■ rsync instead of scp", "Try it first", "rsync -rLptz")
-	typed(m, "up", "enter")
+	sees(t, m, "■ Copy only what differs, with rsync", "Trial run", "rsync -rLpt")
+	typed(m, "down", "down", "enter")
 	sees(t, m, "This is what rsync would do", "web01, web02", "+ assets/app.js", "~ index.html", "+ new, ~ replaced")
 	if readIn(t, dir, "web", "index.html") != "old text" {
 		t.Fatal("the trial run has changed something")
@@ -226,12 +225,49 @@ func TestTrialRun(t *testing.T) {
 	sees(t, m, "This is what rsync would do")
 	typed(m, "down", "enter")
 	sees(t, m, "Copying: 2 ok")
-	typed(m, "esc", "a", "z") // rsync stays chosen
-	sees(t, m, "■ rsync instead of scp")
-	typed(m, "down", "enter")
+	typed(m, "esc", "a", "z")
+	sees(t, m, "Overwritten files", "None")
+	typed(m, "down", "down", "enter")
 	sees(t, m, "Nothing to do on these hosts")
 	if strings.Contains(screen(m), "Copy like this") {
 		t.Error("there is nothing to copy")
+	}
+	typed(m, "esc", "up", "enter") // the cursor is still at the trial run
+	sees(t, m, "Copying: 2 ok", "nothing was different")
+	typed(m, "esc", "a", "z", "down", "down", "down", " ")
+	sees(t, m, "□ Copy only what differs", "scp -rp", "assets/app.js")
+	typed(m, "esc", "z") // scp stays chosen
+	sees(t, m, "□ Copy only what differs", "scp -rp")
+}
+
+// Hosts without rsync get the files with scp, in the same run.
+func TestWithAndWithoutRsync(t *testing.T) {
+	m, dir := filesLab(t)
+	open(t, m, dir, "web")
+	if !m.files.session.HasRsync() {
+		t.Skip("needs rsync")
+	}
+	job := transfer.Job{Up: true, From: filepath.Join(dir, "src"), Names: []string{"index.html"}, To: filepath.Join(dir, "web")}
+	plans, err := m.files.session.Check(t.Context(), m.files.targets, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans[1].OnlyScp = "no rsync on the host"
+	m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans})
+	sees(t, m, "With scp instead of rsync", "no rsync on the host:", "rsync -rLpt", "scp -rp")
+	typed(m, "down", "down", "enter")
+	sees(t, m, "This is what rsync would do", "Not tried, scp copies everything")
+	typed(m, "down", "enter")
+	sees(t, m, "Copying: 2 ok")
+	if a, b := m.runs.copy.commands["web01"], m.runs.copy.commands["web02"]; !strings.HasPrefix(a, "rsync") || !strings.HasPrefix(b, "scp") {
+		t.Errorf("%s, %s", a, b)
+	}
+	plans[0].OnlyScp = "no rsync on the host"
+	m.runs = runState{}
+	m.show(tabFiles)
+	m.Update(filesCheckedMsg{asked: m.files.asked, plans: plans})
+	if s := screen(m); !strings.Contains(s, "Copy to 2 hosts?") || strings.Contains(s, "rsync") {
+		t.Errorf("no host has rsync:\n%s", s)
 	}
 }
 
@@ -429,10 +465,16 @@ func TestOverwritten(t *testing.T) {
 	}
 	i18n.SetLanguage("en")
 	files := []transfer.File{file("a", nil), file("b", &transfer.Entry{Time: now.Add(time.Hour)}), file("c", &transfer.Entry{Dir: true})}
-	got := overwritten([]transfer.Plan{{Files: files, More: true}})
+	got := overwritten([]transfer.Plan{{Files: files, More: true}}, false)
 	if want := "b (newer there), c (a folder there), maybe more"; len(got) != 1 || got[0] != want {
 		t.Errorf("%q, not %q", got, want)
 	}
+	files = []transfer.File{file("same", &transfer.Entry{Time: now}), file("link", &transfer.Entry{Time: now, Size: 1})}
+	got = overwritten([]transfer.Plan{{Host: "a", Files: files}, {Host: "b", Files: files, OnlyScp: "links"}}, true)
+	if want := "a: |  link|b: |  same, link"; strings.ReplaceAll(strings.Join(got, "|"), ":|", ": |") != want {
+		t.Errorf("%q, not %q", got, want)
+	}
+	files = []transfer.File{file("a", nil), file("b", nil), file("c", nil)}
 	var many []string
 	for range mostFiles + 2 {
 		many = append(many, "x")

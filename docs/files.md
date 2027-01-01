@@ -35,15 +35,28 @@ files would be overwritten, which hosts are left out and why, and the command:
 ![The question before a copy, with the files that it overwrites](images/files-copy.png)
 
 - **Missing folder:** hosts without the folder are left out, unless you let ssc create it.
-- **rsync:** only copies what differs. ssc first makes a trial run and shows for each host what
-  is new and what would be replaced. This needs rsync 3.1 or newer here and any rsync on the
-  host. The rsync that macOS brings along is another program, which ssc does not use. There is
-  no rsync on Windows.
+- **rsync** copies, if it is here and on the host, and only what differs in size or time. Without
+  it, `scp` copies. With several hosts, ssc decides for each of them and says why one gets `scp`.
+  `Copy only what differs` in the question turns rsync off, until ssc ends.
+- **Trial run:** lets rsync say for each host what is new and what would be replaced, before you
+  decide. It changes nothing.
+- **Links at the target:** rsync would replace a link by a file. Where ssc finds one, it takes
+  `scp`, which writes to what the link leads to.
 - **Download from several hosts:** each host gets a folder with its name, because all files
   would have the same names.
 
 `Y` shows how far each host is, and `D` stops. One file on a host may then not be complete.
-`scp` does not say how far it is, `rsync` does.
+rsync 3.1 or newer on your computer also says how far it is.
+
+## Which rsync
+
+| Your computer | What ssc uses |
+| :--- | :--- |
+| Linux | rsync 2.6 or newer |
+| macOS | The one that macOS brings along, or a newer one, for example from Homebrew, if it comes first in `PATH`. Only a newer one shows how far it is, and compresses |
+| Windows | Always `scp`. Neither Windows nor Git for Windows has rsync. In WSL, ssc uses the rsync there |
+
+If your computer has rsync 3 and the host an older one, such as a Mac, `scp` copies.
 
 ## Good to know
 

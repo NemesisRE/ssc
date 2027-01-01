@@ -42,7 +42,7 @@ type (
 		// look finds out which hosts have the folder at the right. has is what it says.
 		look  *fleet.Run
 		has   map[string]fleet.Result
-		rsync bool // wanted the last time
+		scp   bool // wanted the last time, although there is rsync
 		asked int  // counts the questions, so that an old answer opens none
 		tries int  // counts the folders that were asked for
 	}
@@ -112,7 +112,7 @@ func (m *model) askFiles(hosts []string, hidden int) tea.Cmd {
 
 func (m *model) openFiles(targets []fleet.Target) tea.Cmd {
 	old := &m.files
-	now := filesState{targets: targets, rsync: old.rsync, asked: old.asked + 1, tries: old.tries}
+	now := filesState{targets: targets, scp: old.scp, asked: old.asked + 1, tries: old.tries}
 	now.session = &transfer.Session{SSH: m.resolver, Self: m.control.Self}
 	now.ctx, now.stop = context.WithCancel(m.ctx)
 	now.sides[here].dir = old.sides[here].dir
