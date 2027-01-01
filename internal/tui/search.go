@@ -115,9 +115,7 @@ func (m *model) searched(t tab, i int, cells []string) search.Row {
 		fields["tag"] = strings.Join(m.tagsOf(i), "\n") // the column is only a summary
 		fields["port"] = m.survey.Settings[i].Port
 		fields[jumpField] += "\n" + jumpValue(m.survey.Settings[i]) // "none" in every language
-		if req, ok := m.vpnOfHost(i); ok {
-			fields["vpn"] = req.Name
-		}
+		fields["vpn"] = strings.Join(m.vpnNames(i), "\n")
 	case t == tabCleanup:
 		names = append(names, m.survey.Hosts[m.cleanup.rows[i].host].Aliases...)
 	case t == tabArchive:

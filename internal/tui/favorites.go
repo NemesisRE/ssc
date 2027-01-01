@@ -8,6 +8,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/favorites"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
 const favoriteField = "favorite"
@@ -58,23 +59,27 @@ func (m *model) isFavorite(t tab, row int) bool {
 	return false
 }
 
+// savedNames are the names of a jump host with the one at the end that ssc saves it under.
+// The others depend on which hosts use it, and how.
+func savedNames(b sshconfig.Bastion) []string { return append(b.Names()[1:], b.Name) }
+
 // pinFavorites moves favorited rows to the front while preserving order within
 // each group.
 func (m *model) pinFavorites(t tab, rows []int) {
 	if m.favs == nil || !t.hasFavorites() || len(rows) < 2 {
 		return
 	}
-	slices.SortStableFunc(rows, func(a, b int) int {
-		fa, fb := m.isFavorite(t, a), m.isFavorite(t, b)
-		switch {
-		case fa && !fb:
-			return -1
-		case !fa && fb:
-			return 1
-		default:
-			return 0
+	var others []int
+	n := 0
+	for _, row := range rows {
+		if m.isFavorite(t, row) {
+			rows[n] = row
+			n++
+		} else {
+			others = append(others, row)
 		}
-	})
+	}
+	copy(rows[n:], others)
 }
 
 func (m *model) toggleFavorite() tea.Cmd {
@@ -100,7 +105,7 @@ func (m *model) toggleFavorite() tea.Cmd {
 		}
 		b := m.survey.Bastions[i]
 		on := !m.favs.Has(favorites.Bastion, b.Names())
-		return m.saveFavorite(i, func() error { return m.favs.Set(favorites.Bastion, b.Names(), on) }, b.Name, on)
+		return m.saveFavorite(i, func() error { return m.favs.Set(favorites.Bastion, savedNames(b), on) }, b.Name, on)
 	case tabTunnels:
 		i, ok := m.selected()
 		if !ok {

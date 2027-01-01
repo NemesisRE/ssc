@@ -22,6 +22,9 @@ type Requirement struct {
 type Catalog struct {
 	VPNs     map[string]hostlist.VPN // lower-case VPN name -> definition
 	HostVPNs map[string]string       // lower-case host name/address/alias -> VPN name
+	// Own are the user's own assignments among them. They count under any name of a
+	// host before a list does, because ssc only saves the last name.
+	Own map[string]string
 }
 
 // BuildCatalog combines accepted shared lists with the user's own VPN store.
@@ -57,7 +60,8 @@ func BuildCatalog(combined hostlist.Combined, own *Store) Catalog {
 		for _, v := range own.VPNs() {
 			cat.VPNs[strings.ToLower(v.Name)] = v
 		}
-		for name, vpnName := range own.AllHostVPNs() {
+		cat.Own = own.AllHostVPNs()
+		for name, vpnName := range cat.Own {
 			setHost(name, vpnName)
 		}
 	}
@@ -145,9 +149,11 @@ func (c Catalog) Require(names []string, proxyJump string, hop HopFunc) []Requir
 }
 
 func (c Catalog) hostVPN(names []string) string {
-	for _, n := range names {
-		if v, ok := c.HostVPNs[strings.ToLower(n)]; ok {
-			return v
+	for _, from := range []map[string]string{c.Own, c.HostVPNs} {
+		for _, n := range names {
+			if v, ok := from[strings.ToLower(n)]; ok {
+				return v
+			}
 		}
 	}
 	return ""

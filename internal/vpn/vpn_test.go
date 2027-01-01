@@ -427,3 +427,19 @@ func TestStoreErrorsAndUpdates(t *testing.T) {
 		t.Fatal("expected write error for unwritable SetHostVPN path")
 	}
 }
+
+// A list may name the host by its short name, while the own assignment has the full one.
+func TestOwnAssignmentWinsUnderAnyName(t *testing.T) {
+	own, err := Open(filepath.Join(t.TempDir(), "vpns.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"web01", "web01.example.com"}
+	if err := own.SetHostVPN(names, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	combined := hostlist.Combined{Hosts: []hostlist.Host{{Name: "web01", VPN: "theirs"}}}
+	if got := BuildCatalog(combined, own).Require(names, "", nil); len(got) != 1 || got[0].Name != "mine" {
+		t.Fatalf("got %+v", got)
+	}
+}

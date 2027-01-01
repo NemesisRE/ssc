@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -143,10 +144,8 @@ func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalo
 		return ""
 	}
 	target := hostOf(call.host)
-	names := []string{target}
-	if hn := o.First("hostname"); hn != "" && !strings.EqualFold(hn, target) {
-		names = append(names, hn)
-	}
+	namesOf := allNames(call.config)
+	names := namesOf(target, o.First("hostname"))
 	hop := func(name string) ([]string, string, bool) {
 		ask := []string{"--", name}
 		if call.config != "" {
@@ -156,11 +155,7 @@ func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalo
 		if !ok {
 			return nil, "", false
 		}
-		hnames := []string{name}
-		if hn := ho.First("hostname"); hn != "" && !strings.EqualFold(hn, name) {
-			hnames = append(hnames, hn)
-		}
-		return hnames, ho.First("proxyjump"), true
+		return namesOf(name, ho.First("hostname")), ho.First("proxyjump"), true
 	}
 	for _, req := range cat.Require(names, o.First("proxyjump"), hop) {
 		if !req.Defined {
@@ -174,6 +169,35 @@ func CheckVPN(ctx context.Context, program string, args []string, cat vpn.Catalo
 		}
 	}
 	return ""
+}
+
+// allNames finds the other names of a host in the config. ssh does not tell them, but the
+// VPN may be known under one of them.
+func allNames(config string) func(name, address string) []string {
+	if config == "" {
+		config, _ = sshconfig.DefaultPath()
+	}
+	var hosts []sshconfig.Host
+	if c, err := sshconfig.Load(config); err == nil {
+		hosts = c.Hosts()
+	}
+	return func(name, address string) []string {
+		out := []string{name}
+		add := func(n string) {
+			if n != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, n) }) {
+				out = append(out, n)
+			}
+		}
+		for _, h := range hosts {
+			if names := h.Names(); slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
+				for _, n := range names {
+					add(n)
+				}
+			}
+		}
+		add(address)
+		return out
+	}
 }
 
 // record never fails aloud: the connection is what counts.

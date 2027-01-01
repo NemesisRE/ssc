@@ -12,9 +12,8 @@ import (
 
 func lineWidth(s string) int { return ansi.StringWidth(s) }
 
-// BenchmarkRender draws the host list of a large config, which happens after
-// every key.
-func BenchmarkRender(b *testing.B) {
+func largeModel(b *testing.B) *model {
+	b.Helper()
 	s := &sshconfig.Survey{Config: &sshconfig.Config{}}
 	for i := range 2000 {
 		s.Hosts = append(s.Hosts, sshconfig.Host{Name: fmt.Sprintf("web%04d", i), Aliases: []string{fmt.Sprintf("web%04d.k%d.example.com", i, i%20)}, File: "/c/hosts.conf", Line: i})
@@ -28,6 +27,13 @@ func BenchmarkRender(b *testing.B) {
 	}
 	m.width, m.height = 160, 50
 	m.loaded(surveyMsg{survey: s})
+	return m
+}
+
+// BenchmarkRender draws the host list of a large config, which happens after
+// every key.
+func BenchmarkRender(b *testing.B) {
+	m := largeModel(b)
 	for b.Loop() {
 		m.move(1)
 		m.render()

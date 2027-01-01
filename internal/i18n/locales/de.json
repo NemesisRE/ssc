@@ -746,6 +746,7 @@
   "The VPN %s is another one in %s than in %s, so ssc uses neither.": "Das VPN %s ist in %s ein anderes als in %s, deshalb verwendet ssc keines von beiden.",
   "The VPN %s is another one in %s than in %s, which wins.": "Das VPN %s ist in %s ein anderes als in %s, letzteres gilt.",
   "The VPNs cannot be read: %v": "Die VPNs können nicht gelesen werden: %v",
+  "The favorites could not be saved: %v": "Die Favoriten ließen sich nicht speichern: %v",
   "The VPNs could not be saved: %v": "Die VPNs konnten nicht gespeichert werden: %v",
   "The address must be a name or an IP address, without spaces.": "Die Adresse muss ein Name oder eine IP ohne Leerzeichen sein.",
   "The address must not contain a password or token. Git keeps it with a credential helper.": "Die Adresse darf kein Passwort oder Token enthalten. Git merkt es sich über einen Credential Helper.",
