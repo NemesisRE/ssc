@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -955,14 +956,28 @@ func (m *model) detailWith(bars int) []string {
 	return strings.Split(lipgloss.Wrap(strings.Join(lines, "\n"), m.detailInner(), "/"), "\n")
 }
 
+// noValue stands for an empty value in the details.
+const noValue = "–"
+
 // describe returns the name of the selected row, if it has one, and what is below it.
 // The bars of the activity have so many rows, see activityOf.
 func (m *model) describe(bars int) (name string, lines []string) {
 	title := func(symbol, s string) { lines = append(lines, "", draw.Title(symbol, s, detailMin-detailFrame)) }
 	field := func(name, value string, look lipgloss.Style) {
-		if value != "" {
-			lines = append(lines, draw.Dim.Render(name+strings.Repeat(" ", max(1, 14-ansi.StringWidth(name))))+look.Render(sshconfig.Clean(value)))
+		// A line that comes and goes would move all others while the cursor moves through
+		// the list, so an empty value has one as well.
+		if value == "" {
+			value, look = noValue, draw.Dim
 		}
+		lines = append(lines, draw.Dim.Render(name+strings.Repeat(" ", max(1, 14-ansi.StringWidth(name))))+look.Render(sshconfig.Clean(value)))
+	}
+	none := func() { lines = append(lines, draw.Dim.Render(i18n.T("None"))) }
+	status := func(open bool, text string) {
+		look := draw.Dim
+		if open {
+			look = draw.Good
+		}
+		field(i18n.T("Status"), draw.StateMark(open)+text, look)
 	}
 	fieldPieces := func(name string, pieces []draw.Piece) {
 		if len(pieces) > 0 {
@@ -991,9 +1006,9 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		field(i18n.T("Port"), s.Port, draw.Base)
 		if s.ForwardAgent {
 			field(i18n.T("Agent"), i18n.T("forwarded"), draw.Bad)
+		} else {
+			field(i18n.T("Agent"), i18n.T("not forwarded"), draw.Dim)
 		}
-		// Aliases, tags and activity are always there, even when empty, so that the details
-		// jump less while the cursor moves through the list.
 		lastText, lastLook := i18n.T("never"), draw.Dim
 		if last := m.lastTime(i); !last.IsZero() {
 			lastText, lastLook = recently(last, m.now()), draw.Base
@@ -1001,19 +1016,19 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		if bars == noActivity {
 			field(i18n.T("Last"), lastText, lastLook)
 		}
-		if text, why, look := m.reachText(m.hostTargets(i)[0]); text != "" {
-			if !m.reach.waiting[h.Name] {
-				mark, _ := m.reachMark(m.hostTargets(i)[0])
-				text = mark + text
-			}
-			field(i18n.T("Reachable"), text, look)
-			if why != "" {
-				lines = append(lines, draw.Dim.Render(sshconfig.Clean(why)))
-			}
-			target := m.hostTargets(i)[0].target()
-			if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
-				lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
-			}
+		text, why, look := m.reachText(m.hostTargets(i)[0])
+		switch {
+		case text == "":
+			text = i18n.T("not checked")
+		case !m.reach.waiting[h.Name]:
+			mark, _ := m.reachMark(m.hostTargets(i)[0])
+			text = mark + text
+		}
+		field(i18n.T("Reachable"), text, look)
+		field(i18n.T("Details"), why, draw.Dim)
+		target := m.hostTargets(i)[0].target()
+		if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
+			lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
 		}
 		title(draw.IconName, i18n.T("Aliases"))
 		if len(h.Aliases) > 0 {
@@ -1051,45 +1066,45 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
 		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
+		title(draw.IconPattern, i18n.T("Patterns"))
 		inherited := false
 		for _, o := range m.survey.Config.Origins(h, s) {
 			if o.Block.File == h.File && o.Block.Line == h.Line {
 				continue
 			}
-			if !inherited {
-				title(draw.IconPattern, i18n.T("Patterns"))
-				inherited = true
-			}
+			inherited = true
 			lines = append(lines, draw.Origin(o, m.detailInner())...)
+		}
+		if !inherited {
+			none()
 		}
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
 		name = sshconfig.Clean(b.Name)
-		if !m.open.bastions[b.Dest] {
-			if _, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked {
-				lines = append(lines, draw.Warn.Render(draw.VPNMark+i18n.T("VPN disconnected")))
-			} else {
-				lines = append(lines, m.renderState(false, m.bastionState(b)))
-			}
-		} else {
-			lines = append(lines, m.renderState(true, m.bastionState(b)))
-		}
 		title(draw.IconPath, i18n.T("Connection"))
-		if _, hasVPN := m.vpnOfTarget(b.Names(), b.Settings); hasVPN {
-			fieldPieces(i18n.T("Path"), m.pathPieces(b.Names(), b.Settings))
+		open := m.open.bastions[b.Dest]
+		if _, blocked := m.vpnBlocked(b.Names(), b.Settings); blocked && !open {
+			field(i18n.T("Status"), draw.VPNMark+i18n.T("VPN disconnected"), draw.Warn)
+		} else {
+			status(open, m.bastionState(b))
 		}
+		fieldPieces(i18n.T("Path"), m.pathPieces(b.Names(), b.Settings))
 		field(i18n.T("Address"), b.Settings.HostName, draw.Base)
 		field(i18n.T("User"), b.Settings.User, draw.Base)
 		field(i18n.T("Port"), b.Settings.Port, draw.Base)
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(b.Name, b.Settings)...)
 		title(draw.IconHost, i18n.T("Hosts through it"))
+		before := len(lines)
 		for j, s := range m.survey.Settings {
 			if b.Is(sshconfig.FirstHop(s.ProxyJump)) {
 				lines = append(lines, draw.Base.Render(sshconfig.Clean(m.survey.Hosts[j].Name)))
 			}
+		}
+		if len(lines) == before {
+			none()
 		}
 		if !m.control.CanShare(b.Settings) {
 			lines = append(lines, "", draw.Bad.Render(m.whyNotShared()))
@@ -1098,19 +1113,14 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		at := m.tunnels()[i]
 		h, s := m.survey.Hosts[at], m.survey.Settings[at]
 		name = sshconfig.Clean(h.Name)
-		if !m.open.tunnels[h.Name] {
-			if _, blocked := m.vpnBlocked(h.Names(), s); blocked {
-				lines = append(lines, draw.Warn.Render(draw.VPNMark+i18n.T("VPN disconnected")))
-			} else {
-				lines = append(lines, m.renderState(false, m.tunnelState(h.Name)))
-			}
+		title(draw.IconPath, i18n.T("Connection"))
+		open := m.open.tunnels[h.Name]
+		if _, blocked := m.vpnBlocked(h.Names(), s); blocked && !open {
+			field(i18n.T("Status"), draw.VPNMark+i18n.T("VPN disconnected"), draw.Warn)
 		} else {
-			lines = append(lines, m.renderState(true, m.tunnelState(h.Name)))
+			status(open, m.tunnelState(h.Name))
 		}
-		if _, hasVPN := m.vpnOfTarget(h.Names(), s); hasVPN {
-			title(draw.IconPath, i18n.T("Connection"))
-			fieldPieces(i18n.T("Path"), m.pathPieces(h.Names(), s))
-		}
+		fieldPieces(i18n.T("Path"), m.pathPieces(h.Names(), s))
 		title(draw.IconTunnel, i18n.T("Forwards"))
 		for _, f := range s.Forwards {
 			text := f.Listen
@@ -1137,16 +1147,16 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		field(i18n.T("Path"), jumpLabel(r.settings), draw.Jump)
 		field(i18n.T("User"), r.settings.User, draw.Base)
 		field(i18n.T("Port"), r.settings.Port, draw.Base)
-		if text, why, look := m.reachText(r.target()); text != "" {
-			if !m.reach.waiting[r.Address] {
-				mark, _ := m.reachMark(r.target())
-				text = mark + text
-			}
-			field(i18n.T("Reachable"), text, look)
-			for line := range strings.Lines(why) {
-				lines = append(lines, draw.Dim.Render(sshconfig.Clean(strings.TrimSpace(line))))
-			}
+		text, why, look := m.reachText(r.target())
+		switch {
+		case text == "":
+			text = i18n.T("not checked")
+		case !m.reach.waiting[r.Address]:
+			mark, _ := m.reachMark(r.target())
+			text = mark + text
 		}
+		field(i18n.T("Reachable"), text, look)
+		field(i18n.T("Details"), strings.Join(strings.Fields(why), " "), draw.Dim)
 		switch {
 		case r.IsIP():
 			lines = append(lines, "", draw.Dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))
@@ -1158,8 +1168,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 	case m.tab == tabShared:
 		c := m.open.shared[i]
 		name = sshconfig.Clean(connectionName(c))
-		lines = append(lines, m.renderState(c.State == control.Open, connectionState(c)))
-		m.sharedDetail(c, title, field, func(s string) { lines = append(lines, s) })
+		m.sharedDetail(c, title, status, field, func(s string) { lines = append(lines, s) })
 	case m.tab == tabSnippets:
 		r := m.snippetRows()[i]
 		name = sshconfig.Clean(r.Name)
@@ -1187,9 +1196,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 	case m.tab == tabList && m.listRow(i).snippet != nil:
 		s := m.listRow(i).snippet
 		name = sshconfig.Clean(s.Name)
-		if lines = append(lines, draw.Dim.Render(i18n.T("snippet"))); s.Description != "" {
-			lines = append(lines, "", draw.Base.Render(sshconfig.Clean(s.Description)))
-		}
+		lines = append(lines, draw.Dim.Render(i18n.T("snippet")), "", draw.Base.Render(sshconfig.Clean(cmp.Or(s.Description, noValue))))
 		title(draw.IconCommand, i18n.T("Command"))
 		m.addCommand(s.Command, func(s string) { lines = append(lines, s) })
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
@@ -1208,10 +1215,10 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		for at := 2; at < len(c); at++ {
 			field(names[at], c[at], r.style(at))
 		}
-		if r.jump != nil && r.jump.VPN != "" {
+		if r.jump != nil {
 			field(i18n.T("VPN"), r.jump.VPN, draw.Warn)
 		}
-		if r.host != nil && r.host.VPN != "" {
+		if r.host != nil {
 			field(i18n.T("VPN"), r.host.VPN, draw.Warn)
 		}
 		m.draftDetail(title, func(s string) { lines = append(lines, s) })
@@ -1248,13 +1255,6 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		m.messages()[i].describe(m.detailInner(), title, func(l string) { lines = append(lines, l) })
 	}
 	return name, lines
-}
-
-func (m *model) renderState(open bool, text string) string {
-	if open {
-		return draw.Good.Render(draw.StateMark(open) + text)
-	}
-	return draw.Dim.Render(draw.StateMark(open) + text)
 }
 
 // buttons are the main actions, on the last line of the details if it is free.

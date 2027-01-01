@@ -136,9 +136,7 @@ func (m *model) namesOf(rows []int) []string {
 }
 
 func (m *model) describeSnippet(r snippetRow, title func(symbol, s string), add func(string)) {
-	if r.Description != "" {
-		add(draw.Base.Render(sshconfig.Clean(r.Description)))
-	}
+	add(draw.Base.Render(sshconfig.Clean(cmp.Or(r.Description, noValue))))
 	title(draw.IconCommand, i18n.T("Command"))
 	m.addCommand(r.Command, add)
 	title(draw.IconFile, i18n.T("Source"))

@@ -116,8 +116,10 @@ func (m *model) describeArchived(h archive.Host, title func(symbol, s string), f
 	field(i18n.T("Path"), valueLabel(jumpField, cmp.Or(h.Jump, noJump)), draw.Jump)
 	field(i18n.T("User"), h.User, draw.Base)
 	field(i18n.T("Port"), h.Port, draw.Base)
-	if len(h.Tags) > 0 {
-		title(draw.IconTag, i18n.T("Tags"))
+	title(draw.IconTag, i18n.T("Tags"))
+	if len(h.Tags) == 0 {
+		add(draw.Dim.Render(i18n.T("None")))
+	} else {
 		parts := make([]string, len(h.Tags))
 		for i, t := range h.Tags {
 			parts[i] = draw.Tag(t)

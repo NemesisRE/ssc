@@ -393,8 +393,10 @@ func (m *model) describeSuspect(r suspect, title func(symbol, s string), field f
 	field(i18n.T("Path"), jumpLabel(s), draw.Jump)
 	field(i18n.T("User"), s.User, draw.Base)
 	field(i18n.T("Port"), s.Port, draw.Base)
-	if list := m.tagsOf(r.host); len(list) > 0 {
-		title(draw.IconTag, i18n.T("Tags"))
+	title(draw.IconTag, i18n.T("Tags"))
+	if list := m.tagsOf(r.host); len(list) == 0 {
+		add(draw.Dim.Render(i18n.T("None")))
+	} else {
 		parts := make([]string, len(list))
 		for i, t := range list {
 			parts[i] = draw.Tag(t)

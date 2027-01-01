@@ -483,18 +483,19 @@ func (m *model) confirmVPN(hostName string, req vpn.Requirement, yes string, pro
 func (m *model) describeVPN(r vpnRow, title func(symbol, s string), field func(name, value string, look lipgloss.Style), add func(string)) {
 	status, look := m.vpnStatus(r.Name)
 	mark := m.vpnMark(r.Name)
-	add(look.Render(mark + status))
+	title(draw.IconPath, i18n.T("Connection"))
+	field(i18n.T("Status"), mark+status, look)
 	res, hasRes := m.vpnResultOf(r.Name)
-	if hasRes && res.State == vpn.Up && res.Via != "" {
-		add(draw.Good.Render(i18n.Tf("Matched: %s", sshconfig.Clean(res.Via))))
-	} else if hasRes && res.State == vpn.Down {
-		add(draw.Dim.Render(i18n.T("no check succeeded")))
+	switch {
+	case hasRes && res.State == vpn.Up:
+		field(i18n.T("Matched"), res.Via, draw.Good)
+	case hasRes && res.State == vpn.Down:
+		field(i18n.T("Matched"), i18n.T("no check succeeded"), draw.Dim)
+	default:
+		field(i18n.T("Matched"), "", draw.Dim)
 	}
 	checkField := func(name, value string, kind vpn.CheckKind) {
-		if value == "" {
-			return
-		}
-		if hasRes && res.State == vpn.Up && res.Kind == kind {
+		if value != "" && hasRes && res.State == vpn.Up && res.Kind == kind {
 			field(name, draw.StateMark(true)+value, draw.Good)
 			return
 		}
@@ -510,11 +511,13 @@ func (m *model) describeVPN(r vpnRow, title func(symbol, s string), field func(n
 	} else {
 		add(draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(r.list))))
 	}
-	if affected := m.vpnAffected(r.Name); len(affected) > 0 {
-		title(draw.IconHost, i18n.T("Hosts"))
-		for _, h := range affected {
-			add(draw.Base.Render(sshconfig.Clean(h)))
-		}
+	title(draw.IconHost, i18n.T("Hosts"))
+	affected := m.vpnAffected(r.Name)
+	for _, h := range affected {
+		add(draw.Base.Render(sshconfig.Clean(h)))
+	}
+	if len(affected) == 0 {
+		add(draw.Dim.Render(i18n.T("None")))
 	}
 }
 
