@@ -21,10 +21,11 @@ type action struct {
 	key   tea.KeyPressMsg
 	name  string // of the key
 	text  string
-	row   bool // it works on the selected row
-	quiet bool // not in the last line, which has little room
-	every bool // the same in every view
-	many  bool // with a selection, it works on all hosts in it
+	row   bool   // it works on the selected row
+	quiet bool   // not in the last line, which has little room
+	every bool   // the same in every view
+	view  string // the name of the view that it opens
+	many  bool   // with a selection, it works on all hosts in it
 }
 
 func (m *model) actions() []action {
@@ -136,23 +137,27 @@ func (m *model) actions() []action {
 	}
 	ctrl('z', i18n.T("undo the last change"))
 	ctrl('y', i18n.T("make the undone change again"))
+	view := func(key rune, name string) {
+		every(key, true, i18n.Tf("view: %s", name))
+		out[len(out)-1].view = name
+	}
 	every('B', true, i18n.T("restore a backup"))
 	every(',', false, i18n.T("settings"))
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
-	every('6', true, i18n.Tf("view: %s", i18n.T("VPNs")))
-	every('g', true, i18n.Tf("view: %s", i18n.T("Shared lists")))
-	every('I', true, i18n.Tf("view: %s", i18n.T("Import")))
-	every('X', true, i18n.Tf("view: %s", i18n.T("Export")))
-	every('Z', true, i18n.Tf("view: %s", i18n.T("Clean up")))
-	every('R', true, i18n.Tf("view: %s", i18n.T("Archive")))
+	view('6', i18n.T("VPNs"))
+	view('g', i18n.T("Shared lists"))
+	view('I', i18n.T("Import"))
+	view('X', i18n.T("Export"))
+	view('Z', i18n.T("Clean up"))
+	view('R', i18n.T("Archive"))
 	if m.runs.run != nil {
-		every('Y', true, i18n.Tf("view: %s", i18n.T("Results")))
+		view('Y', i18n.T("Results"))
 	}
-	every('H', true, i18n.Tf("view: %s", i18n.T("Host keys")))
+	view('H', i18n.T("Host keys"))
 	out[len(out)-1].row = selected && (hosts || m.tab == tabBastions) // it compares the key of the host as well
 	if !m.control.Children {                                          // Windows has none
-		every('S', true, i18n.Tf("view: %s", i18n.T("Sockets")))
+		view('S', i18n.T("Sockets"))
 	}
 	for i := range out {
 		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"M", "e", "D", "t", "N", "p", "x", "J", "F"}, a.name) {
@@ -160,7 +165,9 @@ func (m *model) actions() []action {
 		}
 	}
 	for t, title := range m.tabTitles() {
-		quiet(tab(t) != m.tab && tab(t).permanent(), tabKey(tab(t)), i18n.Tf("view: %s", title.name))
+		if tab(t).permanent() {
+			view(tabKey(tab(t)), title.name)
+		}
 	}
 	return out
 }
@@ -202,7 +209,6 @@ func moves() []action {
 		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
 		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
 		{name: i18n.T("Tab"), text: i18n.T("next view, with Shift the one before")},
-		{name: "1-" + string(tabKey(tabVPNs)) + ", 0", text: i18n.T("open a view")},
 		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
 	}
 }
@@ -211,18 +217,29 @@ func moves() []action {
 // those that also belong to a menu, such as q, just close it. Enter runs the marked
 // entry. At first there is none, so that it does nothing by accident.
 func (m *model) keysMenu(marked int) *menu {
-	var here, every []action
+	var here, every, views []action
 	for _, a := range m.actions() {
 		switch {
-		case a.name == "?", a.name >= "0" && a.name <= "9":
+		case a.name == "?":
+		case a.view != "":
+			a.text = a.view // below the title for views
+			views = append(views, a)
 		case a.every:
 			every = append(every, a)
 		default:
 			here = append(here, a)
 		}
 	}
+	// As the tabs, 0 after the other numbers, and then the letters.
+	rank := func(a action) int {
+		if at := strings.Index("1234567890", a.name); at >= 0 {
+			return at
+		}
+		return 10
+	}
+	slices.SortStableFunc(views, func(a, b action) int { return rank(a) - rank(b) })
 	moves := moves()
-	entries := slices.Concat(here, every, moves)
+	entries := slices.Concat(here, every, views, moves)
 	marked = min(marked, len(entries)-1)
 	nameWidth := 0
 	for _, a := range entries {
@@ -243,7 +260,7 @@ func (m *model) keysMenu(marked int) *menu {
 		return out
 	}
 	left := section(i18n.Tf("In this view: %s", m.tabTitles()[m.tab].name), here)
-	right := append(section(i18n.T("Everywhere"), every), section(i18n.T("Move around"), moves)...)
+	right := slices.Concat(section(i18n.T("Everywhere"), every), section(i18n.T("Views"), views), section(i18n.T("Move around"), moves))
 	if m.width < twoColumns {
 		left, right = append(left, right...), nil
 	}
@@ -299,7 +316,7 @@ func (m *model) keysMenu(marked int) *menu {
 		return list[row].entry
 	}
 	keys := rows()
-	d := &menu{title: i18n.T("Keys, they work here too"), info: true, passes: true}
+	d := &menu{title: i18n.T("Keys"), info: true, passes: true}
 	d.resize = func() *menu { return m.keysMenu(marked) }
 	fits := func(header []menuItem) bool {
 		cand := *d
@@ -341,6 +358,11 @@ func (m *model) keysMenu(marked int) *menu {
 		d.items = keys
 	}
 	header := len(d.items) - len(keys)
+	if header > 0 {
+		d.title = "" // the logo is enough, and has the name beside it
+	} else {
+		d.aside = []string{strings.TrimSpace("SSH Session Console " + version), strings.TrimSpace("ssc " + version)}
+	}
 	mark := func(entry int) {
 		marked = max(-1, min(entry, len(entries)-1))
 		d.cursor, d.enter = 0, noEnter
@@ -376,7 +398,7 @@ func (m *model) keysMenu(marked int) *menu {
 		return nil
 	}}}
 	d.other = func(name string) (tea.Cmd, bool) {
-		for _, a := range slices.Concat(here, every) {
+		for _, a := range slices.Concat(here, every, views) {
 			if (a.name == name || a.key.Mod == tea.ModCtrl && a.key.String() == name) && name != "q" {
 				return m.act(a), true
 			}
