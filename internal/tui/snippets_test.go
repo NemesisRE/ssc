@@ -184,7 +184,7 @@ func TestSharedSnippets(t *testing.T) {
 	if len(m.snippetRows()) != 2 {
 		t.Fatal("a snippet can be used before the preview")
 	}
-	typed(m, "g", "enter")
+	typed(m, "7", "enter")
 	s := screen(m)
 	if !strings.Contains(s, "Read every command") || !strings.Contains(s, "/evil") || !strings.Contains(s, "┆ ") {
 		t.Fatalf("preview:\n%s", s)
@@ -207,7 +207,7 @@ func TestSharedSnippets(t *testing.T) {
 		t.Errorf("%d snippets, status %q", n, m.status)
 	}
 	// The view for lists shows and changes them as well.
-	typed(m, "esc", "g", "e")
+	typed(m, "esc", "7", "e")
 	if s := screen(m); !strings.Contains(s, "snippet") || m.rowCount() != 2 {
 		t.Fatalf("view of the list:\n%s", s)
 	}

@@ -148,7 +148,7 @@ func TestLongDropdown(t *testing.T) {
 		key  string
 		code rune
 		want int
-	}{{"end", 0, 19}, {"pgup", tea.KeyPgUp, 13}, {"k", 0, 12}, {"j", 0, 13}, {"home", 0, 0}, {"pgdown", tea.KeyPgDown, 6}, {"G", 0, 19}} {
+	}{{"end", 0, 19}, {"pgup", tea.KeyPgUp, 13}, {"k", 0, 12}, {"j", 0, 13}, {"home", 0, 0}, {"pgdown", tea.KeyPgDown, 6}, {"G", 0, 19}, {"gg", 0, 0}} {
 		if c.code != 0 {
 			m.Update(tea.KeyPressMsg{Code: c.code})
 		} else {

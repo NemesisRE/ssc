@@ -6,7 +6,7 @@ computers. You see what changes before it is used, and the hosts also work with 
 
 ## Add a list
 
-`g` shows your shared lists, and `n` sets one up in five steps: use an existing list or
+`7` shows your shared lists, and `n` sets one up in five steps: use an existing list or
 create a new one, where it is, its address, which lists or hosts, and an overview. ssc
 checks at once whether it can read the place, and for a new list also whether it can write
 there. Nothing changes before you agree to the overview, and `Esc` goes back one step
@@ -54,7 +54,7 @@ snippets:
   [settings](settings.md#settings-file) counts. ssc shows where the lists disagree.
 - **Changes:** ssc looks for a new version when it starts and then every hour, but uses it
   only after you have seen what changes: `Enter` in the [messages](usage.md#messages), or
-  `g`, then `V` on the list. Jump hosts come first, because your logins go through them.
+  `7`, then `V` on the list. Jump hosts come first, because your logins go through them.
 - **Mistakes:** An unknown name or a wrong value refuses the whole new version, and the
   last one stays in use. The same happens without a network.
 - **On a jump host:** ssc reads a file such as `/srv/ssc/hosts.yaml` with your `ssh`, as
@@ -194,13 +194,13 @@ ansible-inventory --list | ssc export-ansible > ansible.yaml
 
 ## Create and edit
 
-`g` shows your lists, and `e` opens the selected one with all its hosts. In that view,
-`g` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
+`7` shows your lists, and `e` opens the selected one with all its hosts. In that view,
+`7` and `e` change to another list. `n`, `e` and `D` create, edit and delete hosts, jump
 hosts, tunnels, snippets and networks. If a host or jump host gets a new name, what goes through it follows, and
 one that is still in use cannot be deleted. ssc collects the changes, `Ctrl+Z` takes back the last one, `u` that one or all, and `w` shows them all
 and saves them together. ssc keeps them only until you quit, and asks before that.
 
-`g` and `n` [create a list](#add-a-list), also in an empty repository. You can choose its
+`7` and `n` [create a list](#add-a-list), also in an empty repository. You can choose its
 first hosts from your own ones, or leave it empty at first.
 
 | Place | How ssc saves | If somebody else was faster |

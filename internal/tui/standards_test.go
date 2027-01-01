@@ -30,7 +30,6 @@ var meanings = map[string][]string{
 	"E": {"open in your editor"},
 	"f": {"filter"},
 	"F": {"favorite"},
-	"g": {"view: Shared lists"},
 	"H": {"view: Host keys"},
 	"J": {"run a snippet"},
 	"K": {"SSH keys for the login"},
@@ -116,7 +115,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	keys(m.menu)
 	typed(m, "esc", "J")
 	keys(m.menu)
-	typed(m, "esc", "g")
+	typed(m, "esc", "7")
 	keys(m.menu)
 	typed(m, "esc")
 	m.filter = map[string][]string{} // a deletion makes a backup
@@ -126,7 +125,7 @@ func TestOneKeyOneMeaning(t *testing.T) {
 		t.Fatalf("no backup, status %q", m.status)
 	}
 	keys(m.menu)
-	typed(m, "esc", "g")
+	typed(m, "esc", "7")
 	typed(m, "e", "D", "down", "enter")
 	for _, a := range m.actions() {
 		check("changed list", a.name, a.text)
@@ -221,7 +220,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"N"},
 		{"N", "n"},
 		{",", "enter"},
-		{"g"},
+		{"7"},
 		{"f"},
 		{"o"},
 		{"n"},

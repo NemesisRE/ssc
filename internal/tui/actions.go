@@ -157,7 +157,7 @@ func (m *model) actions() []action {
 	every('?', true, i18n.T("keys"))
 	every('U', true, i18n.T("look for a new version of ssc"))
 	view('6', i18n.T("Networks (VPN, LAN)"))
-	view('g', i18n.T("Shared lists"))
+	view('7', i18n.T("Shared lists"))
 	view('I', i18n.T("Import"))
 	view('X', i18n.T("Export"))
 	view('Z', i18n.T("Clean up"))

@@ -173,7 +173,7 @@ func (m *model) searchButtons() [][]draw.Piece {
 	}
 	if l := m.edited(); m.tab == tabList && l != nil {
 		button('n', draw.IconNew, i18n.T("New entry"))
-		button('g', draw.IconFile, sshconfig.Clean(l.source.Name))
+		button('7', draw.IconFile, sshconfig.Clean(l.source.Name))
 		if n := len(l.edits); n > 0 {
 			button('w', draw.IconCheck, i18n.Tf("Save (%d)", n))
 		}

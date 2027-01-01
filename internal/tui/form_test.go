@@ -652,7 +652,7 @@ func TestKeysMenu(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 60})
 	typed(m, "?")
 	s := screen(m)
-	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           Networks (VPN, LAN)", "0           Messages", "g           Shared lists", "Move", "between the list and the details"} {
+	for _, want := range []string{"In this view: Hosts", "jump host on or off", "Everywhere", "Views", "1           Hosts", "6           Networks (VPN, LAN)", "0           Messages", "7           Shared lists", "Move", "between the list and the details"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -1007,7 +1007,7 @@ func TestAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
-	typed(m, "g", "enter", "down", "enter")
+	typed(m, "7", "enter", "down", "enter")
 	m.selectHost("test")
 	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.preview.Preview, "test_example 192.0.2.7") {

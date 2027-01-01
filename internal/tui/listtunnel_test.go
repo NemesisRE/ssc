@@ -19,7 +19,7 @@ func tunnelList(t *testing.T, work string) (m *model, dir, list string) {
 		t.Fatal(err)
 	}
 	addList(t, m, list)
-	typed(m, "g", "enter")
+	typed(m, "7", "enter")
 	return m, dir, list
 }
 
@@ -102,7 +102,7 @@ func TestTunnelOfList(t *testing.T) {
 
 func TestEditTunnelsOfList(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n  User me2\n")
-	typed(m, "down", "enter", "g", "e", "n", "down", "down", "enter", "db", "tab", "db99.example.org", "tab", "5432", "tab", "localhost:5432")
+	typed(m, "down", "enter", "7", "e", "n", "down", "down", "enter", "db", "tab", "db99.example.org", "tab", "5432", "tab", "localhost:5432")
 	if m.form == nil || !strings.Contains(m.form.err, "The list has no host db99.example.org, please add it first.") {
 		t.Fatalf("form %+v", m.form)
 	}
@@ -123,7 +123,7 @@ func TestEditTunnelsOfList(t *testing.T) {
 
 func TestAddProxyToList(t *testing.T) {
 	m, _, list := tunnelList(t, "Host db01\n  HostName db01.example.org\n")
-	typed(m, "down", "enter", "g", "e", "n", "down", "down", "down", "enter")
+	typed(m, "down", "enter", "7", "e", "n", "down", "down", "down", "enter")
 	typed(m, "proxy", "tab", "db01.example.org", "tab", "1080")
 	if s := screen(m); !strings.Contains(s, "reach everything that the host can reach") || strings.Contains(s, "Service, seen") {
 		t.Errorf("form for a proxy:\n%s", s)

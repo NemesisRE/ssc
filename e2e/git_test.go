@@ -59,7 +59,7 @@ Host git.example.com
 	term := openSSC(t, dir, config, offline)
 	term.sees("1 of 1")
 	address := fmt.Sprintf("ssh://git.example.com%s", repo)
-	term.send("gn")
+	term.send("7n")
 	term.sees("step 1 of 5")
 	term.pick("Create a new list")
 	term.sees("step 2 of 5")
@@ -99,7 +99,7 @@ Host git.example.com
 	if err := os.Chmod(hook, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	term.send("ge")
+	term.send("7e")
 	term.sees("web01.example.com")
 	add("db01.example.com")
 	term.pick("Save for everybody at once")
@@ -127,7 +127,7 @@ Host git.example.com
 	git("update-ref", "refs/heads/main", branch)
 	term = openSSC(t, dir, config)
 	term.sees("New version of the lists: hosts")
-	term.send("g", "V")
+	term.send("7", "V")
 	term.sees("+ db01.example.com")
 	term.pick("Take over")
 	term.sees("List hosts taken over", "db01")
@@ -141,7 +141,7 @@ Host git.example.com
 	// The server refuses the first try, and nothing that was entered is lost.
 	term = openSSC(t, dir, config)
 	term.sees("3 of 3")
-	term.send("gn")
+	term.send("7n")
 	term.sees("step 1 of 5")
 	term.pick("Create a new list")
 	term.sees("step 2 of 5")
@@ -177,7 +177,7 @@ Host git.example.com
 	}
 
 	// A file on another computer, which ssc creates there.
-	term.send("gn")
+	term.send("7n")
 	term.sees("step 1 of 5")
 	term.pick("Create a new list")
 	term.sees("step 2 of 5")

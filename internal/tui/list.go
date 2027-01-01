@@ -279,7 +279,7 @@ func (m *model) showList(i int) tea.Cmd {
 		return m.show(tabNetworks)
 	}
 	if !some {
-		m.say(i18n.Tf("The list %s has no hosts to show, g and e open it.", l.source.Name), false)
+		m.say(i18n.Tf("The list %s has no hosts to show, 7 and e open it.", l.source.Name), false)
 		return nil
 	}
 	m.filter = map[string][]string{"source": {name}}
@@ -488,15 +488,6 @@ func listsTitle() string { return i18n.T("Shared lists") }
 
 func (m *model) listMenu() *menu {
 	d := &menu{title: listsTitle()}
-	// g opens this menu, so gg leads to the first row, as in Vim.
-	d.other = func(name string) (tea.Cmd, bool) {
-		if name != "g" {
-			return nil, false
-		}
-		m.menu = nil
-		m.walk(-toTheEnd)
-		return nil, true
-	}
 	defer func() {
 		if m.lists.outdated && !m.newLists() { // taking over a list updates all files
 			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})

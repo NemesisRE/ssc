@@ -69,7 +69,7 @@ snippets:
 <img src="docs/images/list-update.png" alt="ssc shows which hosts a new version of a list adds, changes and removes" width="750">
 </div>
 
-Press `g`, then `n` to add your first list. [More about lists](docs/lists.md)
+Press `7`, then `n` to add your first list. [More about lists](docs/lists.md)
 
 ## One login for the jump host, also on Windows
 

@@ -44,7 +44,7 @@ func wantTitle(t *testing.T, m *model, part string) {
 func TestWizardCreatesList(t *testing.T) {
 	m, _ := wizardModel(t)
 	file := filepath.Join(t.TempDir(), "shared", "team.yaml")
-	typed(m, "g", "n")
+	typed(m, "7", "n")
 	wantTitle(t, m, "step 1 of 5")
 	typed(m, "down", "enter")
 	wantTitle(t, m, "step 2 of 5")
@@ -117,13 +117,13 @@ func TestWizardCreatesList(t *testing.T) {
 	}
 
 	// The same file cannot be included twice, and an empty list opens at once.
-	typed(m, "esc", "g", "n", "enter", "down", "down", "enter")
+	typed(m, "esc", "7", "n", "enter", "down", "down", "enter")
 	wantTitle(t, m, "Which folder?")
 	typed(m, "enter", "team.yaml", "enter")
 	if m.form == nil || !strings.Contains(m.form.err, "as team") {
 		t.Errorf("used twice:\n%s", screen(m))
 	}
-	typed(m, "esc", "esc", "esc", "esc", "esc", "g", "n", "down", "enter", "down", "down", "enter", "enter", "empty.yaml", "enter", "down", "enter", "down", "enter")
+	typed(m, "esc", "esc", "esc", "esc", "esc", "7", "n", "down", "enter", "down", "down", "enter", "enter", "empty.yaml", "enter", "down", "enter", "down", "enter")
 	if m.tab != tabList || !strings.Contains(m.status, "List empty created") || m.lists.all[1].since.IsZero() {
 		t.Errorf("status %q, screen:\n%s", m.status, screen(m))
 	}
@@ -132,7 +132,7 @@ func TestWizardCreatesList(t *testing.T) {
 func TestWizardUsesFile(t *testing.T) {
 	m, _ := wizardModel(t)
 	file := filepath.Join(t.TempDir(), "ops.yaml")
-	open := func() { t.Helper(); typed(m, "g", "n", "enter", "down", "down", "enter", file, "enter") }
+	open := func() { t.Helper(); typed(m, "7", "n", "enter", "down", "down", "enter", file, "enter") }
 	open()
 	wantTitle(t, m, "There is no list yet")
 	typed(m, "esc", "esc", "esc", "esc", "esc")
@@ -167,7 +167,7 @@ func TestJumpHostOfAnotherList(t *testing.T) {
 	}
 	addList(t, m, write("infra.yaml", "version: 1\njump_hosts: [{name: inner, address: inner.example.com}]\n"))
 	addList(t, m, write("shop.yaml", "version: 1\nhosts: [{name: shop.example.org, jump: inner}]\n"))
-	typed(m, "g", "down", "enter")
+	typed(m, "7", "down", "enter")
 	if s := screen(m); !strings.Contains(s, "infra has the jump host inner, so take that over as well") {
 		t.Errorf("nobody says which list is needed:\n%s", s)
 	}
@@ -212,7 +212,7 @@ func TestWizardRepository(t *testing.T) {
 		"broken.yaml":    "version: 1\nhosts: [{nme: x}]\n",
 	})
 
-	typed(m, "g", "n", "enter", "enter", repo, "enter")
+	typed(m, "7", "n", "enter", "enter", repo, "enter")
 	wantTitle(t, m, "Which lists?")
 	if s := screen(m); !strings.Contains(s, "infra.yaml  (jump hosts: 1, hosts: 1, tunnels: 0, snippets: 0)") || !strings.Contains(s, `unknown name "nme"`) {
 		t.Fatalf("the lists:\n%s", s)
@@ -244,13 +244,13 @@ func TestWizardRepository(t *testing.T) {
 	}
 
 	// One fetch updates both.
-	typed(m, "g", "r")
+	typed(m, "7", "r")
 	if !strings.Contains(m.status, "up to date") {
 		t.Errorf("status %q", m.status)
 	}
 
 	// A new list in the same place. The jump host is there already.
-	typed(m, "esc", "g", "n", "down", "enter", "enter")
+	typed(m, "esc", "7", "n", "down", "enter", "enter")
 	wantTitle(t, m, "Which repository?")
 	if s := screen(m); m.menu.items[0].label != repo || strings.Count(s, "In use:") != 1 || !strings.Contains(s, "In use: customer1, customer2") || !strings.Contains(s, "Another repository") {
 		t.Fatalf("the known repositories:\n%s", s)
@@ -308,7 +308,7 @@ func TestWizardKnownFolderOnHost(t *testing.T) {
 		}
 	}
 	m.reloadLists()
-	typed(m, "g", "n", "enter", "down", "enter")
+	typed(m, "7", "n", "enter", "down", "enter")
 	wantTitle(t, m, "Which computer and folder?")
 	if s := screen(m); strings.Count(s, "gate:/srv/ssc/") != 1 || !strings.Contains(s, "In use: infra, mgmt") {
 		t.Fatalf("the known folders:\n%s", s)
@@ -338,41 +338,41 @@ func TestShowHostsOfList(t *testing.T) {
 	}
 	// web01 is also in the own config, and mail also in the first list.
 	addList(t, m, write("infra.yaml", "version: 1\nhosts: [{name: mail.example.org}, {name: ns1.example.org}]\n"))
-	typed(m, "g", "enter", "down", "enter")
+	typed(m, "7", "enter", "down", "enter")
 	shop := write("shop.yaml", "version: 1\nhosts: [{name: mail.example.org}, {name: web01.example.com}]\n")
 	addList(t, m, shop)
-	typed(m, "g", "end", "enter") // not in use yet, so it comes first
+	typed(m, "7", "end", "enter") // not in use yet, so it comes first
 	wantTitle(t, m, "Use the new version of shop?")
 	typed(m, "down", "enter")
 
 	m.toggleFilter("jump", "gate")
 	m.setQuery("db")
 	m.show(tabBastions)
-	typed(m, "g", "end", "enter")
+	typed(m, "7", "end", "enter")
 	if s := screen(m); m.tab != tabHosts || m.menu != nil || names(m) != "mail web01" || !strings.Contains(s, "Source: list shop") {
 		t.Fatalf("hosts %q:\n%s", names(m), s)
 	}
-	typed(m, "g", "home", "enter")
+	typed(m, "7", "home", "enter")
 	if names(m) != "mail ns1" {
 		t.Errorf("the other list: %q", names(m))
 	}
 
 	// With a new version, Enter still shows the hosts, and V what changes.
 	write("shop.yaml", "version: 1\nhosts: [{name: mail.example.org}]\n")
-	typed(m, "g", "r")
-	typed(m, "g", "end", "enter")
+	typed(m, "7", "r")
+	typed(m, "7", "end", "enter")
 	if names(m) != "mail web01" {
 		t.Errorf("with a new version: %q", names(m))
 	}
-	typed(m, "g", "end", "V")
+	typed(m, "7", "end", "V")
 	wantTitle(t, m, "Use the new version of shop?")
-	typed(m, "esc", "esc", "g", "home", "V")
+	typed(m, "esc", "esc", "7", "home", "V")
 	if m.menu == nil || m.menu.title != listsTitle() {
 		t.Errorf("infra has no new version:\n%s", screen(m))
 	}
 
 	// The filter goes away with its list, and everything is visible again.
-	typed(m, "home", "enter", "g", "home", "D", "down", "enter")
+	typed(m, "home", "enter", "7", "home", "D", "down", "enter")
 	if len(m.filter) != 0 || !strings.Contains(names(m), "db01") {
 		t.Errorf("filter %v, hosts %q", m.filter, names(m))
 	}
@@ -385,7 +385,7 @@ func TestOnlySnippets(t *testing.T) {
 		"infra.yaml": "version: 1\nhosts: [{name: ns1.example.net}]\n",
 		"ops.yaml":   "version: 1\nsnippets: [{name: kernel, command: uname -r}]\n",
 	})
-	typed(m, "g", "n", "enter", "enter", repo, "enter")
+	typed(m, "7", "n", "enter", "enter", repo, "enter")
 	if s := screen(m); !strings.Contains(s, "ops.yaml  (jump hosts: 0, hosts: 0, tunnels: 0, snippets: 1)") {
 		t.Fatalf("the list is not offered:\n%s", s)
 	}
@@ -397,11 +397,11 @@ func TestOnlySnippets(t *testing.T) {
 	if len(m.lists.all) != 1 || m.lists.all[0].since.IsZero() || len(m.snippetRows()) != 1 {
 		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
 	}
-	typed(m, "g", "enter") // the hosts of a list, or else its snippets
+	typed(m, "7", "enter") // the hosts of a list, or else its snippets
 	if m.tab != tabSnippets || m.rowCount() != 1 || !strings.Contains(screen(m), "kernel") {
 		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
 	}
-	typed(m, "g", "r")
+	typed(m, "7", "r")
 	if !strings.Contains(m.status, "up to date") {
 		t.Errorf("status %q", m.status)
 	}
@@ -411,7 +411,7 @@ func TestOnlySnippets(t *testing.T) {
 func TestWizardChangesTheWay(t *testing.T) {
 	m, _ := wizardModel(t)
 	file := filepath.Join(t.TempDir(), "ops.yaml")
-	typed(m, "g", "n", "enter", "down", "down", "enter", file, "enter")
+	typed(m, "7", "n", "enter", "down", "down", "enter", file, "enter")
 	wantTitle(t, m, "There is no list yet")
 	pickItem(t, m, "Create it")
 	wantTitle(t, m, "Which hosts?")
@@ -423,14 +423,14 @@ func TestWizardChangesTheWay(t *testing.T) {
 	if err := os.WriteFile(file, []byte("version: 1\nhosts: [{name: new.example.com}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "g", "n", "down", "enter", "down", "down", "enter", file, "enter")
+	typed(m, "7", "n", "down", "enter", "down", "down", "enter", file, "enter")
 	wantTitle(t, m, "There is a list already")
 	pickItem(t, m, "Use it")
 	wantTitle(t, m, "Use the list ops?")
 	typed(m, "esc", "esc", "esc", "esc", "esc")
 
 	repository := listRepository(t, t.TempDir(), map[string]string{"README.md": "nothing yet"})
-	typed(m, "g", "n", "enter", "enter", repository, "enter")
+	typed(m, "7", "n", "enter", "enter", repository, "enter")
 	wantTitle(t, m, "The repository has no lists yet")
 	pickItem(t, m, "Create a list in it")
 	if s := screen(m); strings.Contains(s, "has no lists yet") || m.menu == nil && m.form == nil {

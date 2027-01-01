@@ -262,7 +262,7 @@ func tabKey(t tab) rune {
 	case tabExport:
 		return 'X'
 	case tabList:
-		return 'g'
+		return '7'
 	case tabKeys:
 		return 'H'
 	case tabCleanup:
