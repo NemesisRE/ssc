@@ -24,7 +24,7 @@ starts only after `Run`:
 
 ## Results
 
-`Y` shows the results, also while the snippet runs. Hosts with the same output and the same exit
+The view for results opens by itself, and `Y` shows it again, also while the snippet runs. Hosts with the same output and the same exit
 code are one row, and those that failed come first. So one host that is different stands out
 among fifty.
 
@@ -32,7 +32,23 @@ among fifty.
 
 - `Enter` shows the whole output of a row, and `D` stops a snippet that still runs.
 - ssc keeps the first and the last 64 KiB of an output. It still compares all of it.
-- The results are gone when the next snippet starts or when you quit. ssc writes no output to a file.
+- The details say when it started, and for a single host also how long it took.
+
+### Results of a host
+
+ssc keeps the results for seven days. So the details of a host show what the last snippets have
+answered there, and when. `Y` on a host lists all its results, also those from before the last
+start of ssc:
+
+- `Enter` shows the whole output, and `Y` leads on to the last run on all hosts. There, another
+  `Y` lists the earlier runs.
+- `D` deletes one result, all of a host or a run, or everything. That cannot be undone.
+
+**An output can contain secrets.** ssc saves it as it was, in files that only you can read, in
+[a folder of their own](settings.md#files). In the settings (`,`) or with
+[`keep_results`](settings.md#settings-file) you choose another number of days, or that ssc saves
+nothing. What is older is deleted at once, or when you start ssc the next time. ssc does not save
+results of copied files.
 
 ## Create and share
 
@@ -75,6 +91,7 @@ host other users may see them in the list of processes.
 | At the same time | 10 hosts, and 5 behind the same jump host, because `sshd` allows ten sessions in one connection by default |
 | Time for each host | One minute, or what you choose in the settings (`,`) or as [`snippet_timeout`](settings.md#settings-file) |
 | Length of a command | 8 KiB |
+| Saved results | 8 MiB, then the oldest ones go. Of the outputs of one run, ssc saves 2 MiB, and leaves out the middle of long ones |
 
 - **After the time limit or a stop,** ssc ends the connection. The command may go on running on
   the host. ssc cannot know that, and says so.

@@ -32,6 +32,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/detach` | Runs programs that must not use the terminal |
 | `internal/snippets` | The user's own snippets and their file |
 | `internal/fleet` | Runs a command on several hosts, with limits, and collects the results |
+| `internal/results` | Saves what snippets have answered for some days, and deletes it |
 | `internal/transfer` | Looks into folders and files here and on hosts, copies with rsync, over SFTP or with scp, changes files, also with sudo |
 | `internal/panes` | Opens several sessions side by side, in tmux, Zellij, Windows Terminal or kitty |
 | `internal/tags` | Tags and their file |
@@ -85,4 +86,6 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - A command from a shared list is code of somebody else: show all of it before it can be used,
   with invisible characters visible, and never start one without a question that names the hosts.
 - Never change a file without a backup in `~/.ssh/config.backup/`.
+- An output of a command can contain secrets. It goes only to the files of `internal/results`,
+  never to a log, a message or an export.
 - Say in the pull request what was not tested, for example on real Windows.

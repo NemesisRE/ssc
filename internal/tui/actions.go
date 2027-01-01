@@ -113,6 +113,8 @@ func (m *model) actions() []action {
 	letter(m.tab == tabNetworks, 'e', true, i18n.T("edit"))
 	letter(m.tab == tabNetworks, 'D', true, i18n.T("delete"))
 	letter(m.tab == tabResults && m.runs.going(), 'D', true, i18n.T("stop"))
+	letter(m.tab == tabResults && m.runs.file != "", 'D', true, i18n.T("delete"))
+	letter(m.tab == tabResults && !m.runs.going() && len(m.saved.runs) > 0, 'Y', false, i18n.T("earlier results"))
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
 	if (m.tab.marks() || m.tab.picks()) && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
@@ -169,8 +171,9 @@ func (m *model) actions() []action {
 	view('X', i18n.T("Export"))
 	view('Z', i18n.T("Clean up"))
 	view('R', i18n.T("Archive"))
-	if m.runs.run != nil {
+	if m.hasResults() && m.tab != tabResults {
 		view('Y', i18n.T("Results"))
+		_, out[len(out)-1].row = m.hostWithResults()
 	}
 	view('H', i18n.T("Host keys"))
 	out[len(out)-1].row = selected && (hosts || m.tab == tabBastions) // it compares the key of the host as well

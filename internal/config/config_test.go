@@ -213,3 +213,22 @@ func TestSnippetTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepResults(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want int
+		bad  bool
+	}{
+		{"", 7, false},
+		{"keep_results: 0\n", 0, false},
+		{"keep_results: 365\n", 365, false},
+		{"keep_results: 366\n", 7, true},
+		{"keep_results: -1\n", 7, true},
+	} {
+		got, err := Load(file(t, c.text))
+		if got.KeepResults() != c.want || (err != nil) != c.bad {
+			t.Errorf("Load(%q) = %v, %v", c.text, got.KeepResults(), err)
+		}
+	}
+}

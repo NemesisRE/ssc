@@ -1157,6 +1157,15 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconCommand, i18n.T("Command"))
 		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
+		title(draw.IconResult, i18n.T("Results"))
+		before := len(lines)
+		more := m.hostResults(h, func(name, value string, g resultGroup) { field(name, value, g.look()) })
+		if len(lines) == before {
+			none()
+		}
+		if more > 0 {
+			lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
+		}
 		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		title(draw.IconPattern, i18n.T("Patterns"))
@@ -1426,6 +1435,8 @@ func (m *model) buttons() strip {
 		add(enter, i18n.T("Show the output"))
 		if m.runs.going() {
 			add(char('D'), i18n.T("Stop"))
+		} else if m.runs.file != "" {
+			add(char('D'), i18n.T("Delete"))
 		}
 		return s
 	case tabCleanup, tabArchive:

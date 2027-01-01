@@ -76,4 +76,20 @@ Host *
 	term.sees("echo one↵echo two >&2")
 	term.send("qq")
 	term.exits()
+
+	// The next ssc still knows what each host has answered.
+	term = openSSC(t, dir, config, offline)
+	term.sees("NAME", "web03")
+	term.send("sweb03", enter)
+	term.sees("exit code 3 · ")
+	term.send("Y")
+	term.sees("Results of web03", "greet  exit code 3  another answer")
+	term.send(enter)
+	term.sees("web03: exit code 3", "greet · today")
+	term.esc()
+	term.send("D")
+	term.pick("All saved results of all hosts")
+	term.sees("Results deleted")
+	term.send("qq")
+	term.exits()
 }

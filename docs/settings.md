@@ -21,6 +21,7 @@ check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
 unused_after_days: 90     # when to suggest a host to clean up
 snippet_timeout: 60       # seconds that a snippet may take on a host
+keep_results: 7           # days to save the results of snippets, 0 for not at all
 sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
 sessions_layout: grid     # grid, columns or rows, how these sessions share the window
 lists:                    # the first one wins
@@ -77,6 +78,7 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | [Favorites](usage.md#favorites) | `$XDG_DATA_HOME/ssc/favorites.json` | as above |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
+| [Results](snippets.md#results-of-a-host) of snippets | `$XDG_STATE_HOME/ssc/results` | as above |
 | Connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
 | When hosts answered and when not | `$XDG_STATE_HOME/ssc/reachability.jsonl` | as above |

@@ -37,7 +37,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `z`, `Q` | Browse and copy [files](files.md) between this computer and the selected hosts, and choose the host to show there |
 | `#` | [`sudo`](files.md#with-sudo) on or off, for the files on hosts |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
-| `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), `Esc` leads back |
+| `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), on a host its [saved results](snippets.md#results-of-a-host), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
 | `d` | [Details](#details) at the right on or off, ssc remembers it. In a narrow window they open in the middle. For files, the [preview](files.md#look-into-a-file) |
