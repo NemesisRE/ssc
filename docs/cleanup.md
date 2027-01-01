@@ -10,7 +10,7 @@ suggests: it never archives, merges or deletes anything by itself.
 | Why | When |
 | :--- | :--- |
 | no answer | The host has not answered any check for 90 days. Checks without a network do not count, and neither do those that say nothing about the host, such as a jump host that forbids them |
-| no connection | You have not connected for 90 days. **ssc only knows the connections that it started itself**, also with [`ssc ssh`](usage.md#last-connected). It says so if it knows of none |
+| no connection | You have not connected for 90 days. **ssc only knows the connections that it started itself**, also with [`ssc ssh`](usage.md#last-connected-and-activity). It says so if it knows of none |
 | same address | Another entry leads to the same address and port through the same jump host. That can be intended, for example to log in as another user |
 | same host key | Another host has the same saved [host key](connections.md#host-keys). That is only a hint, because cloned machines often share one |
 

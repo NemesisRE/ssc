@@ -74,10 +74,12 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | [Archived hosts](cleanup.md#archive), and what stays | `$XDG_DATA_HOME/ssc/archive.yaml` | as above |
 | Your own [snippets](snippets.md) | `$XDG_DATA_HOME/ssc/snippets.yaml` | as above |
 | Your own [networks](lists.md#networks) and the hosts that need them | `$XDG_DATA_HOME/ssc/networks.yaml` | as above |
+| [Favorites](usage.md#favorites) | `$XDG_DATA_HOME/ssc/favorites.json` | as above |
 | Lists in use | `$XDG_DATA_HOME/ssc/lists` | as above |
 | Sorting, details on or off | `$XDG_STATE_HOME/ssc/state.json` | `~/.local/state`, on Windows `%LOCALAPPDATA%` |
 | Connections | `$XDG_STATE_HOME/ssc/connections.jsonl` | as above |
 | Last checks of hosts | `$XDG_STATE_HOME/ssc/checks.json` | as above |
 | When hosts answered and when not | `$XDG_STATE_HOME/ssc/reachability.jsonl` | as above |
+| Old versions of [files that you have edited on hosts](files.md#edit-a-file) | `$XDG_STATE_HOME/ssc/files` | as above |
 | Known versions of ssc | `$XDG_STATE_HOME/ssc/releases.json` | as above |
 | Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |

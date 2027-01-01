@@ -183,6 +183,8 @@ the network and the affected hosts automatically. In the details, `Path` also sh
 state of the network and shared jump hosts and highlights only the next disconnected link
 in yellow/orange.
 
+![Hosts whose network is not connected, and the path to one of them](images/hosts-network.png)
+
 ssc also checks by itself, if that needs no login: hosts without a jump host, and those
 behind a jump host that is connected. It checks a server at most every 15 minutes, three
 at a time, also over several starts, and hosts with the same address only once. The hosts

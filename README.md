@@ -15,7 +15,7 @@
 ![macOS](https://img.shields.io/badge/macOS-supported-999999?logo=apple&logoColor=white&style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D4?style=flat-square)
 
-<img src="docs/images/demo.gif" alt="Recording of ssc with the pressed keys: take over a new version of a shared list, find the new host, connect through its jump host, start a tunnel, change theme and colors" width="850">
+<img src="docs/images/demo.gif" alt="Recording of ssc with the pressed keys: take over a new version of a shared list, find the new host, connect through its jump host, look into a file there, start a tunnel, change theme and colors" width="850">
 
 </div>
 
@@ -113,7 +113,7 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
   file or a shared list.
 - **Zellij and tmux:** use ssc in a pane of Zellij, also with the mouse, or run either of
   them on your servers. Automatic tests cover both.
-- **Keyboard or mouse:** search, tags, filters, Vim keys and [themes](docs/themes.md), in English and German.
+- **Keyboard or mouse:** search, tags, [favorites](docs/usage.md#favorites), filters, Vim keys and [themes](docs/themes.md), in English and German.
 
 > [!NOTE]
 > **How ssc is made**
