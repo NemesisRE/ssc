@@ -173,3 +173,25 @@ func TestVimMoves(t *testing.T) {
 		t.Errorf("entry %d, want the first one", m.menu.cursor)
 	}
 }
+
+// Others need the full name of a host whose address is a number, however it is written first.
+func TestSharedNameOfAddress(t *testing.T) {
+	for _, c := range []struct {
+		names         []string
+		name, address string
+	}{
+		{[]string{"web", "web01.example.com"}, "web01.example.com", "192.0.2.7"},
+		{[]string{"web01.example.com", "web"}, "web01.example.com", "192.0.2.7"},
+		{[]string{"example.com", "web01.example.com"}, "web01.example.com", "192.0.2.7"},
+		{[]string{"web", "www"}, "web", "192.0.2.7"},
+		{[]string{"192.0.2.7"}, "192.0.2.7", ""},
+	} {
+		m := start(t, 130, 30)
+		m.survey.Hosts[0].Name, m.survey.Hosts[0].Aliases = c.names[0], c.names[1:]
+		m.survey.Settings[0].HostName = "192.0.2.7"
+		got, err := m.shared(0)
+		if err != nil || got.Name != c.name || got.Address != c.address {
+			t.Errorf("%v: name %q, address %q, error %v, want %q and %q", c.names, got.Name, got.Address, err, c.name, c.address)
+		}
+	}
+}
