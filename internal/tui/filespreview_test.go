@@ -111,7 +111,7 @@ func TestPreviewIsRemembered(t *testing.T) {
 	m, dir := filesLab(t)
 	m.stateFile = filepath.Join(t.TempDir(), "state.json")
 	open(t, m, dir, "web01")
-	typed(m, "a")
+	typed(m, "a", "tab")
 	if typed(m, "d"); m.source() == here || len(m.filesToCopy()) > 1 {
 		t.Errorf("z would copy %v, which nobody sees", m.filesToCopy())
 	}
@@ -166,7 +166,7 @@ func TestEditFile(t *testing.T) {
 	}
 	lookAt(t, m, web, "web01")
 	onFile(t, m, "site.conf")
-	typed(m, "E")
+	typed(m, "e")
 	c := edited(t, m, file, "a = 1\nb = 3\n")
 	if filepath.Base(c.local) != "site.conf" {
 		t.Errorf("the editor needs the name to know the kind, not %s", c.local)
@@ -177,8 +177,8 @@ func TestEditFile(t *testing.T) {
 	if readIn(t, file) != "a = 1\nb = 2\n" {
 		t.Fatal("Cancel has saved")
 	}
-	sees(t, m, "E goes on with your changes", "with changes that are not saved")
-	typed(m, "E")
+	sees(t, m, "e goes on with your changes", "with changes that are not saved")
+	typed(m, "e")
 	sees(t, m, "Your changes of site.conf are not saved", "Go on with it", "Discard it")
 	typed(m, "down", "enter") // the editor opens again
 	edited(t, m, file, "a = 1\nb = 4\n")
@@ -217,7 +217,7 @@ func TestEditWhileOthersDo(t *testing.T) {
 	writeIn(t, file, "one\n")
 	lookAt(t, m, filepath.Join(dir, "web"), "web01")
 	onFile(t, m, "x.conf")
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, file, "mine\n")
 	writeIn(t, file, "theirs\n")
 	typed(m, "down", "enter")
@@ -251,42 +251,42 @@ func TestWhatNobodyCanEdit(t *testing.T) {
 			t.Errorf("%q, not %q", m.status, want)
 		}
 	}
-	typed(m, "home", "E")
-	says("Select a file on the host.")
+	typed(m, "home", "e")
+	says("Select a file.")
 	typed(m, "B")
-	says("Select a file on the host.")
+	says("Select a file.")
 	onFile(t, m, "blob")
-	typed(m, "E")
+	typed(m, "e")
 	says("blob is not a text")
 	onFile(t, m, "huge")
 	sees(t, m, "1│xxx")
-	typed(m, "E")
+	typed(m, "e")
 	says("huge is too large")
 	onFile(t, m, "same")
 	typed(m, "B")
 	says("There is no backup of same")
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, filepath.Join(web, "same"), "same\n")
 	says("same is unchanged")
 	if len(m.files.drafts) != 0 {
 		t.Error("what is unchanged is no draft")
 	}
-	typed(m, "E")
+	typed(m, "e")
 	c := m.draftOf("web01", filepath.Join(web, "same"))
 	m.Update(fileEditedMsg{change: c, err: errors.New("exit status 1")})
 	says("The editor ended with an error")
 	// Only the ends of the lines.
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, filepath.Join(web, "same"), "same\r\n")
 	sees(t, m, "Only the ends of lines differ.")
 	typed(m, "esc")
 	t.Setenv("VISUAL", "no-such-editor")
-	typed(m, "E", "end", "enter")
+	typed(m, "e", "end", "enter")
 	says("no-such-editor")
 	if err := os.Remove(filepath.Join(web, "same")); err != nil {
 		t.Fatal(err)
 	}
-	typed(m, "E")
+	typed(m, "e")
 	says("not there any more")
 }
 
@@ -299,7 +299,7 @@ func TestEditWithoutItsFiles(t *testing.T) {
 	writeIn(t, file, "")
 	lookAt(t, m, web, "web01")
 	onFile(t, m, "empty")
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, file, "text\n")
 	typed(m, "down", "enter")
 	if readIn(t, file) != "text\n" {
@@ -309,7 +309,7 @@ func TestEditWithoutItsFiles(t *testing.T) {
 	if readIn(t, file) != "" {
 		t.Errorf("status %q, %q", m.status, readIn(t, file))
 	}
-	typed(m, "E")
+	typed(m, "e")
 	if err := os.Remove(m.draftOf("web01", file).local); err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestEditWithoutItsFiles(t *testing.T) {
 		t.Errorf("the backups cannot be read, status %q", m.status)
 	}
 	// Without a backup, nothing is written.
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, file, "again\n")
 	if typed(m, "down", "enter"); readIn(t, file) != "" || !m.statusBad {
 		t.Errorf("saved without a backup, status %q", m.status)
@@ -408,7 +408,7 @@ func TestSudoInFiles(t *testing.T) {
 		t.Errorf("the cursor is on %s", fileAt(m))
 	}
 	t.Setenv("VISUAL", "true")
-	typed(m, "E")
+	typed(m, "e")
 	edited(t, m, filepath.Join(web, "index.html"), "as root\n")
 	sees(t, m, "You write as root.")
 	typed(m, "down", "enter")
@@ -461,7 +461,7 @@ func TestErrorsOfFiles(t *testing.T) {
 	m := start(t, 120, 34)
 	m.tab = tabFiles
 	someFiles(m)
-	c := &fileChange{target: m.files.targets[0], path: "/etc/passwd\x1b[2J", before: []byte("a"), after: []byte("b")}
+	c := &fileChange{side: there, target: m.files.targets[0], path: "/etc/passwd\x1b[2J", before: []byte("a"), after: []byte("b")}
 	for _, want := range []struct {
 		err  error
 		root bool
@@ -473,7 +473,7 @@ func TestErrorsOfFiles(t *testing.T) {
 		{transfer.ErrNoFile, false, "a socket"},
 		{errors.New("disk\nfull"), false, "disk full"},
 	} {
-		if got := m.whyNoFile(want.err, want.root); !strings.Contains(got, want.text) {
+		if got := m.whyNoFile(there, want.err, want.root); !strings.Contains(got, want.text) {
 			t.Errorf("%q, not %q", got, want.text)
 		}
 	}
@@ -541,13 +541,15 @@ func TestSlide(t *testing.T) {
 	if screen(m) != before {
 		t.Errorf("it was\n%s\nnow\n%s", before, screen(m))
 	}
-	// d leads back to the same side.
+	// d shows the file of the side in use, and leads back to it.
 	typed(m, "d")
 	sees(t, m, "↑ 2 more")
 	if typed(m, "d"); m.files.at != there || fileAt(m) != "long.conf" {
 		t.Errorf("d has moved to %s", fileAt(m))
 	}
-	typed(m, "tab", "d", "d")
+	typed(m, "tab", "d")
+	sees(t, m, "1│same", "upload (1)")
+	typed(m, "d")
 	if m.files.at != here || fileAt(m) != "robots.txt" {
 		t.Errorf("d has moved to %s", fileAt(m))
 	}
@@ -621,5 +623,187 @@ func TestSlideStepByStep(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 30})
 	if press(m, "d"); m.sliding != 0 {
 		t.Error("a narrow window has only one column")
+	}
+}
+
+// Files of this computer work as those of a host.
+func TestPreviewHere(t *testing.T) {
+	m, dir := filesLab(t)
+	src := filepath.Join(dir, "src")
+	writeIn(t, filepath.Join(src, "app.ini"), "[main]\nport = 80\n"+strings.Repeat("a = 1\n", 90))
+	writeIn(t, filepath.Join(src, "wide.txt"), strings.Repeat("long ", 30)+"the end\n")
+	open(t, m, dir, "web")
+	onFile(t, m, "app.ini")
+	typed(m, "enter")
+	if !m.preview || !m.scrolling() || m.files.at != here {
+		t.Fatal("Enter has to look into the file")
+	}
+	sees(t, m, "this computer", "INI", "│port = 80", "upload")
+	if strings.Contains(screen(m), "uploads/") {
+		t.Error("the preview takes the place of the host")
+	}
+	if typed(m, "Q"); m.menu != nil {
+		t.Error("Q changes what nobody sees")
+	}
+	if typed(m, "down", "down", "left"); !m.scrolling() || m.files.view.top != 2 {
+		t.Error("there is nothing at the left of the preview")
+	}
+	list, _ := m.sidePlace(here)
+	if x, width := m.previewPlace(); x != 0 || x+width >= list {
+		t.Errorf("the preview has to be at the left of this computer, not at %d", x)
+	}
+	_, cmd := m.Update(tea.MouseWheelMsg{X: 5, Y: m.layout().rows + 5, Button: tea.MouseWheelDown})
+	if settle(m, cmd); m.files.view.top != 3 {
+		t.Error("the wheel has to scroll the preview")
+	}
+	_, cmd = m.Update(tea.MouseClickMsg{X: list + 5, Y: m.layout().rows + 3, Button: tea.MouseLeft})
+	if settle(m, cmd); m.scrolling() || fileAt(m) != ".." {
+		t.Errorf("a click on the list has to select there, not %s", fileAt(m))
+	}
+	// Long lines scroll before the keys go back to the list, and from there to the host.
+	onFile(t, m, "wide.txt")
+	typed(m, "left", "right")
+	if !m.scrolling() || m.files.view.left == 0 {
+		t.Error("long lines have to scroll sideways")
+	}
+	for range 20 {
+		if m.scrolling() {
+			typed(m, "right")
+		}
+	}
+	if sees(t, m, "the end"); m.scrolling() || !m.preview {
+		t.Error("beyond the last column is the list")
+	}
+	if typed(m, "right"); m.preview || m.files.at != there {
+		t.Error("right of this computer is the host")
+	}
+	typed(m, "left")
+	onFile(t, m, "app.ini")
+	if typed(m, "left"); !m.preview || !m.scrolling() || m.files.at != here {
+		t.Error("left of this computer is the preview")
+	}
+	// A narrow window has room for one of both.
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	if s := screen(m); !strings.Contains(s, "│[main]") || strings.Contains(s, "robots.txt") {
+		t.Errorf("only the preview has room:\n%s", s)
+	}
+	typed(m, "tab")
+	sees(t, m, "robots.txt")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	// At the other side, d shows the file there.
+	typed(m, "d", "tab")
+	onFile(t, m, "index.html")
+	typed(m, "d")
+	sees(t, m, "web01", "1│old text")
+	if typed(m, "Q"); m.menu == nil {
+		t.Error("Q has to offer the other host")
+	}
+}
+
+func TestSlideHere(t *testing.T) {
+	m, dir := filesLab(t)
+	open(t, m, dir, "web")
+	onFile(t, m, "index.html")
+	m.after = func(time.Duration, tea.Msg) tea.Cmd { return nil }
+	m.Update(tea.WindowSizeMsg{Width: 121, Height: 30})
+	start := screen(m)
+	press(m, "d")
+	for i := slideSteps; i > 0; i-- {
+		if m.sliding != i {
+			t.Fatalf("step %d, not %d", m.sliding, i)
+		}
+		s := screen(m)
+		for l := range strings.SplitSeq(s, "\n") {
+			if w := ansi.StringWidth(l); w > 121 {
+				t.Errorf("step %d is %d wide", i, w)
+			}
+		}
+		if !strings.Contains(s, "this computer") || i > slideSteps-2 && !strings.Contains(s, "uploads/") {
+			t.Errorf("step %d:\n%s", i, s)
+		}
+		m.Update(slideMsg{})
+	}
+	if s := screen(m); m.sliding != 0 || strings.Contains(s, "uploads/") || !strings.Contains(s, "this computer") {
+		t.Errorf("not at the end:\n%s", s)
+	}
+	press(m, "d")
+	for range slideSteps {
+		m.Update(slideMsg{})
+	}
+	if screen(m) != start {
+		t.Errorf("not back again:\n%s", screen(m))
+	}
+	// Another preview does not go on where the first one was.
+	press(m, "d", "d", "tab", "d")
+	if m.sliding != slideSteps {
+		t.Errorf("step %d", m.sliding)
+	}
+}
+
+func TestEditHere(t *testing.T) {
+	m, dir := filesLab(t)
+	t.Setenv("VISUAL", "true")
+	file := filepath.Join(dir, "src", "site.conf")
+	writeIn(t, file, "a = 1\n")
+	writeIn(t, filepath.Join(dir, "src", "blob"), "a\x00b")
+	open(t, m, dir, "web01")
+	m.backups = transfer.Backups{Dir: t.TempDir()}
+	onFile(t, m, "blob")
+	if typed(m, "e"); !strings.Contains(m.status, "blob is not a text") {
+		t.Errorf("status %q", m.status)
+	}
+	onFile(t, m, "site.conf")
+	typed(m, "e")
+	if m.statusBad || len(m.files.drafts) != 0 {
+		t.Fatalf("the editor gets the file itself, status %q", m.status)
+	}
+	// saved stands for the editor, which has written the file already.
+	saved := func(text string, failed error) {
+		t.Helper()
+		c := m.changeOf(file)
+		c.before = []byte(readIn(t, file))
+		writeIn(t, file, text)
+		_, cmd := m.Update(fileEditedMsg{change: c, err: failed})
+		settle(m, cmd)
+	}
+	if saved("a = 1\n", nil); !strings.Contains(m.status, "site.conf is unchanged") || readIn(t, file) != "a = 1\n" {
+		t.Errorf("status %q", m.status)
+	}
+	if list, _ := m.backups.List("", file); len(list) != 0 {
+		t.Error("looking at a file makes no backup")
+	}
+	typed(m, "d")
+	saved("a = 2\n", nil)
+	sees(t, m, "site.conf saved, B has the old version", "1│a = 2")
+	if typed(m, "ctrl+z"); !strings.Contains(m.status, "B on the file has its old versions") {
+		t.Errorf("Ctrl+Z: %q", m.status)
+	}
+	// While the question is open, somebody else changes the file.
+	typed(m, "B", "enter")
+	sees(t, m, "Save site.conf?", "a = 1", "a = 2")
+	writeIn(t, file, "a = 3\n")
+	typed(m, "down", "enter")
+	sees(t, m, "Somebody else has changed the file", "a = 3")
+	typed(m, "down", "enter")
+	sees(t, m, "site.conf saved", "1│a = 1")
+	if readIn(t, file) != "a = 1\n" {
+		t.Errorf("after the backup %q", readIn(t, file))
+	}
+	typed(m, "B", "end", "enter")
+	if m.menu != nil || !strings.Contains(m.status, "site.conf is like this already") {
+		t.Errorf("status %q", m.status)
+	}
+	m.backups = transfer.Backups{}
+	if saved("a = 4\n", nil); !m.statusBad || !strings.Contains(m.status, "no backup of the old version") {
+		t.Errorf("status %q", m.status)
+	}
+	// What ssc may not write or read.
+	c := m.changeOf(file)
+	m.Update(fileReadMsg{asked: m.files.asked, change: c, err: os.ErrPermission})
+	if m.status != "No permission to change site.conf." {
+		t.Errorf("status %q", m.status)
+	}
+	if got := m.whyNoFile(here, os.ErrPermission, false); got != "No permission." {
+		t.Error(got)
 	}
 }

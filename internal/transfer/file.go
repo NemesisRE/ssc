@@ -123,3 +123,71 @@ func replace(c *sftp.Client, name string, data []byte) error {
 	}
 	return err
 }
+
+// Read returns the content of a file, but not more than some bytes of it.
+func (Local) Read(_ context.Context, name string, most int64) (data []byte, e Entry, more bool, err error) {
+	info, err := os.Stat(name)
+	if err != nil {
+		return nil, e, false, err
+	}
+	if !info.Mode().IsRegular() { // reading a pipe or a device may never end
+		return nil, e, false, ErrNoFile
+	}
+	f, err := os.Open(name) //nolint:gosec // the user has chosen the file
+	if err != nil {
+		return nil, e, false, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err = io.ReadAll(io.LimitReader(f, most+1))
+	if more = int64(len(data)) > most; more {
+		data = data[:most]
+	}
+	return data, entry(info.Name(), info), more, err
+}
+
+// Writable returns an error if a file cannot be changed. It changes nothing.
+func (Local) Writable(_ context.Context, name string) error {
+	f, err := os.OpenFile(name, os.O_WRONLY, 0) //nolint:gosec // the user has chosen the file
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// Write replaces the content of a file, if it is still what it was before. As on a host, it
+// writes into the same file.
+func (l Local) Write(ctx context.Context, name string, before, after []byte) error {
+	now, _, more, err := l.Read(ctx, name, int64(len(before)))
+	if err != nil {
+		return err
+	}
+	if more || !bytes.Equal(now, before) {
+		return ErrChanged
+	}
+	if err := l.Writable(ctx, name); err != nil {
+		return err
+	}
+	if err = overwrite(name, after); err == nil {
+		return nil
+	}
+	if overwrite(name, before) != nil {
+		return errors.New(i18n.Tf("%s, and the file may be damaged now", reason(err)))
+	}
+	return errors.New(i18n.Tf("%s, so the file is as it was before", reason(err)))
+}
+
+// overwrite writes before it cuts, so that a full disk does not leave an empty file.
+func overwrite(name string, data []byte) error {
+	f, err := os.OpenFile(name, os.O_WRONLY, 0) //nolint:gosec // the user has chosen the file
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Truncate(int64(len(data)))
+	}
+	if closed := f.Close(); err == nil {
+		err = closed
+	}
+	return err
+}

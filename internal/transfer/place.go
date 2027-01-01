@@ -40,6 +40,12 @@ type Place interface {
 	Join(dir, name string) string
 	// Up returns the folder above, or "" if there is none.
 	Up(dir string) string
+	// Read returns the content of a file, but not more than some bytes of it.
+	Read(ctx context.Context, name string, most int64) (data []byte, e Entry, more bool, err error)
+	// Writable returns an error if a file cannot be changed. It changes nothing.
+	Writable(ctx context.Context, name string) error
+	// Write replaces the content of a file, if it is still what it was before.
+	Write(ctx context.Context, name string, before, after []byte) error
 }
 
 // Local is this computer.

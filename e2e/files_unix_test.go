@@ -82,8 +82,9 @@ Host *
 
 	term.send("\t")
 	term.sees("From: this computer")
-	term.send("G", enter) // on a file here, it does nothing
-	term.send("z")
+	term.send("G", enter) // it only looks into a file
+	term.sees("1│hello")
+	term.send("d", "z")
 	term.sees("Copy to 2 hosts?", "Overwritten files", "None", " -- ")
 	term.pick("Copy")
 	term.sees("Copying: 2 ok, 0 not", "copied", "1 file, 5 B")
@@ -148,13 +149,30 @@ Host web01
 
 	term := openSSC(t, dir, config, offline)
 	term.sees("NAME", "web01")
-	term.send("z", "d")
+	term.send("z")
+	term.sees("To: web01")
+	// The editor changes a file of this computer in its place.
+	own := filepath.Join(dir, "own")
+	if err := os.Mkdir(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(own, "my.ini"), "port = 80\n")
+	term.send("s"+own, enter)
+	term.sees("my.ini")
+	term.send("G", "d")
+	term.sees("1│port = 80")
+	term.send("e")
+	term.sees("my.ini saved, B has the old version", "1│port = 8080")
+	if got := read(t, filepath.Join(own, "my.ini")); got != "port = 8080\n" {
+		t.Errorf("saved %q", got)
+	}
+	term.send("d", "\t", "d")
 	term.sees("Preview")
 	term.send("s"+srv, enter)
 	term.sees("app.ini")
 	term.send("G")
 	term.sees("│port = 80")
-	term.send("E")
+	term.send("e")
 	term.sees("Save app.ini on web01?", "│port = 8080")
 	term.pick("Save")
 	term.sees("app.ini saved on web01")
@@ -176,7 +194,7 @@ Host web01
 		term.send("#")
 		term.sees("(sudo)", "│port = 8080")
 		writeFile(t, filepath.Join(dir, "change"), "8080|443")
-		term.send("E")
+		term.send("e")
 		term.sees("Save app.ini on web01?", "With sudo", "│port = 443")
 		term.pick("Save")
 		term.sees("app.ini saved on web01")

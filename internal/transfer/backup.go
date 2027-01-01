@@ -15,8 +15,8 @@ import (
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
-// Backups of files on hosts are on this computer: beside the file, some programs would read
-// them as well, for example in /etc/cron.d.
+// Backups of files are in a folder of ssc on this computer: beside the file, some programs would
+// read them as well, for example in /etc/cron.d. Files of this computer have no host.
 
 // keepBackups is how many old versions of a file stay.
 const keepBackups = 10
@@ -26,7 +26,7 @@ const longest = 120
 
 const stampFormat = "20060102-150405.000000"
 
-// Backup is an old version of a file on a host.
+// Backup is an old version of a file.
 type Backup struct {
 	Time time.Time
 	Path string // on this computer

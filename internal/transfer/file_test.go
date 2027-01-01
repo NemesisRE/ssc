@@ -201,3 +201,42 @@ func TestSudoGoesAlong(t *testing.T) {
 		t.Error("the password survives the session")
 	}
 }
+
+func TestLocalFiles(t *testing.T) {
+	i18n.SetLanguage("en")
+	dir, l, ctx := t.TempDir(), Local{}, t.Context()
+	name := filepath.Join(dir, "f")
+	if err := os.WriteFile(name, []byte("the old text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, e, more, err := l.Read(ctx, name, 7)
+	if string(data) != "the old" || !more || e.Name != "f" || e.Size != 12 || err != nil {
+		t.Errorf("%q %v %v %v", data, e, more, err)
+	}
+	if _, _, _, err := l.Read(ctx, dir, 7); !errors.Is(err, ErrNoFile) {
+		t.Errorf("a folder: %v", err)
+	}
+	if _, _, _, err := l.Read(ctx, name+"x", 7); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no file: %v", err)
+	}
+	if err := l.Write(ctx, name, []byte("the old"), []byte("new")); !errors.Is(err, ErrChanged) {
+		t.Errorf("a longer file is another one: %v", err)
+	}
+	if err := l.Write(ctx, name+"x", nil, []byte("new")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no file: %v", err)
+	}
+	if l.Writable(ctx, name+"x") == nil {
+		t.Error("what is not there cannot be changed")
+	}
+	// A link stays one, and a shorter text leaves nothing of the longer one.
+	link := filepath.Join(dir, "link")
+	if os.Symlink(name, link) != nil {
+		link = name // not every Windows allows it
+	}
+	if err := l.Write(ctx, link, []byte("the old text"), []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(name); string(data) != "new" || err != nil {
+		t.Errorf("%q, %v", data, err)
+	}
+}

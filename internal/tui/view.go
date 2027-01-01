@@ -552,7 +552,7 @@ func (m *model) listInner() int {
 
 func (m *model) listWidth() int {
 	if m.previewing() {
-		_, width := m.sidePlace(there)
+		_, width := m.sidePlace(m.files.looks)
 		return width
 	}
 	return m.column().width
