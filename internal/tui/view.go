@@ -417,7 +417,16 @@ func (m *model) hints(room int) (line, rest []hint) {
 			add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("scroll"))
 			add(true, tabKey, i18n.T("Tab")+"/"+i18n.T("Esc"), i18n.T("to the list"))
 		}
-		for _, a := range m.actions() {
+		_, some := m.selected()
+		actions := m.actions()
+		if some && m.showsDetails() && !m.scrolling() { // not only if they are cut off, or the other keys would jump
+			after := 0
+			if actions[0].key.Code == tea.KeyEnter {
+				after = 1
+			}
+			actions = slices.Insert(actions, after, action{key: tabKey, name: i18n.T("Tab"), text: i18n.T("to the details")})
+		}
+		for _, a := range actions {
 			switch {
 			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab.picks() && a.name == "P"):
 			default:
@@ -427,7 +436,6 @@ func (m *model) hints(room int) (line, rest []hint) {
 				add(!m.searching && !m.scrolling() && m.query != "", escKey, i18n.T("Esc"), i18n.T("clear"))
 			}
 		}
-		_, some := m.selected()
 		add(m.searching && some, tabKey, i18n.T("Tab"), i18n.T("details"))
 		if !m.searching {
 			last = &hint{char('?'), "?", i18n.T("keys")}
@@ -1379,7 +1387,7 @@ func (m *model) renderDetail() []string {
 	lines, height := m.detail(), m.rowsHeight()+1
 	if all, room := len(lines), m.detailRoom(len(lines)); all > room {
 		top := m.detailTop(all)
-		lines = append(lines[top:top+room:top+room], m.moreDetails(top, all-top-room))
+		lines = append(lines[top:top+room:top+room], moreDetails(top, all-top-room))
 	}
 	for len(lines) < height {
 		lines = append(lines, "")

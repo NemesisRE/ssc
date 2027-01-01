@@ -144,7 +144,7 @@ func (m *model) scrollDetails(delta int) {
 }
 
 // moreDetails says how many lines are above and below the visible ones.
-func (m *model) moreDetails(above, below int) string {
+func moreDetails(above, below int) string {
 	var parts []string
 	if above > 0 {
 		parts = append(parts, "↑ "+i18n.Tf("%d more", above))
@@ -152,11 +152,7 @@ func (m *model) moreDetails(above, below int) string {
 	if below > 0 {
 		parts = append(parts, "↓ "+i18n.Tf("%d more", below))
 	}
-	text := draw.Dim.Render(strings.Join(parts, "   "))
-	if !m.scrolling() {
-		text += "   " + keycap().Render(" "+i18n.T("Tab")+" ")
-	}
-	return text
+	return draw.Dim.Render(strings.Join(parts, "   "))
 }
 
 // overDetails reports whether a place is in the details beside the list.

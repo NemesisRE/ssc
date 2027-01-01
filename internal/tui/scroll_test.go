@@ -36,7 +36,7 @@ func TestScrollDetails(t *testing.T) {
 		t.Fatalf("only %d lines are cut off, the test needs more", hidden)
 	}
 	end := strings.TrimSpace(ansi.Strip(all[len(all)-1]))
-	if s := besideList(m); !strings.Contains(s, "↓ "+strconv.Itoa(hidden)+" more    Tab") || strings.Contains(s, end) {
+	if s := besideList(m); !strings.Contains(s, "↓ "+strconv.Itoa(hidden)+" more") || !strings.Contains(bottomLine(m), "Tab  to the details") || strings.Contains(s, "Tab") || strings.Contains(s, end) {
 		t.Fatalf("the details must say that %d lines are missing:\n%s", hidden, s)
 	}
 
@@ -168,6 +168,22 @@ func TestSelectWhileScrolling(t *testing.T) {
 	}
 	if press(m, " "); !m.imports.rows[0].picked || m.detailTop(lines) != 1 {
 		t.Errorf("selected %v, first line %d", m.imports.rows[0].picked, m.detailTop(lines))
+	}
+}
+
+// The last line names Tab wherever there are details, also where Enter does nothing.
+func TestTabIsNamed(t *testing.T) {
+	m := start(t, 130, 40)
+	for _, view := range []string{"1", "2", "4", "0"} {
+		if press(m, view); !strings.Contains(bottomLine(m), "Tab  to the details") {
+			t.Errorf("view %s: %s", view, bottomLine(m))
+		}
+	}
+	if press(m, "R"); strings.Contains(bottomLine(m), "Tab") {
+		t.Errorf("there are no details in an empty list: %s", bottomLine(m))
+	}
+	if press(m, "1", "d"); strings.Contains(bottomLine(m), "Tab") {
+		t.Errorf("the details are closed: %s", bottomLine(m))
 	}
 }
 
