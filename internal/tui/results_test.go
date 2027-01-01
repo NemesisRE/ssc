@@ -102,12 +102,12 @@ func TestResultsInDetails(t *testing.T) {
 	m.selectHost("web01")
 	expect(t, m, "a             ok · yesterday", "and 2 more")
 	m.selectHost("new01")
-	if s := screen(m); strings.Contains(s, "ok · ") || !strings.Contains(s, "Results") {
+	if s := screen(m); strings.Contains(s, "ok · ") || !strings.Contains(s, "│ Results ") {
 		t.Errorf("results of another host, or the lines below would jump:\n%s", s)
 	}
 	m.saved.dir = t.TempDir() // nobody who never runs a snippet needs the section
 	m.readResults()
-	if s := screen(m); strings.Contains(s, "Results") {
+	if s := screen(m); strings.Contains(s, "│ Results ") {
 		t.Errorf("an empty section:\n%s", s)
 	}
 }
