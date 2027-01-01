@@ -751,6 +751,36 @@ func TestKeysMenuRunsTheMarkedKey(t *testing.T) {
 	}
 }
 
+// Without room for the logo, its name and version are in the title, as far as they fit.
+func TestKeysMenuTitle(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	for _, c := range []struct {
+		width, height int
+		version, want string
+	}{
+		{110, 30, "v1.2.3", "SSH Session Console v1.2.3 │"},
+		{110, 30, "", "SSH Session Console │"},
+		{60, 18, "v1.2.3", "SSH Session Console v1.2.3 │"},
+		{minWidth, 18, "v1.2.3-0.20270101101914-8fe96fe117bc", "Keys"},
+		{60, 18, "v1.2.3-0.20270101101914-8fe96fe117bc+a", "ssc v1.2.3-0.20270101101914-8fe96fe117bc+a │"},
+		{120, 60, "v1.2.3", ""}, // beside the logo
+	} {
+		m.updates.build.Version = c.version
+		m.Update(tea.WindowSizeMsg{Width: c.width, Height: c.height})
+		typed(m, "?")
+		title := ""
+		for l := range strings.SplitSeq(screen(m), "\n") {
+			if strings.Contains(l, "│ Keys ") {
+				title = l
+			}
+		}
+		if !strings.Contains(title, c.want) || c.want == "" && title != "" || c.want == "Keys" && strings.Contains(title, "ssc") {
+			t.Errorf("%d cells, version %q: %q, want %q", c.width, c.version, title, c.want)
+		}
+		typed(m, "esc")
+	}
+}
+
 // Only what is really cut off has dots at its end, not the spaces behind a short text.
 func TestKeysMenuMarksOnlyCutTexts(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage("en") })

@@ -359,7 +359,9 @@ func (m *model) keysMenu(marked int) *menu {
 	}
 	header := len(d.items) - len(keys)
 	if header > 0 {
-		d.title = "" // the logo is enough
+		d.title = "" // the logo is enough, and has the name beside it
+	} else {
+		d.aside = []string{strings.TrimSpace("SSH Session Console " + version), strings.TrimSpace("ssc " + version)}
 	}
 	mark := func(entry int) {
 		marked = max(-1, min(entry, len(entries)-1))

@@ -17,6 +17,7 @@ import (
 // in the middle, as large as its text.
 type menu struct {
 	title  string
+	aside  []string // at the right end of the title, the first one that fits
 	items  []menuItem
 	cursor int
 	side   int  // cells to the right, for lines wider than the window
@@ -485,7 +486,14 @@ func (m *model) menuBox(d *menu) menuBox {
 
 func (m *model) renderMenu(d *menu, screen string) string {
 	b := m.menuBox(d)
-	lines := []string{draw.Heading.Background(draw.Panel).Render(m.fit(d.title, b.width))}
+	title := draw.Heading.Background(draw.Panel).Render(m.fit(d.title, b.width))
+	for _, text := range d.aside {
+		if room := b.width - ansi.StringWidth(text); room >= ansi.StringWidth(d.title)+hintGap {
+			title = draw.Heading.Background(draw.Panel).Render(m.fit(d.title, room)) + draw.Dim.Background(draw.Panel).Render(text)
+			break
+		}
+	}
+	lines := []string{title}
 	// line shows pieces with a common background, or the part that fits.
 	line := func(pieces []draw.Piece, back lipgloss.Style, side int) string {
 		var text strings.Builder
