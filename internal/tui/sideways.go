@@ -138,6 +138,12 @@ func (m *model) sideways(delta int) {
 		return
 	}
 	if m.tab == tabFiles {
+		if m.files.at == there && delta > 0 { // the next column is the file
+			_, _, file := m.fileHere()
+			m.togglePreview()
+			m.searching, m.inDetails = false, file
+			return
+		}
 		m.toSide(max(here, min(there, m.files.at+delta)))
 		return
 	}

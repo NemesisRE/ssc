@@ -45,7 +45,7 @@ func (m *model) sidePlace(at int) (x, width int) {
 		case at == here:
 			return 0, 0
 		case m.width >= bothSides:
-			return 0, max(36, m.width*2/5)
+			return 0, m.previewList()
 		case m.scrolling():
 			return 0, 0
 		}
@@ -96,13 +96,16 @@ func (m *model) sideTitle(at int) string {
 	switch {
 	case m.preview:
 		return name
-	case f.source() == at:
+	case m.source() == at:
 		return i18n.Tf("From: %s", name)
 	}
 	return i18n.Tf("To: %s", name)
 }
 
 func (m *model) renderFiles() []string {
+	if m.sliding > 0 && m.width >= bothSides {
+		return m.renderSliding()
+	}
 	var out []string
 	for at := range m.files.sides {
 		_, width := m.sidePlace(at)

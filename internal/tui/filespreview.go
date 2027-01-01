@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -17,8 +18,8 @@ import (
 	"github.com/NemesisRE/ssc/internal/transfer"
 )
 
-// Instead of this computer, the view for files can show what is in the file under the
-// cursor: the host at the left, the preview at the right.
+// The view for files has three columns: this computer, a host, and what is in the file of the
+// host under the cursor. The window shows two of them and slides to the left or right.
 
 const (
 	// mostPreview is how much of a file the preview reads.
@@ -57,15 +58,70 @@ type (
 // previewing reports whether the preview is beside the files, or above them in a narrow window.
 func (m *model) previewing() bool { return m.tab == tabFiles && m.preview }
 
+// togglePreview slides to the other two columns. The way back leads to the same side.
 func (m *model) togglePreview() {
+	f := &m.files
 	m.preview, m.inDetails = !m.preview, false
 	if m.preview {
-		m.files.sides[here].marks = nil // nobody would see what z copies
+		f.cameFrom = f.at
 		m.toSide(there)
+	} else {
+		m.toSide(f.cameFrom)
 	}
 	m.clamp()
 	m.saveView()
 }
+
+const (
+	slideSteps = 8
+	slidePause = 20 * time.Millisecond
+)
+
+type slideMsg struct{}
+
+// slide begins to move the columns after a change of the preview. In a narrow window there is
+// only one of them.
+func (m *model) slide() tea.Cmd {
+	if m.after == nil || m.width < bothSides {
+		m.sliding = 0
+		return nil
+	}
+	moving := m.sliding > 0
+	if m.sliding = slideSteps - m.sliding; moving { // turned around on the way
+		return nil
+	}
+	return m.after(slidePause, slideMsg{})
+}
+
+func (m *model) slideOn() tea.Cmd {
+	if m.sliding = max(0, m.sliding-1); m.sliding == 0 {
+		return nil
+	}
+	return m.after(slidePause, slideMsg{})
+}
+
+// renderSliding cuts the window out of all three columns, somewhere on the way.
+func (m *model) renderSliding() []string {
+	way := float64(m.sliding) / slideSteps
+	way = way * way * (3 - 2*way) // slow at both ends
+	if m.preview {
+		way = 1 - way
+	}
+	part := func(from, to int) int { return from + int(math.Round(float64(to-from)*way)) }
+	left := (m.width - sidesGap) / 2
+	list := m.previewList()
+	gone := part(0, left+sidesGap)
+	columns := [][]string{m.renderSide(here, left), m.renderSide(there, part(m.width-left-sidesGap, list)), m.renderPreview(m.width - list - sidesGap)}
+	out := make([]string, len(columns[0]))
+	gap := strings.Repeat(" ", sidesGap)
+	for i := range out {
+		out[i] = draw.Pad(ansi.Cut(columns[0][i]+gap+columns[1][i]+gap+columns[2][i], gone, gone+m.width), m.width)
+	}
+	return out
+}
+
+// previewList is how wide the list is beside the preview.
+func (m *model) previewList() int { return max(36, m.width*2/5) }
 
 // previewPlace is where the preview is, with its frame.
 func (m *model) previewPlace() (x, width int) {
@@ -85,6 +141,20 @@ func (m *model) fileHere() (r fileRow, path string, ok bool) {
 		return r, "", false
 	}
 	return r, transfer.Remote{}.Join(f.sides[there].dir, r.Name), true
+}
+
+// shownFile is the row whose file the preview shows, also if the keys are at the other side.
+func (m *model) shownFile() (fileRow, bool) {
+	f := &m.files
+	if f.at == there {
+		r, _, ok := m.fileHere()
+		return r, ok
+	}
+	rows, at := f.rows(there), f.sides[there].cursor
+	if at >= len(rows) || rows[at].Dir {
+		return fileRow{}, false
+	}
+	return rows[at], true
 }
 
 // lookIntoFile runs after everything that happens, and reads the file that the cursor has
@@ -112,7 +182,7 @@ func (m *model) lookIntoFile() tea.Cmd {
 	}
 	p.reading = true
 	soon := previewSoonMsg{p.number}
-	if m.after == nil {
+	if m.after == nil || m.sliding > 0 { // the cursor is not on its way to another file
 		return func() tea.Msg { return soon }
 	}
 	return m.after(previewPause, soon)
@@ -187,10 +257,14 @@ func (m *model) scrollPreview(delta int) {
 	p.top = max(0, min(p.top+delta, p.source.Len()-m.previewRows()))
 }
 
-// previewSideways scrolls long lines. Beyond the first column is the list.
+// previewSideways scrolls long lines. Beyond the first column is the list, and beyond that
+// this computer.
 func (m *model) previewSideways(delta int) {
 	p := &m.files.view
 	switch {
+	case !m.scrolling() && delta < 0:
+		m.togglePreview()
+		m.toSide(here)
 	case !m.scrolling():
 		m.searching, m.inDetails = false, delta > 0
 	case delta < 0 && p.left == 0:
@@ -230,7 +304,7 @@ func (m *model) renderPreview(width int) []string {
 	}
 	above, below := m.filesShape()
 	last := above + 1 + m.rowsHeight() + below
-	r, _, isFile := m.fileHere()
+	r, isFile := m.shownFile()
 	title := i18n.T("Preview")
 	info := ""
 	if isFile {

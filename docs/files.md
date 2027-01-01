@@ -14,11 +14,12 @@ It can also show a file of a host beside the list, and open it in your editor.
 | :--- | :--- |
 | `Enter` | Open a folder, or [look into a file](#look-into-a-file) on a host. A file on this computer does nothing |
 | `Backspace` | The folder above, as `Enter` on `..` |
-| `Tab`, `←` `→` | The other side |
+| `Tab` | The other side |
+| `←` `→` | The next column: this computer, the host, [the file](#look-into-a-file) |
 | `s` | Search in the folder. A path that begins with `/` or `~` leads to this folder |
 | `Space`, `a` | Select a file or folder, or all of them or none |
 | `Q` | Show the files of another one of the hosts |
-| `d` | The preview instead of this computer, and back. ssc remembers it |
+| `d` | Slide to the preview of a file, and back to this computer. ssc remembers it |
 | `E`, `B` | [Edit](#edit-a-file) a file on a host, or go back to an older version |
 | `#` | [`sudo`](#with-sudo) on or off |
 | `r` | Read both folders again |
@@ -34,6 +35,9 @@ the others have the same folder.
 
 ![The folder of a host at the left, and the file under the cursor in colors at the right](images/files-preview.png)
 
+- This computer, the host and the file are three columns beside each other, and the window slides
+  over them: `→` on the host leads to the file, `←` on the host to this computer. `d` slides from
+  everywhere. Folders, cursors and what is selected stay as they are.
 - `Tab` or `→` goes into the file to scroll it, also sideways. `Esc` leads back to the list.
 - `Q` shows the same file on another one of the hosts.
 - The colors follow the name of the file and its first line. Settings without a known format get

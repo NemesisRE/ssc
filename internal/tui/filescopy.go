@@ -45,7 +45,7 @@ const mostFiles = 8
 // filesToCopy are the names at the source, selected or at the cursor.
 func (m *model) filesToCopy() []string {
 	f := &m.files
-	s := &f.sides[f.source()]
+	s := &f.sides[m.source()]
 	var out []string
 	for _, e := range s.list { // in the order of the screen
 		if s.marks[e.Name] {
@@ -62,7 +62,7 @@ func (m *model) filesToCopy() []string {
 func (m *model) checkFiles() tea.Cmd {
 	f := &m.files
 	names := m.filesToCopy()
-	from, to := &f.sides[f.source()], &f.sides[1-f.source()]
+	from, to := &f.sides[m.source()], &f.sides[1-m.source()]
 	switch {
 	case m.runs.going():
 		m.say(i18n.Tf("%s is still running, Y shows it.", m.runs.snippet.Name), true)
@@ -78,7 +78,7 @@ func (m *model) checkFiles() tea.Cmd {
 		return nil
 	}
 	f.asked++
-	job := transfer.Job{Up: f.source() == here, From: from.dir, To: to.dir, Names: names, Apart: len(f.targets) > 1}
+	job := transfer.Job{Up: m.source() == here, From: from.dir, To: to.dir, Names: names, Apart: len(f.targets) > 1}
 	asked, session, ctx, targets := f.asked, f.session, f.ctx, f.targets
 	m.say(i18n.T("looking at what is there already …"), false)
 	return func() tea.Msg {

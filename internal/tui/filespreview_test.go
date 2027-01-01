@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -111,8 +112,8 @@ func TestPreviewIsRemembered(t *testing.T) {
 	m.stateFile = filepath.Join(t.TempDir(), "state.json")
 	open(t, m, dir, "web01")
 	typed(m, "a")
-	if typed(m, "d"); len(m.files.sides[here].marks) > 0 {
-		t.Error("files that nobody sees are still selected")
+	if typed(m, "d"); m.source() == here || len(m.filesToCopy()) > 1 {
+		t.Errorf("z would copy %v, which nobody sees", m.filesToCopy())
 	}
 	again := newModel(m.ctx, m.path, sshconfig.Resolver{Config: m.path})
 	if again.loadView(m.stateFile); !again.preview {
@@ -506,5 +507,119 @@ func TestErrorsOfFiles(t *testing.T) {
 	}
 	if m.lookIntoFile() != nil {
 		t.Error("the preview reads the same file twice")
+	}
+}
+
+// The three columns only move: nothing of what the user has done in one of them gets lost.
+func TestSlide(t *testing.T) {
+	m, dir := filesLab(t)
+	web := filepath.Join(dir, "web")
+	writeIn(t, filepath.Join(web, "long.conf"), strings.Repeat("a = 1\n", 100))
+	open(t, m, dir, "web")
+	onFile(t, m, "robots.txt")
+	typed(m, " ", "right")
+	onFile(t, m, "long.conf")
+	before := screen(m)
+	typed(m, "right")
+	if !m.preview || !m.scrolling() {
+		t.Fatal("right of the host is the preview")
+	}
+	sees(t, m, "│a = 1", "download")
+	if strings.Contains(screen(m), "robots.txt") && m.source() == here {
+		t.Error("z would copy what nobody sees")
+	}
+	typed(m, "down", "down", "left")
+	if m.scrolling() || !m.preview {
+		t.Error("left of the preview is the host")
+	}
+	typed(m, "left")
+	if m.preview || m.files.at != here || fileAt(m) != "robots.txt" {
+		t.Errorf("left of the host is this computer, not %s", fileAt(m))
+	}
+	sees(t, m, "■ robots.txt", "upload (1)", "From: this computer")
+	typed(m, "right")
+	if screen(m) != before {
+		t.Errorf("it was\n%s\nnow\n%s", before, screen(m))
+	}
+	// d leads back to the same side.
+	typed(m, "d")
+	sees(t, m, "↑ 2 more")
+	if typed(m, "d"); m.files.at != there || fileAt(m) != "long.conf" {
+		t.Errorf("d has moved to %s", fileAt(m))
+	}
+	typed(m, "tab", "d", "d")
+	if m.files.at != here || fileAt(m) != "robots.txt" {
+		t.Errorf("d has moved to %s", fileAt(m))
+	}
+	// A folder has nothing to scroll, so the keys stay in the list.
+	typed(m, "right")
+	onFile(t, m, "uploads")
+	if typed(m, "right"); !m.preview || m.scrolling() {
+		t.Error("the keys went into an empty preview")
+	}
+}
+
+func TestSlideStepByStep(t *testing.T) {
+	m, dir := filesLab(t)
+	open(t, m, dir, "web")
+	typed(m, "tab")
+	onFile(t, m, "index.html")
+	typed(m, "d", "d")
+	ticks := 0
+	m.after = func(_ time.Duration, msg tea.Msg) tea.Cmd {
+		if msg == (slideMsg{}) {
+			ticks++
+		}
+		return nil
+	}
+	m.Update(tea.WindowSizeMsg{Width: 121, Height: 30})
+	at := func(text string) int {
+		for l := range strings.SplitSeq(screen(m), "\n") {
+			if before, _, ok := strings.Cut(l, text); ok {
+				return ansi.StringWidth(before)
+			}
+		}
+		return -1
+	}
+	start := screen(m)
+	press(m, "d")
+	last := 1000
+	for i := slideSteps; i > 0; i-- {
+		if m.sliding != i || ticks != slideSteps-i+1 {
+			t.Fatalf("step %d, %d ticks, not %d", m.sliding, ticks, i)
+		}
+		for l := range strings.SplitSeq(screen(m), "\n") {
+			if w := ansi.StringWidth(l); w > 121 {
+				t.Errorf("step %d is %d wide", i, w)
+			}
+		}
+		if x := at("web01"); x > last || x < 0 {
+			t.Errorf("step %d: the host went from %d to %d", i, last, x)
+		} else {
+			last = x
+		}
+		if i == slideSteps-2 { // the other way before it is there
+			press(m, "d", "d")
+		}
+		m.Update(slideMsg{})
+	}
+	if m.sliding != 0 || at("this computer") >= 0 {
+		t.Errorf("not at the end:\n%s", screen(m))
+	}
+	press(m, "d")
+	for range slideSteps {
+		m.Update(slideMsg{})
+	}
+	if screen(m) != start {
+		t.Errorf("not back again:\n%s", screen(m))
+	}
+	press(m, "d", "esc", "esc")
+	if m.tab == tabFiles || m.sliding != 0 {
+		t.Error("another view does not move")
+	}
+	press(m, "z")
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 30})
+	if press(m, "d"); m.sliding != 0 {
+		t.Error("a narrow window has only one column")
 	}
 }

@@ -37,7 +37,9 @@ type (
 		targets []fleet.Target // the hosts that get the files, or have them
 		shown   int            // the one at the right
 		at      int            // the side that the keys move in
-		sides   [2]filesSide
+		// cameFrom is the side that the keys were in before the preview.
+		cameFrom int
+		sides    [2]filesSide
 		// look finds out which hosts have the folder at the right. has is what it says.
 		look  *fleet.Run
 		has   map[string]fleet.Result
@@ -123,7 +125,7 @@ func (m *model) openFiles(targets []fleet.Target) tea.Cmd {
 		now.sides[there].dir = old.sides[there].dir
 	}
 	if m.preview {
-		now.at = there
+		now.at, now.cameFrom = there, there
 	}
 	if h, ok := m.selectedHost(); ok { // the one under the cursor is the one to look at
 		now.shown = max(0, slices.IndexFunc(targets, func(t fleet.Target) bool { return t.Host == h.Name }))
@@ -174,7 +176,11 @@ func (f *filesState) shownHost() string {
 
 // source is the side with the files to copy: where something is selected, or where the
 // cursor is.
-func (f *filesState) source() int {
+func (m *model) source() int {
+	f := &m.files
+	if m.preview { // nobody sees what is selected on this computer
+		return there
+	}
 	for at := range f.sides {
 		if len(f.sides[at].marks) > 0 {
 			return at
@@ -649,10 +655,10 @@ func (m *model) fileActions(out *[]action) {
 	add(file && !r.Dir && f.at == there, action{key: char('E'), name: "E", text: i18n.T("open in your editor"), row: true})
 	names := m.filesToCopy()
 	text := i18n.T("upload")
-	if f.source() == there {
+	if m.source() == there {
 		text = i18n.T("download")
 	}
-	if n := len(f.sides[f.source()].marks); n > 0 {
+	if n := len(f.sides[m.source()].marks); n > 0 {
 		text += " (" + strconv.Itoa(n) + ")"
 	}
 	add(len(names) > 0, action{key: char('z'), name: "z", text: text, row: true})

@@ -131,6 +131,7 @@ type model struct {
 	runs         runState
 	files        filesState
 	preview      bool // the files of a host have a preview beside them, instead of this computer
+	sliding      int  // steps that the columns of the files still have to move
 	backups      transfer.Backups
 	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
 	wizard       *listWizard    // the shared list that is being set up
@@ -298,12 +299,18 @@ func (m *model) load(reload bool) tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	said, leaving := m.said, m.leaving()
+	tab, preview := m.tab, m.preview
 	next, cmd := m.update(msg)
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		if leaving {
 			m.stay()
 		}
+	}
+	if m.tab != tabFiles || tab != tabFiles {
+		m.sliding = 0
+	} else if m.preview != preview {
+		cmd = tea.Batch(cmd, m.slide())
 	}
 	if look := m.lookIntoFile(); look != nil {
 		cmd = tea.Batch(cmd, look)
@@ -395,6 +402,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.askCopyFiles(msg)
 	case filesTriedMsg:
 		m.askTried(msg)
+	case slideMsg:
+		return m, m.slideOn()
 	case previewSoonMsg:
 		return m, m.readPreview(msg)
 	case previewMsg:
