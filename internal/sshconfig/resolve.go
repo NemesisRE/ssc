@@ -23,7 +23,9 @@ type Settings struct {
 	ProxyCommand string
 	ForwardAgent bool
 	ControlPath  string // socket of the shared connection, empty if there is none
-	Forwards     []Forward
+	// ControlPersist is how long it stays open without use, in seconds, or yes or no.
+	ControlPersist string
+	Forwards       []Forward
 	// Options has the values of further options that forms offer, by the keyword in
 	// lower case.
 	Options map[string]string
@@ -246,6 +248,8 @@ func parseSettings(s string) Settings {
 			if value != "none" {
 				out.ControlPath = value
 			}
+		case "controlpersist":
+			out.ControlPersist = value
 		}
 	}
 	return out

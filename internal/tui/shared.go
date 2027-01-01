@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"net"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -14,8 +16,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"golang.org/x/crypto/ssh/knownhosts"
+
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/draw"
+	"github.com/NemesisRE/ssc/internal/hostkeys"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/inventory"
 	"github.com/NemesisRE/ssc/internal/natural"
@@ -57,8 +62,10 @@ func (g *guesses) find(ctx context.Context, survey *sshconfig.Survey, r sshconfi
 	return slices.Clone(g.known)
 }
 
-// guessNames returns names from earlier connections and from known_hosts.
-func guessNames(last state.Log, knownHosts string) []string {
+// guessNames returns the servers for git, then names from earlier connections and from
+// known_hosts. git takes part in shared connections, and nobody has these in the config.
+func guessNames(gitHosts []string, last state.Log, knownHosts string) []string {
+	git := slices.Concat(gitHosts, control.ServiceNames())
 	names := make([]string, 0, len(last))
 	for n := range last {
 		names = append(names, n)
@@ -69,20 +76,78 @@ func guessNames(last state.Log, knownHosts string) []string {
 			names = append(names, h.Address)
 		}
 	}
-	return slices.DeleteFunc(names, func(n string) bool { return !sshconfig.IsName(n) })
+	return slices.DeleteFunc(append(git, names...), func(n string) bool { return !sshconfig.IsName(n) })
+}
+
+// gitLogin returns what git passes to ssh for the address of a repository, or "".
+func gitLogin(address string) string {
+	if u, err := url.Parse(address); err == nil && u.Host != "" {
+		if u.Scheme != "ssh" && u.Scheme != "git+ssh" {
+			return ""
+		}
+		if user := u.User.Username(); user != "" {
+			return user + "@" + u.Hostname()
+		}
+		return u.Hostname()
+	}
+	login, _, ok := strings.Cut(address, ":")
+	if !ok || strings.Contains(login, "/") || len(login) < 2 { // a path, also on Windows
+		return ""
+	}
+	return login
+}
+
+// gitLogins returns the servers from which ssc itself fetches shared lists.
+func (m *model) gitLogins() []string {
+	var out []string
+	for _, l := range m.own.Lists {
+		if login := gitLogin(l.Git); login != "" {
+			out = append(out, login)
+		}
+	}
+	return out
+}
+
+// sameKey returns the names in known_hosts that belong to the same server as an address
+// with its port.
+func sameKey(file, peer string) []string {
+	address := knownhosts.Normalize(peer)
+	lines, _ := hostkeys.Read(file)
+	var out []string
+	for _, at := range lines {
+		if at.Marker != "" || at.Pattern() || !at.Matches(address) {
+			continue
+		}
+		for _, l := range lines {
+			if l.Marker != "" || l.Hashed() || l.Pattern() || !bytes.Equal(l.Key.Marshal(), at.Key.Marshal()) {
+				continue
+			}
+			for n := range strings.SplitSeq(l.Names, ",") {
+				if !strings.EqualFold(n, address) && !slices.Contains(out, n) {
+					out = append(out, n)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // lookUpShared returns a function that finds all shared connections. It runs in
 // the background, so it gets everything it needs now.
 func (m *model) lookUpShared() func(open openMsg) []control.Connection {
-	survey, last, file := m.survey, m.last, m.knownHosts
+	survey, last, file, git := m.survey, m.last, m.knownHosts, m.gitLogins()
 	return func(open openMsg) []control.Connection {
 		if m.control.Children {
 			return held(survey, open)
 		}
 		list := m.control.Connections(m.ctx, m.control.Known(survey), func() []control.Known {
-			return m.guesses.find(m.ctx, survey, m.resolver, guessNames(last, file))
+			return m.guesses.find(m.ctx, survey, m.resolver, guessNames(git, last, file))
 		})
+		for i, c := range list {
+			if len(c.Names) == 0 && c.Address().IsValid() {
+				list[i].SameKey = sameKey(file, c.Details.Peer)
+			}
+		}
 		slices.SortStableFunc(list, func(a, b control.Connection) int {
 			return cmp.Or(natural.Compare(connectionName(a), connectionName(b)), cmp.Compare(a.Socket, b.Socket))
 		})
@@ -138,6 +203,10 @@ func connectionName(c control.Connection) string {
 		return c.Names[0]
 	case c.Destination() != "":
 		return c.Destination()
+	case c.Origin.Host != "":
+		return c.Origin.Host
+	case c.Origin.Confirmed:
+		return c.Origin.Names[0]
 	case c.Details.Peer != "":
 		return c.Details.Peer
 	}
@@ -196,6 +265,25 @@ func age(d time.Duration) string {
 		return i18n.Tf("%d h %d min", hours, minutes%60)
 	}
 	return i18n.Tf("%d min", minutes)
+}
+
+// shortTime writes a span that somebody has set, also one below a minute.
+func shortTime(d time.Duration) string {
+	if d < time.Minute {
+		return i18n.Tf("%d s", int(d.Seconds()))
+	}
+	if d%time.Hour == 0 && d < 24*time.Hour {
+		return i18n.Tf("%d h", int(d.Hours()))
+	}
+	return age(d)
+}
+
+// fetchesFrom reports whether a shared list comes from the server of a connection.
+func (m *model) fetchesFrom(c control.Connection) bool {
+	return slices.ContainsFunc(m.gitLogins(), func(login string) bool {
+		host := login[strings.LastIndex(login, "@")+1:]
+		return strings.EqualFold(host, c.Known.Settings.HostName) || strings.EqualFold(host, c.Origin.Host)
+	})
 }
 
 func processID(c control.Connection) string {
@@ -319,10 +407,45 @@ func (m *model) askEnd(c control.Connection, end func() error) tea.Cmd {
 func (m *model) sharedDetail(c control.Connection, title func(icon, text string), field func(name, value string, look lipgloss.Style), text func(string)) {
 	title(draw.IconPath, i18n.T("Connection"))
 	field(i18n.T("Kind"), connectionKind(c), draw.Base)
-	field(i18n.T("Target"), connectionTarget(c), draw.Base)
+	field(i18n.T("Service"), c.Origin.Service, draw.Base)
+	target := connectionTarget(c)
+	field(i18n.T("Target"), target, draw.Base)
+	if s := c.Known.Settings; c.Details.Peer != target && c.Details.Peer != net.JoinHostPort(s.HostName, s.Port) {
+		field(i18n.T("Address"), c.Details.Peer, draw.Base)
+	}
+	if len(c.Origin.Names) > 0 {
+		names := strings.Join(c.Origin.Names, ", ")
+		if !c.Origin.Confirmed {
+			names = i18n.Tf("%s (not confirmed)", names)
+		}
+		field("DNS", names, draw.Base)
+	} else if c.Origin.Nameless {
+		field("DNS", i18n.T("no name"), draw.Base)
+	}
+	field(i18n.T("Same host key"), strings.Join(c.SameKey, ", "), draw.Base)
+	field(i18n.T("Own address"), c.Details.Local, draw.Base)
 	field(i18n.T("Since"), m.connectionAge(c), draw.Base)
-	field(i18n.T("Process"), processID(c), draw.Base)
+	if after, forever, ok := c.Persist(); forever {
+		field(i18n.T("Stays open"), i18n.T("until somebody ends it"), draw.Base)
+	} else if ok {
+		field(i18n.T("Stays open"), i18n.Tf("%s after the last use", shortTime(after)), draw.Base)
+	}
 	field(i18n.T("Traffic"), c.Details.Traffic, draw.Base)
+	if c.PID != 0 {
+		title(draw.IconApp, i18n.T("Process"))
+		field(i18n.T("Number"), processID(c), draw.Base)
+		field(i18n.T("User"), c.Process.User, draw.Base)
+		field(i18n.T("Started by"), c.Process.Parent, draw.Base)
+		field(i18n.T("Started in"), c.Process.Folder, draw.Base)
+	}
+	if c.Origin.Service != "" && !c.Tunnel {
+		text("")
+		if m.fetchesFrom(c) {
+			text(draw.Dim.Render(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor, or by ssc for a shared list.")))
+		} else {
+			text(draw.Dim.Render(i18n.T("Probably opened by git, for example by a fetch in a terminal or an editor.")))
+		}
+	}
 	if c.Details.Known {
 		title(draw.IconHost, i18n.T("In use now"))
 		if len(c.Details.Sessions) == 0 {
@@ -355,7 +478,7 @@ func (m *model) sharedDetail(c control.Connection, title func(icon, text string)
 		case c.Command != "":
 			title(draw.IconApp, i18n.T("Started with"))
 			text(draw.Dim.Render(sshconfig.Clean(c.Command)))
-		case c.State != control.Dead:
+		case c.State != control.Dead && c.Hashed():
 			text("")
 			text(draw.Dim.Render(i18n.T("The name of the socket is a hash, and no host that ssc knows fits to it.")))
 		}

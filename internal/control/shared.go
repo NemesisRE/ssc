@@ -50,13 +50,19 @@ type Connection struct {
 
 	// Command is how the process was started, if it still says so.
 	Command string
+	Process Process
 	Details Details
+	Origin  Origin
+	// SameKey are names from known_hosts for the host key of the address. The caller sets it.
+	SameKey []string
 }
 
 // Details are what ssh tells about a connection from version 10.3 on. The
-// process that keeps the connection must be that new as well.
+// process that keeps the connection must be that new as well. The addresses can also
+// come from the system.
 type Details struct {
 	Known    bool
+	Local    string // own address and port
 	Peer     string // address and port
 	Traffic  string
 	Sessions []string
@@ -146,13 +152,22 @@ func (m *Manager) Connections(ctx context.Context, known []Known, guess func() [
 		unknown = unknown || len(c.Names) == 0 && !c.Tunnel
 	}
 	if unknown && guess != nil {
-		name(slices.DeleteFunc(guess(), func(k Known) bool { return found[k.Socket] == nil }))
+		guessed := guess()
+		name(slices.DeleteFunc(slices.Clone(guessed), func(k Known) bool { return found[k.Socket] == nil }))
+		var rest []*Connection
+		for _, c := range found {
+			if len(c.Names) == 0 && !c.Tunnel {
+				rest = append(rest, c)
+			}
+		}
+		name(otherLogins(slices.Concat(known, guessed), rest))
 	}
 	for _, socket := range order {
 		if c := found[socket]; c != nil {
 			out = append(out, *c)
 		}
 	}
+	m.origins(ctx, out)
 	return out
 }
 
@@ -228,8 +243,11 @@ func (m *Manager) look(ctx context.Context, c *Connection) {
 	if found := masterPID.FindStringSubmatch(out); found != nil {
 		c.PID, _ = strconv.Atoi(found[1])
 	}
-	c.Command = m.commandOf(ctx, c.PID, c.Since)
-	c.Details = m.details(ctx, c.Socket)
+	a := m.aboutProcess(ctx, c.PID, c.Since)
+	c.Command, c.Process = a.command, a.process
+	if c.Details = m.details(ctx, c.Socket); c.Details.Peer == "" {
+		c.Details.Local, c.Details.Peer = a.local, a.peer
+	}
 }
 
 // refused reports that no process listens at a socket any more.
@@ -256,38 +274,10 @@ func (m *Manager) ask(ctx context.Context, what, socket string) (string, error) 
 	return text, err
 }
 
-// started remembers the command of a process, which does not change.
+// started identifies a process, as a number is used again one day.
 type started struct {
 	pid   int
 	since time.Time
-}
-
-func (m *Manager) commandOf(ctx context.Context, pid int, since time.Time) string {
-	if pid == 0 {
-		return ""
-	}
-	key := started{pid, since}
-	m.mu.Lock()
-	command, ok := m.commands[key]
-	m.mu.Unlock()
-	if ok {
-		return command
-	}
-	out, err := exec.CommandContext(ctx, "ps", "-ww", "-o", "args=", "-p", strconv.Itoa(pid)).Output() //nolint:gosec // a number
-	if err != nil {
-		return ""
-	}
-	// With ControlPersist, ssh replaces its command by "ssh: <socket> [mux]".
-	if command = strings.TrimSpace(string(out)); strings.HasPrefix(command, "ssh: ") {
-		command = ""
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.commands == nil {
-		m.commands = map[started]string{}
-	}
-	m.commands[key] = command
-	return command
 }
 
 // details asks for more, if this ssh knows the requests.
@@ -322,7 +312,7 @@ func parseDetails(info, channels string) Details {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		switch key {
 		case "tcp":
-			_, d.Peer, _ = strings.Cut(value, " -> ")
+			d.Local, d.Peer, _ = strings.Cut(value, " -> ")
 		case "traffic":
 			// "9 pkts 118 blks 3.2KB in, 5 pkts 65 blks 2.6KB out"
 			var parts []string
