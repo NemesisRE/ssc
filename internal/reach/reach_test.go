@@ -73,3 +73,22 @@ func TestFailure(t *testing.T) {
 		}
 	}
 }
+
+// Behind a jump host, ssh knows more than the error while reading.
+func TestWhy(t *testing.T) {
+	broken := errors.New("broken pipe")
+	p := &process{}
+	p.stderr.WriteString("channel 0: open failed: connect failed: Connection refused\r\n")
+	if got := Why(t.Context(), p, broken); got != broken {
+		t.Errorf("ssh has not ended the connection, but the reason is %v", got)
+	}
+	p.ended.Store(true)
+	if got := Why(t.Context(), p, broken); got == nil || got.Error() != "Connection refused" {
+		t.Errorf("the reason of ssh is missing: %v", got)
+	}
+	late, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := Why(late, p, broken); got != ErrNoAnswer {
+		t.Errorf("out of time, but the reason is %v", got)
+	}
+}

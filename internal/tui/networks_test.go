@@ -17,6 +17,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/network"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
 // addNetworks creates an isolated local networks.yaml and stubs network checks offline.
@@ -480,9 +481,15 @@ func TestOwnNetworksCRUDAndView(t *testing.T) {
 		t.Fatalf("expected corp2 deleted, status=%q file:\n%s", m.status, data)
 	}
 
+	if err := m.networks.store.SetHostNetwork(db01Names, network.None); err != nil {
+		t.Fatal(err)
+	}
 	// Corrupted networks.yaml and missing path trigger hasNetworkStore errors.
 	if err := os.WriteFile(m.networks.path, []byte("version: 1\nhosts:\n  - {name: a, user: root, network: x}\n"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if text := m.dropNetworksAndFavorites([]sshconfig.Host{{Name: db01Names[0], Aliases: db01Names[1:]}}); !strings.Contains(text, "could not be saved") {
+		t.Errorf("a file that cannot be read was changed: %q", text)
 	}
 	m.openNetworks()
 	if m.networks.err == "" || m.newNetwork() != nil || !strings.Contains(m.status, "can only have") {
@@ -561,6 +568,13 @@ func TestSharedNetworksAndListEditing(t *testing.T) {
 	if teamCount != 1 {
 		t.Fatalf("expected deduplicated teamvpn, got %d", teamCount)
 	}
+
+	// Whoever stops using a list learns that its networks go too.
+	m.removeList(0)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Its 1 network goes away as well.") {
+		t.Fatalf("nothing about the networks:\n%s", s)
+	}
+	press(m, "esc")
 
 	// Edit a second list with network, jump host (with network), and host (with network).
 	infra := filepath.Join(dir, "infra.yaml")

@@ -59,6 +59,9 @@ func TestChangesOfOthers(t *testing.T) {
 	if look(); m.survey != pending {
 		t.Error("the config was read below an open menu")
 	}
+	if m.look(true) == nil {
+		t.Error("an open menu ends the regular looks for good")
+	}
 	typed(m, "esc")
 	if look(); !strings.Contains(hostNames(m), "bb01") || strings.Contains(hostNames(m), "aa01") {
 		t.Errorf("hosts after the menu: %s", hostNames(m))
@@ -72,6 +75,16 @@ func TestChangesOfOthers(t *testing.T) {
 	if m.Update(late); m.survey != mine {
 		t.Error("an old look has replaced a newer config")
 	}
+
+	// A file that ssc is just writing can be taken back.
+	_ = m.writing.do(func() error {
+		write(t, added, "Host dd01\n  HostName 192.0.2.9\n")
+		if msg, ok := m.look(false)().(lookedMsg); !ok || msg.survey != nil || msg.digest != "" {
+			t.Errorf("read during a change: %+v", msg)
+		}
+		write(t, added, "Host cc01\n  HostName 192.0.2.9\n")
+		return nil
+	})
 
 	// Tags and settings.
 	other, err := tags.Open(m.tagFile)
