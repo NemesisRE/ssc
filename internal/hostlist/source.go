@@ -154,6 +154,11 @@ func (s Source) Fetch(ctx context.Context) error {
 	if s.Git == "" {
 		return s.Check()
 	}
+	free, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer free()
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	cmd, err := s.FetchCommand(ctx)

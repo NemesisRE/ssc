@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.yaml.in/yaml/v4"
@@ -61,6 +62,22 @@ type BorrowedVPN struct {
 func (s Source) repository() string {
 	sum := sha256.Sum256([]byte(s.Git))
 	return filepath.Join(filepath.Dir(s.Dir), ".repositories", hex.EncodeToString(sum[:8])+".git")
+}
+
+// fetches has a channel for each repository, which is full while one fetch uses it.
+var fetches sync.Map
+
+// lock waits until no other part of ssc fetches into the same repository. Git would end with
+// "shallow file has changed since we read it".
+func (s Source) lock(ctx context.Context) (free func(), err error) {
+	one, _ := fetches.LoadOrStore(s.repository(), make(chan struct{}, 1))
+	busy := one.(chan struct{})
+	select {
+	case busy <- struct{}{}:
+		return func() { <-busy }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (s Source) git(ctx context.Context, args ...string) *exec.Cmd {
@@ -330,6 +347,11 @@ func (s Source) fetchWith(ctx context.Context, t *Terminal) error {
 	if t == nil {
 		return s.Fetch(ctx)
 	}
+	free, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer free()
 	cmd, err := s.FetchCommand(ctx)
 	if err != nil {
 		return err

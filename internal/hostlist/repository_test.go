@@ -1,6 +1,9 @@
 package hostlist
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -183,6 +186,45 @@ func TestBorrow(t *testing.T) {
 	if left, _ := os.ReadDir(copies); len(left) != 0 {
 		t.Error("the copy is still there")
 	}
+}
+
+// At the start, ssc fetches its lists while somebody already adds another one from the same
+// repository. Git itself refuses two fetches at once into a shallow copy.
+func TestFetchAtOnce(t *testing.T) {
+	address, write := repo(t, nil)
+	slashed := filepath.ToSlash(address)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed // C:/
+	}
+	s := Source{Name: "a", Git: "file://" + slashed, Dir: filepath.Join(t.TempDir(), "a")} // a plain path ignores the depth
+	for i := range 5 {
+		write(map[string]string{"hosts.yaml": fmt.Sprintf("version: 1\nhosts:\n  - name: web%d\n", i)})
+		errs := make(chan error)
+		for range 4 {
+			go func() { errs <- s.Probe(t.Context(), nil, false).Read }()
+		}
+		for range 4 {
+			if err := <-errs; err != nil {
+				t.Errorf("round %d: %v", i, err)
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	free, err := s.lock(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	for what, err := range map[string]error{
+		"fetch":   s.Fetch(ctx),
+		"login":   s.Probe(ctx, &Terminal{}, false).Read,
+		"publish": s.Publish(ctx, nil, "", nil, nil, nil),
+	} {
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: the end of ssc has to end the waiting, got %v", what, err)
+		}
+	}
+	free()
 }
 
 func TestProbe(t *testing.T) {
