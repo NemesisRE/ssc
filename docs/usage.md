@@ -43,7 +43,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the messages |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
-| `f`, `F` | Filter, clear the filter, also when you clean up and in the archive. It ends with ssc |
+| `f` | Filter, also for the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
+| `F` | Mark the selected entry as a [favorite](#favorites), or take the star away |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host |
 | `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
@@ -63,7 +64,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one |
-| `g` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes |
+| `g` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `Esc` | One step back: from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
@@ -87,13 +88,22 @@ connects from there too. Another row begins at the top again.
 If the details are closed, `Tab` opens them. In a narrow window they open in the middle, and
 the keys do the same there, only `q` closes them. With the mouse, turn the wheel over them.
 
+## Favorites
+
+`F` marks a host, jump host, tunnel or snippet with a star, and takes the star away again.
+Favorites stand at the top of their view, whatever it is sorted by, and snippets also when you
+choose one to run. With selected hosts, `F` marks all of them, or none if they all have a star.
+
+`f` shows only your favorites, and so does `favorite=yes` in the search. They are only yours
+and never part of a shared list, but hosts and snippets from a list can have a star as well.
+
 ## Undo
 
 `Ctrl+Z` takes the last change back at once, and again the one before it. `Ctrl+Y` makes it
 again. This works for everything that you change in your SSH config, also in your own editor,
-together with the tags and networks of the hosts, and for tags, the archive, your own snippets and your own networks. As
-after every change of the SSH config, ssc makes a backup and asks `ssh` whether it can use the
-result.
+together with the tags, networks and stars of the hosts, and for tags, favorites, the archive,
+your own snippets and your own networks. As after every change of the SSH config, ssc makes a
+backup and asks `ssh` whether it can use the result.
 
 - ssc remembers the last 100 changes until you quit. [Backups](ssh-config.md#restore-a-backup)
   of the SSH config stay, so `B` also brings back what you deleted earlier, but not the tags.
@@ -129,6 +139,7 @@ it is.
 | `address` | Hosts, jump hosts, import, export, shared lists and the archive |
 | `jump` | Hosts, tunnels, import, export, shared lists and the archive, `jump=none` for a direct connection |
 | `network` | Hosts |
+| `favorite` | Hosts, jump hosts, tunnels and snippets, `yes` or `no` |
 | `user`, `port` | Hosts, import, export and shared lists, also `user` of jump hosts and the archive, and `port` of tunnels |
 | `tag` | Hosts, shared lists and the archive |
 | `source` | Hosts, import, export, patterns, snippets, networks, host keys, the archive, the view for cleaning up and the check |
@@ -148,7 +159,8 @@ selection, and these keys do it at once:
 | Key | What it does with all selected hosts |
 | :--- | :--- |
 | `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
-| `e` | Change the jump host, user, port, key file and the switches |
+| `e` | Change the jump host, user, port, key file, the switches, further options, tags and the network |
+| `F` | Mark them as [favorites](#favorites) |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
 | `N` | Assign a network (VPN or LAN), none, or what the lists say |
 | `D` | Delete them, with their tags |
@@ -158,7 +170,8 @@ selection, and these keys do it at once:
 | `J` | Run a [snippet](snippets.md) and compare the results |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field
-removes the value, so that your patterns provide it again. Before anything is saved, ssc shows
+removes the value, so that your patterns provide it again. A field in which the hosts differ is
+locked, so that you do not overwrite by accident what only some of them have. Before anything is saved, ssc shows
 all changes. Either all of them are made, with one backup, or none.
 
 Hosts that search or filter hide stay as they are, even if they are selected: ssc says how
@@ -198,6 +211,8 @@ for that. By itself, it uses the program that it runs in:
   columns and 5 lines for each. For one command on many hosts, a [snippet](snippets.md) is the
   better choice: it also compares the results.
 - In WSL, ssc uses tmux or Zellij, not the Windows Terminal around it.
+
+![Three sessions side by side in tmux, with the same input on all hosts](images/side-by-side.png)
 
 ## Windows and messages
 
@@ -307,7 +322,7 @@ A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A hos
 have several tags of a group, but only one value of a scoped group. Both look the same in the
 details of a host. You see the colons where you type or change a tag.
 
-ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+`t` changes the tags of a host, and its form has a field for them. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
 never sets a tag by itself. To suggest others, list them in the
 [settings](settings.md#settings-file):
 

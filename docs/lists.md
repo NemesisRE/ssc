@@ -15,7 +15,7 @@ with them. If you use lists already, ssc offers their repositories, computers an
 so that you do not enter an address twice.
 
 `Enter` on a list shows only its hosts, also those that your own config or another list
-has as well. `F` shows all hosts again.
+has as well. `f`, then `Clear filter`, shows all hosts again.
 
 The list is a YAML file in a Git repository such as one on GitLab or GitHub, on a jump
 host, or on this computer:
@@ -143,6 +143,8 @@ tells them apart. If a network can be reached through a VPN and in the office, `
 the ranges of both. The details of a network show which check failed. Interface names and shell
 commands are not supported, so a shared list never depends on one operating system or runs
 arbitrary commands.
+
+![The view for networks: one is connected, the details of the other one show the check that failed](images/networks.png)
 
 Attach `network: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
 host automatically inherit its network along the full `ProxyJump` chain. You can also keep

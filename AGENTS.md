@@ -35,6 +35,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/transfer` | Looks into folders and files here and on hosts, copies with rsync, over SFTP or with scp, changes files, also with sudo |
 | `internal/panes` | Opens several sessions side by side, in tmux, Zellij, Windows Terminal or kitty |
 | `internal/tags` | Tags and their file |
+| `internal/favorites` | Entries with a star and their file |
+| `internal/network` | The user's own networks (VPN, LAN) and their file, checks whether a network is connected, and which one a host needs |
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |
 | `internal/release` | Asks GitHub for a newer ssc |
