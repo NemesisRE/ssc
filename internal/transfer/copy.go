@@ -21,11 +21,35 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 )
 
-// Arguments returns the program for a plan and its arguments, without what ssc adds so that
-// nothing asks a question. Where rsync cannot be used, it is always scp.
-func (s *Session) Arguments(p Plan, rsync, dry bool) (program string, args []string) {
+// Way is how files get to a host or from it.
+type Way int
+
+// The ways. With rsync and by itself, ssc copies only what differs.
+const (
+	Scp Way = iota
+	Rsync
+	Direct // ssc by itself, over SFTP
+)
+
+// Way chooses the best way for a host: everything with scp, or only what differs.
+func (s *Session) Way(p Plan, all bool) Way {
 	s.look()
-	rsync = rsync && p.OnlyScp == ""
+	switch {
+	case all:
+		return Scp
+	case p.NoRsync == "" && s.rsync != noRsync:
+		return Rsync
+	case !p.Blind:
+		return Direct
+	}
+	return Scp
+}
+
+// Arguments returns scp or rsync for a plan and its arguments, without what ssc adds so that
+// nothing asks a question.
+func (s *Session) Arguments(p Plan, way Way, dry bool) (program string, args []string) {
+	s.look()
+	rsync := way == Rsync
 	shell := func(text string) string {
 		return escape(text, func(r rune) bool { return r < 0x80 && !plain.MatchString(string(r)) })
 	}
@@ -119,9 +143,12 @@ func escapeRsync(text string) string {
 	return escape(text, func(r rune) bool { return strings.ContainsRune(`\*?[`, r) })
 }
 
-// Command is Arguments as somebody would type it.
-func (s *Session) Command(p Plan, rsync bool) string {
-	program, args := s.Arguments(p, rsync, false)
+// Command is Arguments as somebody would type it, or empty if ssc copies by itself.
+func (s *Session) Command(p Plan, way Way) string {
+	if way == Direct {
+		return ""
+	}
+	program, args := s.Arguments(p, way, false)
 	home, _ := sshconfig.HomeDir()
 	for i, a := range args {
 		if rest, ok := strings.CutPrefix(a, home+string(filepath.Separator)); ok && home != "" && runtime.GOOS != "windows" {
@@ -136,19 +163,19 @@ func (s *Session) Command(p Plan, rsync bool) string {
 	return program + " " + strings.Join(args, " ")
 }
 
-// Start copies, a few hosts at a time, with rsync only where it can be used. A missing folder on a host is created.
-func (s *Session) Start(ctx context.Context, plans []Plan, rsync bool) *fleet.Run {
+// Start copies, a few hosts at a time, everything or only what differs. A missing folder on a host is created.
+func (s *Session) Start(ctx context.Context, plans []Plan, all bool) *fleet.Run {
 	byHost := map[string]Plan{}
 	targets := make([]fleet.Target, len(plans))
 	for i, p := range plans {
 		byHost[p.Host], targets[i] = p, p.Target
 	}
 	return fleet.Each(ctx, targets, func(ctx context.Context, t fleet.Target, news func(fleet.Result)) (fleet.Result, bool) {
-		return s.copy(ctx, byHost[t.Host], rsync, news), false
+		return s.copy(ctx, byHost[t.Host], s.Way(byHost[t.Host], all), news), false
 	})
 }
 
-func (s *Session) copy(ctx context.Context, p Plan, rsync bool, news func(fleet.Result)) (out fleet.Result) {
+func (s *Session) copy(ctx context.Context, p Plan, way Way, news func(fleet.Result)) (out fleet.Result) {
 	start := time.Now()
 	defer func() { out.Took = time.Since(start) }()
 	var err error
@@ -167,19 +194,20 @@ func (s *Session) copy(ctx context.Context, p Plan, rsync bool, news func(fleet.
 		}
 		return fleet.Result{Host: p.Host, State: fleet.Failed, Code: 1, Output: fleet.Said([]byte(i18n.Tf("The folder cannot be created: %v", err)))}
 	}
-	watch := &progress{tell: func(text string) {
-		news(fleet.Result{Host: p.Host, State: fleet.Running, Text: text})
-	}}
-	_, out = s.run(ctx, p, rsync, false, watch)
+	tell := func(text string) { news(fleet.Result{Host: p.Host, State: fleet.Running, Text: text}) }
+	if way == Direct {
+		return s.copyDirect(ctx, p, tell)
+	}
+	_, out = s.run(ctx, p, way, false, &progress{tell: tell})
 	return out
 }
 
 // run starts scp or rsync, both with the real ssh.
-func (s *Session) run(ctx context.Context, p Plan, rsync, dry bool, watch *progress) (stdout string, out fleet.Result) {
-	rsync = rsync && p.OnlyScp == ""
+func (s *Session) run(ctx context.Context, p Plan, way Way, dry bool, watch *progress) (stdout string, out fleet.Result) {
+	rsync := way == Rsync
 	out = fleet.Result{Host: p.Host, State: fleet.Disconnected}
 	fail := func(err error) (string, fleet.Result) { out.Reason = err.Error(); return "", out }
-	name, args := s.Arguments(p, rsync, dry)
+	name, args := s.Arguments(p, way, dry)
 	// A host that is gone must not keep a run going forever.
 	options := append(fleet.Unattended(), "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4")
 	ssh, own, env, err := connect.Quiet(ctx, s.Self, s.SSH.Args(p.Host, options...))
@@ -258,28 +286,34 @@ var percent = regexp.MustCompile(`\s(\d{1,3})%\s`)
 
 func (w *progress) Write(p []byte) (int, error) {
 	if all := percent.FindAllSubmatch(p, -1); len(all) > 0 {
-		if now := string(all[len(all)-1][1]); now != w.last {
-			w.last = now
-			w.tell(now)
-		}
+		now, _ := strconv.Atoi(string(all[len(all)-1][1]))
+		w.reached(now)
 	}
 	return len(p), nil
 }
 
-// Change is what rsync would do with a file.
+func (w *progress) reached(percent int) {
+	if now := strconv.Itoa(percent); now != w.last {
+		w.last = now
+		w.tell(now)
+	}
+}
+
+// Change is what would happen to a file.
 type Change struct {
 	Path string
 	New  bool
 }
 
-// Trial is the answer of rsync to a dry run.
+// Trial is the answer to a dry run.
 type Trial struct {
 	Host    string
 	Changes []Change
 	Err     string
 }
 
-// Try asks rsync what it would do. Where the folder is not there yet, all is new.
+// Try finds out what copying only what differs would do, and is not for scp. Where the folder is
+// not there yet, all is new.
 func (s *Session) Try(ctx context.Context, plans []Plan) []Trial {
 	out := make([]Trial, len(plans))
 	at := map[string]int{}
@@ -307,7 +341,10 @@ func (s *Session) try(ctx context.Context, p Plan) Trial {
 		}
 		return t
 	}
-	text, got := s.run(ctx, p, true, true, nil)
+	if s.Way(p, false) == Direct {
+		return s.tryDirect(ctx, p)
+	}
+	text, got := s.run(ctx, p, Rsync, true, nil)
 	if got.State != fleet.Done {
 		if t.Err = got.Reason; t.Err == "" {
 			t.Err, _, _ = strings.Cut(strings.TrimSpace(got.Text), "\n")

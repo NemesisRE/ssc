@@ -17,7 +17,7 @@ import (
 )
 
 // Before ssc copies, it looks at all hosts and asks, with the files that would be
-// overwritten. rsync can first try what it would do.
+// overwritten. A trial run also names all others.
 
 type (
 	filesCheckedMsg struct {
@@ -35,7 +35,7 @@ type (
 	// copyChoice is what the question lets the user change.
 	copyChoice struct {
 		create bool // folders that are missing
-		rsync  bool
+		all    bool // also what is the same
 	}
 )
 
@@ -104,7 +104,7 @@ func (m *model) askCopyFiles(msg filesCheckedMsg) {
 		m.say(oneLine(msg.err.Error()), true)
 		return
 	}
-	m.openMenu(m.copyMenu(msg.plans, copyChoice{rsync: !m.files.scp && m.files.session.HasRsync()}))
+	m.openMenu(m.copyMenu(msg.plans, copyChoice{all: m.files.all}))
 }
 
 // copyable splits the plans into those that work and the reasons against the others.
@@ -147,24 +147,25 @@ func byReason(plans []transfer.Plan, why func(transfer.Plan) string) (out []stri
 func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 	job := plans[0].Job
 	ready, skipped := copyable(plans, c)
-	byRsync, byScp := split(ready, c.rsync)
+	by := m.ways(ready, c.all)
+	tried := append(slices.Clip(by[transfer.Rsync]), by[transfer.Direct]...)
 	d := &menu{title: i18n.Count(len(plans), "Copy to %[2]s?", "Copy to %[1]d hosts?", len(plans), plans[0].Host), dialog: true, items: []menuItem{cancelItem()}}
 	if !job.Up {
 		d.title = i18n.Count(len(plans), "Copy from %[2]s?", "Copy from %[1]d hosts?", len(plans), plans[0].Host)
 	}
 	if len(ready) > 0 {
 		yes := i18n.T("Copy")
-		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startCopy(ready, c.rsync, nil) }})
+		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startCopy(ready, c.all, nil) }})
 	}
-	if len(byRsync) > 0 {
+	if len(tried) > 0 {
 		try := i18n.T("Trial run, changes nothing")
-		d.items = append(d.items, menuItem{label: try, enter: i18n.T("Trial run"), run: func() tea.Cmd { return m.tryCopy(byRsync, byScp, d) }})
+		d.items = append(d.items, menuItem{label: try, enter: i18n.T("Trial run"), run: func() tea.Cmd { return m.tryCopy(tried, by[transfer.Scp], d) }})
 	}
 	change := func(on bool, label string, flip func(*copyChoice)) {
 		d.items = append(d.items, toggle(on, label, func() tea.Cmd {
 			next := c
 			flip(&next)
-			m.files.scp = !next.rsync
+			m.files.all = next.all
 			again := m.copyMenu(plans, next)
 			again.cursor = max(0, slices.IndexFunc(again.items, func(it menuItem) bool { return it.toggle && strings.HasSuffix(it.label, label) }))
 			m.openMenu(again)
@@ -184,8 +185,8 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 		}
 		change(c.create, label, func(c *copyChoice) { c.create = !c.create })
 	}
-	if m.files.session.HasRsync() && slices.ContainsFunc(plans, func(p transfer.Plan) bool { return p.Skip == "" && p.OnlyScp == "" }) {
-		change(c.rsync, i18n.T("Copy only what differs, with rsync"), func(c *copyChoice) { c.rsync = !c.rsync })
+	if slices.ContainsFunc(plans, func(p transfer.Plan) bool { return p.Skip == "" && m.files.session.Way(p, false) != transfer.Scp }) {
+		change(!c.all, i18n.T("Copy only what differs"), func(c *copyChoice) { c.all = !c.all })
 	}
 
 	width := m.dialogWidth()
@@ -214,15 +215,18 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 			}
 			section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
 		}
-		old := overwritten(ready, c.rsync)
+		old := m.overwritten(ready, c.all)
 		look := draw.Warn
 		if len(old) == 0 {
 			old, look = []string{i18n.T("None")}, draw.Dim
 		}
 		section(i18n.T("Overwritten files"), look, old...)
 	}
-	if len(byRsync) > 0 && len(byScp) > 0 {
-		section(i18n.T("With scp instead of rsync"), draw.Base, byReason(byScp, func(p transfer.Plan) string { return p.OnlyScp })...)
+	if len(by[transfer.Rsync]) > 0 && len(by[transfer.Direct]) > 0 {
+		section(i18n.T("Without rsync"), draw.Dim, byReason(by[transfer.Direct], func(p transfer.Plan) string { return p.NoRsync })...)
+	}
+	if len(tried) > 0 && len(by[transfer.Scp]) > 0 {
+		section(i18n.T("With scp, because these hosts have no SFTP"), draw.Dim, namesOf(by[transfer.Scp]))
 	}
 	if len(skipped) > 0 {
 		section(i18n.T("Not on these hosts"), draw.Dim, skipped...)
@@ -233,29 +237,33 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 			title = i18n.T("Command, once for each host")
 		}
 		section(title, draw.Base)
-		for _, some := range [][]transfer.Plan{byRsync, byScp} {
-			if len(some) == 0 {
+		for _, way := range []transfer.Way{transfer.Rsync, transfer.Scp} {
+			if len(by[way]) == 0 {
 				continue
 			}
-			for _, l := range draw.Code(m.files.session.Command(some[0], c.rsync), width) {
+			for _, l := range draw.Code(m.files.session.Command(by[way][0], way), width) {
 				line(l...)
 			}
+		}
+		if len(by[transfer.Direct]) > 0 {
+			line(draw.Piece{Text: draw.ConfigIndent + byItself(), Style: draw.Dim})
 		}
 	}
 	return d
 }
 
-// split separates the hosts that get rsync from those that get scp.
-func split(plans []transfer.Plan, rsync bool) (byRsync, byScp []transfer.Plan) {
+// ways separates the hosts by how they get the files.
+func (m *model) ways(plans []transfer.Plan, all bool) map[transfer.Way][]transfer.Plan {
+	out := map[transfer.Way][]transfer.Plan{}
 	for _, p := range plans {
-		if rsync && p.OnlyScp == "" {
-			byRsync = append(byRsync, p)
-		} else {
-			byScp = append(byScp, p)
-		}
+		way := m.files.session.Way(p, all)
+		out[way] = append(out[way], p)
 	}
-	return byRsync, byScp
+	return out
 }
+
+// byItself stands where the command would be.
+func byItself() string { return i18n.T("none, ssc copies by itself over SFTP") }
 
 func namesOf(plans []transfer.Plan) string {
 	names := make([]string, len(plans))
@@ -287,14 +295,14 @@ func filesText(files []transfer.File, more bool) string {
 }
 
 // overwritten names the files that are replaced, once for all hosts with the same ones.
-func overwritten(plans []transfer.Plan, rsync bool) (out []string) {
+func (m *model) overwritten(plans []transfer.Plan, all bool) (out []string) {
 	hosts := map[string][]string{}
 	var order []string
 	for _, p := range plans {
 		var names []string
-		byRsync := rsync && p.OnlyScp == ""
+		differs := m.files.session.Way(p, all) != transfer.Scp
 		for _, f := range p.Replaces() {
-			if byRsync && f.Same(*f.Old) {
+			if differs && f.Same(*f.Old) {
 				continue
 			}
 			name := f.Path
@@ -330,17 +338,17 @@ func overwritten(plans []transfer.Plan, rsync bool) (out []string) {
 	return out
 }
 
-// tryCopy lets rsync say what it would do.
+// tryCopy finds out what copying would do.
 func (m *model) tryCopy(plans, byScp []transfer.Plan, from *menu) tea.Cmd {
 	m.files.asked++
 	asked, session, ctx := m.files.asked, m.files.session, m.files.ctx
-	m.say(i18n.T("rsync finds out what it would change …"), false)
+	m.say(i18n.T("Finding out what would change …"), false)
 	return func() tea.Msg {
 		return filesTriedMsg{asked: asked, plans: plans, trials: session.Try(ctx, plans), byScp: byScp, from: from}
 	}
 }
 
-// askTried is the second question with rsync, with all changes.
+// askTried is the second question, with all changes.
 func (m *model) askTried(msg filesTriedMsg) {
 	if !m.waitsFor(msg.asked) {
 		return
@@ -371,10 +379,10 @@ func (m *model) askTried(msg filesTriedMsg) {
 		}
 		groups[key].hosts = append(groups[key].hosts, t.Host)
 	}
-	d := &menu{title: i18n.T("This is what rsync would do"), dialog: true, items: []menuItem{cancelItem()}, back: msg.from}
+	d := &menu{title: i18n.T("This would be copied"), dialog: true, items: []menuItem{cancelItem()}, back: msg.from}
 	if ready = append(ready, msg.byScp...); len(ready) > 0 {
 		yes := i18n.T("Copy like this")
-		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startCopy(ready, true, counts) }})
+		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startCopy(ready, false, counts) }})
 	}
 	width := m.dialogWidth()
 	line, section := d.report(width)
@@ -417,15 +425,16 @@ func (m *model) askTried(msg filesTriedMsg) {
 	m.openMenu(d)
 }
 
-// startCopy copies. A trial run has counted what rsync will copy to each host.
-func (m *model) startCopy(plans []transfer.Plan, rsync bool, counted map[string]string) tea.Cmd {
+// startCopy copies. A trial run has counted what each host will get.
+func (m *model) startCopy(plans []transfer.Plan, all bool, counted map[string]string) tea.Cmd {
 	c := &copyRun{job: plans[0].Job, commands: map[string]string{}, files: map[string]string{}}
 	r := runState{copy: c, snippet: snippetRow{Snippet: hostlist.Snippet{Name: i18n.T("Copying")}}, results: make([]fleet.Result, len(plans))}
 	for i, p := range plans {
 		r.results[i].Host = p.Host
-		c.commands[p.Host] = m.files.session.Command(p, rsync)
+		way := m.files.session.Way(p, all)
+		c.commands[p.Host] = m.files.session.Command(p, way)
 		files := p.Files
-		if rsync && p.OnlyScp == "" {
+		if way != transfer.Scp {
 			files = p.Changes()
 		}
 		switch text, ok := counted[p.Host]; {
@@ -440,7 +449,7 @@ func (m *model) startCopy(plans []transfer.Plan, rsync bool, counted map[string]
 	m.noUndo(i18n.T("ssc does not undo copying files."))
 	// Not the context of the view, which ends when somebody leaves it.
 	session := &transfer.Session{SSH: m.resolver, Self: m.control.Self}
-	r.run = session.Start(m.ctx, plans, rsync)
+	r.run = session.Start(m.ctx, plans, all)
 	c.session = session
 	return m.showRun(r)
 }

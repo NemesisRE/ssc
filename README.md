@@ -94,8 +94,8 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 - **Tunnels:** create, start and stop port forwards, your own and those of a list.
 - **Snippets:** run a saved command on [many hosts at once](docs/snippets.md), share it in a list, and
   see which host answers differently.
-- **Files:** browse the folders of a host beside your own, and [copy](docs/files.md) with `scp` or
-  `rsync` to or from many hosts at once. ssc shows first what would be overwritten.
+- **Files:** browse the folders of a host beside your own, and [copy](docs/files.md) what differs
+  to or from many hosts at once. ssc shows first what would be overwritten.
 - **Side by side:** open sessions on [several hosts at once](docs/usage.md#sessions-side-by-side)
   in tmux, Zellij, Windows Terminal or kitty, and type on all of them if you want to.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
@@ -165,7 +165,7 @@ ssc check-list hosts.yaml   # check a list
 | [Usage](docs/usage.md) | Commands, keys, completion, tags |
 | [Connections](docs/connections.md) | Jump hosts, shared connections, networks, host keys, problems, reachability |
 | [Snippets](docs/snippets.md) | Run commands on several hosts, compare the results, share them |
-| [Files](docs/files.md) | Browse folders on hosts, copy with scp or rsync |
+| [Files](docs/files.md) | Browse folders on hosts, copy with rsync, SFTP or scp |
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
 | [Themes and colors](docs/themes.md) | Pictures of all themes and color schemes |
 | [Settings](docs/settings.md) | Settings file, where ssc keeps its files |

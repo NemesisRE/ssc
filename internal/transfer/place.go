@@ -22,6 +22,7 @@ type Entry struct {
 	Dir  bool
 	Size int64
 	Time time.Time
+	Mode fs.FileMode
 	Link bool
 }
 
@@ -88,7 +89,7 @@ func upRemote(dir string) string {
 }
 
 func entry(name string, info fs.FileInfo) Entry {
-	return Entry{Name: name, Dir: info.IsDir(), Size: info.Size(), Time: info.ModTime()}
+	return Entry{Name: name, Dir: info.IsDir(), Size: info.Size(), Time: info.ModTime(), Mode: info.Mode()}
 }
 
 // sortEntries puts folders first, and what is hidden behind the others.

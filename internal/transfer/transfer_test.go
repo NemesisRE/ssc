@@ -79,7 +79,12 @@ func unix(t *testing.T) {
 // useRsync takes a certain rsync: that of macOS has to work too where Homebrew has another one.
 func useRsync(t *testing.T, s *Session, program string) {
 	t.Helper()
-	if s.look(); program == "rsync" {
+	s.look()
+	switch program {
+	case "ssc": // by itself
+		s.rsync = noRsync
+		return
+	case "rsync":
 		if !s.HasRsync() {
 			t.Skip("no rsync")
 		}
@@ -99,7 +104,7 @@ var oddNames = []string{"with space.txt", "star*.txt", "a[1].txt", `quote'".txt`
 
 func TestUploadAndDownload(t *testing.T) {
 	unix(t)
-	for _, with := range []string{"scp", "rsync", "/usr/bin/rsync"} {
+	for _, with := range []string{"scp", "rsync", "/usr/bin/rsync", "ssc"} {
 		t.Run(with, func(t *testing.T) {
 			s, on := lab(t)
 			rsync := with != "scp"
@@ -125,7 +130,7 @@ func TestUploadAndDownload(t *testing.T) {
 			if old := p.Replaces(); len(old) != 1 || old[0].Path != "assets/deep/app.js" || old[0].Old.Size != 3 {
 				t.Fatalf("replaces %+v", old)
 			}
-			if got := results(s.Start(t.Context(), plans, rsync))["web01"]; got.State != fleet.Done {
+			if got := results(s.Start(t.Context(), plans, !rsync))["web01"]; got.State != fleet.Done {
 				t.Fatalf("%+v", got)
 			}
 			for _, name := range oddNames {
@@ -143,7 +148,7 @@ func TestUploadAndDownload(t *testing.T) {
 			// The other way, from two hosts that have the same files.
 			write(t, filepath.Join(to, "star-trap.txt"), "nobody asked for this")
 			plans = check(t, s, Job{From: to, Names: names, To: back, Apart: true}, on["web01"], on["web02"])
-			for host, got := range results(s.Start(t.Context(), plans, rsync)) {
+			for host, got := range results(s.Start(t.Context(), plans, !rsync)) {
 				if got.State != fleet.Done {
 					t.Fatalf("%+v", got)
 				}
@@ -183,7 +188,7 @@ func TestMissingFolder(t *testing.T) {
 			t.Errorf("trial %+v", got)
 		}
 	}
-	if got := results(s.Start(t.Context(), plans, false))["web01"]; got.State != fleet.Done || read(t, filepath.Join(there, "x")) != "x" {
+	if got := results(s.Start(t.Context(), plans, true))["web01"]; got.State != fleet.Done || read(t, filepath.Join(there, "x")) != "x" {
 		t.Errorf("%+v", got)
 	}
 	if p := check(t, s, Job{From: "/nope/nope", Names: []string{"x"}, To: here}, on["web01"])[0]; p.Skip == "" {
@@ -204,7 +209,7 @@ func TestMissingFolder(t *testing.T) {
 
 func TestTrial(t *testing.T) {
 	unix(t)
-	for _, program := range []string{"rsync", "/usr/bin/rsync"} {
+	for _, program := range []string{"rsync", "/usr/bin/rsync", "ssc"} {
 		t.Run(program, func(t *testing.T) { trial(t, program) })
 	}
 }
@@ -240,7 +245,7 @@ func trial(t *testing.T, program string) {
 	}
 }
 
-// Links at the target stay, because scp follows them.
+// Links at the target stay, because ssc follows them and rsync would not.
 func TestLinksAtTheTarget(t *testing.T) {
 	unix(t)
 	s, on := lab(t)
@@ -250,17 +255,17 @@ func TestLinksAtTheTarget(t *testing.T) {
 	here, there, behind := t.TempDir(), t.TempDir(), t.TempDir()
 	write(t, filepath.Join(here, "d", "x"), "new")
 	write(t, filepath.Join(here, "f"), "new")
-	write(t, filepath.Join(behind, "f"), "old")
+	write(t, filepath.Join(behind, "f"), "before")
 	for link, to := range map[string]string{"d": behind, "f": filepath.Join(behind, "f")} {
 		if err := os.Symlink(to, filepath.Join(there, link)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	plans := check(t, s, Job{Up: true, From: here, Names: []string{"d", "f"}, To: there}, on["web01"])
-	if old := plans[0].Replaces(); len(old) != 1 || plans[0].OnlyScp == "" {
+	if old := plans[0].Replaces(); len(old) != 1 || plans[0].NoRsync == "" || s.Way(plans[0], false) != Direct || s.Way(plans[0], true) != Scp {
 		t.Errorf("%+v", plans[0])
 	}
-	if got := results(s.Start(t.Context(), plans, true))["web01"]; got.State != fleet.Done {
+	if got := results(s.Start(t.Context(), plans, false))["web01"]; got.State != fleet.Done {
 		t.Fatalf("%+v", got)
 	}
 	if read(t, filepath.Join(behind, "x")) != "new" || read(t, filepath.Join(behind, "f")) != "new" {
@@ -285,11 +290,11 @@ func TestHostWithoutSFTP(t *testing.T) {
 	if _, err := exec.LookPath("scp"); err != nil {
 		t.Skip("no scp")
 	}
-	if got := results(s.Start(t.Context(), plans, false))["old"]; got.State != fleet.Done {
+	if got := results(s.Start(t.Context(), plans, true))["old"]; got.State != fleet.Done {
 		t.Fatalf("%+v", got)
 	}
 	plans = check(t, s, Job{From: there, Names: oddNames, To: back}, on["old"])
-	if got := results(s.Start(t.Context(), plans, false))["old"]; got.State != fleet.Done {
+	if got := results(s.Start(t.Context(), plans, true))["old"]; got.State != fleet.Done {
 		t.Fatalf("%+v", got)
 	}
 	for _, name := range oddNames {
@@ -311,12 +316,12 @@ func TestWhatGoesWrong(t *testing.T) {
 	}
 	for _, rsync := range []bool{false, s.HasRsync()} {
 		plans[0].Skip = ""
-		if got := results(s.Start(t.Context(), plans, rsync))["off"]; got.State != fleet.Disconnected || !strings.Contains(got.Reason, "refused") {
+		if got := results(s.Start(t.Context(), plans, !rsync))["off"]; got.State != fleet.Disconnected || !strings.Contains(got.Reason, "refused") {
 			t.Errorf("rsync=%v: %+v", rsync, got)
 		}
 		gone := check(t, s, job, on["web01"])
 		gone[0].Names, gone[0].Skip = []string{"gone"}, ""
-		if got := results(s.Start(t.Context(), gone, rsync))["web01"]; got.State != fleet.Failed || !strings.Contains(got.Text, "No such file") {
+		if got := results(s.Start(t.Context(), gone, !rsync))["web01"]; got.State != fleet.Failed || !strings.Contains(got.Text, "No such file") {
 			t.Errorf("rsync=%v: %+v", rsync, got)
 		}
 	}
@@ -330,7 +335,7 @@ func TestWhatGoesWrong(t *testing.T) {
 	if _, err := s.Check(ctx, []fleet.Target{on["web01"]}, job); err == nil {
 		t.Error("stopped, but without an error")
 	}
-	if got := results(s.Start(ctx, plans, false))["off"]; got.State != fleet.Skipped {
+	if got := results(s.Start(ctx, plans, true))["off"]; got.State != fleet.Skipped {
 		t.Errorf("stopped before: %+v", got)
 	}
 }
@@ -405,7 +410,7 @@ func TestArguments(t *testing.T) {
 	up := Plan{Host: "web01", Job: Job{Up: true, From: filepath.Join(home, "my files"), To: "/srv/w*w"}, Names: []string{"a"}}
 	down := Plan{Host: "::1", Job: Job{From: "/srv/it's"}, Names: []string{"a*"}, Into: home}
 	blind, without := up, up
-	blind.Blind, without.OnlyScp = true, "none there"
+	blind.Blind, without.NoRsync = true, "none there"
 	for _, c := range []struct {
 		version     int
 		plan        Plan
@@ -423,8 +428,12 @@ func TestArguments(t *testing.T) {
 		{rsync: oldRsync, plan: down, want: `rsync -rLptK -- '[::1]:/srv/it\'\''s/a\*' ~/`},
 		{version: 9, rsync: newRsync, plan: without, want: `scp -rp -- ~/'my files/a' 'web01:/srv/w*w/'`},
 	} {
+		way := Scp
+		if c.rsync != noRsync && c.plan.NoRsync == "" {
+			way = Rsync
+		}
 		s.scp, s.rsync = [2]int{c.version, 0}, c.rsync
-		if got := s.Command(c.plan, c.rsync != noRsync); got != c.want || c.never != "" && strings.Contains(got, c.never) {
+		if got := s.Command(c.plan, way); got != c.want || c.never != "" && strings.Contains(got, c.never) {
 			t.Errorf("%d: %s\nwant %s", c.version, got, c.want)
 		}
 	}
@@ -533,7 +542,7 @@ func TestFolderCannotBeCreated(t *testing.T) {
 	to := filepath.Join(dir, "a", "b")
 	up := Plan{Target: on["web01"], Job: Job{Up: true, From: dir, To: to}, Names: []string{"a"}, Missing: true}
 	down := Plan{Target: on["web02"], Job: Job{From: dir, To: to}, Into: to, Names: []string{"a"}}
-	for r := range s.Start(t.Context(), []Plan{up, down}, false).Results {
+	for r := range s.Start(t.Context(), []Plan{up, down}, true).Results {
 		if r.State.Ended() && (r.State != fleet.Failed || !strings.HasPrefix(r.Text, "The folder cannot be created")) {
 			t.Errorf("%+v", r)
 		}
