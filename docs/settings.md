@@ -17,6 +17,7 @@ keyboard: ""              # layout without Latin letters, see below
 date_format: ""           # empty follows the language, see below
 time_format: ""
 ansible_inventory: ""     # file or folder for the import
+kitten_ssh: false         # open sessions in kitty with "kitten ssh"
 check_reachability: true  # check by itself which hosts answer
 check_updates: true       # ask GitHub once a day for a new version
 unused_after_days: 90     # when to suggest a host to clean up
@@ -24,7 +25,6 @@ snippet_timeout: 60       # seconds that a snippet may take on a host
 keep_results: 7           # days to save the results of snippets, 0 for not at all
 sessions_in: ""           # tmux, zellij, windows-terminal or kitty, empty decides by itself
 sessions_layout: grid     # grid, columns or rows, how these sessions share the window
-kitten_ssh: false         # open sessions in kitty with "kitten ssh"
 lists:                    # the first one wins
   - name: infra
     git: https://git.example.com/infra/hosts.git

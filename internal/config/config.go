@@ -45,6 +45,9 @@ type Config struct {
 
 	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
 
+	// KittenSSH opens sessions with the ssh of kitty, if ssc runs in kitty.
+	KittenSSH bool `yaml:"kitten_ssh"`
+
 	// CheckReachability is nil if it is not set, which means yes.
 	CheckReachability *bool `yaml:"check_reachability"`
 
@@ -66,9 +69,6 @@ type Config struct {
 
 	// SessionsLayout is how they are arranged. Empty is a grid.
 	SessionsLayout string `yaml:"sessions_layout"`
-
-	// KittenSSH opens sessions with the ssh of kitty, if ssc runs in kitty.
-	KittenSSH bool `yaml:"kitten_ssh"`
 
 	Lists []List `yaml:"lists"` // the first one wins
 }
