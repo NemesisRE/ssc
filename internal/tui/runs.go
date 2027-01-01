@@ -94,6 +94,46 @@ func (m *model) readyFor(hosts []string) (targets []fleet.Target, skipped []stri
 	return targets, skipped, login
 }
 
+// loginItems offer to connect the jump hosts that need a login, and then go on with again.
+func (m *model) loginItems(login []sshconfig.Bastion, again func() tea.Cmd) (out []menuItem) {
+	for _, b := range login {
+		label := i18n.Tf("Connect %s and go on", b.Name)
+		out = append(out, menuItem{label: label, enter: label, run: func() tea.Cmd {
+			cmd := m.toggleBastion(b)
+			if cmd != nil {
+				m.why = func() tea.Cmd {
+					if m.open.bastions == nil {
+						m.open.bastions = map[string]bool{}
+					}
+					m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
+					return again()
+				}
+			}
+			return cmd
+		}})
+	}
+	return out
+}
+
+// report returns what adds lines and sections with a title below the answers of a question.
+func (d *menu) report(width int) (line func(...draw.Piece), section func(title string, look lipgloss.Style, texts ...string)) {
+	line = func(pieces ...draw.Piece) { d.items = append(d.items, menuItem{heading: true, pieces: pieces}) }
+	section = func(title string, look lipgloss.Style, texts ...string) {
+		line(draw.Piece{Text: " "})
+		line(draw.Piece{Text: title, Style: draw.Heading})
+		for _, text := range texts {
+			indent := draw.ConfigIndent
+			for strings.HasPrefix(text, " ") {
+				text, indent = text[1:], indent+" "
+			}
+			for _, l := range draw.WrapWords(sshconfig.Clean(text), width-len(indent)) {
+				line(draw.Piece{Text: indent + l, Style: look})
+			}
+		}
+	}
+	return line, section
+}
+
 // askRun is the question before every start. It shows the whole command and all hosts.
 func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 	if m.runs.going() {
@@ -116,37 +156,9 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 		yes := i18n.T("Run")
 		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startRun(r, targets) }})
 	}
-	for _, b := range login {
-		label := i18n.Tf("Connect %s and go on", b.Name)
-		d.items = append(d.items, menuItem{label: label, enter: label, run: func() tea.Cmd {
-			cmd := m.toggleBastion(b)
-			if cmd != nil {
-				m.why = func() tea.Cmd {
-					if m.open.bastions == nil {
-						m.open.bastions = map[string]bool{}
-					}
-					m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
-					return m.askRun(r, hosts, hidden)
-				}
-			}
-			return cmd
-		}})
-	}
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRun(r, hosts, hidden) })...)
 	width := m.dialogWidth()
-	line := func(pieces ...draw.Piece) { d.items = append(d.items, menuItem{heading: true, pieces: pieces}) }
-	section := func(title string, look lipgloss.Style, texts ...string) {
-		line(draw.Piece{Text: " "})
-		line(draw.Piece{Text: title, Style: draw.Heading})
-		for _, text := range texts {
-			indent := draw.ConfigIndent
-			for strings.HasPrefix(text, " ") {
-				text, indent = text[1:], indent+" "
-			}
-			for _, l := range draw.WrapWords(sshconfig.Clean(text), width-len(indent)) {
-				line(draw.Piece{Text: indent + l, Style: look})
-			}
-		}
-	}
+	line, section := d.report(width)
 	section(i18n.T("Command"), draw.Base)
 	for _, l := range draw.Code(strings.TrimRight(r.Command, "\n"), width) {
 		line(l...)

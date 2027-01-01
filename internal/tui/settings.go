@@ -158,6 +158,25 @@ func (m *model) settingsForm(cursor int) *form {
 		onChange: func(c int) { m.set("snippet_timeout", seconds[c]) },
 	})
 
+	// Only what works here, and what is set although it does not.
+	placeIDs, placeLabels := []string{""}, []string{i18n.T("Automatic")}
+	for _, p := range m.findPlaces() {
+		placeIDs, placeLabels = append(placeIDs, p.Kind.ID()), append(placeLabels, p.Kind.Name())
+	}
+	if now := m.own.SessionsIn; !slices.Contains(placeIDs, now) {
+		placeIDs, placeLabels = append(placeIDs, now), append(placeLabels, i18n.Tf("%s (not available here)", kindName(now)))
+	}
+	if len(placeIDs) > 1 {
+		f.fields = append(f.fields, &input{
+			label:    i18n.T("Side by side"),
+			choices:  placeLabels,
+			chosen:   slices.Index(placeIDs, m.own.SessionsIn),
+			dropdown: true,
+			note:     i18n.T("Program in which M opens sessions on several hosts"),
+			onChange: func(c int) { m.set("sessions_in", placeIDs[c]) },
+		})
+	}
+
 	langIDs := append([]string{""}, i18n.Languages()...)
 	langLabels := make([]string, len(langIDs))
 	langChosen := 0

@@ -3,6 +3,7 @@ package terminal
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -24,10 +25,11 @@ const sshFailed = 255
 // the interface would otherwise cover the error message at once.
 type Program struct {
 	Cmd    *exec.Cmd
-	Detach bool // the command moves to the background after the login
-	Strict bool // every exit code but 0 is a failure
-	Quiet  int  // this one needs no look at the terminal
-	Output bool // the output is not for the terminal
+	Detach bool   // the command moves to the background after the login
+	Strict bool   // every exit code but 0 is a failure
+	Quiet  int    // this one needs no look at the terminal
+	Output bool   // the output is not for the terminal
+	End    string // what to say while waiting for Enter, if it does not lead back to ssc
 	out    io.Writer
 	// Ready reports that a command which never ends by itself has done its work.
 	Ready func() bool
@@ -65,7 +67,7 @@ func (s *Program) Run() error {
 	if exit != nil && s.Quiet != 0 && exit.ExitCode() == s.Quiet {
 		return err
 	}
-	waitForEnter(s.Cmd.Stdin, s.out)
+	waitForEnter(s.Cmd.Stdin, s.out, cmp.Or(s.End, i18n.T("Press Enter to return to ssc.")))
 	return err
 }
 
@@ -84,8 +86,8 @@ func keepTerminal(in io.Reader) (restore func()) {
 }
 
 // waitForEnter leaves the output of a program on the screen until Enter.
-func waitForEnter(in io.Reader, out io.Writer) {
-	_, _ = fmt.Fprintf(out, "\n%s", i18n.T("Press Enter to return to ssc."))
+func waitForEnter(in io.Reader, out io.Writer, text string) {
+	_, _ = fmt.Fprintf(out, "\n%s", text)
 	buf := make([]byte, 4096) // a whole line, so that nothing is left for the next time
 	for {
 		// Whoever used the terminal before ssc can have left it without line input. Then
@@ -143,7 +145,7 @@ func (p *Task) Run() error {
 		_, _ = fmt.Fprintln(p.Out, sshconfig.Clean(i18n.System(strings.Join(strings.Fields(err.Error()), " "))))
 	}
 	if err != nil || p.Wait {
-		waitForEnter(p.In, p.Out)
+		waitForEnter(p.In, p.Out, i18n.T("Press Enter to return to ssc."))
 	}
 	return err
 }

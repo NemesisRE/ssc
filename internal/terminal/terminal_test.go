@@ -120,7 +120,7 @@ func TestWaitForEnter(t *testing.T) {
 	for _, key := range []string{"\n", "\r", "\x03"} {
 		in, keys := io.Pipe()
 		done := make(chan struct{})
-		go func() { waitForEnter(in, io.Discard); close(done) }()
+		go func() { waitForEnter(in, io.Discard, ""); close(done) }()
 		_, _ = io.WriteString(keys, "x")
 		select {
 		case <-done:

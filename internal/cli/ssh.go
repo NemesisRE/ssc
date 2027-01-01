@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/signal"
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/connect"
 	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/panes"
+	"github.com/NemesisRE/ssc/internal/terminal"
 	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
@@ -17,12 +22,8 @@ const sshFailed = 255
 
 // ssh takes the place of the ssh program, for example by an alias.
 func ssh(ctx context.Context, args []string, cfg config.Config, stderr io.Writer) int {
-	self, err := os.Executable()
-	if err != nil {
-		self = os.Args[0]
-	}
 	raw := args
-	program, args, env, err := connect.Command(ctx, self, args)
+	program, args, env, err := connect.Command(ctx, self(), args)
 	if err == nil {
 		listDir, _ := hostlist.DefaultDir()
 		vpnPath, _ := vpn.DefaultPath()
@@ -38,4 +39,35 @@ func ssh(ctx context.Context, args []string, cfg config.Config, stderr io.Writer
 	}
 	fail(stderr, err)
 	return sshFailed
+}
+
+func self() string {
+	if path, err := os.Executable(); err == nil {
+		return path
+	}
+	return os.Args[0]
+}
+
+// pane is what runs in a pane beside others. It is ssc ssh, but the pane stays open if ssh
+// fails: it would otherwise take the reason along.
+func pane(ctx context.Context, arg string, stderr io.Writer) int {
+	host, file, err := panes.Session(arg)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	args := []string{"ssh", "--", host}
+	if file != "" {
+		args = append([]string{"-F", file}, args...)
+	}
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)          // Ctrl+C is for ssh, which gets it as well
+	cmd := exec.CommandContext(ctx, self(), args...) //nolint:gosec // ssc itself, no shell
+	p := &terminal.Program{Cmd: cmd, End: i18n.T("Press Enter to close this window.")}
+	p.SetStdin(os.Stdin)
+	p.SetStdout(os.Stdout)
+	p.SetStderr(os.Stderr)
+	if p.Run() != nil {
+		return sshFailed
+	}
+	return exitOK
 }

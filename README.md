@@ -93,6 +93,8 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 - **Tunnels:** create, start and stop port forwards, your own and those of a list.
 - **Snippets:** run a saved command on [many hosts at once](docs/snippets.md), share it in a list, and
   see which host answers differently.
+- **Side by side:** open sessions on [several hosts at once](docs/usage.md#sessions-side-by-side)
+  in tmux, Zellij, Windows Terminal or kitty, and type on all of them if you want to.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
   [find out why](docs/connections.md#why-does-it-not-connect) one does not.
 - **Host keys:** compare fingerprints before you trust a server, see what has changed, and

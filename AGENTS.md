@@ -32,6 +32,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/detach` | Runs programs that must not use the terminal |
 | `internal/snippets` | The user's own snippets and their file |
 | `internal/fleet` | Runs a command on several hosts, with limits, and collects the results |
+| `internal/panes` | Opens several sessions side by side, in tmux, Zellij, Windows Terminal or kitty |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |
 | `internal/yamlfile` | Reads YAML written by hand, strictly |
@@ -59,6 +60,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - Patterns match the name as typed. A short name and its FQDN can therefore get
   different settings.
 - Pass host names to `ssh` after `--`, never through a shell.
+- The same goes for the programs in `internal/panes`: they get the name of a host only through
+  `label` or encoded by `Job.command`, because each has other rules for quotes.
 - Everything in the repository is in English, except `internal/i18n/locales`.
 - ssc's own files go to the folders from `internal/xdg`.
 - Start `ssh -f` in its own process group (`runDetached` in

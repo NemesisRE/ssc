@@ -122,7 +122,11 @@ func (m *model) markedText() string {
 func (m *model) markedMenu(rows []int) *menu {
 	d := &menu{title: i18n.Count(len(rows), "%d host selected", "%d hosts selected", len(rows)), enter: i18n.T("run")}
 	for _, a := range m.actions() {
-		if a.many {
+		switch {
+		case !a.many:
+		case a.name == "M": // what Enter does with a single host comes first
+			d.items = slices.Insert(d.items, 0, m.actionItem(a))
+		default:
 			d.items = append(d.items, m.actionItem(a))
 		}
 	}

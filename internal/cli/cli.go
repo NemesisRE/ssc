@@ -18,6 +18,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/control"
 	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tui"
 )
@@ -115,6 +116,8 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 			args = append([]string{"-F", set.config}, args...)
 		}
 		return ssh(ctx, args, own.Config, stderr)
+	case panes.Command:
+		return pane(ctx, flags.Arg(1), stderr)
 	case connect.ConnectedCommand:
 		connect.Connected()
 		return exitOK

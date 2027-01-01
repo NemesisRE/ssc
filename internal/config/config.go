@@ -18,6 +18,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/keyboard"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/theme"
 	"github.com/NemesisRE/ssc/internal/xdg"
@@ -55,6 +56,10 @@ type Config struct {
 
 	// SnippetSeconds is 0 if it is not set.
 	SnippetSeconds int `yaml:"snippet_timeout"`
+
+	// SessionsIn is the program for several sessions side by side. Empty takes the one that
+	// fits best.
+	SessionsIn string `yaml:"sessions_in"`
 
 	Lists []List `yaml:"lists"` // the first one wins
 }
@@ -130,7 +135,7 @@ func Load(path string) (Config, error) {
 		key   string
 		value *string
 		known []string
-	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}} {
+	}{{"color_theme", &c.ColorTheme, theme.SchemeIDs()}, {"theme", &c.Theme, theme.Styles()}, {"keyboard", &c.Keyboard, keyboard.Languages()}, {"sessions_in", &c.SessionsIn, panes.IDs()}} {
 		if *o.value != "" && !slices.Contains(o.known, *o.value) {
 			err = errors.New(i18n.Tf("%s: there is no %s %q, only %s", path, o.key, *o.value, strings.Join(o.known, ", ")))
 			*o.value = ""
@@ -198,6 +203,7 @@ var comments = map[string]string{
 	"check_updates":      "# Ask GitHub once a day whether there is a new version of ssc.\n",
 	"unused_after_days":  "# Suggest to clean up hosts after so many days without an answer or a connection.\n",
 	"snippet_timeout":    "# How many seconds a snippet may take on a host.\n",
+	"sessions_in":        "# Where several sessions open side by side: \"" + strings.Join(panes.IDs(), "\", \"") + "\". Empty decides by itself.\n",
 	"nerd_font":          "# Icons and arrows, for a terminal with a font from nerdfonts.com.\n",
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/panes"
 )
 
 // The tests in this file hold the rules for the interface in CONTRIBUTING.md.
@@ -36,6 +37,7 @@ var meanings = map[string][]string{
 	"i": {"Ansible inventory"},
 	"L": {"write to a list"},
 	"m": {"menu of the selected row"},
+	"M": {"connect in a window beside ssc"},
 	"n": {"new", "new tag", "new list", "new snippet", "new VPN"},
 	"N": {"VPN"},
 	"o": {"sort"},
@@ -68,6 +70,7 @@ var meanings = map[string][]string{
 
 func TestOneKeyOneMeaning(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
+	in(m, panes.Place{Kind: panes.Tmux})
 	typed(m, "T", "enter", "8080", "tab", "localhost:80", "ctrl+s")
 	m.lists.dir = t.TempDir()
 	m.own.Lists = []config.List{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}

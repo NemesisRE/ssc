@@ -20,6 +20,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/panes"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
@@ -51,6 +52,7 @@ func realConfig(t *testing.T, main, work string) (*model, string) {
 	}
 	m := newModel(context.Background(), config, sshconfig.Resolver{Config: config})
 	m.control.Children = false
+	m.panes = func() []panes.Place { return nil } // no test opens windows
 	m.openTags(filepath.Join(dir, "tags.json"))
 	m.openFavorites(filepath.Join(dir, "favorites.json"))
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 34})

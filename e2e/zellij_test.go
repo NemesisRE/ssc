@@ -52,7 +52,13 @@ func zellij(t *testing.T, dir string) (env []string, config string) {
 	}
 	config = filepath.Join(dir, "zellij.kdl")
 	writeFile(t, config, "show_startup_tips false\nshow_release_notes false\nsession_serialization false\nshow_setup_screen false\n")
-	env = []string{"ZELLIJ_SOCKET_DIR=" + filepath.Join(dir, "z"), "ZELLIJ_CONFIG_DIR=" + dir}
+	// Zellij writes out a short Windows path such as RUNNER~1, but only if the folder exists.
+	// Its first start would otherwise use another name for the session than all later calls.
+	sockets := filepath.Join(dir, "z")
+	if err := os.Mkdir(sockets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env = []string{"ZELLIJ_SOCKET_DIR=" + sockets, "ZELLIJ_CONFIG_DIR=" + dir}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
