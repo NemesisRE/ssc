@@ -540,6 +540,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.Code == tea.KeyCapsLock || msg.Code >= tea.KeyLeftShift && msg.Code <= tea.KeyIsoLevel5Shift {
 		return nil // only some terminals report these
 	}
+	if msg.Code == tea.KeySpace && msg.Mod.Contains(tea.ModCtrl) {
+		return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
+	}
 	if !m.typing() || msg.Text == "" {
 		var foreign bool
 		msg, foreign = m.keyboard.Command(msg)

@@ -20,7 +20,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
-| `Enter` | Connect |
+| `Enter` | Connect. In a form, open the list of a field with `▾`, or go to the next field |
+| `Ctrl+S` | Save a form |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `6` | [VPNs](lists.md#vpns), hidden by default, `Esc` leads back |
@@ -62,7 +63,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `g` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
-| `Esc` | One step back: from a form to the menu that opened it, then to the list. It never quits ssc |
+| `Esc` | One step back: from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
 | `q` | Close an open menu, otherwise quit |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
@@ -202,7 +203,7 @@ clipboard. Not every terminal does that, and `tmux` needs `set -g set-clipboard 
 
 `ssc` works in a pane of Zellij with all keys and the mouse. Zellij keeps some keys with
 `Ctrl` for itself, such as `Ctrl+P` and `Ctrl+N`. Use `↑` and `↓` instead, or lock Zellij
-with `Ctrl+G`.
+with `Ctrl+G`. To save a form with `Ctrl+S`, lock it too, or click on `Ctrl+S` in the last line.
 
 You can also run Zellij or tmux on a server. Detach there, and the next session finds
 everything as you left it.

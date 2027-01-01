@@ -367,7 +367,7 @@ func (m *model) askDiscard(f *form) {
 		open: func() tea.Cmd {
 			m.menu = nil
 			m.form = f
-			return nil
+			return m.replan() // the preview may have come while the question was open
 		},
 		back: f.back,
 	}
@@ -802,7 +802,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(i18n.T("Saving and checking all hosts …"), draw.Heading)
 	case f.err != "" && f.failed:
 		wrap(f.err, draw.Bad)
-	case f.err != "" && (!f.step || f.fields[f.cursor].value() != ""): // a step explains an empty field first
+	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
 	case f.fields[f.cursor].note != "":
 		wrap(f.fields[f.cursor].note, draw.Dim)

@@ -46,7 +46,6 @@ func (m *model) settingsForm(cursor int) *form {
 		choices:  styleLabels,
 		chosen:   styleChosen,
 		dropdown: true,
-		onChange: func(c int) { m.set("theme", styles[c]) },
 	}
 	f.fields = append(f.fields, themeIn)
 
@@ -70,7 +69,6 @@ func (m *model) settingsForm(cursor int) *form {
 		choices:  schemeLabels,
 		chosen:   schemeChosen,
 		dropdown: true,
-		onChange: func(c int) { m.set("color_theme", schemeIDs[c]) },
 	}
 	f.fields = append(f.fields, colorIn)
 
@@ -89,17 +87,20 @@ func (m *model) settingsForm(cursor int) *form {
 		onChange: func(c int) { m.set("nerd_font", c == 1) },
 	}
 	f.fields = append(f.fields, iconsIn)
-	restoreLook := func() {
-		draw.Use(styles[themeIn.chosen], schemeIDs[colorIn.chosen], iconsIn.chosen == 1)
-	}
-	themeIn.onPreview = func(c int) {
-		draw.Use(styles[c], schemeIDs[colorIn.chosen], iconsIn.chosen == 1)
-	}
+	// What is saved counts, also if saving fails or another window changes it meanwhile.
+	restoreLook := func() { draw.Use(m.own.Theme, m.own.ColorTheme, m.own.NerdFont) }
+	themeIn.onPreview = func(c int) { draw.Use(styles[c], m.own.ColorTheme, m.own.NerdFont) }
 	themeIn.onCancel = restoreLook
-	colorIn.onPreview = func(c int) {
-		draw.Use(styles[themeIn.chosen], schemeIDs[c], iconsIn.chosen == 1)
+	themeIn.onChange = func(c int) {
+		m.set("theme", styles[c])
+		restoreLook()
 	}
+	colorIn.onPreview = func(c int) { draw.Use(m.own.Theme, schemeIDs[c], m.own.NerdFont) }
 	colorIn.onCancel = restoreLook
+	colorIn.onChange = func(c int) {
+		m.set("color_theme", schemeIDs[c])
+		restoreLook()
+	}
 	f.fields = append(f.fields, &input{
 		label:    i18n.T("Reachability"),
 		choices:  onOff,
