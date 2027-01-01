@@ -235,11 +235,11 @@ func TestOtherForms(t *testing.T) {
 	if m.tab != tabTunnels || !strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "e", "up", "ctrl+u", "shop", "ctrl+s")
+	typed(m, "e", "up", "up", "ctrl+u", "shop", "ctrl+s")
 	if h, ok := m.selected(); !ok || m.survey.Hosts[m.tunnels()[h]].Name != "shop" || strings.Contains(hostNames(m), "db01-8080") {
 		t.Errorf("hosts %q, status %q", hostNames(m), m.status)
 	}
-	typed(m, "e", "up", "ctrl+u", "db01", "ctrl+s")
+	typed(m, "e", "up", "up", "ctrl+u", "db01", "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "exists already") {
 		t.Errorf("a name that is taken, status %q", m.status)
 	}

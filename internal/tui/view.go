@@ -345,7 +345,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 	switch {
 	case m.form != nil:
 		if d := m.form.drop; d != nil {
-			if m.form.fields[d.field].choices != nil {
+			if in := m.form.fields[d.field]; in.choices != nil || in.one {
 				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
@@ -377,7 +377,8 @@ func (m *model) hints(room int) (line, rest []hint) {
 			add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
 			add(true, escKey, i18n.T("Esc"), i18n.T("back"))
 		} else {
-			add(true, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}, i18n.T("Ctrl")+"+S", i18n.T("save"))
+			add(cur.button, enterKey, i18n.T("Enter"), i18n.T("save"))
+			add(!cur.button, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}, i18n.T("Ctrl")+"+S", i18n.T("save"))
 			add(cur.hasDropdown(), enterKey, i18n.T("Enter"), i18n.T("select"))
 			add(len(m.form.fields) > 1, tabKey, i18n.T("Tab"), i18n.T("next field"))
 			if cur.choices != nil && !cur.dropdown && !cur.locked {

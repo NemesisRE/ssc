@@ -189,6 +189,17 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		user = &input{label: user.label, choices: []string{user.hint, v.User}, note: i18n.T("Choose the name only if everybody logs in with it, such as root or deploy. A personal name does not work for others.")}
 		who = func() string { return []string{"", v.User}[user.chosen] }
 	}
+	suggest(jumpTo, m.suggestListJumps(now))
+	suggest(vpnIn, m.suggestVPNs(now))
+	known := m.suggestTags(nil)
+	for _, h := range now.Hosts {
+		for _, t := range h.Tags {
+			if !containsFold(known, t) {
+				known = append(known, t)
+			}
+		}
+	}
+	tagsIn.suggest = func() []string { return known }
 	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, vpnIn}
 	var change hostlist.Change
 	f.read = func() func() (*edit.Plan, error) {

@@ -204,6 +204,12 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		tagsIn *input
 		vpnIn  *input
 	)
+	if h != nil {
+		suggest(jumpTo, m.suggestJumps(h.Names()...))
+	} else {
+		suggest(jumpTo, m.suggestJumps())
+	}
+	suggest(key, suggestKeys())
 	if !several {
 		f.fields = append(f.fields, addr, short, alias)
 	}
@@ -413,6 +419,8 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		key    = newInput(i18n.T("Key file"), "", v.Key)
 		more   = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
 	)
+	suggest(jumpTo, m.suggestJumps())
+	suggest(key, suggestKeys())
 	if !global {
 		f.fields = append(f.fields, words)
 	}
@@ -466,6 +474,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 	e := m.editor()
 	f := &form{title: tunnelTitle(old.Kind), info: i18n.T("ssc makes a backup before it saves.")}
 	host := newExample(i18n.T("Host"), "web01", old.Host)
+	suggest(host, m.suggestHosts())
 	listenAt := newExample(i18n.T("Port on your computer"), "8080", old.Listen)
 	target := newExample(i18n.T("Service, seen from the target"), "localhost:8080", old.Target)
 	if old.Kind == sshconfig.RemoteForward {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -95,7 +96,9 @@ type input struct {
 	onChange  func(int)       // called immediately when a choice changes
 	onPreview func(int)       // called while moving inside a choice dropdown without committing
 	onCancel  func()          // called when closing a dropdown without committing
-	suggest   func() []string // comma-separated tag suggestions for autocomplete and checklist
+	suggest   func() []string // values for autocomplete and the dropdown, tags with commas in between
+	one       bool            // the field takes one of the suggestions, or any other text
+	button    bool            // saves the form
 	note      string          // explains the field while it is selected
 
 	// In a form for several hosts an empty field changes nothing.
@@ -153,6 +156,9 @@ func (f *input) tagCompletion() (full, suffix string) {
 		return "", ""
 	}
 	before, prefix := f.tagParts()
+	if f.one {
+		before, prefix = nil, f.value()
+	}
 	if prefix == "" {
 		return "", ""
 	}
@@ -173,14 +179,25 @@ func (f *input) applyCompletion() {
 	if full == "" {
 		return
 	}
-	before, _ := f.tagParts()
-	next := strings.Join(append(before, full), ", ")
+	next := full
+	if before, _ := f.tagParts(); !f.one {
+		next = strings.Join(append(before, full), ", ")
+	}
 	f.text = []rune(next)
 	f.pos = len(f.text)
 	f.removed = false
 }
 
+// take replaces the text with a suggestion.
+func (f *input) take(text string) {
+	f.text, f.removed = []rune(text), false
+	f.pos = len(f.text)
+}
+
 func (f *input) hasTag(tag string) bool {
+	if f.one {
+		return strings.EqualFold(strings.TrimSpace(f.value()), tag)
+	}
 	return containsFold(splitTags(f.value()), tag)
 }
 
@@ -329,6 +346,10 @@ type (
 
 func (m *model) openForm(f *form) tea.Cmd {
 	if f.initial == nil {
+		if !f.live && !f.step {
+			// Some terminals and Zellij keep Ctrl+S for themselves.
+			f.fields = append(f.fields, &input{button: true, locked: true})
+		}
 		f.snapshot()
 	}
 	m.form, m.menu, m.prompt, m.status = f, nil, nil, ""
@@ -399,6 +420,8 @@ func (m *model) openDrop(field int) {
 	cursor := 0
 	if in.choices != nil {
 		cursor = in.chosen
+	} else if in.one {
+		cursor = max(0, slices.IndexFunc(items, in.hasTag))
 	}
 	f.drop = &formDrop{field: field, cursor: cursor}
 	ensureDropScroll(f.drop, len(items))
@@ -443,7 +466,7 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		return nil
 	}
 	if f.drop != nil {
-		return m.dropKey(name)
+		return m.dropKey(msg, name)
 	}
 	cur := f.fields[f.cursor]
 	switch name {
@@ -463,6 +486,9 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			return m.saveForm()
 		}
 	case "enter":
+		if cur.button {
+			return m.saveForm()
+		}
 		if cur.hasDropdown() {
 			m.openDrop(f.cursor)
 			return nil
@@ -511,18 +537,44 @@ func (f *form) dropItems(field int) []string {
 		}
 		return out
 	}
-	if in.suggest != nil {
-		return in.suggest()
+	if in.suggest == nil {
+		return nil
 	}
-	return nil
+	all := in.suggest()
+	if !in.one || slices.ContainsFunc(all, in.hasTag) {
+		return all
+	}
+	// What is typed so far narrows a long list down. A value of one's own leaves it as it is.
+	low := strings.ToLower(strings.TrimSpace(in.value()))
+	var out []string
+	for _, s := range all {
+		if strings.Contains(strings.ToLower(s), low) {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
 }
 
-func (m *model) dropKey(name string) tea.Cmd {
+func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	f := m.form
 	d := f.drop
 	in := f.fields[d.field]
 	items := f.dropItems(d.field)
+	if !in.one { // there, letters belong to the text
+		name = cmp.Or(map[string]string{"k": "up", "j": "down", "G": "end"}[name], name)
+	}
 	switch name {
+	case "pgup":
+		m.moveDrop(-dropMaxRows)
+	case "pgdown":
+		m.moveDrop(dropMaxRows)
+	case "home":
+		m.moveDrop(-len(items))
+	case "end":
+		m.moveDrop(len(items))
 	case "esc":
 		m.closeDrop(false)
 	case "tab":
@@ -550,6 +602,10 @@ func (m *model) dropKey(name string) tea.Cmd {
 			return m.replan()
 		}
 		m.closeDrop(true)
+		if in.one && d.cursor < len(items) {
+			in.take(items[d.cursor])
+			return m.replan()
+		}
 	case "space", " ":
 		if in.choices != nil && len(items) > 0 {
 			in.chosen = d.cursor
@@ -559,8 +615,18 @@ func (m *model) dropKey(name string) tea.Cmd {
 			}
 			return m.replan()
 		}
+		if in.one && d.cursor < len(items) {
+			m.closeDrop(true)
+			in.take(items[d.cursor])
+			return m.replan()
+		}
 		if in.suggest != nil && len(items) > 0 {
 			in.toggleTag(items[d.cursor])
+			return m.replan()
+		}
+	default:
+		if in.one && in.key(msg, name) {
+			d.cursor, d.scroll = 0, 0
 			return m.replan()
 		}
 	}
@@ -701,6 +767,20 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				m.openDrop(idx)
 				return nil
 			}})
+		case in.button:
+			look := draw.Dim
+			if i == f.cursor {
+				look = draw.OnCursor(draw.Accent.Bold(true))
+			}
+			text := "[ " + i18n.T("Save") + " ]"
+			value = look.Render(text)
+			extra = append(extra, zone{y: at[i], from: valueX, to: valueX + ansi.StringWidth(text), click: func() tea.Cmd {
+				m.closeDrop(false)
+				if f.cursor = i; f.saving {
+					return nil
+				}
+				return m.saveForm()
+			}})
 		case in.choices != nil && !in.locked:
 			value = draw.Render(m.choicePieces(i), valueWidth)
 		case in.hasDropdown():
@@ -745,7 +825,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 					marker = radioMark(selected)
 				} else {
 					selected = in.hasTag(items[idx])
-					if tags.Parse(items[idx]).Scoped {
+					if in.one || tags.Parse(items[idx]).Scoped {
 						marker = radioMark(selected)
 					} else {
 						marker = pickMark(selected)
@@ -762,13 +842,17 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				lines = append(lines, indent+draw.Dim.Render("│ ")+look.Render(text))
 				itemIdx := idx
 				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
-					if in.choices != nil {
+					switch {
+					case in.choices != nil:
 						in.chosen = itemIdx
 						m.closeDrop(true)
 						if in.onChange != nil {
 							in.onChange(in.chosen)
 						}
-					} else {
+					case in.one:
+						m.closeDrop(true)
+						in.take(items[itemIdx])
+					default:
 						f.drop.cursor = itemIdx
 						in.toggleTag(items[itemIdx])
 					}
@@ -802,7 +886,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(i18n.T("Saving and checking all hosts …"), draw.Heading)
 	case f.err != "" && f.failed:
 		wrap(f.err, draw.Bad)
-	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
+	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
 	case f.fields[f.cursor].note != "":
 		wrap(f.fields[f.cursor].note, draw.Dim)
@@ -839,7 +923,11 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		}
 	}
 	// A low window shows the part around the current field.
-	if from := min(at[f.cursor]-height/2, len(lines)-height); from > 0 {
+	from := min(at[f.cursor]-height/2, len(lines)-height)
+	if d := f.drop; d != nil { // opening it moves the form only if the selected row would be hidden
+		from = max(from, at[d.field]+1+d.cursor-d.scroll-height+1)
+	}
+	if from > 0 {
 		lines = lines[from:]
 		for i := range at {
 			at[i] -= from

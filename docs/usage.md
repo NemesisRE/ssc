@@ -21,7 +21,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect. In a form, open the list of a field with `▾`, or go to the next field |
-| `Ctrl+S` | Save a form |
+| `Ctrl+S` | Save a form. The button `Save` below the fields does the same, `↑` in the first field leads to it |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` or `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `6` | [VPNs](lists.md#vpns), hidden by default, `Esc` leads back |
@@ -203,7 +203,7 @@ clipboard. Not every terminal does that, and `tmux` needs `set -g set-clipboard 
 
 `ssc` works in a pane of Zellij with all keys and the mouse. Zellij keeps some keys with
 `Ctrl` for itself, such as `Ctrl+P` and `Ctrl+N`. Use `↑` and `↓` instead, or lock Zellij
-with `Ctrl+G`. To save a form with `Ctrl+S`, lock it too, or click on `Ctrl+S` in the last line.
+with `Ctrl+G`. It also keeps `Ctrl+S`: save a form with its button `Save`.
 
 You can also run Zellij or tmux on a server. Detach there, and the next session finds
 everything as you left it.

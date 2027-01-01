@@ -183,7 +183,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	settings := func(i int) sshconfig.Settings { return m.survey.Settings[i] }
 	keys := []string{"ProxyJump", "User", "Port", "IdentityFile"}
 	jumpVal, jumpSame := common(rows, func(i int) string { return jumpLabel(settings(i)) })
-	add(i18n.T("Jump host"), jumpVal, jumpSame)
+	suggest(add(i18n.T("Jump host"), jumpVal, jumpSame), m.suggestJumps())
 	userVal, userSame := common(rows, func(i int) string { return settings(i).User })
 	add(i18n.T("User"), userVal, userSame)
 	portVal, portSame := common(rows, func(i int) string { return settings(i).Port })
@@ -198,7 +198,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		}
 		return "" // the names that ssh tries by itself say nothing
 	})
-	add(i18n.T("Key file"), keyVal, keySame)
+	suggest(add(i18n.T("Key file"), keyVal, keySame), suggestKeys())
 	for _, in := range newSwitches("", nil).inputs {
 		val, same := common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
 		in.hint = val

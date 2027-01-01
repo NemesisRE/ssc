@@ -36,14 +36,17 @@ most of these rules, also after every step of a test with random keys and clicks
    show a status.
 4. **Questions look the same.** They start with `Cancel`, which is selected, then comes
    what the question is about.
-5. **`Enter` says what it does.** Keys are named only in the last line, which fits what is
+5. **A form saves with `Ctrl+S` and with its button `Save`**, because Zellij keeps `Ctrl+S`.
+   A field whose values ssc knows offers them in a dropdown (`▾`). If others are possible
+   too, it is still a text field (`suggest`). Few short values stand next to each other.
+6. **`Enter` says what it does.** Keys are named only in the last line, which fits what is
    open. Menus repeat them only if they do not fit there.
-6. **An example does not look like a value.** In an empty field it is pale and in italics,
+7. **An example does not look like a value.** In an empty field it is pale and in italics,
    and `→` takes it over (`newExample`). A hint that only explains the field cannot be
    taken over (`newInput`).
-7. **ssc remembers the view.** Sorting and details are as they were at the last start. A
+8. **ssc remembers the view.** Sorting and details are as they were at the last start. A
    filter or search is not, because hidden hosts would look like missing ones.
-8. **What waits for the user is a message** (`internal/tui/messages.go`), not a notice in a
+9. **What waits for the user is a message** (`internal/tui/messages.go`), not a notice in a
    corner. Each one is an error, a warning or an info, and `Enter` does something about it.
 
 ## Set up

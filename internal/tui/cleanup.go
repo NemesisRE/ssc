@@ -680,6 +680,9 @@ func (m *model) askMerge(a, b int) tea.Cmd {
 		if c.Collect && len(c.A) > 0 {
 			in.choices = append(in.choices, i18n.T("both"))
 		}
+		for _, c := range in.choices {
+			in.dropdown = in.dropdown || ansi.StringWidth(c) > 24 // no room for all of them in one line
+		}
 		f.fields = append(f.fields, in)
 	}
 	for _, old := range conflicts {
