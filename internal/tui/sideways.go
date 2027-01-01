@@ -133,7 +133,17 @@ func (m *model) sideways(delta int) {
 		m.menuBox(m.menu) // limits it
 		return
 	}
+	if m.previewing() {
+		m.previewSideways(delta)
+		return
+	}
 	if m.tab == tabFiles {
+		if m.files.at == there && delta > 0 { // the next column is the file
+			_, _, file := m.fileHere()
+			m.togglePreview()
+			m.searching, m.inDetails = false, file
+			return
+		}
 		m.toSide(max(here, min(there, m.files.at+delta)))
 		return
 	}

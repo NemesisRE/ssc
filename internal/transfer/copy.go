@@ -35,6 +35,8 @@ const (
 func (s *Session) Way(p Plan, all bool) Way {
 	s.look()
 	switch {
+	case s.Sudo(): // only this connection is one as root
+		return Direct
 	case all:
 		return Scp
 	case p.NoRsync == "" && s.rsync != noRsync:
@@ -252,7 +254,7 @@ func (s *Session) run(ctx context.Context, p Plan, way Way, dry bool, watch *pro
 		out.State = fleet.Stopped
 	case !exited:
 		return fail(err)
-	case exit.ExitCode() == 255 || rsync && strings.Contains(text.Text, "unexplained error (code 255)"):
+	case exit.ExitCode() == 255 || rsync && noShell.MatchString(text.Text):
 		lines := strings.Split(text.Text, "\n")
 		for len(lines) > 1 && after.MatchString(lines[len(lines)-1]) {
 			lines = lines[:len(lines)-1]
@@ -270,6 +272,11 @@ func (s *Session) run(ctx context.Context, p Plan, way Way, dry bool, watch *pro
 	}
 	return listed.String(), out
 }
+
+// noShell is how the output of rsync tells that ssh has given up. rsync does not always wait
+// for the code of ssh: if it notices first that the connection is gone, it ends with a code of
+// its own.
+var noShell = regexp.MustCompile(`unexplained error \(code 255\)|(?m)^(?:ssh: connect to host |ssh: Could not resolve hostname |Host key verification failed\.|\S+: Permission denied \([^)]*\)\.|kex_exchange_identification: )`)
 
 // after is what scp and rsync say when ssh has already said why.
 var after = regexp.MustCompile(`^(?:\S*scp: Connection closed|lost connection|rsync: connection unexpectedly closed .*|rsync error: .*|rsync: \[.*|rsync\(\d+\): (?:error|warning): .*)\s*$`)

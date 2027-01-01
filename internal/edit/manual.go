@@ -90,6 +90,11 @@ func (m *Manual) Undo() error {
 	return undo([]FileChange{{Path: m.Path, before: m.before, exists: true, after: now, remove: err != nil}})
 }
 
+// OpenCommand returns the user's editor with any file, at a line counted from 1.
+func OpenCommand(path string, line int) ([]string, error) {
+	return editorCommand(os.Getenv, exec.LookPath, path, line)
+}
+
 // editorCommand returns the user's editor with a file, at the right line if the
 // editor is a known one.
 func editorCommand(env func(string) string, find func(string) (string, error), path string, line int) ([]string, error) {

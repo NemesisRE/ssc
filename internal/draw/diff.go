@@ -68,11 +68,17 @@ func WrapRow(row []Piece, width int) []string {
 
 // Diff shows a change of a config file, with the numbers of the lines before and after.
 func Diff(lines []edit.DiffLine) [][]Piece {
+	return diffRows(lines, func(l edit.DiffLine) []Piece { return Config(l.Text) })
+}
+
+func diffRows(lines []edit.DiffLine, look func(edit.DiffLine) []Piece) [][]Piece {
 	last := 0
 	rows := make([][]Piece, len(lines))
 	for i, l := range lines {
 		last = max(last, l.Old, l.New)
-		rows[i] = Config(l.Text)
+		if l.Op != 0 {
+			rows[i] = look(l)
+		}
 	}
 	tintLines(lines, rows)
 	digits := len(strconv.Itoa(last))

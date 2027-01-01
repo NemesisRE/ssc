@@ -66,6 +66,8 @@ func (m *model) actions() []action {
 	}
 	if f, ok := m.selectedFile(); ok && f.Dir {
 		enter = i18n.T("open the folder")
+	} else if ok && m.files.at == there && !m.scrolling() {
+		enter = i18n.T("look into the file")
 	}
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
@@ -109,7 +111,11 @@ func (m *model) actions() []action {
 	if (m.tab.marks() || m.tab.picks()) && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
 	}
-	letter(selected, 'd', false, i18n.T("details"))
+	if m.tab == tabFiles {
+		letter(true, 'd', false, i18n.T("preview on or off"))
+	} else {
+		letter(selected, 'd', false, i18n.T("details"))
+	}
 	letter(m.tab.picks(), 'P', false, i18n.T("check all"))
 	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
 	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))

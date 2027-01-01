@@ -348,7 +348,7 @@ func TestLostConnection(t *testing.T) {
 	if _, err := r.Home(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	s.link("web01").stop()
+	s.link("web01", false).stop()
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "b"), "")
 	write(t, filepath.Join(dir, ".a"), "")
@@ -500,6 +500,23 @@ func TestAfterSSH(t *testing.T) {
 		"ssh: connect to host a port 22: Connection refused": false,
 	} {
 		if after.MatchString(text) != want {
+			t.Errorf("%s: not %v", text, want)
+		}
+	}
+}
+
+// rsync either waits for the code of ssh or only sees that the connection is gone.
+func TestNoShell(t *testing.T) {
+	end := "\nrsync: connection unexpectedly closed (0 bytes received so far) [sender]\nrsync error: error in rsync protocol data stream (code 12) at io.c(303) [sender=3.5.2]"
+	for text, want := range map[string]bool{
+		"rsync error: unexplained error (code 255) at io.c(303)":              true,
+		"ssh: connect to host 192.0.2.1 port 22: Connection refused" + end:    true,
+		"Banner\nme@192.0.2.1: Permission denied (publickey,password)." + end: true,
+		"bash: line 1: rsync: command not found" + end:                        false,
+		"rsync: [sender] link_stat \"/x\" failed: No such file or directory":  false,
+		"rsync: [receiver] mkstemp \"/x\" failed: Permission denied (13)":     false,
+	} {
+		if noShell.MatchString(text) != want {
 			t.Errorf("%s: not %v", text, want)
 		}
 	}

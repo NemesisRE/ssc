@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -240,8 +241,13 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 	if p.Missing && !p.Job.Up {
 		return i18n.Error("the folder is not there")
 	}
-	can := on.abilities(ctx, dir)
+	var can abilities
+	if !on.root {
+		can = on.abilities(ctx, dir)
+	}
 	switch {
+	case on.root: // rsync would need a sudo of its own, which cannot ask for the password
+		p.NoRsync = i18n.T("with sudo, ssc copies by itself")
 	case s.rsync == noRsync:
 		p.NoRsync = i18n.T("no rsync on this computer")
 	case can.rsync == noRsync: // also without a shell
@@ -268,4 +274,12 @@ func (s *Session) check(ctx context.Context, p *Plan) error {
 		return i18n.Error("nothing of this is there")
 	}
 	return compare(ctx, Local{}, p.Into, p)
+}
+
+// LocalName is a name on this computer for a file from a host, the same one if possible.
+func LocalName(name string) string {
+	if fits(name, runtime.GOOS) {
+		return name
+	}
+	return strings.TrimRight(folderFor(name), ". ") + "_"
 }

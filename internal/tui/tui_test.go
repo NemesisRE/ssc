@@ -894,3 +894,21 @@ func TestGroupsLookTheSame(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterOtherViews(t *testing.T) {
+	m := start(t, 120, 30)
+	typed(m, "3", "f")
+	sees(t, m, "Jump host", "gate (1)")
+	pickItem(t, m, "□ gate (1)")
+	if typed(m, "esc"); len(m.visible(tabTunnels)) != 1 || len(m.filterOf(tabTunnels)) != 1 {
+		t.Errorf("the tunnel goes over gate:\n%s", screen(m))
+	}
+	// A view without anything has nothing to choose, and no key does harm there.
+	m.snippets.path = filepath.Join(t.TempDir(), "snippets.yaml")
+	typed(m, "5", "f")
+	sees(t, m, "Nothing found.")
+	typed(m, "esc", "e", "D", "L")
+	if m.tab != tabSnippets || m.form != nil || m.menu != nil {
+		t.Errorf("there is no snippet to change:\n%s", screen(m))
+	}
+}

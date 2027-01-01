@@ -85,6 +85,10 @@ func TestRemoveHostKeys(t *testing.T) {
 	if typed(m, "D"); len(m.menu.items) < 3 || strings.Contains(screen(m), "Remove all") {
 		t.Error("without a search, only one key may go away")
 	}
+	typed(m, "esc", "s", "nowhere", "enter")
+	if typed(m, "D"); m.menu != nil {
+		t.Error("nothing is found, so there is nothing to remove")
+	}
 	typed(m, "esc", "s", "old", "enter", "D", "down", "down", "enter")
 	got, err := os.ReadFile(filepath.Join(dir, "known_hosts"))
 	if err != nil || strings.Contains(string(got), "old") || strings.Count(string(got), "\n") != 3 || len(m.keys.rows) != 3 {

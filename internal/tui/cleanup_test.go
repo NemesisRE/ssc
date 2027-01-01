@@ -382,3 +382,31 @@ Host app-db
 		t.Errorf("status %q\n%s", m.status, s)
 	}
 }
+
+func TestDeleteSuspects(t *testing.T) {
+	m, dir := cleanModel(t)
+	file := filepath.Join(dir, "config.d", "10-work.conf")
+	typed(m, "Z", "s", "web1", "enter", "D")
+	sees(t, m, "Really delete web1?")
+	pickItem(t, m, "Delete")
+	if s := content(t, file); strings.Contains(s, "web1") || !strings.Contains(s, "Host web2") {
+		t.Fatalf("status %q\n%s", m.status, s)
+	}
+	typed(m, "Z", "esc", "Z", "a")
+	sees(t, m, "hosts selected")
+	typed(m, "D")
+	sees(t, m, "Really delete", "hosts?", "db1")
+}
+
+// Without the Include, hosts from the archive would have no place.
+func TestReturnNeedsSetup(t *testing.T) {
+	m, dir := realConfig(t, "Host web01\n  HostName web01.example.com\n", "")
+	m.archive.path = filepath.Join(dir, "archive.yaml")
+	if err := os.WriteFile(m.archive.path, []byte(archiveText(m.path)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "r", "R", "s", "old01", "enter", "enter")
+	if s := screen(m); !strings.Contains(s, "Include") || strings.Contains(s, "Bring old01 back?") {
+		t.Errorf("status %q\n%s", m.status, s)
+	}
+}

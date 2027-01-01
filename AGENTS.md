@@ -32,7 +32,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/detach` | Runs programs that must not use the terminal |
 | `internal/snippets` | The user's own snippets and their file |
 | `internal/fleet` | Runs a command on several hosts, with limits, and collects the results |
-| `internal/transfer` | Looks into folders here and on hosts, copies with rsync, over SFTP or with scp |
+| `internal/transfer` | Looks into folders and files here and on hosts, copies with rsync, over SFTP or with scp, changes files, also with sudo |
 | `internal/panes` | Opens several sessions side by side, in tmux, Zellij, Windows Terminal or kitty |
 | `internal/tags` | Tags and their file |
 | `internal/config` | ssc's own settings, `config.yaml` |
@@ -41,7 +41,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/state` | Sorting and details of the last session, last connections, may be lost |
 | `internal/sshtest` | Small SSH server for tests, also with one-time codes |
 | `internal/theme` | Themes and color schemes, only their values |
-| `internal/draw` | How the interface looks: styles, frames, SSH config in colors |
+| `internal/draw` | How the interface looks: styles, frames, SSH config and other files in colors |
 | `internal/search` | Finds rows by what somebody types |
 | `internal/terminal` | Runs programs that take over the terminal |
 | `internal/desktop` | Browser and clipboard |

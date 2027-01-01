@@ -32,12 +32,13 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Z` | [Clean up](cleanup.md): hosts that may be of no use any more, or are there twice, `Esc` leads back |
 | `M` | [Connect beside ssc](#sessions-side-by-side): the selected host, or all selected hosts at once |
 | `z`, `Q` | Browse and copy [files](files.md) between this computer and the selected hosts, and choose the host to show there |
+| `#` | [`sudo`](files.md#with-sudo) on or off, for the files on hosts |
 | `J` | Run a [snippet](snippets.md) on the selected hosts |
 | `Y` | Results of the last [snippet](snippets.md#results) or [copy](files.md#copy), `Esc` leads back |
 | `x`, `R` | [Archive](cleanup.md#archive) the selected host instead of deleting it, and see the archive |
 | `n`, `e`, `D` | Create, edit, delete, in every view, in menus and for tags. `D` also disconnects sockets |
-| `d` | [Details](#details) beside the list on or off, ssc remembers it. In a narrow window they open in the middle |
-| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages |
+| `d` | [Details](#details) beside the list on or off, ssc remembers it. In a narrow window they open in the middle. For files, the [preview](files.md#look-into-a-file) |
+| `E` | Open the entry in [your own editor](ssh-config.md#your-own-editor), also the place of a problem in the messages, and [files](files.md#edit-a-file) on hosts |
 | `v` | [Move entries](ssh-config.md#move-entries-to-the-files-of-ssc) from your files to those of ssc |
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the messages |
@@ -57,7 +58,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `O` | Open the service behind a running tunnel (`-L`) in the browser. ssc finds out whether it is `http` or `https`, and says so if it is no web page |
 | `H` | [Host keys](connections.md#host-keys): `Space` compares the one of the selected host or jump host, `H` again lists all that `ssh` knows |
 | `Ctrl+Z`, `Ctrl+Y` | [Undo](#undo) the last change, make it again |
-| `B` | [Restore a backup](ssh-config.md#restore-a-backup) |
+| `B` | [Restore a backup](ssh-config.md#restore-a-backup), also of a [file](files.md#edit-a-file) on a host |
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |

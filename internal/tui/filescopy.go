@@ -45,7 +45,7 @@ const mostFiles = 8
 // filesToCopy are the names at the source, selected or at the cursor.
 func (m *model) filesToCopy() []string {
 	f := &m.files
-	s := &f.sides[f.source()]
+	s := &f.sides[m.source()]
 	var out []string
 	for _, e := range s.list { // in the order of the screen
 		if s.marks[e.Name] {
@@ -62,7 +62,7 @@ func (m *model) filesToCopy() []string {
 func (m *model) checkFiles() tea.Cmd {
 	f := &m.files
 	names := m.filesToCopy()
-	from, to := &f.sides[f.source()], &f.sides[1-f.source()]
+	from, to := &f.sides[m.source()], &f.sides[1-m.source()]
 	switch {
 	case m.runs.going():
 		m.say(i18n.Tf("%s is still running, Y shows it.", m.runs.snippet.Name), true)
@@ -78,7 +78,7 @@ func (m *model) checkFiles() tea.Cmd {
 		return nil
 	}
 	f.asked++
-	job := transfer.Job{Up: f.source() == here, From: from.dir, To: to.dir, Names: names, Apart: len(f.targets) > 1}
+	job := transfer.Job{Up: m.source() == here, From: from.dir, To: to.dir, Names: names, Apart: len(f.targets) > 1}
 	asked, session, ctx, targets := f.asked, f.session, f.ctx, f.targets
 	m.say(i18n.T("looking at what is there already …"), false)
 	return func() tea.Msg {
@@ -145,7 +145,7 @@ func byReason(plans []transfer.Plan, why func(transfer.Plan) string) (out []stri
 
 // copyMenu is the question before every copy.
 func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
-	job := plans[0].Job
+	job, sudo := plans[0].Job, m.files.session.Sudo()
 	ready, skipped := copyable(plans, c)
 	by := m.ways(ready, c.all)
 	tried := append(slices.Clip(by[transfer.Rsync]), by[transfer.Direct]...)
@@ -185,7 +185,9 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 		}
 		change(c.create, label, func(c *copyChoice) { c.create = !c.create })
 	}
-	if slices.ContainsFunc(plans, func(p transfer.Plan) bool { return p.Skip == "" && m.files.session.Way(p, false) != transfer.Scp }) {
+	if slices.ContainsFunc(plans, func(p transfer.Plan) bool {
+		return !sudo && p.Skip == "" && m.files.session.Way(p, false) != transfer.Scp
+	}) {
 		change(!c.all, i18n.T("Copy only what differs"), func(c *copyChoice) { c.all = !c.all })
 	}
 
@@ -204,6 +206,9 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 	}
 	section(i18n.T("Source"), draw.Base, from, "  "+what)
 	section(i18n.T("Target"), draw.Base, to)
+	if sudo && job.Up {
+		section(i18n.T("With sudo"), draw.Warn, i18n.T("New files belong to root, those that are there keep their owner."))
+	}
 	if len(ready) > 0 {
 		if len(plans) > 1 {
 			names := make([]string, len(ready))
@@ -449,6 +454,7 @@ func (m *model) startCopy(plans []transfer.Plan, all bool, counted map[string]st
 	m.noUndo(i18n.T("ssc does not undo copying files."))
 	// Not the context of the view, which ends when somebody leaves it.
 	session := &transfer.Session{SSH: m.resolver, Self: m.control.Self}
+	session.Like(m.files.session)
 	r.run = session.Start(m.ctx, plans, all)
 	c.session = session
 	return m.showRun(r)
@@ -510,5 +516,8 @@ func (m *model) endFiles() {
 	}
 	if c := m.runs.copy; c != nil {
 		c.session.Close()
+	}
+	for _, c := range m.files.drafts {
+		c.forget()
 	}
 }

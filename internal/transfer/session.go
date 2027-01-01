@@ -36,8 +36,10 @@ type Session struct {
 	SSH  sshconfig.Resolver
 	Self string // the program of ssc, for connections that it holds
 
-	mu    sync.Mutex
-	hosts map[string]*link
+	mu        sync.Mutex
+	hosts     map[string]*link
+	sudo      bool              // as root from now on
+	passwords map[string]string // for sudo, by host, only in memory
 
 	tools sync.Once
 	scp   [2]int // the version of OpenSSH
@@ -58,7 +60,7 @@ type link struct {
 func (s *Session) Close() {
 	s.mu.Lock()
 	hosts := s.hosts
-	s.hosts = nil
+	s.hosts, s.passwords, s.sudo = nil, nil, false
 	s.mu.Unlock()
 	for _, l := range hosts {
 		l.mu.Lock()
@@ -74,7 +76,11 @@ func (l *link) drop() {
 	}
 }
 
-func (s *Session) link(host string) *link {
+// link returns the connection to a host. The one as root is another one.
+func (s *Session) link(host string, root bool) *link {
+	if root {
+		host += "\x00root"
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hosts == nil {
@@ -87,12 +93,13 @@ func (s *Session) link(host string) *link {
 }
 
 // On is a host as a place for files.
-func (s *Session) On(t fleet.Target) Remote { return Remote{session: s, target: t} }
+func (s *Session) On(t fleet.Target) Remote { return Remote{session: s, target: t, root: s.Sudo()} }
 
 // Remote is a host.
 type Remote struct {
 	session *Session
 	target  fleet.Target
+	root    bool // with sudo
 }
 
 // Join adds a name to a folder.
@@ -169,9 +176,12 @@ func (r Remote) mkdir(ctx context.Context, dir string) error {
 	return r.do(ctx, func(c *sftp.Client) error { return c.MkdirAll(dir) })
 }
 
+// settled is an error that ssc found itself, over a connection that works.
+type settled struct{ error }
+
 // do asks a host. A connection that was lost in the meantime is opened again.
 func (r Remote) do(ctx context.Context, ask func(*sftp.Client) error) error {
-	l := r.session.link(r.target.Host)
+	l := r.session.link(r.target.Host, r.root)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for {
@@ -193,7 +203,10 @@ func (r Remote) do(ctx context.Context, ask func(*sftp.Client) error) error {
 		}
 		timer.Stop()
 		var answer *sftp.StatusError
+		var finding settled
 		switch {
+		case errors.As(err, &finding):
+			return finding.error
 		case err == nil, errors.Is(err, os.ErrNotExist), errors.Is(err, os.ErrPermission):
 			return err
 		case errors.As(err, &answer) && !errors.Is(err, sftp.ErrSSHFxConnectionLost):
@@ -213,6 +226,8 @@ func (r Remote) open(ctx context.Context, l *link) error {
 		return nil
 	case l.none:
 		return ErrNoSFTP
+	case r.root:
+		return r.openRoot(ctx, l, r.session.password(r.target.Host))
 	}
 	dir, err := os.MkdirTemp("", "ssc-sftp-")
 	if err != nil {
@@ -282,11 +297,15 @@ func (r Remote) open(ctx context.Context, l *link) error {
 		l.none = true
 		return ErrNoSFTP
 	}
-	why := fleet.Why(r.target, string(text), fleet.Said(said.Bytes()).Text)
-	if why == "" {
-		why = i18n.T("no connection")
+	return r.noConnection(text, said.Bytes())
+}
+
+// noConnection says why ssh has not connected.
+func (r Remote) noConnection(log, said []byte) error {
+	if why := fleet.Why(r.target, string(log), fleet.Said(said).Text); why != "" {
+		return errors.New(why)
 	}
-	return errors.New(why)
+	return i18n.Error("no connection")
 }
 
 // refused is how ssh says that a host has no such subsystem.

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
@@ -38,6 +39,9 @@ func Unix(withSFTP bool) Session {
 		}
 		cmd := exec.Command("sh", "-c", command) //nolint:gosec,noctx // that is what a host does
 		cmd.Stdout = out
+		if c, ok := out.(ssh.Channel); ok {
+			cmd.Stderr = c.Stderr()
+		}
 		stdin, err := cmd.StdinPipe()
 		if err != nil || cmd.Start() != nil {
 			return 127

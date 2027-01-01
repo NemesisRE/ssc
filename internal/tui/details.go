@@ -19,7 +19,11 @@ func (m *model) showsDetails() bool {
 // toggleDetails opens or closes the details. A narrow window has no room for them
 // beside the list, so they open above it.
 func (m *model) toggleDetails() {
-	if m.width >= detailFrom && m.tab != tabFiles {
+	if m.tab == tabFiles {
+		m.togglePreview()
+		return
+	}
+	if m.width >= detailFrom {
 		m.noDetails, m.inDetails = !m.noDetails, false
 		m.clamp()
 		m.saveView()
@@ -76,11 +80,15 @@ type scrolled struct {
 // All others still act on the selected row.
 func (m *model) scrolling() bool {
 	_, ok := m.selected()
-	return ok && m.inDetails && m.showsDetails()
+	return ok && m.inDetails && (m.showsDetails() || m.previewing())
 }
 
 // switchPlace goes from the list to the details or back. Details that are closed open.
 func (m *model) switchPlace() {
+	if m.previewing() {
+		m.searching, m.inDetails = false, !m.scrolling()
+		return
+	}
 	if m.tab == tabFiles {
 		m.toSide(1 - m.files.at)
 		return
@@ -143,6 +151,10 @@ func (m *model) detailRoom(lines int) int {
 }
 
 func (m *model) scrollDetails(delta int) {
+	if m.previewing() {
+		m.scrollPreview(delta)
+		return
+	}
 	lines := len(m.detail())
 	top := m.detailTop(lines) + delta
 	m.scrolled = m.shownRow()
@@ -164,5 +176,9 @@ func moreDetails(above, below int) string {
 // overDetails reports whether a place is in the details beside the list.
 func (m *model) overDetails(x, y int) bool {
 	head := m.layout().head
+	if m.previewing() {
+		from, width := m.previewPlace()
+		return m.overFiles(y) && x >= from && x < from+width
+	}
 	return m.showsDetails() && x >= m.listWidth() && y >= head && y <= head+m.rowsHeight()
 }
