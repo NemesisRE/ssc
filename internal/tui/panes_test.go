@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -66,6 +67,17 @@ func TestAskConnect(t *testing.T) {
 	typed(m, "M")
 	sees("Windows Terminal", []string{"Connect to 3 hosts?", "command palette"}, "Connect and type")
 	typed(m, "esc")
+
+	in(m, panes.Place{Kind: panes.Kitty})
+	m.askConnect([]string{"web01", "web02"}, 1)
+	sees("kitty", []string{"a new window of kitty", "one more field", "1 selected host is hidden"})
+	in(m, panes.Place{Kind: panes.Zellij})
+	m.askConnect([]string{"web01", "web02"}, 0)
+	sees("a Zellij of its own", []string{"This opens Zellij here", "Ctrl+T, then S"}, "Connect and type")
+	m.survey.Settings[0].Err = errors.New("broken")
+	m.askConnect([]string{m.survey.Hosts[0].Name}, 0)
+	sees("unusable", []string{"These hosts cannot be connected", "broken"})
+	m.survey.Settings[0].Err = nil
 
 	m.width, m.height = 40, 8 // room for two
 	m.askConnect([]string{"web01", "web02", "web03"}, 0)

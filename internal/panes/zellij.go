@@ -27,24 +27,10 @@ func (p Place) openZellij(ctx context.Context, j Job) (show *exec.Cmd, done func
 		return exec.CommandContext(ctx, p.path, "--new-session-with-layout", file.Name()), remove, nil //nolint:gosec // Zellij itself
 	}
 	defer remove()
-	if err = p.action(ctx, "new-tab", "--name", label(j.Title), "--layout", file.Name()); err == nil && j.TypeOnAll {
-		err = p.action(ctx, "toggle-active-sync-tab")
+	if _, err = run(ctx, p.path, "action", "new-tab", "--name", label(j.Title), "--layout", file.Name()); err == nil && j.TypeOnAll {
+		_, err = run(ctx, p.path, "action", "toggle-active-sync-tab")
 	}
 	return nil, func() {}, err
-}
-
-// action sends an action to the Zellij around ssc. Zellij 0.46 looks up the name of the
-// session in an index. On Windows, the session can be missing there, and then only its id
-// leads to it.
-func (p Place) action(ctx context.Context, args ...string) error {
-	args = append([]string{"action"}, args...)
-	_, err := run(ctx, p.path, args...)
-	if id := os.Getenv("ZELLIJ_SESSION_ID"); err != nil && id != "" && strings.Contains(err.Error(), "session is not running") {
-		if _, again := run(ctx, p.path, append([]string{"--session", id}, args...)...); again == nil {
-			return nil
-		}
-	}
-	return err
 }
 
 // zellijLayout also has the bars. A tab with a layout of its own has none otherwise.

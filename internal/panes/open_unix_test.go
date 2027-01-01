@@ -25,26 +25,17 @@ func standIn(t *testing.T, name, script string) (path string, calls func() strin
 	}
 }
 
-// If Zellij does not find its session by the name, the id still leads there.
-func TestZellijByID(t *testing.T) {
+func TestOpenZellij(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
-	t.Setenv("ZELLIJ_SESSION_ID", "8e1af34289e2")
 	j := job("web01", "web02")
 	j.TypeOnAll = true
-	path, calls := standIn(t, "zellij", "[ \"$1\" = --session ] && exit 0\necho 'Error: the session is not running' >&2\nexit 1\n")
-	p := Place{Kind: Zellij, Inside: true, path: path}
-	if _, _, err := p.Open(t.Context(), j); err != nil {
-		t.Error(err)
+	path, calls := standIn(t, "zellij", "")
+	if _, _, err := (Place{Kind: Zellij, Inside: true, path: path}).Open(t.Context(), j); err != nil || !strings.HasPrefix(calls(), "action new-tab --name hosts --layout ") || !strings.HasSuffix(calls(), "\naction toggle-active-sync-tab\n") {
+		t.Errorf("%v, calls:\n%s", err, calls())
 	}
-	for _, want := range []string{"--session 8e1af34289e2 action new-tab --name hosts", "--session 8e1af34289e2 action toggle-active-sync-tab"} {
-		if !strings.Contains(calls(), want) {
-			t.Errorf("%q is missing in\n%s", want, calls())
-		}
-	}
-	// Without an id, the user gets to know the reason.
-	t.Setenv("ZELLIJ_SESSION_ID", "")
-	if _, _, err := p.Open(t.Context(), j); err == nil || !strings.Contains(err.Error(), "zellij: Error: the session is not running") {
-		t.Errorf("error %v", err)
+	path, calls = standIn(t, "zellij", "echo 'no session' >&2\nexit 1\n")
+	if _, _, err := (Place{Kind: Zellij, Inside: true, path: path}).Open(t.Context(), j); err == nil || !strings.Contains(err.Error(), "zellij: no session") || strings.Contains(calls(), "sync") {
+		t.Errorf("%v, calls:\n%s", err, calls())
 	}
 	if left, _ := filepath.Glob(filepath.Join(os.TempDir(), "ssc-*")); len(left) > 0 {
 		t.Errorf("left behind: %v", left)

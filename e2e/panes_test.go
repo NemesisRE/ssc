@@ -136,7 +136,6 @@ func TestPanesInZellij(t *testing.T) {
 	term.sees("4 of 4", "web03")
 	term.send("sweb", enter, "a", "M")
 	term.sees("Connect to 3 hosts?", "This opens a new tab in Zellij")
-	defer diagnose(t, dir, env)
 	term.pick("Connect and type on all hosts at once")
 	term.wait("three sessions", func() bool { return strings.Count(term.emu.String(), "[target-reached]") == 3 })
 	term.sees("web01", "web03", "3 hosts")
@@ -189,37 +188,4 @@ func TestPanesInOwnZellij(t *testing.T) {
 	}
 	term.send("q")
 	term.exits()
-}
-
-// diagnose is temporary.
-func diagnose(t *testing.T, dir string, env []string) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	id := ""
-	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() {
-			t.Logf("file %s %d", path, info.Size())
-			if filepath.Base(filepath.Dir(path)) == "contract_version_1" {
-				id = filepath.Base(path)
-			}
-		}
-		return nil
-	})
-	run := func(name string, args ...string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, name, args...)
-		cmd.Env = append(os.Environ(), env...)
-		start := time.Now()
-		out, err := cmd.CombinedOutput()
-		t.Logf("%s %v: %v after %s\n%s", name, args, err, time.Since(start), out)
-	}
-	run("powershell", "-NoProfile", "-Command", `[System.IO.Directory]::GetFiles('\\.\pipe\') | Select-String zellij,contract,ssc`)
-	run("powershell", "-NoProfile", "-Command", `Get-ChildItem -Recurse -Force "$env:LOCALAPPDATA\Zellij*" | Where-Object {-not $_.PSIsContainer} | ForEach-Object { "$($_.FullName) $($_.Length)" } | Select-Object -Last 40`)
-	run("powershell", "-NoProfile", "-Command", `Get-ChildItem -Recurse "$env:TEMP\zellij*" -Filter *.log | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 60 }`)
-	run("zellij", "--session", id, "action", "query-tab-names")
-	run("zellij", "--session", id, "action", "new-tab", "--name", "probe")
-	run("zellij", "--session", "ssc", "action", "query-tab-names")
-	run("zellij", "list-sessions", "-n")
 }
