@@ -62,7 +62,7 @@ var meanings = map[string][]string{
 	"Z": {"view: Clean up"},
 	"Y": {"view: Results"},
 	",": {"settings"},
-	":": {"commands"},
+	"/": {"search the keys"},
 	"?": {"keys"},
 }
 
@@ -104,6 +104,8 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	typed(m, "t", "n", "important", "enter")
 	keys(m.menu)
 	typed(m, "esc", "N")
+	keys(m.menu)
+	typed(m, "esc", "?")
 	keys(m.menu)
 	typed(m, "esc", "J")
 	keys(m.menu)
@@ -221,7 +223,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"J", "n"},
 		{"5", "n"},
 		{"6", "n"},
-		{":"},
+		{"?", "/"},
 	} {
 		m.show(tabHosts)
 		typed(m, path...)
