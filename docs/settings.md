@@ -68,6 +68,9 @@ ssc follows the
 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/latest/).
 Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 
+`ssc paths` prints all of them as they are on your system, with what is in them and whether
+they exist yet. In ssc, `.` shows the same, and `Enter` copies a path.
+
 | What | Where | Default |
 | :--- | :--- | :--- |
 | Settings | `$XDG_CONFIG_HOME/ssc/config.yaml` | `~/.config`, on Windows `%APPDATA%` |
@@ -84,4 +87,4 @@ Only the SSH config stays where `ssh` expects it, in `~/.ssh`.
 | When hosts answered and when not | `$XDG_STATE_HOME/ssc/reachability.jsonl` | as above |
 | Old versions of [files that you have edited on hosts](files.md#edit-a-file) | `$XDG_STATE_HOME/ssc/files` | as above |
 | Known versions of ssc | `$XDG_STATE_HOME/ssc/releases.json` | as above |
-| Tunnel sockets | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |
+| Open tunnels, on Windows also logins | `$XDG_RUNTIME_DIR/ssc` | `$XDG_STATE_HOME`, then `~/.local/state` |

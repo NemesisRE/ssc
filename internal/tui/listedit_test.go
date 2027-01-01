@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NemesisRE/ssc/internal/config"
 )
 
 func TestEditList(t *testing.T) {
@@ -213,5 +215,22 @@ func TestSharedNameOfAddress(t *testing.T) {
 		if err != nil || got.Name != c.name || got.Address != c.address {
 			t.Errorf("%v: name %q, address %q, error %v, want %q and %q", c.names, got.Name, got.Address, err, c.name, c.address)
 		}
+	}
+}
+
+// A list can lose its content while it is open, for example if its source changes in the
+// settings. Nothing can be edited then, and ssc says why.
+func TestEditUnknownList(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	m.lists.dir = filepath.Join(dir, "lists")
+	m.own.Lists = []config.List{{Name: "infra", SSH: "gate", Path: "/srv/infra.yaml"}}
+	m.openLists()
+	m.editList(0)
+	const why = "The list has not been fetched yet, 7 shows why."
+	if s := screen(m); !strings.Contains(s, why) {
+		t.Errorf("no reason:\n%s", s)
+	}
+	if typed(m, "n"); m.status != why || m.menu != nil || m.form != nil {
+		t.Errorf("status %q", m.status)
 	}
 }

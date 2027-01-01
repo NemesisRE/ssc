@@ -131,10 +131,15 @@ func identityName(k identity.Key, home string) string {
 	case k.File == "":
 		return k.Comment
 	}
-	if rest, ok := strings.CutPrefix(k.File, home+string(filepath.Separator)); ok && home != "" {
+	return fromHome(k.File, home)
+}
+
+// fromHome shortens a path in the home directory.
+func fromHome(path, home string) string {
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok && home != "" {
 		return "~" + string(filepath.Separator) + rest
 	}
-	return k.File
+	return path
 }
 
 // identityState tells what happens if the host accepts the key.

@@ -39,6 +39,14 @@ stderr 'json, yaml'
 ! exec ssc -F config list --json
 stderr 'json'
 
+# The paths are those of this system and this config.
+exec ssc paths -F config
+stdout '[/\\]data[/\\]ssc[/\\]tags\.json +tags\r?$'
+stdout '[/\\]data[/\\]ssc[/\\]snippets\.yaml +your own snippets \(not there yet\)'
+stdout '[/\\]state[/\\]ssc[/\\]results +results of snippets'
+stdout 'config\.backup +backups'
+! stderr .
+
 # The completion for every shell.
 exec ssc completion bash
 stdout 'complete .*-F _ssc ssc'

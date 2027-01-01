@@ -818,6 +818,8 @@ func (m *model) command(name string) tea.Cmd {
 		}
 	case ",":
 		m.openForm(m.settingsForm(0))
+	case ".":
+		m.openMenu(m.pathsMenu())
 	case "q":
 		return m.quit()
 	case "a":

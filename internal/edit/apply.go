@@ -209,6 +209,9 @@ func (e Editor) compare(p *Plan, after *sshconfig.Survey) ([]string, error) {
 	return changed, nil
 }
 
+// BackupDir returns the folder for the backups of an SSH config.
+func BackupDir(config string) string { return filepath.Join(filepath.Dir(config), backupFolder) }
+
 // backup copies a file to config.backup, which no usual Include covers. A file that
 // does not exist yet leaves an empty one.
 func (e Editor) backup(c FileChange, at time.Time) (string, error) {
@@ -217,7 +220,7 @@ func (e Editor) backup(c FileChange, at time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	folder = filepath.Join(folder, backupFolder)
+	folder = BackupDir(e.Path)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "", err
 	}

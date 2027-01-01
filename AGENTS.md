@@ -49,6 +49,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/terminal` | Runs programs that take over the terminal |
 | `internal/desktop` | Browser and clipboard |
 | `internal/xdg` | Folders for ssc's own files |
+| `internal/paths` | Lists all files and folders that ssc uses, for `ssc paths` and the key `.` |
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/natural` | Order of names: web2 before web10 |
 | `internal/keyboard` | Keys on keyboards without Latin letters |
@@ -67,7 +68,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 - The same goes for the programs in `internal/panes`: they get the name of a host only through
   `label` or encoded by `Job.command`, because each has other rules for quotes.
 - Everything in the repository is in English, except `internal/i18n/locales`.
-- ssc's own files go to the folders from `internal/xdg`.
+- ssc's own files go to the folders from `internal/xdg`. A new one also gets a line in
+  `internal/paths` and in the table in `docs/settings.md`.
 - Start `ssh -f` in its own process group (`runDetached` in
   `internal/terminal`). Otherwise the `ssh` it
   starts for a `ProxyJump` dies with the terminal, and the tunnel with it.
