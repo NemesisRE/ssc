@@ -1157,17 +1157,6 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconCommand, i18n.T("Command"))
 		lines = append(lines, draw.Accent.Render("ssh "+sshconfig.Clean(h.Name)))
-		if len(m.saved.runs) > 0 { // the same for all hosts, so nothing jumps
-			title(draw.IconResult, i18n.T("Results"))
-			before := len(lines)
-			more := m.hostResults(h, func(name, value string, g resultGroup) { field(name, value, g.look()) })
-			if len(lines) == before {
-				none()
-			}
-			if more > 0 {
-				lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
-			}
-		}
 		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(h.File)+":"+strconv.Itoa(h.Line)))
 		title(draw.IconPattern, i18n.T("Patterns"))
@@ -1184,6 +1173,9 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(h.Name, s)...)
+		if len(m.saved.runs) > 0 {
+			m.hostResults(h, title, field, func(l string) { lines = append(lines, l) })
+		}
 	case m.tab == tabBastions:
 		b := m.survey.Bastions[i]
 		name = sshconfig.Clean(b.Name)

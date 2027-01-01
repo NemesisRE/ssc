@@ -32,15 +32,19 @@ among fifty.
 
 - `Enter` shows the whole output of a row, and `D` stops a snippet that still runs.
 - ssc keeps the first and the last 64 KiB of an output. It still compares all of it.
+- Outputs have colors: JSON, XML and diffs as in an editor, all others by what stands in them,
+  such as `failed`, numbers, paths and names of values. That only helps to read, and can be wrong.
 - The details say when it started, and for a single host also how long it took.
 
 ### Results of a host
 
-ssc keeps the results for seven days. So the details of a host show what the last snippets have
-answered there, and when. `Y` on a host lists all its results, also those from before the last
+ssc keeps the results for seven days. So the details of a host end with what the last snippets
+have answered there, and when. `Y` on a host lists all its results, also those from before the last
 start of ssc:
 
 ![The saved results of a host](images/host-results.png)
+
+![An output in colors](images/host-output.png)
 
 - `Enter` shows the whole output, and `Y` leads on to the last run on all hosts. There, another
   `Y` lists the earlier runs.

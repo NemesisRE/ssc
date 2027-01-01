@@ -141,12 +141,16 @@ type model struct {
 	networks     networkState
 	runs         runState
 	saved        savedResults
-	files        filesState
-	preview      bool // the files of a host have a preview beside them, instead of this computer
-	sliding      int  // steps that the columns of the files still have to move
-	backups      transfer.Backups
-	why          func() tea.Cmd // goes on with a diagnosis after the login to a jump host
-	wizard       *listWizard    // the shared list that is being set up
+	coloured     struct { // the last output, see outputOf
+		text string
+		draw.Source
+	}
+	files   filesState
+	preview bool // the files of a host have a preview beside them, instead of this computer
+	sliding int  // steps that the columns of the files still have to move
+	backups transfer.Backups
+	why     func() tea.Cmd // goes on with a diagnosis after the login to a jump host
+	wizard  *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
 

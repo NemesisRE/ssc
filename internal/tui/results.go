@@ -7,8 +7,10 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/fleet"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/results"
@@ -100,19 +102,30 @@ func (r savedResult) group() resultGroup {
 	return resultGroup{Result: r.Result, hosts: []string{r.Host}}
 }
 
-// hostResults are the lines in the details of a host: the last result of each snippet.
-func (m *model) hostResults(h sshconfig.Host, field func(name, value string, g resultGroup)) (more int) {
+// hostResults are the last lines in the details of a host: the last result of each snippet.
+// They always take the same room. Otherwise the chart above them, which gives way if there
+// is not enough, would change from host to host.
+func (m *model) hostResults(h sshconfig.Host, title func(symbol, s string), field func(name, value string, look lipgloss.Style), add func(string)) {
 	type snippet struct{ name, list string }
 	seen := map[snippet]bool{}
+	var latest []savedResult
 	for _, r := range m.resultsOf(h) {
-		s := snippet{r.run.Snippet, r.run.List}
-		if seen[s] {
+		if s := (snippet{r.run.Snippet, r.run.List}); !seen[s] {
+			seen[s] = true
+			latest = append(latest, r)
+		}
+	}
+	name := i18n.T("Results")
+	if n := len(latest); n > mostResults {
+		name += " (" + i18n.Tf("%d of %d", mostResults, n) + ")"
+	}
+	title(draw.IconResult, name)
+	for i := range mostResults {
+		if i >= len(latest) {
+			add(when(i == 0, draw.Dim.Render(i18n.T("None"))))
 			continue
 		}
-		if seen[s] = true; len(seen) > mostResults {
-			more++
-			continue
-		}
+		r := latest[i]
 		day := i18n.Date(r.At)
 		switch daysBefore(r.At, m.now()) {
 		case 0:
@@ -121,9 +134,16 @@ func (m *model) hostResults(h sshconfig.Host, field func(name, value string, g r
 			day = i18n.T("yesterday")
 		}
 		g := resultGroup{Result: r.Result}
-		field(ansi.Truncate(sshconfig.Clean(r.run.Snippet), 13, "…"), ansi.Truncate(g.label()+" · "+day, max(1, m.detailInner()-14), "…"), g)
+		field(ansi.Truncate(sshconfig.Clean(r.run.Snippet), 13, "…"), ansi.Truncate(g.label()+" · "+day, max(1, m.detailInner()-14), "…"), g.look())
 	}
-	return more
+}
+
+// outputOf colours an output. The details need the same one for every picture.
+func (m *model) outputOf(text string) draw.Source {
+	if s := &m.coloured; s.text != text || s.Len() == 0 {
+		s.text, s.Source = text, draw.NewOutput(text)
+	}
+	return m.coloured.Source
 }
 
 // hasResults reports whether there is anything to show, from this session or an older one.

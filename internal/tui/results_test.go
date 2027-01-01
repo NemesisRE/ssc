@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/fleet"
 	"github.com/NemesisRE/ssc/internal/hostlist"
@@ -100,7 +102,7 @@ func TestResultsInDetails(t *testing.T) {
 	}
 	m.readResults()
 	m.selectHost("web01")
-	expect(t, m, "a             ok · yesterday", "and 2 more")
+	expect(t, m, "a             ok · yesterday", "Results (3 of 5)")
 	m.selectHost("new01")
 	if s := screen(m); strings.Contains(s, "ok · ") || !strings.Contains(s, "│ Results ") {
 		t.Errorf("results of another host, or the lines below would jump:\n%s", s)
@@ -245,5 +247,29 @@ func TestOldResults(t *testing.T) {
 	m.Update(tickMsg{})
 	if len(m.saved.runs) != 0 {
 		t.Error("ssc was open for a week, and the results are still there")
+	}
+}
+
+// The results stand last and take the same room at each host, so nothing above them moves.
+func TestResultsDoNotMoveDetails(t *testing.T) {
+	m := resultsModel(t)
+	addResults(t, m)
+	for height := 30; height < 70; height += 3 {
+		m.Update(tea.WindowSizeMsg{Width: 150, Height: height})
+		want := 0
+		for _, host := range []string{"new01", "gate"} { // nothing, and one result
+			m.selectHost(host)
+			all := m.detail()
+			end := slices.IndexFunc(all, func(l string) bool { return strings.TrimSpace(ansi.Strip(l)) == "Results" })
+			if end != len(all)-1-mostResults {
+				t.Fatalf("height %d, %s: the results are in line %d of %d", height, host, end, len(all))
+			}
+			if want == 0 {
+				want = end
+			}
+			if end != want {
+				t.Errorf("height %d: %d lines above the results, or %d", height, want, end)
+			}
+		}
 	}
 }

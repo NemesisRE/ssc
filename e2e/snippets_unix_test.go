@@ -81,7 +81,9 @@ Host *
 	term = openSSC(t, dir, config, offline)
 	term.sees("NAME", "web03")
 	term.send("sweb03", enter)
+	term.send("\t", "G") // the results are the last lines of the details
 	term.sees("exit code 3 · ")
+	term.send("\t")
 	term.send("Y")
 	term.sees("Results of web03", "greet  exit code 3  another answer")
 	term.send(enter)

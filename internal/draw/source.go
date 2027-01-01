@@ -223,6 +223,8 @@ func tokenLook(t chroma.TokenType) lipgloss.Style {
 		return Strong
 	case t.InSubCategory(chroma.LiteralString), t == chroma.GenericInserted:
 		return Good
+	case t == outputWarn:
+		return Warn
 	case t == chroma.GenericDeleted:
 		return Bad
 	case t == chroma.GenericHeading, t == chroma.GenericSubheading:

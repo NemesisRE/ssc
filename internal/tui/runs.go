@@ -459,10 +459,9 @@ func (m *model) describeResult(g resultGroup, title func(symbol, s string), fiel
 		add(draw.Dim.Render(i18n.T("nothing")))
 		return
 	}
-	lines := strings.Split(g.Text, "\n")
-	room := m.rowsHeight()
-	for _, l := range lines[:min(len(lines), room)] {
-		for _, part := range draw.Wrap([]draw.Piece{{Text: l, Style: draw.Base}}, m.detailInner()) {
+	out := m.outputOf(g.Text)
+	for i := range min(out.Len(), m.rowsHeight()) {
+		for _, part := range draw.Wrap(out.Line(i), m.detailInner()) {
 			add(draw.Render(part, m.detailInner()))
 		}
 	}
@@ -511,8 +510,11 @@ func (m *model) showOutput(g resultGroup, name string) {
 	if g.Text == "" || g.State == fleet.Running {
 		add(i18n.T("no output"), draw.Dim)
 	} else {
-		for l := range strings.SplitSeq(g.Text, "\n") {
-			add(l, draw.Base)
+		out := m.outputOf(g.Text)
+		for i := range out.Len() {
+			for _, l := range draw.Wrap(out.Line(i), width) {
+				d.items = append(d.items, menuItem{heading: true, pieces: append(l, draw.Piece{})})
+			}
 		}
 	}
 	m.openMenu(d)
