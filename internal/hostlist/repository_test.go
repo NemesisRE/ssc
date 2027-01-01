@@ -2,6 +2,7 @@ package hostlist
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -214,8 +215,14 @@ func TestFetchAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel()
-	if err := s.Fetch(ctx); err == nil {
-		t.Error("the end of ssc has to end the waiting")
+	for what, err := range map[string]error{
+		"fetch":   s.Fetch(ctx),
+		"login":   s.Probe(ctx, &Terminal{}, false).Read,
+		"publish": s.Publish(ctx, nil, "", nil, nil, nil),
+	} {
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: the end of ssc has to end the waiting, got %v", what, err)
+		}
 	}
 	free()
 }
