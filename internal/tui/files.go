@@ -191,17 +191,36 @@ func (m *model) source() int {
 
 func (f *filesState) active() *filesSide { return &f.sides[f.at] }
 
+// folderUp leads to the folder above.
+var folderUp = fileRow{Name: "..", Dir: true, up: true}
+
+// hasUp reports whether the first row of a side is folderUp.
+func (f *filesState) hasUp(at int) bool {
+	s := &f.sides[at]
+	return s.dir != "" && !s.blind && f.place(at).Up(s.dir) != ""
+}
+
 // rows are the lines of a side.
 func (f *filesState) rows(at int) []fileRow {
-	s := &f.sides[at]
 	var out []fileRow
-	if s.dir != "" && !s.blind && f.place(at).Up(s.dir) != "" {
-		out = append(out, fileRow{Name: "..", Dir: true, up: true})
+	if f.hasUp(at) {
+		out = append(out, folderUp)
 	}
-	for _, e := range s.list {
+	for _, e := range f.sides[at].list {
 		out = append(out, fileRow{Entry: e})
 	}
 	return out
+}
+
+// row returns one of the rows of the side in use, without making the others.
+func (f *filesState) row(i int) fileRow {
+	if f.hasUp(f.at) {
+		if i == 0 {
+			return folderUp
+		}
+		i--
+	}
+	return fileRow{Entry: f.active().list[i]}
 }
 
 func (f *filesState) place(at int) transfer.Place {
@@ -524,9 +543,7 @@ func (m *model) filesCommand(name string) tea.Cmd {
 	}
 	switch name {
 	case "space":
-		if r, ok := m.selectedFile(); ok {
-			m.markFile(r)
-		}
+		m.toggleSelected()
 	case "a":
 		m.markAllFiles()
 	case "backspace":
@@ -652,6 +669,7 @@ func (m *model) fileActions(out *[]action) {
 	r, selected := m.selectedFile()
 	file := selected && !r.up
 	add(file, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
+	add(file, action{key: char('-'), name: "-", text: i18n.T("select up to here"), row: m.spanWaits(), quiet: true})
 	add(!m.preview, action{key: tea.KeyPressMsg{Code: tea.KeyTab}, name: i18n.T("Tab"), text: i18n.T("other side")})
 	add(file && !r.Dir, action{key: char('e'), name: "e", text: i18n.T("edit"), row: true})
 	names := m.filesToCopy()
