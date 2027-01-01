@@ -50,6 +50,13 @@ func (c *collector) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Said makes the messages of a program ready for the screen.
+func Said(raw []byte) Output {
+	var c collector
+	_, _ = c.Write(raw)
+	return c.output()
+}
+
 func (c *collector) output() Output {
 	var out Output
 	if c.sum != nil {

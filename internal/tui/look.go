@@ -63,7 +63,7 @@ func (m *model) layout() layout {
 	default:
 		l.search, l.filter, l.head = 2, 3, 4
 	}
-	if !l.framed && m.showsDetails() { // without a frame, this line says where the keys move
+	if !l.framed && (m.showsDetails() || m.tab == tabFiles) { // without a frame, this line says where the keys move
 		l.barred, l.left = true, 1
 	}
 	if roomy && !l.framed {

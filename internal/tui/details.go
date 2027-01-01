@@ -12,12 +12,14 @@ import (
 )
 
 // showsDetails reports whether the details are beside the list.
-func (m *model) showsDetails() bool { return m.width >= detailFrom && !m.noDetails }
+func (m *model) showsDetails() bool {
+	return m.width >= detailFrom && !m.noDetails && m.tab != tabFiles
+}
 
 // toggleDetails opens or closes the details. A narrow window has no room for them
 // beside the list, so they open above it.
 func (m *model) toggleDetails() {
-	if m.width >= detailFrom {
+	if m.width >= detailFrom && m.tab != tabFiles {
 		m.noDetails, m.inDetails = !m.noDetails, false
 		m.clamp()
 		m.saveView()
@@ -79,6 +81,10 @@ func (m *model) scrolling() bool {
 
 // switchPlace goes from the list to the details or back. Details that are closed open.
 func (m *model) switchPlace() {
+	if m.tab == tabFiles {
+		m.toSide(1 - m.files.at)
+		return
+	}
 	if m.scrolling() {
 		m.inDetails = false
 		return

@@ -78,6 +78,8 @@ func (m *model) render() string {
 	}
 	var body []string
 	switch {
+	case m.tab == tabFiles:
+		body = m.renderFiles()
 	case m.showsDetails():
 		body = m.renderList()
 		for i, d := range m.renderDetail() {
@@ -117,11 +119,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Networks"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Results"), i18n.T("Messages")}
-	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconNetwork, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconResult, draw.IconMessage}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Networks"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Files"), i18n.T("Results"), i18n.T("Messages")}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconNetwork, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconFolder, draw.IconResult, draw.IconMessage}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.snippetRows()), len(m.networkRows()), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), len(m.runs.results), 0}
+		counts = []int{len(m.hosts()), len(m.survey.Bastions), len(m.tunnels()), len(m.survey.Patterns), len(m.snippetRows()), len(m.networkRows()), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), 0, len(m.runs.results), 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -129,6 +131,10 @@ func (m *model) tabTitles() []tabTitle {
 		out[i] = tabTitle{icon: icons[i], name: name, key: char(tabKey(t)), active: t == m.tab, hidden: !m.shown(t)}
 		if t == tabList { // its key opens the menu of all lists
 			out[i].click = func() tea.Cmd { return m.show(tabList) }
+		}
+		if t == tabFiles { // where its key copies
+			out[i].click = func() tea.Cmd { return nil }
+			continue
 		}
 		if counts != nil {
 			if t.picks() && !m.imports.done || t == tabKeys && !m.keys.done {
@@ -263,6 +269,8 @@ func tabKey(t tab) rune {
 		return 'Z'
 	case tabArchive:
 		return 'R'
+	case tabFiles:
+		return 'z'
 	case tabResults:
 		return 'Y'
 	}
@@ -308,6 +316,8 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name, command or source=work")
 	case tabNetworks:
 		return i18n.T("Search: name, state or source=work")
+	case tabFiles:
+		return i18n.T("Search, or a path that begins with / or ~")
 	case tabResults:
 		return i18n.T("Search: host, result, output")
 	case tabMessages:
@@ -327,8 +337,14 @@ func (m *model) searchPieces() []draw.Piece {
 	out := []draw.Piece{{Text: "s " + draw.Icon(draw.IconSearch), Style: draw.Accent, Key: char('s')}, {Text: text, Style: look, Key: char('s')}}
 	if m.survey != nil {
 		total := m.total(m.tab)
-		count := i18n.Tf("%d of %d", m.rowCount(), total)
-		if m.searchFor(m.tab).Wrong {
+		found := m.rowCount()
+		if m.tab == tabFiles && total > 0 && m.files.rows(m.files.at)[0].up { // the folder above does not count
+			if total--; m.query == "" || m.typesPath() {
+				found--
+			}
+		}
+		count := i18n.Tf("%d of %d", found, total)
+		if m.searchFor(m.tab).Wrong && !m.typesPath() {
 			count = i18n.T("expression not complete")
 		}
 		out = append(out, draw.Piece{Text: "   " + m.markedText() + count, Style: draw.Dim})
@@ -410,7 +426,11 @@ func (m *model) hints(room int) (line, rest []hint) {
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
 		if m.searching {
-			add(true, enterKey, i18n.T("Enter"), i18n.T("to the list"))
+			if m.typesPath() {
+				add(true, enterKey, i18n.T("Enter"), i18n.T("open the folder"))
+			} else {
+				add(true, enterKey, i18n.T("Enter"), i18n.T("to the list"))
+			}
 			add(true, escKey, i18n.T("Esc"), i18n.T("clear"))
 		}
 		if m.scrolling() {
@@ -436,7 +456,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 				add(!m.searching && !m.scrolling() && m.query != "", escKey, i18n.T("Esc"), i18n.T("clear"))
 			}
 		}
-		add(m.searching && some, tabKey, i18n.T("Tab"), i18n.T("details"))
+		add(m.searching && some && m.tab != tabFiles, tabKey, i18n.T("Tab"), i18n.T("details"))
 		if !m.searching {
 			last = &hint{char('?'), "?", i18n.T("keys")}
 		}
@@ -480,7 +500,7 @@ func (m *model) zonesOf(strips ...strip) []zone {
 // headerZones makes the arrows beside the column titles go sideways, and the titles
 // of the host list sort it.
 func (m *model) headerZones() []zone {
-	if m.survey == nil {
+	if m.survey == nil || m.tab == tabFiles {
 		return nil
 	}
 	var out []zone
@@ -508,7 +528,12 @@ func (m *model) headerZones() []zone {
 
 func (m *model) rowsHeight() int {
 	l := m.layout()
-	return max(1, m.height-l.rows-l.below)
+	room := m.height - l.rows - l.below
+	if m.tab == tabFiles {
+		above, below := m.filesShape()
+		room -= above + below
+	}
+	return max(1, room)
 }
 
 // listInner is the width of the list without its frame or line.
@@ -554,6 +579,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("DESCRIPTION"), i18n.T("COMMAND"), i18n.T("SOURCE")}
 	case tabNetworks:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("CHECKS"), i18n.T("HOSTS"), i18n.T("SOURCE")}
+	case tabFiles:
+		return []string{i18n.T("NAME"), i18n.T("SIZE"), i18n.T("CHANGED")}
 	case tabResults:
 		return []string{i18n.T("RESULT"), i18n.T("HOSTS"), i18n.T("OUTPUT")}
 	case tabMessages:
@@ -676,6 +703,10 @@ func (m *model) readCells(t tab) [][]string {
 			mark := m.networkMark(r.Name)
 			state, _ := m.networkStatus(r.Name)
 			out = append(out, []string{r.Name, mark + state, r.Summary(), strconv.Itoa(len(m.networkAffected(r.Name))), r.source()})
+		}
+	case tabFiles:
+		for _, r := range m.files.rows(m.files.at) {
+			out = append(out, r.cells())
 		}
 	case tabResults:
 		for _, g := range m.runs.groups {
@@ -1205,6 +1236,10 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		r := m.networkRows()[i]
 		name = sshconfig.Clean(r.Name)
 		m.describeNetwork(r, title, field, func(s string) { lines = append(lines, s) })
+	case m.tab == tabFiles:
+		r, _ := m.selectedFile()
+		name = sshconfig.Clean(r.title())
+		m.describeFile(r, title, field)
 	case m.tab == tabResults:
 		g := m.runs.groups[i]
 		name = sshconfig.Clean(g.hosts[0])

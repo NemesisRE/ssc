@@ -805,7 +805,7 @@ func TestSearchKeys(t *testing.T) {
 	typed(m, "?")
 	before := m.menuBox(m.menu)
 	for _, c := range []struct{ query, want string }{
-		{"K", "K"}, {"1", "1"}, {"ssh login", "K"}, {"undo last", "Ctrl+Z"}, {"TUNNELS", "3"}, {"z", "Z"}, {"?", ""}, {"nonsense", ""},
+		{"K", "K"}, {"1", "1"}, {"ssh login", "K"}, {"undo last", "Ctrl+Z"}, {"TUNNELS", "3"}, {"z", "z"}, {"Z", "Z"}, {"?", ""}, {"nonsense", ""},
 	} {
 		typed(m, "/", c.query)
 		got := ""

@@ -28,7 +28,7 @@ import (
 var fixedNames = strings.Fields("Host HostName archive shared file Compression ConnectTimeout ForwardAgent IdentitiesOnly LocalForward LogLevel ProxyJump ServerAliveInterval " +
 	"admin config conf example gate hosts infra known local localhost prod English Deutsch PATH Light Dark ERROR root work yaml " +
 	"echo uptime failed disk free reboot HOME snippets " + // for the snippets
-	"corp networks " + // for the networks
+	"corp networks name " + // for the networks, whose errors name the field of the file
 	"kitty tmux Zellij " + // for the sessions side by side
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
@@ -58,7 +58,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J , : ? ? / / . ä - * @", " ")
+		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J z z Q , : ? ? / / . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
@@ -117,6 +117,7 @@ Host web[1-3].example.com *.example.net
 		if seed%2 == 0 {
 			someResults(m)
 		}
+		someFiles(m)
 		m.cleanup.since = m.now().AddDate(-1, 0, 0)
 		m.cleanup.keys = map[string][]string{"gate": {"k"}, "db01": {"k"}, "web01": {"k"}}
 		m.findSuspects()
@@ -155,6 +156,9 @@ Host web[1-3].example.com *.example.net
 					before = 0
 				}
 				_, cmd := m.Update(msg)
+				if m.tab == tabFiles && m.files.sides[here].list == nil {
+					someFiles(m)
+				}
 				if after := depth(m); isEsc && before > 0 && after != before-1 {
 					t.Fatalf("seed %d: Esc went from step %d to step %d after %s", seed, before, after, strings.Join(log[max(0, len(log)-15):], " "))
 				}

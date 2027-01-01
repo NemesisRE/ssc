@@ -16,3 +16,9 @@ func FromTerminal(cmd *exec.Cmd) {
 	cmd.Env = append(cmd.Environ(), "SSH_ASKPASS_REQUIRE=never")
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 }
+
+// Gently lets a program tidy up when it is stopped, for example the half of a file that
+// rsync has written. WaitDelay says how long it has for that.
+func Gently(cmd *exec.Cmd) {
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+}

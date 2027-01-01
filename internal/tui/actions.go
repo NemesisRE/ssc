@@ -64,9 +64,13 @@ func (m *model) actions() []action {
 	if isMessage {
 		enter = note.enter
 	}
+	if f, ok := m.selectedFile(); ok && f.Dir {
+		enter = i18n.T("open the folder")
+	}
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
 	}
+	m.fileActions(&out)
 	letter(m.tab.hasFilter(), 'f', false, i18n.T("filter"))
 	letter(m.tab.marks(), 'o', false, i18n.T("sort"))
 	letter(selected && m.tab == tabTunnels && len(webForwards(m.survey.Settings[m.tunnels()[i]])) > 0, 'O', true, i18n.T("open in the browser"))
@@ -113,6 +117,7 @@ func (m *model) actions() []action {
 	letter(hosts, 't', true, i18n.T("tags"))
 	letter(m.tab.hasFavorites(), 'F', true, i18n.T("favorite"))
 	rare(hosts || m.tab == tabBastions, 'N', i18n.T("Network (VPN or LAN)"))
+	letter(hosts, 'z', true, i18n.T("files: browse and copy"))
 	letter(hosts, 'J', true, i18n.T("run a snippet"))
 	letter(hosts || m.tab == tabCleanup || m.tab.picks() || m.tab == tabNetworks, 'p', true, i18n.T("check connection"))
 	letter(m.tab == tabPatterns, 'c', true, i18n.T("correct"))
@@ -160,7 +165,7 @@ func (m *model) actions() []action {
 		view('S', i18n.T("Sockets"))
 	}
 	for i := range out {
-		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"M", "e", "D", "t", "N", "p", "x", "J", "F"}, a.name) {
+		if a := &out[i]; len(marked) > 0 && slices.Contains([]string{"z", "M", "e", "D", "t", "N", "p", "x", "J", "F"}, a.name) {
 			a.many, a.text = true, a.text+" ("+strconv.Itoa(len(marked))+")"
 		}
 	}
