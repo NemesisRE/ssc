@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/NemesisRE/ssc/internal/i18n"
 )
 
 // Settings are the effective values ssh would use for one host.
@@ -171,6 +173,9 @@ func (o Options) Differences(now Options) []string {
 	return out
 }
 
+// errTooSlow is mostly the fault of a command in a Match block.
+var errTooSlow = i18n.Error("ssh -G takes too long, maybe because of a Match block with exec")
+
 func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -178,6 +183,9 @@ func (r Resolver) effective(ctx context.Context, host string) (string, error) {
 	cmd := exec.CommandContext(ctx, r.Program(), r.Args(host, "-G")...) //nolint:gosec // no shell, host follows "--"
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", errTooSlow
+		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			err = errors.New(msg)
 		}

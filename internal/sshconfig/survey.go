@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/NemesisRE/ssc/internal/natural"
 )
@@ -96,9 +97,14 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	r = r.remembering()
 	hosts, twice := cfg.findHosts()
 	s := &Survey{Config: cfg, Hosts: hosts, Patterns: cfg.Patterns()}
+	start := time.Now()
 	s.Settings = r.ResolveAll(ctx, s.Hosts)
+	took := time.Since(start)
 	s.Bastions = s.findBastions(ctx, r)
 	s.Problems = append(slices.Concat(cfg.Problems, twice), s.resolveProblems(ctx, r)...)
+	if took > slowRead {
+		s.Problems = append(s.Problems, cfg.execProblems()...)
+	}
 	short, second, done, err := s.checkShortNames(ctx, r)
 	defer done()
 	if err != nil {
@@ -121,6 +127,35 @@ func Take(ctx context.Context, path string, r Resolver) (*Survey, error) {
 	s.Problems = append(s.Problems, s.aliasProblems(ctx, second)...)
 	slices.SortStableFunc(s.Problems, func(a, b Problem) int { return cmp.Compare(b.Severity, a.Severity) })
 	return s, nil
+}
+
+// slowRead is how long ssh may take for all hosts before the commands of Match blocks are
+// worth a warning.
+var slowRead = 2 * time.Second
+
+// execProblems reports the Match blocks with a command that ssh runs whatever the host is. It
+// reads the conditions in their order and stops at the first one that does not fit.
+func (c *Config) execProblems() []Problem {
+	var out []Problem
+	for _, b := range c.Blocks {
+		if !b.Match {
+			continue
+		}
+		for i := 0; i < len(b.Patterns); i++ {
+			word, _, attached := strings.Cut(strings.ToLower(b.Patterns[i]), "=")
+			if word == "host" || word == "originalhost" {
+				break
+			}
+			if word == "exec" || word == "!exec" {
+				out = append(out, Problem{Kind: SlowExec, Severity: Warning, File: b.File, Line: b.Line, Subject: b.Title()})
+				break
+			}
+			if !attached && !slices.Contains([]string{"all", "canonical", "final", "!canonical", "!final"}, word) {
+				i++ // its value
+			}
+		}
+	}
+	return out
 }
 
 // whereJump returns the entry of a jump host, or else what sends connections through it.

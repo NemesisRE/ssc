@@ -26,12 +26,18 @@ type step struct {
 	names   []string
 	changes []edit.FileChange
 	why     string // set if ssc cannot take it back
+	moved   moved
 }
+
+// moved are the names of a host before and after a change that gave it other ones.
+type moved struct{ from, to []string }
 
 // steps are the changes since the start, the last one at the end.
 type steps struct {
 	done, undone []*step
 	title        string // for the next step, if its message says more than that
+	moved        moved  // for the next step
+	lost         string // what its message adds if the history of the host could not move along
 	busy         bool   // one is being taken back or made again
 }
 
@@ -178,7 +184,7 @@ func (m *model) stepTaken(msg undoneMsg) tea.Cmd {
 		m.say(text, true)
 		return nil
 	}
-	*to = append(*to, &step{title: msg.step.title, names: msg.step.names, changes: msg.plan.Changes})
+	*to = append(*to, &step{title: msg.step.title, names: msg.step.names, changes: msg.plan.Changes, moved: msg.step.moved})
 	if m.tagFile != "" {
 		m.openTags(m.tagFile)
 	}
@@ -186,6 +192,11 @@ func (m *model) stepTaken(msg undoneMsg) tea.Cmd {
 		m.openFavorites(m.favFile)
 	}
 	cmd := m.loaded(surveyMsg{survey: msg.result.Survey})
+	was, names := msg.step.moved.to, msg.step.moved.from
+	if msg.again {
+		was, names = names, was
+	}
+	lost := m.moveHistory(was, names)
 	if m.tab == tabHosts && len(msg.step.names) > 0 {
 		m.selectHost(msg.step.names[0])
 		m.clamp()
@@ -194,7 +205,7 @@ func (m *model) stepTaken(msg undoneMsg) tea.Cmd {
 	if msg.again {
 		text = canUndo(i18n.Tf("Done again: %s", msg.step.title))
 	}
-	m.say(text, false)
+	m.say(text+lost, false)
 	return cmd
 }
 

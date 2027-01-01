@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Every question to ssh starts a program, so a large config takes twice as long
@@ -118,6 +119,46 @@ func TestWhereJump(t *testing.T) {
 	for name, want := range map[string]string{"GATE": "a:3", "bastion.example.com": "b:9", "other": ":0"} {
 		if file, line := s.whereJump(name); file+":"+strconv.Itoa(line) != want {
 			t.Errorf("%s: %s:%d, want %s", name, file, line, want)
+		}
+	}
+}
+
+// Only a command that ssh runs for every host is worth a warning, and only if it is slow.
+func TestSlowExec(t *testing.T) {
+	c := &Config{}
+	for _, words := range []string{
+		"exec|true", "final exec|true", "user me !exec|true", "user=me exec=true", // for every host
+		"host a exec|true", "originalhost=a exec|true", "user me host a exec|true", "all", "user exec", // not
+	} {
+		b := Block{Match: true}
+		for w := range strings.FieldsSeq(words) {
+			b.Patterns = append(b.Patterns, strings.Split(w, "|")...)
+		}
+		c.Blocks = append(c.Blocks, b)
+	}
+	c.Blocks = append(c.Blocks, Block{Patterns: []string{"exec"}})
+	got := c.execProblems()
+	if len(got) != 4 || got[0].Subject != "Match exec true" {
+		t.Errorf("got %+v", got)
+	}
+	if p := got[0]; !strings.Contains(p.Message(), "for every host") || len(p.Advice()) != 1 {
+		t.Errorf("%q, %v", p.Message(), p.Advice())
+	}
+
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("needs ssh")
+	}
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("Host web01\nMatch exec \"exit 1\"\n  User me\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := slowRead
+	defer func() { slowRead = before }()
+	for limit, want := range map[time.Duration]int{time.Minute: 0, 0: 1} {
+		slowRead = limit
+		s, err := Take(t.Context(), path, Resolver{Config: path})
+		if err != nil || len(s.Problems) != want {
+			t.Errorf("limit %v: %v, %v", limit, s, err)
 		}
 	}
 }

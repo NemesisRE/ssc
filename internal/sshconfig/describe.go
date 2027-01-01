@@ -32,6 +32,8 @@ func (p Problem) Message() string {
 		return i18n.Tf("these names miss settings that ssh uses for their full names: %s", p.Subject)
 	case JumpLoop:
 		return i18n.Tf("the jump host %s leads back to itself, ssh would start itself without end", p.Subject)
+	case SlowExec:
+		return i18n.Tf("reading the config takes long: ssh runs the command of %q for every host", p.Subject)
 	}
 	return string(p.Kind)
 }
@@ -58,6 +60,8 @@ func (p Problem) Advice() []string {
 		return []string{i18n.Tf("remove %s from one of the two Host lines", p.Subject)}
 	case JumpLoop:
 		return []string{i18n.Tf("set ProxyJump none for %s, before the pattern that sets the jump host", p.Subject)}
+	case SlowExec:
+		return []string{i18n.T("write host or originalhost with the names in front of exec, then ssh runs the command only for them")}
 	case ShortNamesDiffer:
 		var out []string
 		if len(p.Suggestions) > 0 {
