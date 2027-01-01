@@ -145,7 +145,7 @@ func TestFilePerList(t *testing.T) {
 	if got := files(); got != "zz-ssc-shared-01-file-db.conf zz-ssc-shared-02-file-infra.conf" {
 		t.Fatalf("files %q", got)
 	}
-	if m.status = ""; strings.Contains(screen(m), ": g ") || len(m.survey.Hosts) != 3 {
+	if m.status = ""; strings.Contains(screen(m), ": 7 ") || len(m.survey.Hosts) != 3 {
 		t.Errorf("%d hosts:\n%s", len(m.survey.Hosts), screen(m))
 	}
 
@@ -420,5 +420,38 @@ func TestExportToFile(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "mine" {
 		t.Error("a foreign file must stay")
+	}
+}
+
+// Nobody knows the content of such a list yet, so Enter cannot show it and says why.
+func TestListNotFetchedYet(t *testing.T) {
+	m, dir := realConfig(t, mainText, "Host gate\n  HostName 192.0.2.1\n  ControlPath "+filepath.ToSlash(t.TempDir())+"/%C\nHost web01\n  ProxyJump gate\n")
+	m.lists.dir = filepath.Join(dir, "lists")
+	m.own.Lists = []config.List{{Name: "ops", SSH: "gate", Path: "/srv/ops.yaml"}}
+	m.openLists()
+	settle(m, m.fetchAllLists(true))
+	typed(m, "7")
+	m.status = ""
+	if typed(m, "enter"); m.status != "Not connected to gate, A logs in." {
+		t.Errorf("status %q", m.status)
+	}
+}
+
+// Such a list has nothing to show in any view, but it can be filled.
+func TestListWithoutHosts(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	m.settings, m.lists.dir = filepath.Join(dir, "ssc.yaml"), filepath.Join(dir, "lists")
+	file := filepath.Join(dir, "empty.yaml")
+	if err := os.WriteFile(file, []byte("version: 1\nhosts: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addList(t, m, file)
+	typed(m, "7", "enter", "down", "enter")
+	m.status = ""
+	if typed(m, "7", "enter"); m.status != "The list empty has no hosts to show, 7 and e open it." {
+		t.Fatalf("status %q, screen:\n%s", m.status, screen(m))
+	}
+	if typed(m, "7", "e"); m.tab != tabList {
+		t.Errorf("7 and e lead to view %d, status %q", m.tab, m.status)
 	}
 }

@@ -912,3 +912,33 @@ func TestFilterOtherViews(t *testing.T) {
 		t.Errorf("there is no snippet to change:\n%s", screen(m))
 	}
 }
+
+// These keys have nothing to act on, so they say why instead of doing nothing.
+func TestKeySaysWhyNot(t *testing.T) {
+	m, _ := realConfig(t, mainText, "Host gate\n  HostName 192.0.2.1\n\nHost *-tun\n  LocalForward 8080 localhost:80\n\nHost web-tun\n  HostName 192.0.2.2\n")
+	m.selectHost("gate")
+	if typed(m, "b"); m.status != "gate uses no jump host" {
+		t.Errorf("status %q", m.status)
+	}
+	for _, key := range []string{"e", "D"} {
+		m.status = ""
+		if typed(m, "3", key); m.status != "This forward comes from a pattern, change it there" || m.menu != nil || m.form != nil {
+			t.Errorf("%s: status %q", key, m.status)
+		}
+	}
+}
+
+// Without the Include, ssh would never read the imported hosts.
+func TestImportNeedsInclude(t *testing.T) {
+	m, dir := realConfig(t, "Host gate\n  HostName 192.0.2.1\n", "")
+	m.knownHosts, m.hostsFile = filepath.Join(dir, "known_hosts"), filepath.Join(dir, "hosts")
+	if err := os.WriteFile(m.hostsFile, []byte("192.0.2.7 new01.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "I", " ")
+	before := len(m.picked())
+	typed(m, "enter")
+	if before != 1 || m.menu == nil || !strings.Contains(screen(m), "Put at the top of your SSH config") {
+		t.Errorf("%d selected, status %q, screen:\n%s", before, m.status, screen(m))
+	}
+}
