@@ -38,7 +38,7 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
 // filePath is in no language, also if a part of it does not fit into the window.
-var filePath = regexp.MustCompile(`\S*/\S*|\S+\.(jsonl?|yaml|conf)\b`)
+var filePath = regexp.MustCompile(`\S*[/\\]\S*|\S+\.(jsonl?|yaml|conf)\b`)
 
 // TestRandomInput presses keys and clicks at random in windows of all sizes. ssc
 // must never crash, and never draw more than fits.
