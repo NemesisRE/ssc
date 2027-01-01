@@ -175,7 +175,7 @@ func (m *model) listCommand(name string) tea.Cmd {
 		return nil
 	}
 	if !l.known() {
-		m.say(cmp.Or(l.err, i18n.T("The list has not been fetched yet, g shows why.")), true)
+		m.say(cmp.Or(l.err, i18n.T("The list has not been fetched yet, 7 shows why.")), true)
 		return nil
 	}
 	i, selected := m.selected()
@@ -427,7 +427,7 @@ func (m *model) emptyListText() string {
 	case l.missing:
 		return i18n.T("This list does not exist yet. n adds the first entry, w creates the file.")
 	case !l.known():
-		return cmp.Or(l.err, i18n.T("The list has not been fetched yet, g shows why."))
+		return cmp.Or(l.err, i18n.T("The list has not been fetched yet, 7 shows why."))
 	}
 	return i18n.T("The list has no hosts.")
 }

@@ -275,7 +275,7 @@ func TestNetworkSharedListAndFilter(t *testing.T) {
 		Hosts:     []hostlist.Host{{Name: "db01.example.com", Jump: "gate"}},
 	}}}})
 	// Edit list via g -> e, confirm network row appears first.
-	press(m, "g", "e")
+	press(m, "7", "e")
 	if m.tab != tabList {
 		t.Fatalf("expected tabList, got %d", m.tab)
 	}
@@ -512,7 +512,7 @@ func TestSharedNetworksAndListEditing(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, ops)
-	typed(m, "g", "enter")
+	typed(m, "7", "enter")
 	typed(m, "down", "enter")
 
 	// showList on network-only list opens tabNetworks filtered to that list.
@@ -594,8 +594,8 @@ hosts:
 		t.Fatal(err)
 	}
 	addList(t, m, infra)
-	typed(m, "g", "down", "enter", "down", "enter")
-	typed(m, "g", "down", "e")
+	typed(m, "7", "down", "enter", "down", "enter")
+	typed(m, "7", "down", "e")
 	if m.tab != tabList {
 		t.Fatalf("expected tabList, got %d (status=%q)", m.tab, m.status)
 	}
@@ -869,7 +869,7 @@ hosts:
 		t.Fatal(err)
 	}
 	addList(t, m, file)
-	typed(m, "g", "enter", "down", "enter")
+	typed(m, "7", "enter", "down", "enter")
 	m.setQuery("")
 	m.Update(networksCheckedMsg{results: map[string]network.Result{"alpha": {State: network.Down}, "beta": {State: network.Down}}})
 

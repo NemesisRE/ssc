@@ -83,6 +83,7 @@ type model struct {
 	writing  writeLock
 	keyboard keyboard.Keyboard
 	foreign  bool // the keyboard has typed something that is not Latin
+	firstG   bool // the last key was a g, which does nothing until the second one
 
 	survey  *sshconfig.Survey
 	loadErr error
@@ -604,6 +605,15 @@ func (m *model) typing() bool {
 	return m.searching
 }
 
+// textKeys reports whether letters are text now. Unlike for typing, a dropdown takes them
+// as commands if its field has no text.
+func (m *model) textKeys() bool {
+	if f := m.form; m.menu == nil && f != nil && f.drop != nil {
+		return f.fields[f.drop.field].one
+	}
+	return m.typing()
+}
+
 func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.Code == tea.KeyCapsLock || msg.Code >= tea.KeyLeftShift && msg.Code <= tea.KeyIsoLevel5Shift {
 		return nil // only some terminals report these
@@ -617,6 +627,13 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.foreign = m.foreign || foreign
 	}
 	name := msg.String()
+	if name == "g" && !m.textKeys() { // gg is the first row everywhere, as in Vim
+		if m.firstG = !m.firstG; m.firstG {
+			return nil
+		}
+		name = "home"
+	}
+	m.firstG = false
 	switch {
 	case name == "ctrl+c":
 		return tea.Quit
@@ -718,7 +735,7 @@ func (m *model) command(name string) tea.Cmd {
 		m.walk(-m.rowsHeight())
 	case "ctrl+f":
 		m.walk(m.rowsHeight())
-	case "home": // also gg, see listMenu
+	case "home": // also gg, see key
 		m.walk(-toTheEnd)
 	case "end", "G":
 		m.walk(toTheEnd)
@@ -739,7 +756,7 @@ func (m *model) command(name string) tea.Cmd {
 		if d := m.rowMenu(); d != nil {
 			m.openMenu(d)
 		}
-	case "g":
+	case "7":
 		if m.survey != nil {
 			m.openMenu(m.listMenu())
 		}

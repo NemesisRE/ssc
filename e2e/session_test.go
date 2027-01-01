@@ -256,7 +256,7 @@ tunnels:
 
 	term := openSSC(t, dir, config)
 	term.sees("New version of the lists: infra")
-	term.send("g", "V")
+	term.send("7", "V")
 	term.sees("only after you have started them", "+ hello: local port "+busyPort)
 	term.pick("Take over")
 	term.sees("List infra taken over")
@@ -530,20 +530,20 @@ Host *
 			term := openSSC(t, dir, config, fmt.Sprintf("lists:\n  - name: infra\n    ssh: gate\n    path: %q\n", list))
 			term.sees("2 of 2")
 			if c.passphrase != "" {
-				term.send("gA")
+				term.send("7A")
 				term.expect("Enter passphrase")
 				term.send(c.passphrase + "\r")
 			}
 			term.sees("New version of the lists: infra")
 			term.send("\x1b")
 			time.Sleep(200 * time.Millisecond) // or Esc and g would be Alt+g
-			term.send("g\r")
+			term.send("7\r")
 			term.sees("db01.example.com")
 			term.send("\x1b[B\r")
 			term.sees("List infra taken over")
 
 			// A change goes back the same way.
-			term.send("ge")
+			term.send("7e")
 			term.sees("KIND", "gate.example.com")
 			term.send("n\r")
 			term.sees("New host in the list infra")

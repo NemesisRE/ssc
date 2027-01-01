@@ -72,7 +72,7 @@ func (m *model) askList(name string, then func(at int) tea.Cmd) tea.Cmd {
 	}
 	switch {
 	case len(m.lists.all) == 0:
-		m.say(i18n.T("There is no list yet, g adds one."), false)
+		m.say(i18n.T("There is no list yet, 7 adds one."), false)
 	case len(d.items) == 1:
 		return d.items[0].run()
 	default:

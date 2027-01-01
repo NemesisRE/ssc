@@ -16,7 +16,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | :--- | :--- |
 | `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
 | `←` `→`, or `h` `l` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
-| `Home` `End`, or `gg` `G` | First or last row |
+| `Home` `End`, or `gg` `G` | First or last row, also in a menu |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
@@ -26,6 +26,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Tab` | From the list to the [details](#details) and back |
 | `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any |
 | `6` | [Networks](lists.md#networks): VPNs and LANs that hosts need, hidden by default, `Esc` leads back |
+| `7` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
@@ -64,7 +65,6 @@ ssc help list   # explain a command, the same as ssc list --help
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
 | `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one |
-| `g` | Lists: `Enter` there shows the hosts of one, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `Esc` | One step back: from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |

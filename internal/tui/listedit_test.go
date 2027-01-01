@@ -71,7 +71,7 @@ func TestEditList(t *testing.T) {
 	}
 
 	// Both change the same host: theirs stays, the draft waits.
-	typed(m, "g", "r", "end", "e", "tab", "192.0.2.9", "ctrl+s")
+	typed(m, "7", "r", "end", "e", "tab", "192.0.2.9", "ctrl+s")
 	if err := os.WriteFile(list, []byte(strings.Replace(read(), "db03.example.com", "db03.example.com\n    port: 7", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestEditList(t *testing.T) {
 	if !strings.Contains(m.status, "Somebody else has changed db03.example.com") || len(m.edited().edits) != 1 || strings.Contains(read(), "192.0.2.9") {
 		t.Errorf("status %q, list:\n%s", m.status, read())
 	}
-	typed(m, "g", "r", "w")
+	typed(m, "7", "r", "w")
 	if !strings.Contains(m.status, "u drops your changes") {
 		t.Errorf("status %q", m.status)
 	}
@@ -161,14 +161,28 @@ func TestVimMoves(t *testing.T) {
 			t.Errorf("%s leads to row %d, want %d", step.keys, m.cursor[tabHosts], step.want)
 		}
 	}
-	press(m, "s", "j", "ctrl+n")
-	if m.query != "j" {
+	press(m, "G", "g")
+	if m.cursor[tabHosts] != last || m.menu != nil {
+		t.Error("a single g must do nothing")
+	}
+	if press(m, "k", "g"); m.cursor[tabHosts] != last-1 {
+		t.Error("another key must come between, so this g is a first one again")
+	}
+	press(m, "s", "g", "g", "j", "ctrl+n")
+	if m.query != "ggj" {
 		t.Errorf("letters are text in the search, got %q", m.query)
 	}
 	press(m, "esc", "m")
 	if press(m, "G"); m.menu.cursor == 0 {
 		t.Error("G must lead to the end of a menu")
 	}
+	if press(m, "g"); m.menu == nil || m.menu.cursor == 0 {
+		t.Error("a single g must do nothing")
+	}
+	if press(m, "g"); m.menu == nil || m.menu.cursor > 1 {
+		t.Error("gg must lead to the first entry of a menu")
+	}
+	press(m, "G")
 	if press(m, "ctrl+b", "ctrl+b", "ctrl+b", "ctrl+b"); m.menu.cursor > 1 {
 		t.Errorf("entry %d, want the first one", m.menu.cursor)
 	}
