@@ -112,6 +112,15 @@ func (l Combined) withDomain(h Host) (filled Host, apart bool) {
 	return h, apart
 }
 
+// JumpOf returns the jump host that the way to a host leads through, also because of its
+// domain, or "".
+func (l Combined) JumpOf(h Host) string {
+	if h, _ = l.withDomain(h); h.direct() {
+		return ""
+	}
+	return h.Jump
+}
+
 // group is a set of domains with the same values, for one block of ssh.
 type group struct {
 	route

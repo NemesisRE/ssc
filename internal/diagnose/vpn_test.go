@@ -77,6 +77,14 @@ func TestVPNStep(t *testing.T) {
 		t.Fatalf("expected Unclear and continue, got %+v cur=%d", r3.Steps[1], r3.Current())
 	}
 
+	// Several VPNs that fit say so and go on.
+	several := New(Way{Host: "web01.example.com", Settings: settings, VPN: &VPN{Name: "A or B", Unclear: true}, Checker: reach.Checker{}})
+	several.Next(t.Context())
+	several.Next(t.Context())
+	if s := several.Steps[1]; s.State != Unclear || s.Text != "maybe A or B" || several.Current() != 2 {
+		t.Fatalf("got %+v cur=%d", s, several.Current())
+	}
+
 	// Direct disconnected VPN omits "via" from advice.
 	r4 := New(Way{
 		Host:     "web01.example.com",
@@ -84,12 +92,12 @@ func TestVPNStep(t *testing.T) {
 		VPN: &VPN{
 			Name:    "corp",
 			Defined: true,
-			Check:   func(context.Context) vpn.Result { return vpn.Result{State: vpn.Down} },
+			Check:   func(context.Context) vpn.Result { return vpn.Result{State: vpn.Down, Reason: "no answer"} },
 		},
 		Checker: reach.Checker{},
 	})
 	follow(t, r4)
-	if r4.Steps[1].State != Warn || strings.Contains(r4.Steps[1].Advice, "via") {
+	if r4.Steps[1].State != Warn || strings.Contains(r4.Steps[1].Advice, "via") || !strings.Contains(r4.Steps[1].Text, "(no answer)") {
 		t.Fatalf("unexpected direct VPN warning: %+v", r4.Steps[1])
 	}
 	if cur := r4.Current(); cur != -1 {

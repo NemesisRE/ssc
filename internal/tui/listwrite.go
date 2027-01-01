@@ -18,6 +18,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/terminal"
+	"github.com/NemesisRE/ssc/internal/vpn"
 )
 
 // publishedMsg tells how saving a change in a list went.
@@ -87,7 +88,7 @@ func (m *model) shared(host int) (hostlist.Host, error) {
 	h, s := m.survey.Hosts[host], m.survey.Settings[host]
 	out := hostlist.Host{Name: s.HostName, User: otherUser(s), Tags: slices.Clone(m.ownTags(host))}
 	if m.vpns.store != nil {
-		out.VPN = m.vpns.store.HostVPN(h.Names())
+		out.VPN = strings.TrimPrefix(m.vpns.store.HostVPN(h.Names()), vpn.None)
 	}
 	if _, err := netip.ParseAddr(s.HostName); err == nil || out.Name == "" {
 		full := func(n string) bool { _, err := netip.ParseAddr(n); return err != nil && strings.Contains(n, ".") }

@@ -148,7 +148,7 @@ selection, and these keys do it at once:
 | `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
 | `e` | Change the jump host, user, port, key file and the switches |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
-| `N` | Assign or remove a local VPN |
+| `N` | Assign a local VPN, none, or what the lists say |
 | `D` | Delete them, with their tags |
 | `x` | [Archive](cleanup.md#archive) them, with their tags |
 | `p` | Check the connection |
@@ -296,7 +296,7 @@ does something about each of them:
 | :--- | :--- | :--- |
 | Error | A pattern that `ssh` never matches, a jump host that leads back to itself | Corrects it, or opens the file in your editor if ssc cannot do that |
 | Warning | Names that stand in two entries, outdated SSH files of shared lists | The same, or updates the files |
-| Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md) | Shows them or what changes, or logs in |
+| Info | A new version of a shared list or of ssc, a list that could not be fetched, hosts to [clean up](cleanup.md), a host whose [VPN](lists.md#which-vpn-a-host-needs) is not clear | Shows them or what changes, logs in, or offers the VPNs |
 
 ## Tags
 

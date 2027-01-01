@@ -41,6 +41,8 @@ type (
 		key     vpnKey
 		catalog vpn.Catalog
 		hops    map[string]vpnHop
+		unclear []unclearVPN
+		asked   bool // unclear is filled
 	}
 	vpnKey struct {
 		store  *vpn.Store
@@ -236,11 +238,14 @@ func (m *model) vpnOfHost(i int) (vpn.Requirement, bool) {
 	return m.vpnOfTarget(m.survey.Hosts[i].Names(), m.survey.Settings[i])
 }
 
-// vpnNames are all VPNs that a host needs, also those of its jump hosts.
+// vpnNames are all VPNs that a host needs, also those of its jump hosts, but none that is
+// only possible.
 func (m *model) vpnNames(i int) []string {
 	var out []string
 	for _, req := range m.requiredVPNs(m.survey.Hosts[i].Names(), m.survey.Settings[i]) {
-		out = append(out, req.Name)
+		if len(req.Options) == 0 {
+			out = append(out, req.Name)
+		}
 	}
 	return out
 }
@@ -423,7 +428,7 @@ func (m *model) pathPieces(names []string, s sshconfig.Settings) []draw.Piece {
 			}
 		}
 		out = append(out,
-			draw.Piece{Text: prefix + "VPN " + sshconfig.Clean(req.Name), Style: look},
+			draw.Piece{Text: prefix + "VPN " + sshconfig.Clean(req.Label()), Style: look},
 			draw.Piece{Text: " → ", Style: draw.Dim},
 		)
 	}
@@ -488,22 +493,27 @@ func (m *model) describeVPN(r vpnRow, title func(symbol, s string), field func(n
 	res, hasRes := m.vpnResultOf(r.Name)
 	switch {
 	case hasRes && res.State == vpn.Up:
-		field(i18n.T("Matched"), res.Via, draw.Good)
+		field(i18n.T("Result"), res.Via, draw.Good)
 	case hasRes && res.State == vpn.Down:
-		field(i18n.T("Matched"), i18n.T("no check succeeded"), draw.Dim)
+		field(i18n.T("Result"), res.Reason, draw.Warn)
 	default:
-		field(i18n.T("Matched"), "", draw.Dim)
+		field(i18n.T("Result"), "", draw.Dim)
 	}
+	// All checks have to succeed, and the first that does not is the last one that runs.
 	checkField := func(name, value string, kind vpn.CheckKind) {
-		if value != "" && hasRes && res.State == vpn.Up && res.Kind == kind {
-			field(name, draw.StateMark(true)+value, draw.Good)
-			return
+		look := draw.Base
+		switch {
+		case value == "" || !hasRes || res.State == vpn.Unknown:
+		case res.State == vpn.Up || kind < res.Kind:
+			value, look = draw.StateMark(true)+value, draw.Good
+		case kind == res.Kind:
+			value, look = draw.VPNMark+value, draw.Warn
 		}
-		field(name, value, draw.Base)
+		field(name, value, look)
 	}
 	title(draw.IconVPN, i18n.T("Checks"))
 	checkField(i18n.T("Subnets"), strings.Join(r.Subnets, ", "), vpn.CheckSubnet)
-	checkField("DNS", r.DNS, vpn.CheckDNS)
+	checkField("DNS", r.DNSText(), vpn.CheckDNS)
 	checkField(i18n.T("Probe"), r.Probe, vpn.CheckProbe)
 	title(draw.IconFile, i18n.T("Source"))
 	if r.list == "" {
@@ -597,18 +607,25 @@ func (m *model) vpnForm(f *form, now hostlist.List, old *hostlist.VPN, v hostlis
 		name    = newExample(i18n.T("Name"), "corp", v.Name)
 		subnets = newExample(i18n.T("Subnets"), "192.0.2.0/24 198.51.100.0/24", strings.Join(v.Subnets, " "))
 		dns     = newExample("DNS", "intranet.example.com", v.DNS)
+		answer  = newExample(i18n.T("DNS address"), "192.0.2.0/24", v.DNSAddress)
 		probe   = newExample(i18n.T("Probe"), "192.0.2.1:443", v.Probe)
 	)
-	subnets.note = i18n.T("Local IP ranges assigned by the VPN client, checked first without network traffic.")
+	subnets.note = i18n.T("IP ranges of the VPN client. This computer needs an address in one of them.")
 	dns.note = i18n.T("An internal host name that resolves only while the VPN is connected.")
+	answer.note = i18n.T("The address or range that the name must lead to, for networks where every name resolves.")
 	probe.note = i18n.T("An internal host:port reachable over TCP while the VPN is connected.")
-	f.fields = []*input{name, subnets, dns, probe}
+	f.fields = []*input{name, subnets, dns, answer, probe}
+	if f.info != "" {
+		f.info += " "
+	}
+	f.info += i18n.T("It counts as connected if all checks that you fill in succeed.")
 	read := func() (hostlist.VPNChange, error) {
 		n := hostlist.VPN{
-			Name:    strings.TrimSpace(name.value()),
-			Subnets: edit.SplitNames(subnets.value()),
-			DNS:     strings.TrimSpace(dns.value()),
-			Probe:   strings.TrimSpace(probe.value()),
+			Name:       strings.TrimSpace(name.value()),
+			Subnets:    edit.SplitNames(subnets.value()),
+			DNS:        strings.TrimSpace(dns.value()),
+			DNSAddress: strings.TrimSpace(answer.value()),
+			Probe:      strings.TrimSpace(probe.value()),
 		}
 		c := hostlist.VPNChange{Old: old, New: &n}
 		if n.Name == "" {
@@ -684,53 +701,51 @@ func (m *model) vpnMenu() {
 	if !m.hasVPNStore() {
 		return
 	}
-	var entries []vpn.HostEntry
-	var title, current string
-	var listNote string
 	switch m.tab {
 	case tabHosts:
 		if rows, _ := m.markedHosts(); len(rows) > 0 {
-			title = i18n.Count(len(rows), "VPN for %d host", "VPN for %d hosts", len(rows))
-			for _, i := range rows {
-				entries = append(entries, vpn.HostEntry{Names: m.survey.Hosts[i].Names()})
+			hosts := make([][]string, len(rows))
+			for i, row := range rows {
+				hosts[i] = m.survey.Hosts[row].Names()
 			}
-			current = m.vpns.store.HostVPN(m.survey.Hosts[rows[0]].Names())
-			for _, i := range rows[1:] {
-				if !strings.EqualFold(m.vpns.store.HostVPN(m.survey.Hosts[i].Names()), current) {
-					current = "\x00"
-					break
-				}
-			}
+			m.chooseVPN(i18n.Count(len(rows), "VPN for %d host", "VPN for %d hosts", len(rows)), hosts, nil, "")
 		} else if i, ok := m.selected(); ok {
-			h := m.survey.Hosts[i]
-			title = i18n.Tf("VPN for %s", h.Name)
-			entries = []vpn.HostEntry{{Names: h.Names()}}
-			current = m.vpns.store.HostVPN(h.Names())
-			if req, has := m.vpnOfHost(i); has && req.Via != "" {
-				listNote = i18n.Tf("Inherited: %s (via %s)", req.Name, req.Via)
-			} else if lh, ok := m.listHost(i); ok && lh.VPN != "" {
-				listNote = i18n.Tf("From a list: %s", lh.VPN)
+			h, note := m.survey.Hosts[i], ""
+			var options []string
+			req, has := m.vpnOfHost(i)
+			switch lh, listed := m.listHost(i); {
+			case has && req.Via != "":
+				note = i18n.Tf("Inherited: %s (via %s)", req.Label(), req.Via)
+			case listed && lh.VPN != "":
+				note = i18n.Tf("From a list: %s", lh.VPN)
+			case len(req.Options) > 0:
+				options = req.Options
 			}
-		} else {
-			return
+			m.chooseVPN(i18n.Tf("VPN for %s", h.Name), [][]string{h.Names()}, options, note)
 		}
 	case tabBastions:
-		i, ok := m.selected()
-		if !ok {
-			return
+		if i, ok := m.selected(); ok {
+			b := m.survey.Bastions[i]
+			req, _ := m.vpnOfTarget(b.Names(), b.Settings)
+			m.chooseVPN(i18n.Tf("VPN for %s", b.Name), [][]string{savedNames(b)}, req.Options, "")
 		}
-		b := m.survey.Bastions[i]
-		names := savedNames(b)
-		title = i18n.Tf("VPN for %s", b.Name)
-		entries = []vpn.HostEntry{{Names: names}}
-		current = m.vpns.store.HostVPN(names)
-	default:
-		return
+	}
+}
+
+// chooseVPN opens the menu with the VPNs for hosts, each with all its names. The options are
+// those that the address of the host stands for.
+func (m *model) chooseVPN(title string, hosts [][]string, options []string, note string) {
+	current := m.vpns.store.HostVPN(hosts[0])
+	for _, names := range hosts[1:] {
+		if !strings.EqualFold(m.vpns.store.HostVPN(names), current) {
+			current = "\x00"
+			break
+		}
 	}
 	assign := func(vpnName string) tea.Cmd {
-		next := make([]vpn.HostEntry, len(entries))
-		for i, e := range entries {
-			next[i] = vpn.HostEntry{Names: e.Names, VPN: vpnName}
+		next := make([]vpn.HostEntry, len(hosts))
+		for i, names := range hosts {
+			next[i] = vpn.HostEntry{Names: names, VPN: vpnName}
 		}
 		var err error
 		changes := watching(m.vpns.path, func() {
@@ -740,26 +755,97 @@ func (m *model) vpnMenu() {
 			m.say(oneLine(err.Error()), true)
 			return nil
 		}
-		if vpnName == "" {
+		switch vpnName {
+		case "":
 			m.sayDone(i18n.T("VPN removed"), changes)
-		} else {
+		case vpn.None:
+			m.sayDone(i18n.T("No VPN needed, saved"), changes)
+		default:
 			m.sayDone(i18n.Tf("VPN %s set", vpnName), changes)
 		}
+		m.clamp() // a message may be gone
 		return m.checkVPNs(false)
 	}
 	d := &menu{
 		title: title,
 		keys:  []menuKey{{key: 'n', text: i18n.T("new VPN"), start: func(int) tea.Cmd { return m.newVPN() }}},
-		items: []menuItem{choice(current == "", i18n.T("none"), func() tea.Cmd { return assign("") })},
 	}
-	for _, r := range m.vpnRows() {
-		name := r.Name
-		d.items = append(d.items, choice(strings.EqualFold(current, name), name, func() tea.Cmd { return assign(name) }))
+	labels, values := m.vpnChoices(current)
+	for i, value := range values {
+		d.items = append(d.items, choice(strings.EqualFold(current, value), labels[i], func() tea.Cmd { return assign(value) }))
 	}
-	if listNote != "" {
-		d.items = append(d.items, menuItem{label: listNote, heading: true})
+	if len(options) > 0 {
+		note = i18n.Tf("The address fits: %s", vpn.Requirement{Options: options}.Label())
+	}
+	if note != "" {
+		d.items = append(d.items, menuItem{label: note, heading: true})
 	}
 	m.openMenu(d)
+}
+
+// vpnChoices are the VPNs that a host can have: without an assignment what the lists say
+// counts, then all VPNs, and that it needs none. current is there even if nobody defines it.
+func (m *model) vpnChoices(current string) (labels, values []string) {
+	values = []string{""}
+	for _, r := range m.vpnRows() {
+		values = append(values, r.Name)
+	}
+	if current != vpn.None && current != "\x00" && !containsFold(values, current) {
+		values = append(values, current)
+	}
+	labels = slices.Clone(values)
+	labels[0] = i18n.T("automatic")
+	return append(labels, i18n.T("none")), append(values, vpn.None)
+}
+
+// unclearVPN is a host or jump host whose VPN only the user can tell.
+type unclearVPN struct {
+	name    string
+	names   []string // ssc saves the choice under the last one
+	address string
+	options vpn.Requirement
+}
+
+// unclearVPNs returns each of them once. What is behind a jump host waits for that one.
+func (m *model) unclearVPNs() []unclearVPN {
+	known := m.knownVPNs()
+	if known.asked || m.survey == nil {
+		return known.unclear
+	}
+	known.asked = true
+	seen := map[string]bool{}
+	add := func(name string, names []string, s sshconfig.Settings) {
+		for _, req := range m.requiredVPNs(names, s) {
+			if len(req.Options) == 0 || req.Via != "" || slices.ContainsFunc(names, func(n string) bool { return seen[strings.ToLower(n)] }) {
+				continue
+			}
+			seen[strings.ToLower(name)] = true
+			known.unclear = append(known.unclear, unclearVPN{name: name, names: names, address: s.HostName, options: req})
+		}
+	}
+	for _, b := range m.survey.Bastions {
+		add(b.Name, savedNames(b), b.Settings)
+	}
+	for i, h := range m.survey.Hosts {
+		add(h.Name, h.Names(), m.survey.Settings[i])
+	}
+	return known.unclear
+}
+
+func (u unclearVPN) message(m *model) message {
+	return message{
+		level: levelInfo, text: i18n.Tf("Which VPN does %s need: %s?", u.name, u.options.Label()),
+		detail: func() []string {
+			return []string{i18n.Tf("The shared lists have the address %s for hosts with different VPNs, so ssc cannot tell which one it is. Your choice stays on this computer.", u.address)}
+		},
+		enter: i18n.T("choose"), button: i18n.T("Choose"),
+		run: func() tea.Cmd {
+			if m.hasVPNStore() {
+				m.chooseVPN(i18n.Tf("VPN for %s", u.name), [][]string{u.names}, u.options.Options, "")
+			}
+			return nil
+		},
+	}
 }
 
 func (m *model) moveVPN(old []string, name string) {

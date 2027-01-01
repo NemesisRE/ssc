@@ -27,6 +27,7 @@ vpns:
   - name: corp
     subnets: [192.0.2.0/24, 198.51.100.0/24]
     dns: intranet.example.com
+    dns_address: 192.0.2.0/24  # optional, where the name has to lead
     probe: 192.0.2.1:443
 jump_hosts:
   - name: bastion
@@ -127,13 +128,18 @@ nothing but snippets.
 A list can declare VPNs with portable checks so that the same file works on Linux, macOS
 and Windows for WireGuard, OpenVPN, Cisco, FortiClient and GlobalProtect:
 
-- `subnets`: CIDR ranges checked against active non-loopback local interfaces first, with
-  no network traffic.
+- `subnets`: CIDR ranges. This computer needs an address in one of them, which ssc checks
+  first and without network traffic.
 - `dns`: an internal host name that resolves only while the VPN is connected.
+- `dns_address`: the address or CIDR range that this name has to lead to. It helps in
+  networks whose DNS server has an answer for every name.
 - `probe`: an internal `host:port` reachable over TCP while the VPN is connected.
 
-At least one check is required. Checks are combined with OR and run fastest first
-(`subnets`, `dns`, `probe`). Interface names and shell commands are not supported, so a
+At least one check is required, and **all that a VPN has must succeed**. So if two customers
+or your network at home use the same range, `subnets` together with `dns` or `probe` tells
+them apart. Whoever reaches the network without the VPN as well, for example in the office,
+adds the range of the office to `subnets`. The details of a VPN show which check failed.
+Interface names and shell commands are not supported, so a
 shared list never depends on OS-specific adapters or runs arbitrary commands.
 
 Attach `vpn: <name>` to a `jump_hosts` or `hosts` entry. Hosts and tunnels behind a jump
@@ -141,6 +147,21 @@ host automatically inherit its VPN along the full `ProxyJump` chain. You can als
 personal VPNs and local host assignments in `~/.local/share/ssc/vpns.yaml` (using the same
 `version: 1`, `vpns:`, and `hosts:` format with `name` and `vpn` only); `~/.ssh/config`
 remains standard OpenSSH. `L` in the VPNs view (`6`) writes a local VPN to a shared list.
+
+#### Which VPN a host needs
+
+The first of these that has an answer counts:
+
+1. Your own choice, with `N` or in the form. It can also be `none`, for a host that needs no
+   VPN whatever the lists say. `automatic` takes the choice back.
+2. The name of the host in the lists. A host that is there without a VPN needs none itself.
+3. The VPN of its jump hosts. Hosts with a VPN of their own need both.
+4. Its IP address, if a list has the same one with a VPN.
+
+Several customers can use the same private addresses. If the lists have an address with
+different VPNs, ssc does not guess: the path shows `VPN customer-a or customer-b`, and a
+[message](usage.md#messages) asks you to choose. Until then ssc neither warns nor skips a
+check for this host. In `vpns.yaml`, a host without `vpn` needs none.
 
 ### Several lists in one repository
 

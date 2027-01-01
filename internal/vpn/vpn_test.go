@@ -14,73 +14,61 @@ import (
 	"github.com/NemesisRE/ssc/internal/hostlist"
 )
 
-func TestCheckerFastFirstAndFallbacks(t *testing.T) {
-	v := hostlist.VPN{
-		Name:    "corp",
-		Subnets: []string{"192.0.2.0/24", "2001:db8::/32"},
-		DNS:     "intranet.example.com",
-		Probe:   "192.0.2.1:443",
-	}
-	dnsCalled, dialCalled := false, false
-	c := Checker{
-		Addrs: func() ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("192.0.2.42")}, nil
-		},
-		Lookup: func(context.Context, string) ([]string, error) {
-			dnsCalled = true
-			return []string{"192.0.2.10"}, nil
-		},
-		Dial: func(context.Context, string, string) (net.Conn, error) {
-			dialCalled = true
-			return nil, nil
-		},
-	}
-	res := c.Check(t.Context(), v)
-	if res.State != Up || res.Kind != CheckSubnet || !strings.Contains(res.Via, "192.0.2.0/24") || dnsCalled || dialCalled {
-		t.Fatalf("expected subnet short-circuit, got %+v dns=%v dial=%v", res, dnsCalled, dialCalled)
+// All checks have to succeed, and the cheap ones spare the others.
+func TestCheckerNeedsAllChecks(t *testing.T) {
+	v := hostlist.VPN{Name: "corp", Subnets: []string{"198.51.100.0/24", "2001:db8::/32"}, DNS: "intranet.example.com", DNSAddress: "192.0.2.0/24", Probe: "192.0.2.1:443"}
+	for _, tc := range []struct {
+		name, local, dns string
+		closed           bool
+		want             Result
+		asked            string // what ssc did in the network
+	}{
+		{"all", "198.51.100.7", "192.0.2.10", false, Result{State: Up, Via: "subnet 198.51.100.0/24 (198.51.100.7), DNS intranet.example.com = 192.0.2.10, probe 192.0.2.1:443"}, "dns tcp"},
+		{"IPv6", "2001:db8::7", "::ffff:192.0.2.10", false, Result{State: Up, Via: "subnet 2001:db8::/32 (2001:db8::7), DNS intranet.example.com = ::ffff:192.0.2.10, probe 192.0.2.1:443"}, "dns tcp"},
+		{"other network", "203.0.113.7", "192.0.2.10", false, Result{State: Down, Kind: CheckSubnet, Reason: "no local address in 198.51.100.0/24, 2001:db8::/32"}, ""},
+		{"same network without the VPN", "198.51.100.7", "", false, Result{State: Down, Kind: CheckDNS, Reason: "intranet.example.com does not resolve"}, "dns"},
+		{"every name resolves", "198.51.100.7", "203.0.113.1", false, Result{State: Down, Kind: CheckDNS, Reason: "intranet.example.com resolves to 203.0.113.1 instead of 192.0.2.0/24"}, "dns"},
+		{"no answer", "198.51.100.7", "192.0.2.10", true, Result{State: Down, Kind: CheckProbe, Reason: "no answer from 192.0.2.1:443"}, "dns tcp"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []string
+			c := Checker{
+				Addrs: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr(tc.local)}, nil },
+				Lookup: func(context.Context, string) ([]string, error) {
+					asked = append(asked, "dns")
+					if tc.dns == "" {
+						return nil, net.UnknownNetworkError("nope")
+					}
+					return []string{tc.dns}, nil
+				},
+				Dial: func(context.Context, string, string) (net.Conn, error) {
+					asked = append(asked, "tcp")
+					if tc.closed {
+						return nil, os.ErrDeadlineExceeded
+					}
+					conn, _ := net.Pipe()
+					return conn, nil
+				},
+			}
+			if got := c.Check(t.Context(), v); got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+			if got := strings.Join(asked, " "); got != tc.asked {
+				t.Errorf("asked %q, want %q", got, tc.asked)
+			}
+		})
 	}
 
-	// IPv6 subnet match.
-	c.Addrs = func() ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("2001:db8::7")}, nil
-	}
-	if res := c.Check(t.Context(), v); res.State != Up || res.Kind != CheckSubnet || !strings.Contains(res.Via, "2001:db8::/32") {
-		t.Fatalf("expected IPv6 subnet hit, got %+v", res)
-	}
-
-	// DNS fallback when subnet does not match.
-	c.Addrs = func() ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
-	}
-	if res := c.Check(t.Context(), v); res.State != Up || res.Kind != CheckDNS || !dnsCalled || dialCalled || !strings.Contains(res.Via, "intranet.example.com") {
-		t.Fatalf("expected DNS fallback, got %+v dns=%v dial=%v", res, dnsCalled, dialCalled)
-	}
-
-	// TCP probe fallback against local listener.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = ln.Close() }()
-	go func() {
-		conn, err := ln.Accept()
-		if err == nil {
-			_ = conn.Close()
-		}
-	}()
-	c2 := Checker{
-		Addrs:  func() ([]netip.Addr, error) { return nil, nil },
-		Lookup: func(context.Context, string) ([]string, error) { return nil, net.UnknownNetworkError("nope") },
+	if res := (Checker{}).Check(t.Context(), hostlist.VPN{Name: "p", Probe: ln.Addr().String()}); res.State != Up {
+		t.Errorf("a real port: %+v", res)
 	}
-	probeVPN := hostlist.VPN{Name: "p", Subnets: []string{"192.0.2.0/24"}, DNS: "x.example.com", Probe: ln.Addr().String()}
-	if res := c2.Check(t.Context(), probeVPN); res.State != Up || res.Kind != CheckProbe || !strings.Contains(res.Via, ln.Addr().String()) {
-		t.Fatalf("expected probe hit, got %+v", res)
-	}
-
-	// Down when nothing matches.
-	probeVPN.Probe = ""
-	if res := c2.Check(t.Context(), probeVPN); res.State != Down || res.Kind != CheckNone {
-		t.Fatalf("expected Down, got %+v", res)
+	if res := (Checker{}).Check(t.Context(), hostlist.VPN{Name: "nothing"}); res.State != Down {
+		t.Errorf("without checks: %+v", res)
 	}
 }
 
@@ -199,11 +187,11 @@ func TestCheckEdgeCases(t *testing.T) {
 		t.Fatalf("expected invalid CIDR skipped and valid matched, got %+v", res)
 	}
 
-	// Default Addrs (LocalAddrs) and default Lookup (localhost) run without panicking.
+	// The real DNS.
 	def := Checker{Timeout: time.Second}
-	res = def.Check(t.Context(), hostlist.VPN{Name: "local", Subnets: []string{"192.0.2.0/24"}, DNS: "localhost"})
+	res = def.Check(t.Context(), hostlist.VPN{Name: "local", DNS: "localhost"})
 	if res.State != Up {
-		t.Fatalf("expected localhost DNS or local subnet check to succeed, got %+v", res)
+		t.Fatalf("expected localhost to resolve, got %+v", res)
 	}
 
 	if _, err := LocalAddrs(); err != nil {
@@ -249,8 +237,8 @@ func TestLoadCatalogAndRequireEdges(t *testing.T) {
 	}
 	cat := BuildCatalog(combined, nil)
 	for _, key := range []string{"web01.example.com", "192.0.2.10", "w1"} {
-		if cat.HostVPNs[key] != "corp" {
-			t.Fatalf("expected %s -> corp, got %+v", key, cat.HostVPNs)
+		if got := cat.Require([]string{key}, "", nil); len(got) != 1 || got[0].Name != "corp" {
+			t.Fatalf("expected %s -> corp, got %+v", key, got)
 		}
 	}
 	// Undefined VPN returns Defined: false.
@@ -441,5 +429,86 @@ func TestOwnAssignmentWinsUnderAnyName(t *testing.T) {
 	combined := hostlist.Combined{Hosts: []hostlist.Host{{Name: "web01", VPN: "theirs"}}}
 	if got := BuildCatalog(combined, own).Require(names, "", nil); len(got) != 1 || got[0].Name != "mine" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// Customers use the same private addresses, so an address alone must not decide.
+func TestAddressIsOnlyAHint(t *testing.T) {
+	combined := hostlist.Combine([]hostlist.Named{{Name: "a", List: hostlist.List{
+		VPNs: []hostlist.VPN{{Name: "A", DNS: "a.example.com"}, {Name: "B", DNS: "b.example.com"}},
+		JumpHosts: []hostlist.JumpHost{
+			{Name: "gate-a", Address: "192.0.2.1", VPN: "A", Domains: []string{"a.example.com"}},
+			{Name: "gate-b", Address: "192.0.2.1", VPN: "B"},
+		},
+		Hosts: []hostlist.Host{
+			{Name: "only.b.example.com", Address: "192.0.2.10", VPN: "B"},
+			{Name: "web.a.example.com", Address: "192.0.2.20"}, // needs A because of its domain
+			{Name: "web.b.example.com", Address: "192.0.2.20", VPN: "B"},
+			{Name: "db.example.com", Address: "192.0.2.30", VPN: "A"},
+			{Name: "nas.example.com", Address: "192.0.2.30"},
+			{Name: "behind.a.example.com", Address: "192.0.2.40"},
+			{Name: "192.0.2.50", VPN: "A"},
+			{Name: "alias.example.com", Address: "192.0.2.60", Aliases: []string{"192.0.2.50"}, VPN: "B"},
+		},
+	}}}, func(string) bool { return false })
+	own, err := Open(filepath.Join(t.TempDir(), "vpns.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := own.SetAllHostVPNs([]HostEntry{
+		{Names: []string{"mine", "192.0.2.20"}, VPN: "A"}, // the address is not the name
+		{Names: []string{"home"}, VPN: None},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cat := BuildCatalog(combined, own)
+	hop := func(name string) ([]string, string, bool) { return []string{name, "192.0.2.1"}, "", true }
+	for _, tc := range []struct {
+		names, jump, want string
+	}{
+		{"x 192.0.2.10", "", "B"},
+		{"x 192.0.2.20", "", "A or B"},
+		{"x 192.0.2.30", "", "A or none"},
+		{"x 192.0.2.40", "", ""}, // nobody says that it needs a VPN without the jump host
+		{"x 192.0.2.99", "", ""},
+		{"nas.example.com 192.0.2.30", "", ""}, // the list says that it needs none
+		{"db.example.com 192.0.2.30", "", "A"},
+		{"192.0.2.50", "", "A"},
+		{"mine 192.0.2.20", "", "A"},
+		{"home 192.0.2.20", "", ""},
+		{"x 192.0.2.10", "gate-a", "A via gate-a"}, // the address is one behind the jump host
+		{"web.b.example.com 192.0.2.20", "gate-a", "A via gate-a, B"},
+		{"x 192.0.2.10", "other", "A or B via other"}, // the jump host has to be settled first
+	} {
+		var got []string
+		for _, r := range cat.Require(strings.Fields(tc.names), tc.jump, hop) {
+			text := r.Label()
+			if r.Via != "" {
+				text += " via " + r.Via
+			}
+			if r.Defined != (len(r.Options) == 0) {
+				t.Errorf("%s: %+v", tc.names, r)
+			}
+			got = append(got, text)
+		}
+		if text := strings.Join(got, ", "); text != tc.want {
+			t.Errorf("%s through %q needs %q, want %q", tc.names, tc.jump, text, tc.want)
+		}
+	}
+
+	// The same file again: a host without a VPN needs none.
+	again, err := Open(own.path)
+	if err != nil || again.HostVPN([]string{"home"}) != None || again.HostVPN([]string{"other", "192.0.2.20"}) != "" {
+		t.Fatalf("%v: %+v", err, again)
+	}
+	if err := again.SetHostVPN([]string{"home"}, ""); err != nil || again.HostVPN([]string{"home"}) != "" {
+		t.Fatalf("%v: %+v", err, again.AllHostVPNs())
+	}
+}
+
+func TestNoVPNAsksNothing(t *testing.T) {
+	cat := BuildCatalog(hostlist.Combined{Hosts: []hostlist.Host{{Name: "web.example.com", Address: "192.0.2.1"}}}, nil)
+	if len(cat.HostVPNs)+len(cat.Addresses) != 0 {
+		t.Errorf("%+v", cat)
 	}
 }

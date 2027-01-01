@@ -4,6 +4,7 @@
 package vpn
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -28,7 +29,7 @@ type Store struct {
 }
 
 // HostEntry pairs all known names of a host with its local VPN assignment.
-// An empty VPN removes the assignment.
+// An empty VPN removes the assignment, and None says that the host needs no VPN.
 type HostEntry struct {
 	Names []string
 	VPN   string
@@ -55,9 +56,7 @@ func Open(path string) (*Store, error) {
 func makeStore(path string, list hostlist.List) *Store {
 	hosts := make(map[string]string, len(list.Hosts))
 	for _, h := range list.Hosts {
-		if h.VPN != "" {
-			hosts[strings.ToLower(h.Name)] = h.VPN
-		}
+		hosts[strings.ToLower(h.Name)] = cmp.Or(h.VPN, None)
 	}
 	return &Store{path: path, list: list, hosts: hosts}
 }
@@ -106,9 +105,9 @@ func (s *Store) List() hostlist.List {
 	}
 }
 
-// HostVPN returns the local VPN assigned to any of names, or "".
+// HostVPN returns the local VPN assigned to any of names, None, or "" without an assignment.
 func (s *Store) HostVPN(names []string) string {
-	for _, n := range names {
+	for _, n := range identity(names) {
 		if v, ok := s.hosts[strings.ToLower(n)]; ok {
 			return v
 		}
@@ -161,20 +160,22 @@ func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
 	}
 	changed := false
 	for _, e := range entries {
-		target := e.Names[len(e.Names)-1]
+		names := identity(e.Names) // an IP address can be that of another host as well
+		target := names[len(names)-1]
 		vpnName := strings.TrimSpace(e.VPN)
+		saved := strings.TrimPrefix(vpnName, None)
 		updated := false
 		for i := len(list.Hosts) - 1; i >= 0; i-- {
 			old := list.Hosts[i]
-			if !matchesAny(old.Name, e.Names) {
+			if !matchesAny(old.Name, names) {
 				continue
 			}
 			if !updated && vpnName != "" && strings.EqualFold(old.Name, target) {
 				updated = true
-				if old.VPN == vpnName {
+				if old.VPN == saved {
 					continue
 				}
-				next := hostlist.Host{Name: old.Name, VPN: vpnName}
+				next := hostlist.Host{Name: old.Name, VPN: saved}
 				if data, err = (hostlist.Change{Old: &old, New: &next}).Apply(data); err != nil {
 					return err
 				}
@@ -189,7 +190,7 @@ func (s *Store) SetAllHostVPNs(entries []HostEntry) error {
 			changed = true
 		}
 		if !updated && vpnName != "" {
-			next := hostlist.Host{Name: target, VPN: vpnName}
+			next := hostlist.Host{Name: target, VPN: saved}
 			if data, err = (hostlist.Change{New: &next}).Apply(data); err != nil {
 				return err
 			}

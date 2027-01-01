@@ -39,6 +39,8 @@ hosts:
 		{"bad subnet", "version: 1\nvpns:\n  - name: corp\n    subnets: [not-a-cidr]\n", "subnets"},
 		{"zone subnet", "version: 1\nvpns:\n  - name: corp\n    subnets: [fe80::1%eth0/64]\n", "subnets"},
 		{"ip as dns", "version: 1\nvpns:\n  - name: corp\n    dns: 192.0.2.1\n", "dns"},
+		{"bad address", "version: 1\nvpns:\n  - name: corp\n    dns: a.example.com\n    dns_address: fe80::1%eth0\n", "dns_address"},
+		{"address without dns", "version: 1\nvpns:\n  - name: corp\n    subnets: [192.0.2.0/24]\n    dns_address: 192.0.2.1\n", "needs dns"},
 		{"bad probe", "version: 1\nvpns:\n  - name: corp\n    probe: 192.0.2.1\n", "probe"},
 		{"duplicate vpn", "version: 1\nvpns:\n  - name: corp\n    dns: a.example.com\n  - name: CORP\n    dns: b.example.com\n", "twice"},
 		{"bad jump vpn", "version: 1\njump_hosts:\n  - name: gate\n    address: 192.0.2.1\n    vpn: \"bad vpn\"\n", "vpn"},
@@ -225,6 +227,14 @@ func TestVPNTitleDiffSameChecksAndErrors(t *testing.T) {
 	}
 	if !(VPN{Name: "a", Subnets: []string{"BAD"}}).sameChecks(VPN{Name: "a", Subnets: []string{"bad"}}) {
 		t.Fatal("case-insensitive invalid CIDR fallback must match")
+	}
+
+	one, same, other := VPN{Name: "a", DNS: "x.example.com", DNSAddress: "192.0.2.1"}, VPN{Name: "a", DNS: "x.example.com", DNSAddress: "192.0.2.1/32"}, VPN{Name: "a", DNS: "x.example.com"}
+	if !one.sameChecks(same) || one.sameChecks(other) {
+		t.Fatal("the address for DNS must count, in any form")
+	}
+	if got := one.Summary(); got != "DNS x.example.com = 192.0.2.1" {
+		t.Fatalf("summary = %q", got)
 	}
 
 	// VPNChange.Apply error paths and same-name edits while referenced.
