@@ -751,6 +751,24 @@ func TestKeysMenuRunsTheMarkedKey(t *testing.T) {
 	}
 }
 
+// Only what is really cut off has dots at its end, not the spaces behind a short text.
+func TestKeysMenuMarksOnlyCutTexts(t *testing.T) {
+	t.Cleanup(func() { i18n.SetLanguage("en") })
+	m, _ := realConfig(t, mainText, workText)
+	i18n.SetLanguage("de")
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 60})
+	typed(m, "?", "down", "right") // q, whose mark goes over all of the column
+	s := screen(m)
+	for l := range strings.SplitSeq(s, "\n") {
+		if short := strings.Contains(l, " beenden ") || strings.Contains(l, " Meldungen "); short && strings.Contains(l, "…") {
+			t.Errorf("nothing is cut off here: %q", l)
+		}
+	}
+	if !strings.Contains(s, "rückgängig gemachte Änd") || !strings.Contains(s, "…") {
+		t.Errorf("the longest text has no dots:\n%s", s)
+	}
+}
+
 func TestSearchKeys(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	m.Update(tea.WindowSizeMsg{Width: 130, Height: 50})

@@ -497,7 +497,11 @@ func (m *model) renderMenu(d *menu, screen string) string {
 		}
 		text.WriteString(back.Render(strings.Repeat(" ", max(0, side+b.width-draw.Width(pieces)))))
 		if side == 0 {
-			return ansi.Truncate(text.String(), b.width, "…")
+			end := "…"
+			if ansi.StringWidth(strings.TrimRight(ansi.Strip(text.String()), " ")) <= b.width {
+				end = "" // only spaces are missing
+			}
+			return ansi.Truncate(text.String(), b.width, end)
 		}
 		return ansi.Cut(text.String(), side, side+b.width)
 	}
