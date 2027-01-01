@@ -218,7 +218,7 @@ func TestReloadKeepsSelection(t *testing.T) {
 }
 
 func TestDetailShowsPlainCommand(t *testing.T) {
-	m := start(t, 120, 24)
+	m := start(t, 120, 30)
 	press(m, "end")
 	screen := ansi.Strip(m.render())
 	for _, want := range []string{"ssh web01_example", "gate → target", "web01.example.com"} {

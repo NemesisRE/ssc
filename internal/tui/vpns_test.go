@@ -45,10 +45,6 @@ func TestVPNTabHiddenByDefault(t *testing.T) {
 	if title("6 VPNs") {
 		t.Fatalf("6 VPNs must be hidden by default:\n%s", screen(m))
 	}
-	press(m, "5", "tab")
-	if m.tab != tabMessages && m.tab != tabHosts {
-		t.Fatalf("Tab must skip hidden VPNs view, got %d", m.tab)
-	}
 	press(m, "1", "6")
 	if m.tab != tabVPNs || !title("6 VPNs") {
 		t.Fatalf("6 must open VPNs view, got tab %d:\n%s", m.tab, screen(m))

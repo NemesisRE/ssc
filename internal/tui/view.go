@@ -409,6 +409,10 @@ func (m *model) hints(room int) (line, rest []hint) {
 			add(true, enterKey, i18n.T("Enter"), i18n.T("to the list"))
 			add(true, escKey, i18n.T("Esc"), i18n.T("clear"))
 		}
+		if m.scrolling() {
+			add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("scroll"))
+			add(true, tabKey, i18n.T("Tab")+"/"+i18n.T("Esc"), i18n.T("to the list"))
+		}
 		for _, a := range m.actions() {
 			switch {
 			case m.searching, a.quiet, buttons && (a.name == "f" || a.name == "n" || m.tab.picks() && a.name == "P"):
@@ -416,10 +420,11 @@ func (m *model) hints(room int) (line, rest []hint) {
 				add(true, a.key, a.name, a.text)
 			}
 			if a.key.Code == tea.KeyEnter {
-				add(!m.searching && m.query != "", escKey, i18n.T("Esc"), i18n.T("clear"))
+				add(!m.searching && !m.scrolling() && m.query != "", escKey, i18n.T("Esc"), i18n.T("clear"))
 			}
 		}
-		add(m.searching, tabKey, i18n.T("Tab"), i18n.T("view"))
+		_, some := m.selected()
+		add(m.searching && some, tabKey, i18n.T("Tab"), i18n.T("details"))
 		if !m.searching {
 			last = &hint{char('?'), "?", i18n.T("keys")}
 		}
@@ -759,9 +764,9 @@ func (m *model) renderList() []string {
 	}
 	if l := m.layout(); l.titled {
 		t := m.tabTitles()[m.tab]
-		return draw.TitledFrame(lines, width, t.icon, t.name, draw.Accent)
+		return draw.TitledFrame(lines, width, t.icon, t.name, !m.scrolling())
 	} else if l.framed {
-		return draw.Frame(lines, width)
+		return draw.Frame(lines, width, !m.scrolling())
 	}
 	return lines
 }
@@ -1357,32 +1362,36 @@ func (m *model) buttons() strip {
 
 func (m *model) renderDetail() []string {
 	lines, height := m.detail(), m.rowsHeight()+1
+	if all, room := len(lines), m.detailRoom(len(lines)); all > room {
+		top := m.detailTop(all)
+		lines = append(lines[top:top+room:top+room], m.moreDetails(top, all-top-room))
+	}
 	for len(lines) < height {
 		lines = append(lines, "")
 	}
-	lines = lines[:height]
 	if b := m.buttons(); b.y >= 0 {
 		lines[height-1] = draw.Render(b.pieces, m.detailInner())
 	}
-	l := m.layout()
+	l, here := m.layout(), m.scrolling()
+	edge := draw.EdgeLook(here)
 	for i := range lines {
 		switch {
 		case l.framed:
 			lines[i] = " " + draw.Pad(lines[i], m.detailInner()) + " "
 		case draw.Style == theme.Cards:
-			lines[i] = " " + draw.OnPanel("  "+draw.Pad(lines[i], m.detailInner())+"  ")
+			lines[i] = when(!here, " ") + when(here, edge.Render("▌")) + draw.OnPanel("  "+draw.Pad(lines[i], m.detailInner())+"  ")
 		case draw.Style == theme.Pills:
-			lines[i] = "   " + lines[i]
+			lines[i] = when(!here, "   ") + when(here, edge.Render(" │ ")) + lines[i]
 		default:
-			lines[i] = draw.Line.Render(" │ ") + lines[i]
+			lines[i] = edge.Render(" │ ") + lines[i]
 		}
 	}
 	switch {
 	case l.titled:
 		name, _ := m.describe(0)
-		lines = draw.TitledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, draw.Line)
+		lines = draw.TitledFrame(lines, m.detailInner()+2, m.tabTitles()[m.tab].icon, name, here)
 	case l.framed:
-		lines = draw.Frame(lines, m.detailInner()+2)
+		lines = draw.Frame(lines, m.detailInner()+2, here)
 	default:
 		return lines
 	}
