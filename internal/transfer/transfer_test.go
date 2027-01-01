@@ -76,16 +76,35 @@ func unix(t *testing.T) {
 	}
 }
 
+// useRsync takes a certain rsync: that of macOS has to work too where Homebrew has another one.
+func useRsync(t *testing.T, s *Session, program string) {
+	t.Helper()
+	if s.look(); program == "rsync" {
+		if !s.HasRsync() {
+			t.Skip("no rsync")
+		}
+		return
+	}
+	said, _ := exec.Command(program, "--version").Output()
+	if s.rsyncProgram, s.rsync = program, kindOf(string(said)); s.rsync == noRsync {
+		if runtime.GOOS == "darwin" {
+			t.Fatalf("macOS has an rsync: %s", said)
+		}
+		t.Skip("no " + program)
+	}
+}
+
 // oddNames would all go wrong if a shell or a pattern got hold of them.
 var oddNames = []string{"with space.txt", "star*.txt", "a[1].txt", `quote'".txt`, "$HOME.txt", "-rf", `back\slash`, "umlaut-ä.txt", "semi;colon&.txt"}
 
 func TestUploadAndDownload(t *testing.T) {
 	unix(t)
-	for _, rsync := range []bool{false, true} {
-		t.Run(fmt.Sprintf("rsync=%v", rsync), func(t *testing.T) {
+	for _, with := range []string{"scp", "rsync", "/usr/bin/rsync"} {
+		t.Run(with, func(t *testing.T) {
 			s, on := lab(t)
-			if rsync && !s.HasRsync() {
-				t.Skip("no rsync")
+			rsync := with != "scp"
+			if rsync {
+				useRsync(t, s, with)
 			}
 			here, there, back := t.TempDir(), t.TempDir(), t.TempDir()
 			for _, name := range oddNames {
@@ -185,10 +204,15 @@ func TestMissingFolder(t *testing.T) {
 
 func TestTrial(t *testing.T) {
 	unix(t)
-	s, on := lab(t)
-	if !s.HasRsync() {
-		t.Skip("no rsync")
+	for _, program := range []string{"rsync", "/usr/bin/rsync"} {
+		t.Run(program, func(t *testing.T) { trial(t, program) })
 	}
+}
+
+func trial(t *testing.T, program string) {
+	t.Helper()
+	s, on := lab(t)
+	useRsync(t, s, program)
 	here, there := t.TempDir(), t.TempDir()
 	for _, name := range []string{"same", "changed", "new"} {
 		write(t, filepath.Join(here, "d", name), name)
