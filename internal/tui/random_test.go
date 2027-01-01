@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -58,12 +59,14 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y 0 1 2 3 4 5 6 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J z z Q # d E B , : ? ? / / . ä - * @", " ")
+		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y shift+left shift+right shift+up shift+down left right 0 1 2 2 3 4 4 5 6 6 7 7 7 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J z z Q # d E B , : ? ? / / . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
 		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "enter": {Code: tea.KeyEnter},
 		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "}, "backspace": {Code: tea.KeyBackspace},
+		"shift+left": {Code: tea.KeyLeft, Mod: tea.ModShift}, "shift+right": {Code: tea.KeyRight, Mod: tea.ModShift},
+		"shift+up": {Code: tea.KeyUp, Mod: tea.ModShift}, "shift+down": {Code: tea.KeyDown, Mod: tea.ModShift},
 		"delete": {Code: tea.KeyDelete}, "ctrl+s": {Code: 's', Mod: tea.ModCtrl}, "ctrl+u": {Code: 'u', Mod: tea.ModCtrl}, "ctrl+w": {Code: 'w', Mod: tea.ModCtrl},
 		"ctrl+d": {Code: 'd', Mod: tea.ModCtrl}, "ctrl+z": {Code: 'z', Mod: tea.ModCtrl}, "ctrl+y": {Code: 'y', Mod: tea.ModCtrl},
 	}
@@ -121,6 +124,9 @@ Host web[1-3].example.com *.example.net
 		m.cleanup.since = m.now().AddDate(-1, 0, 0)
 		m.cleanup.keys = map[string][]string{"gate": {"k"}, "db01": {"k"}, "web01": {"k"}}
 		m.findSuspects()
+		if seed%4 > 0 { // the columns are on their way for a while
+			m.after = func(_ time.Duration, msg tea.Msg) tea.Cmd { return func() tea.Msg { return msg } }
+		}
 		var log []string
 		lists := map[[2]int]menuBox{}
 		func() {
@@ -147,6 +153,9 @@ Host web[1-3].example.com *.example.net
 						msg = char([]rune(k)[0])
 					}
 				}
+				if r.IntN(3) == 0 {
+					m.Update(slideMsg{})
+				}
 				log = append(log, fmt.Sprint(msg))
 				if m.prompt != nil && m.prompt.label == i18n.T("Write to this file:") {
 					m.prompt = nil // would create one
@@ -158,6 +167,9 @@ Host web[1-3].example.com *.example.net
 				_, cmd := m.Update(msg)
 				if m.tab == tabFiles && m.files.sides[here].list == nil {
 					someFiles(m)
+				}
+				if !slices.ContainsFunc(m.shownColumns(), func(c column) bool { return c.tab == m.tab }) {
+					t.Fatalf("seed %d, window %dx%d: the keys are in no column after %s", seed, m.width, m.height, strings.Join(log[max(0, len(log)-15):], " "))
 				}
 				if after := depth(m); isEsc && before > 0 && after != before-1 {
 					t.Fatalf("seed %d: Esc went from step %d to step %d after %s", seed, before, after, strings.Join(log[max(0, len(log)-15):], " "))

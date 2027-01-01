@@ -33,17 +33,18 @@ func TestChangesOfOthers(t *testing.T) {
 	// The cursor stays on its row in every view, also in those that are not open.
 	typed(m, "j")
 	name := current(m)
-	m.tab = tabPatterns
+	m.show(tabPatterns)
 	m.cursor[tabPatterns] = m.rowCount() - 1
 	row, _ := m.selected()
 	pattern := m.survey.Patterns[row].Title()
 	write(t, added, "Host aa01\n  HostName 192.0.2.9\nHost *.a.example.org\n  User a\n")
 	look()
-	if !strings.Contains(hostNames(m), "aa01") || current(m) != name {
-		t.Errorf("hosts %s, the cursor is on %s instead of %s", hostNames(m), current(m), name)
-	}
 	if row, _ := m.selected(); m.survey.Patterns[row].Title() != pattern {
 		t.Errorf("the cursor is on %s instead of %s", m.survey.Patterns[row].Title(), pattern)
+	}
+	m.show(tabHosts)
+	if !strings.Contains(hostNames(m), "aa01") || current(m) != name {
+		t.Errorf("hosts %s, the cursor is on %s instead of %s", hostNames(m), current(m), name)
 	}
 	if !strings.Contains(m.status, "read it again") {
 		t.Errorf("ssc says %q", m.status)

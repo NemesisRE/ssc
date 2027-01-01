@@ -45,6 +45,14 @@ type menu struct {
 	size   [2]int                    // width and lines below the title, if they are not up to the items
 }
 
+// codePieces are the command behind the label.
+func (it menuItem) codePieces() []draw.Piece {
+	if it.code == "" {
+		return nil
+	}
+	return append([]draw.Piece{{Text: "  "}}, commandPieces(it.code)...)
+}
+
 // noEnter leaves Enter out of the hints, because it does nothing useful.
 const noEnter = "-"
 
@@ -61,6 +69,7 @@ type menuKey struct {
 func (k menuKey) works(item int) bool { return k.can == nil || k.can(item) }
 
 type menuItem struct {
+	code    string // a command of a shell behind the label, in its colours
 	label   string
 	key     string       // runs the item at once, and stands in front of it
 	enter   string       // what Enter does here, if it differs from the menu
@@ -415,7 +424,7 @@ func (m *model) menuBox(d *menu) menuBox {
 		}
 	}
 	for _, it := range d.items {
-		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps, draw.Width(it.pieces))
+		b.width = max(b.width, ansi.StringWidth(it.label)+2+b.caps+draw.Width(it.codePieces()), draw.Width(it.pieces))
 	}
 	full := b.width
 	centered := d.dialog || d.info || d.wizard
@@ -549,7 +558,14 @@ func (m *model) renderMenu(d *menu, screen string) string {
 			if d.side == 0 {
 				text = ansi.Truncate(text, b.width-len(noMarker), "…")
 			}
-			lines = append(lines, line([]draw.Piece{{Text: mark, Style: markLook}, {Text: text, Style: look}}, look, d.side))
+			pieces := []draw.Piece{{Text: mark, Style: markLook}, {Text: text, Style: look}}
+			for _, p := range it.codePieces() {
+				if i == d.cursor {
+					p.Style = draw.OnCursor(p.Style)
+				}
+				pieces = append(pieces, p)
+			}
+			lines = append(lines, line(pieces, look, d.side))
 			continue
 		}
 		chip := " " + it.cap() + " "

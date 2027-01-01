@@ -120,7 +120,7 @@ func (m *model) problemMessage(p *sshconfig.Problem) message {
 		out.enter, out.button, out.run = i18n.T("correct"), i18n.T("Fix"), func() tea.Cmd { return m.fixProblem(*p) }
 	case sshconfig.IsListFile(p.File):
 		out.enter, out.button = i18n.T("shared lists"), i18n.T("Shared lists")
-		out.run = func() tea.Cmd { m.openMenu(m.listMenu()); return nil }
+		out.run = m.toLists
 	default:
 		out.enter, out.button, out.run = i18n.T("open in your editor"), i18n.T("Open in your editor"), m.openEditor
 	}

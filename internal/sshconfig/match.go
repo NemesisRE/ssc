@@ -7,8 +7,8 @@ import (
 )
 
 // Matches reports whether a Host block applies to a name as typed. Of the Match
-// blocks only `Match all` can be told without asking ssh; final says whether
-// `Match final all` counts as well.
+// blocks it knows only `Match all`; final says whether `Match final all` counts as
+// well.
 func (b Block) Matches(name string, final bool) bool {
 	if b.Match {
 		words := strings.ToLower(strings.Join(b.Patterns, " "))
@@ -53,19 +53,67 @@ func matchPattern(pattern, s string) bool {
 	return strings.Trim(pattern, "*") == ""
 }
 
+// Known reports whether ssc can tell to which hosts a block applies. Only ssh knows
+// it for a Match block with other conditions than those that ssc writes itself.
+func (b Block) Known() bool {
+	if !b.Match || b.Matches("", true) {
+		return true
+	}
+	_, ok := b.conditions()
+	return ok
+}
+
+// condition is a word of a Match block with its patterns.
+type condition struct {
+	original bool // the name as typed, not the HostName
+	patterns Block
+}
+
+// conditions reads "final host a,b" and "final originalhost a,b". Without final, the
+// HostName that ssh compares may not be complete yet.
+func (b Block) conditions() (out []condition, ok bool) {
+	if !b.Match || len(b.Patterns) < 3 || len(b.Patterns)%2 == 0 || !strings.EqualFold(b.Patterns[0], "final") {
+		return nil, false
+	}
+	for words := range slices.Chunk(b.Patterns[1:], 2) {
+		original := strings.EqualFold(words[0], "originalhost")
+		if !original && !strings.EqualFold(words[0], "host") {
+			return nil, false
+		}
+		out = append(out, condition{original, Block{Patterns: strings.Split(words[1], ",")}})
+	}
+	return out, true
+}
+
 // pass is one reading of the config by ssh.
 type pass struct {
-	name  string
-	final bool
+	name     string
+	original string // as typed
+	final    bool
+}
+
+// in reports whether a block applies in one reading of the config.
+func (p pass) in(b Block) bool {
+	conditions, ok := b.conditions()
+	if !ok {
+		return b.Matches(p.name, p.final)
+	}
+	return p.final && !slices.ContainsFunc(conditions, func(c condition) bool {
+		name := p.name
+		if c.original {
+			name = p.original
+		}
+		return !c.patterns.Matches(name, false)
+	})
 }
 
 // passes returns the names that ssh compares with the patterns: the one that was
 // typed, and with a `Match final` somewhere also the HostName.
 func (c *Config) passes(name string, s Settings) []pass {
-	out := []pass{{name, false}}
+	out := []pass{{name, name, false}}
 	for _, b := range c.Blocks {
 		if b.Match && slices.ContainsFunc(b.Patterns, func(p string) bool { return strings.EqualFold(p, "final") }) {
-			return append(out, pass{s.HostName, true})
+			return append(out, pass{s.HostName, name, true})
 		}
 	}
 	return out
@@ -75,7 +123,7 @@ func (c *Config) passes(name string, s Settings) []pass {
 func (c *Config) Applies(b Block, h Host, s Settings) bool {
 	for _, name := range h.Names() {
 		for _, p := range c.passes(name, s) {
-			if b.Matches(p.name, p.final) {
+			if p.in(b) {
 				return true
 			}
 		}
@@ -115,7 +163,7 @@ func (c *Config) Origins(h Host, s Settings) []Origin {
 func (c *Config) origin(key, name string, s Settings) (Origin, bool) {
 	for _, p := range c.passes(name, s) {
 		for _, b := range c.Blocks {
-			if value, ok := b.Option(key); ok && b.Matches(p.name, p.final) {
+			if value, ok := b.Option(key); ok && p.in(b) {
 				return Origin{Key: key, Value: value, Block: b}, true
 			}
 		}

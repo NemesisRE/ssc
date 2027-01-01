@@ -95,3 +95,46 @@ Match final all
 		}
 	}
 }
+
+// TestMatchConditions compares with ssh to which hosts the Match blocks apply that ssc
+// writes for shared lists.
+func TestMatchConditions(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("needs ssh")
+	}
+	path := filepath.Join(t.TempDir(), "config")
+	hosts := `Host web01 web01.example.com
+  HostName web01.example.com
+Host gate
+  HostName gate.example.com
+Host db01
+  HostName 192.0.2.7
+`
+	for block, known := range map[string]bool{
+		"final host *.example.com,!gate.example.com": true,
+		"final originalhost web01,db01":              true,
+		"final host *.example.com originalhost gate": true,
+		"final host web01":                           true,
+		"final all":                                  true,
+		"final user nobody":                          false,
+		"host web01.example.com":                     false,
+		"exec true":                                  false,
+	} {
+		if err := os.WriteFile(path, []byte(hosts+"Match "+block+"\n  Port 2222\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Take(context.Background(), path, Resolver{Config: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := s.Patterns[len(s.Patterns)-1]
+		if b.Known() != known {
+			t.Errorf("%s: known is %v", block, b.Known())
+		}
+		for i, h := range s.Hosts {
+			if got := s.Config.Applies(b, h, s.Settings[i]); known && got != (s.Settings[i].Port == "2222") {
+				t.Errorf("Match %s and %s: %v, but ssh has port %s", block, h.Name, got, s.Settings[i].Port)
+			}
+		}
+	}
+}

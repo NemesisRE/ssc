@@ -250,6 +250,8 @@ func (m *model) rowName(t tab, row int) string {
 		return m.survey.Hosts[m.tunnels()[row]].Name
 	case t == tabBastions:
 		return m.survey.Bastions[row].Dest
+	case t == tabLists:
+		return m.scopes()[row].label()
 	case t == tabShared:
 		return connectionKey(m.open.shared[row])
 	case t == tabImport, t == tabExport:

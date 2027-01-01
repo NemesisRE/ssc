@@ -483,7 +483,9 @@ func (m *model) showOutput(g resultGroup) {
 	}
 	if g.copy != nil {
 		if command := g.copy.commands[g.Host]; command != "" {
-			add(command, draw.Accent)
+			for _, l := range draw.Code(command, width) {
+				d.items = append(d.items, menuItem{heading: true, pieces: l})
+			}
 		} else {
 			add(byItself(), draw.Dim)
 		}

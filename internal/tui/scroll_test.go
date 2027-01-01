@@ -174,9 +174,9 @@ func TestSelectWhileScrolling(t *testing.T) {
 // The last line names Tab wherever there are details, also where Enter does nothing.
 func TestTabIsNamed(t *testing.T) {
 	m := start(t, 130, 40)
-	for _, view := range []string{"1", "2", "4", "0"} {
-		if press(m, view); !strings.Contains(bottomLine(m), "Tab  to the details") {
-			t.Errorf("view %s: %s", view, bottomLine(m))
+	for _, c := range [][2]string{{"1", "to the details"}, {"2", "to the hosts"}, {"4", "to the hosts"}, {"0", "to the details"}} {
+		if press(m, c[0]); !strings.Contains(bottomLine(m), "Tab  "+c[1]) {
+			t.Errorf("view %s: %s", c[0], bottomLine(m))
 		}
 	}
 	if press(m, "R"); strings.Contains(bottomLine(m), "Tab") {

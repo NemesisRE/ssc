@@ -69,6 +69,9 @@ func (m *model) actions() []action {
 	} else if ok && m.files.at == there && !m.scrolling() {
 		enter = i18n.T("look into the file")
 	}
+	if m.tab == tabLists {
+		enter = m.sourceEnter()
+	}
 	if enter != "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEnter}, name: i18n.T("Enter"), text: enter, row: selected})
 	}
@@ -99,6 +102,9 @@ func (m *model) actions() []action {
 			letter(true, 'w', false, i18n.Tf("save (%d)", len(l.edits)))
 			letter(true, 'u', false, i18n.T("undo"))
 		}
+	}
+	if m.tab == tabLists {
+		m.sourceActions(letter)
 	}
 	letter(m.tab == tabSnippets, 'n', false, i18n.T("new"))
 	letter(m.tab == tabSnippets, 'e', true, i18n.T("edit"))
@@ -135,12 +141,13 @@ func (m *model) actions() []action {
 	rare(hosts, 'x', i18n.T("archive"))
 	letter((hosts || m.tab == tabTunnels || m.tab == tabSnippets || m.tab == tabNetworks) && len(m.lists.all) > 0, 'L', true, i18n.T("write to a list"))
 	every('q', false, i18n.T("quit"))
-	every('r', false, i18n.T("reload"))
+	every('r', false, when(m.tab != tabLists, i18n.T("reload"))+when(m.tab == tabLists, i18n.T("refresh")))
 	quiet(hosts || m.tab == tabCleanup || m.tab == tabNetworks, 'P', i18n.T("check all connections"))
 	quiet(selected, 'm', i18n.T("menu of the selected row"))
 	every('s', true, i18n.T("search"))
 	every('C', true, i18n.T("check the setup of the SSH config"))
-	if !m.tab.permanent() && !m.scrolling() {
+	// With a search, Esc clears that first, which stands beside Enter.
+	if (!m.view().permanent() || m.tab != m.view() || m.listsShown()) && !m.scrolling() && m.query == "" {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeyEscape}, name: i18n.T("Esc"), text: i18n.T("back")})
 	}
 	ctrl := func(key rune, text string) {
@@ -212,15 +219,17 @@ const twoColumns = 100
 func moves() []action {
 	return []action{
 		{name: "↑ ↓ k j", text: i18n.T("select a row, or scroll the details")},
-		{name: "← → h l", text: i18n.T("sideways, if something does not fit")},
+		{name: "← → h l", text: i18n.T("to the next column: lists, hosts, details")},
+		{name: i18n.T("Shift") + "+← →", text: i18n.T("sideways, if something does not fit")},
+		{name: i18n.T("Shift") + "+↑ ↓", text: i18n.T("scroll the text below the left column")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
 		{name: "gg G", text: i18n.T("first or last row")},
 		{name: i18n.T("Ctrl") + "+U/D", text: i18n.T("half a page up or down")},
 		{name: i18n.T("Ctrl") + "+B/F", text: i18n.T("one page up or down")},
 		{name: i18n.T("Ctrl") + "+P/N", text: i18n.T("up or down, also while typing")},
-		{name: i18n.T("Tab"), text: i18n.T("between the list and the details")},
-		{name: i18n.T("Esc"), text: i18n.T("clear the search")},
+		{name: i18n.T("Tab"), text: i18n.T("between the two columns")},
+		{name: i18n.T("Esc"), text: i18n.T("one step back: search, column, view, list")},
 	}
 }
 
@@ -553,9 +562,8 @@ func (m *model) findApplies() {
 	}
 }
 
-// appliesTo returns the hosts of a pattern. Only ssh knows the ones of a Match
-// block with conditions.
+// appliesTo returns the hosts of a pattern. Only ssh knows the ones of some
+// Match blocks.
 func (m *model) appliesTo(pattern int) (hosts []int, known bool) {
-	b := m.survey.Patterns[pattern]
-	return m.applies[pattern], !b.Match || b.Matches("", true)
+	return m.applies[pattern], m.survey.Patterns[pattern].Known()
 }

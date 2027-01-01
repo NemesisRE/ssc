@@ -99,7 +99,7 @@ Host git.example.com
 	if err := os.Chmod(hook, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	term.send("7e")
+	term.send("7", "\x1b[F", "e") // the last list
 	term.sees("web01.example.com")
 	add("db01.example.com")
 	term.pick("Save for everybody at once")
@@ -177,7 +177,7 @@ Host git.example.com
 	}
 
 	// A file on another computer, which ssc creates there.
-	term.send("7n")
+	term.send("n") // the lists are still open
 	term.sees("step 1 of 5")
 	term.pick("Create a new list")
 	term.sees("step 2 of 5")

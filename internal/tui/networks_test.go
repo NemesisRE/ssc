@@ -275,7 +275,8 @@ func TestNetworkSharedListAndFilter(t *testing.T) {
 		Hosts:     []hostlist.Host{{Name: "db01.example.com", Jump: "gate"}},
 	}}}})
 	// Edit list via g -> e, confirm network row appears first.
-	press(m, "7", "e")
+	toLists(m)
+	press(m, "down", "down", "e")
 	if m.tab != tabList {
 		t.Fatalf("expected tabList, got %d", m.tab)
 	}
@@ -293,7 +294,7 @@ func TestNetworkSharedListAndFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(m, "esc")
-	m.show(tabHosts)
+	leaveLists(m)
 	m.setQuery("network=corp")
 	if m.rowCount() != 1 {
 		t.Fatalf("expected network=corp to match 1 host, got %d", m.rowCount())
@@ -458,7 +459,7 @@ func TestOwnNetworksCRUDAndView(t *testing.T) {
 	if !strings.Contains(m.status, "1 of 1 networks connected") || m.networkUpCount() != 1 {
 		t.Fatalf("unexpected loud up status=%q upCount=%d", m.status, m.networkUpCount())
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Result        subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "local") || !strings.Contains(s, "db01") {
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "Result        subnet 192.0.2.0/24") || !strings.Contains(s, draw.StateMark(true)+"192.0.2.0/24") || !strings.Contains(s, "networks.yaml") || !strings.Contains(s, "db01") {
 		t.Fatalf("expected up details with the result, highlighted check, local source, and affected host:\n%s", s)
 	}
 
@@ -512,17 +513,19 @@ func TestSharedNetworksAndListEditing(t *testing.T) {
 		t.Fatal(err)
 	}
 	addList(t, m, ops)
-	typed(m, "7", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter")
 	typed(m, "down", "enter")
 
-	// showList on network-only list opens tabNetworks filtered to that list.
-	m.showList(0)
-	if m.tab != tabNetworks || m.query != "source=ops" {
-		t.Fatalf("expected tabNetworks with source=ops, got tab=%d query=%q (status=%q)", m.tab, m.query, m.status)
+	// A list without hosts leads to what it has.
+	m.show(tabHosts)
+	atList(m, "ops")
+	typed(m, "enter")
+	if m.tab != tabNetworks || m.rowCount() != 1 {
+		t.Fatalf("expected only the network of the list, got tab=%d with %d rows (status=%q)", m.tab, m.rowCount(), m.status)
 	}
-	m.setQuery("")
-	press(m, "down")
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "list ops") || !strings.Contains(s, "from the list ops") {
+	typed(m, "7")
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "List: ops") || !strings.Contains(s, "from the list ops") {
 		t.Fatalf("expected shared network source details:\n%s", s)
 	}
 
@@ -542,6 +545,7 @@ func TestSharedNetworksAndListEditing(t *testing.T) {
 	press(m, "esc")
 
 	// L on own corp shares it to ops.yaml (askList skips selection when only one list exists).
+	m.chooseAll()
 	m.selectNetwork("corp")
 	typed(m, "L")
 	if m.form == nil || !strings.Contains(m.form.title, "New network in the list ops") {
@@ -594,8 +598,10 @@ hosts:
 		t.Fatal(err)
 	}
 	addList(t, m, infra)
-	typed(m, "7", "down", "enter", "down", "enter")
-	typed(m, "7", "down", "e")
+	toLists(m)
+	typed(m, "down", "down", "down", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "down", "e")
 	if m.tab != tabList {
 		t.Fatalf("expected tabList, got %d (status=%q)", m.tab, m.status)
 	}
@@ -869,7 +875,9 @@ hosts:
 		t.Fatal(err)
 	}
 	addList(t, m, file)
-	typed(m, "7", "enter", "down", "enter")
+	toLists(m)
+	typed(m, "down", "down", "enter", "down", "enter")
+	leaveLists(m)
 	m.setQuery("")
 	m.Update(networksCheckedMsg{results: map[string]network.Result{"alpha": {State: network.Down}, "beta": {State: network.Down}}})
 

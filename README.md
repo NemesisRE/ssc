@@ -69,6 +69,12 @@ snippets:
 <img src="docs/images/list-update.png" alt="ssc shows which hosts a new version of a list adds, changes and removes" width="750">
 </div>
 
+`7` slides your lists in beside the hosts, and the selected one filters every view:
+
+<div align="center">
+<img src="docs/images/lists.png" alt="The shared lists at the left, and beside them only the hosts of the selected list" width="750">
+</div>
+
 Press `7`, then `n` to add your first list. [More about lists](docs/lists.md)
 
 ## One login for the jump host, also on Windows

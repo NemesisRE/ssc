@@ -71,7 +71,10 @@ func TestEditList(t *testing.T) {
 	}
 
 	// Both change the same host: theirs stays, the draft waits.
-	typed(m, "7", "r", "end", "e", "tab", "192.0.2.9", "ctrl+s")
+	toLists(m)
+	typed(m, "r")
+	atList(m, "hosts")
+	typed(m, "e", "end", "e", "tab", "192.0.2.9", "ctrl+s")
 	if err := os.WriteFile(list, []byte(strings.Replace(read(), "db03.example.com", "db03.example.com\n    port: 7", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +82,10 @@ func TestEditList(t *testing.T) {
 	if !strings.Contains(m.status, "Somebody else has changed db03.example.com") || len(m.edited().edits) != 1 || strings.Contains(read(), "192.0.2.9") {
 		t.Errorf("status %q, list:\n%s", m.status, read())
 	}
-	typed(m, "7", "r", "w")
+	toLists(m)
+	typed(m, "r")
+	atList(m, "hosts")
+	typed(m, "e", "w")
 	if !strings.Contains(m.status, "u drops your changes") {
 		t.Errorf("status %q", m.status)
 	}

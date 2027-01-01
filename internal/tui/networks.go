@@ -521,6 +521,9 @@ func (m *model) describeNetwork(r networkRow, title func(symbol, s string), fiel
 	} else {
 		add(draw.Dim.Render(i18n.Tf("from the list %s", sshconfig.Clean(r.list))))
 	}
+	if m.column().side { // they are beside it
+		return
+	}
 	title(draw.IconHost, i18n.T("Hosts"))
 	affected := m.networkAffected(r.Name)
 	for _, h := range affected {

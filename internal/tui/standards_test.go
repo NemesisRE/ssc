@@ -115,9 +115,12 @@ func TestOneKeyOneMeaning(t *testing.T) {
 	keys(m.menu)
 	typed(m, "esc", "J")
 	keys(m.menu)
-	typed(m, "esc", "7")
-	keys(m.menu)
 	typed(m, "esc")
+	atList(m, "infra")
+	for _, a := range m.actions() {
+		check("lists", a.name, a.text)
+	}
+	leaveLists(m)
 	m.filter = map[string][]string{} // a deletion makes a backup
 	typed(m, "home", "D", "down", "enter")
 	typed(m, "B")
@@ -125,7 +128,8 @@ func TestOneKeyOneMeaning(t *testing.T) {
 		t.Fatalf("no backup, status %q", m.status)
 	}
 	keys(m.menu)
-	typed(m, "esc", "7")
+	typed(m, "esc")
+	atList(m, "infra")
 	typed(m, "e", "D", "down", "enter")
 	for _, a := range m.actions() {
 		check("changed list", a.name, a.text)
@@ -220,7 +224,6 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"N"},
 		{"N", "n"},
 		{",", "enter"},
-		{"7"},
 		{"f"},
 		{"o"},
 		{"n"},

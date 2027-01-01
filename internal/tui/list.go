@@ -31,6 +31,7 @@ type listState struct {
 	dir      string // where ssc keeps them, empty if there is no place
 	all      []sharedList
 	fetching bool
+	only     scope // what the views show
 	combined hostlist.Combined
 	hosts    map[string]hostlist.Host // by name in lower case
 	in       map[string][]string      // the lists that have a host or jump host, by name in lower case
@@ -259,36 +260,6 @@ func (m *model) sources(host int) []string {
 	return out
 }
 
-// showList shows the hosts of a list and nothing else. A list that is not in
-// use yet has no hosts, so its content comes first.
-func (m *model) showList(i int) tea.Cmd {
-	l := m.lists.all[i]
-	if l.since.IsZero() {
-		return m.takeOver(i)
-	}
-	name, some := i18n.Tf("list %s", l.source.Name), false
-	for _, host := range m.hosts() {
-		some = some || containsFold(m.sources(host), name)
-	}
-	if !some && len(l.used.Snippets) > 0 {
-		m.query, m.searching = "source="+l.source.Name, false
-		return m.show(tabSnippets)
-	}
-	if !some && len(l.used.Networks) > 0 {
-		m.query, m.searching = "source="+l.source.Name, false
-		return m.show(tabNetworks)
-	}
-	if !some {
-		m.say(i18n.Tf("The list %s has no hosts to show, 7 and e open it.", l.source.Name), false)
-		return nil
-	}
-	m.filter = map[string][]string{"source": {name}}
-	m.searching = false
-	m.setQuery("")
-	m.cursor[tabHosts], m.offset[tabHosts] = 0, 0
-	return m.show(tabHosts)
-}
-
 func (m *model) addListTags(d *menu, host int) {
 	list := m.listTags(host)
 	if len(list) == 0 {
@@ -477,71 +448,6 @@ func (m *model) fetchedLists(msg listsMsg) {
 	case msg.loud:
 		m.say(i18n.T("The lists are up to date."), false)
 	}
-	if m.menu != nil && m.menu.title == listsTitle() { // shows the old state
-		cursor := m.menu.cursor
-		m.openMenu(m.listMenu())
-		m.menu.cursor = min(cursor, max(0, len(m.lists.all)-1))
-	}
-}
-
-func listsTitle() string { return i18n.T("Shared lists") }
-
-func (m *model) listMenu() *menu {
-	d := &menu{title: listsTitle()}
-	defer func() {
-		if m.lists.outdated && !m.newLists() { // taking over a list updates all files
-			d.items = append(d.items, menuItem{label: i18n.T("The SSH files do not fit the lists"), enter: i18n.T("update"), run: m.updateListFiles})
-		}
-	}()
-	add := menuKey{key: 'n', text: i18n.T("new list"), run: func(int) { m.startWizard() }}
-	if len(m.lists.all) == 0 {
-		d.keys, d.same = []menuKey{add}, 'n'
-		d.items = []menuItem{{label: i18n.T("No list yet"), run: func() tea.Cmd { m.startWizard(); return nil }}}
-		return d
-	}
-	for i, l := range m.lists.all {
-		state, enter := i18n.T("up to date"), i18n.T("show its hosts")
-		if l.since.IsZero() {
-			if enter = noEnter; l.next != nil {
-				enter = i18n.T("show changes")
-			}
-		}
-		switch {
-		case m.lists.fetching:
-			state = i18n.T("is being fetched")
-		case l.next != nil:
-			state = i18n.T("new version")
-		case l.missing:
-			state = i18n.T("does not exist yet")
-		case l.err != "":
-			state = i18n.T("not up to date")
-		}
-		if !l.since.IsZero() {
-			state += ", " + i18n.Tf("in use since %s", i18n.DateTime(l.since))
-		}
-		if n := len(l.edits); n > 0 {
-			state += " " + i18n.Tf("(%d not saved)", n)
-		}
-		d.items = append(d.items, menuItem{label: l.source.Name + ": " + state, enter: enter, run: func() tea.Cmd { return m.showList(i) }})
-	}
-	onList := func(i int) bool { return i < len(m.lists.all) } // not on the row about the files
-	d.keys = []menuKey{
-		add,
-		{key: 'e', text: i18n.T("edit"), start: m.editList, can: onList},
-		{key: 'V', text: i18n.T("show changes"), start: m.takeOver, can: func(i int) bool { return onList(i) && m.lists.all[i].next != nil }},
-		{key: 'r', text: i18n.T("refresh"), start: func(int) tea.Cmd { return m.fetchAllLists(true) }},
-		{key: 'A', text: i18n.T("log in"), start: m.loginList, can: func(i int) bool { return onList(i) && m.lists.all[i].source.File == "" }},
-		{key: 'D', text: i18n.T("stop using"), start: m.removeList, can: onList},
-	}
-	for _, l := range m.lists.all {
-		if l.err != "" {
-			d.items = append(d.items, menuItem{label: l.source.Name + ": " + l.err, heading: true})
-		}
-	}
-	for _, n := range m.lists.combined.Notes {
-		d.items = append(d.items, menuItem{label: n, heading: true})
-	}
-	return d
 }
 
 // takeOver shows what a list would change, and uses it after a yes.

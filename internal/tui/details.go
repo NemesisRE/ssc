@@ -13,7 +13,13 @@ import (
 
 // showsDetails reports whether the details are beside the list.
 func (m *model) showsDetails() bool {
-	return m.width >= detailFrom && !m.noDetails && m.tab != tabFiles
+	switch {
+	case !m.wide() || m.tab == tabFiles || m.listsShown():
+		return false
+	case m.grouped():
+		return m.tab == tabHosts && m.columns.deeper
+	}
+	return !m.noDetails
 }
 
 // toggleDetails opens or closes the details. A narrow window has no room for them
@@ -23,10 +29,8 @@ func (m *model) toggleDetails() {
 		m.togglePreview()
 		return
 	}
-	if m.width >= detailFrom {
-		m.noDetails, m.inDetails = !m.noDetails, false
-		m.clamp()
-		m.saveView()
+	if m.wide() {
+		m.slideDetails()
 		return
 	}
 	i, ok := m.selected()
@@ -51,6 +55,11 @@ func (m *model) toggleDetails() {
 		switch name {
 		case "d", "tab", "shift+tab":
 			return m.closeMenu(), true
+		case "left", "h": // the way back, as in a wide window
+			if d.side == 0 {
+				return m.closeMenu(), true
+			}
+			return nil, false
 		case "esc", "q":
 			return nil, false
 		}
@@ -83,7 +92,30 @@ func (m *model) scrolling() bool {
 	return ok && m.inDetails && (m.showsDetails() || m.previewing())
 }
 
-// switchPlace goes from the list to the details or back. Details that are closed open.
+// otherPlace says where Tab goes, if there are two columns.
+func (m *model) otherPlace() string {
+	_, some := m.selected()
+	view := m.view()
+	switch {
+	case m.previewing():
+		return when(some, i18n.T("to the preview"))
+	case m.tab == tabFiles:
+		return ""
+	case m.tab == tabLists: // as Enter
+		return ""
+	case m.listsShown():
+		return i18n.T("to the lists")
+	case m.tab == view && view.isGroup():
+		return i18n.T("to the hosts")
+	case m.showsDetails():
+		return when(some, i18n.T("to the details"))
+	case view.isGroup():
+		return i18n.T("back")
+	}
+	return ""
+}
+
+// switchPlace goes to the other column. If there is none, the details open.
 func (m *model) switchPlace() {
 	if m.previewing() {
 		m.searching, m.inDetails = false, !m.scrolling()
@@ -97,14 +129,18 @@ func (m *model) switchPlace() {
 		m.inDetails = false
 		return
 	}
-	if _, ok := m.selected(); !ok {
-		return
+	switch view := m.view(); {
+	case m.tab == tabLists:
+		m.toColumn(view)
+	case m.listsShown():
+		m.toColumn(tabLists)
+	case m.tab == view && view.isGroup():
+		m.toColumn(tabHosts)
+	case view.isGroup() && !m.showsDetails():
+		m.toColumn(view)
+	default:
+		m.toDetails()
 	}
-	m.searching = false
-	if !m.showsDetails() {
-		m.toggleDetails()
-	}
-	m.inDetails = m.showsDetails()
 }
 
 // walk moves where the user is, in the list or in the details.

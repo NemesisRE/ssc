@@ -298,15 +298,25 @@ func tagCell(list []string, room int, broken, current bool) string {
 
 // filterTab is the view whose filter shows now. Those without one show that of the hosts.
 func (m *model) filterTab() tab {
-	if m.tab.hasFilter() {
-		return m.tab
+	t := m.tab
+	if t == tabLists {
+		t = m.view()
+	}
+	if t.hasFilter() && (!m.grouped() || len(m.filterOf(t)) > 0) {
+		return t
+	}
+	if view := m.view(); view.isGroup() && len(m.filterOf(view)) > 0 { // one of its two columns
+		return view
 	}
 	return tabHosts
 }
 
 // filterOf returns the filter of a view, field key -> wanted values.
 func (m *model) filterOf(t tab) map[string][]string {
-	if t == tabHosts {
+	switch {
+	case t == tabHosts && m.grouped():
+		return m.columns.filter
+	case t == tabHosts:
 		return m.filter
 	}
 	return m.filters[t]
@@ -315,7 +325,11 @@ func (m *model) filterOf(t tab) map[string][]string {
 func (m *model) filtered() bool { return m.survey != nil && len(m.filterOf(m.filterTab())) > 0 }
 
 func (m *model) setFilter(t tab, filter map[string][]string) {
-	if t == tabHosts {
+	switch {
+	case t == tabHosts && m.grouped():
+		m.columns.filter = filter
+		return
+	case t == tabHosts:
 		m.filter = filter
 		return
 	}
@@ -325,7 +339,9 @@ func (m *model) setFilter(t tab, filter map[string][]string) {
 	m.filters[t] = filter
 }
 
-func (m *model) clearFilter() { m.keepRow(func() { m.setFilter(m.tab, map[string][]string{}) }) }
+func (m *model) clearFilter() {
+	m.keepRow(func() { m.setFilter(m.filterTab(), map[string][]string{}) })
+}
 
 // rowsOf returns the rows of a view that has a filter, before any search or filter.
 func (m *model) rowsOf(t tab) []int {
@@ -335,6 +351,10 @@ func (m *model) rowsOf(t tab) []int {
 		return m.hosts()
 	case tabBastions:
 		n = len(m.survey.Bastions)
+	case tabPatterns:
+		n = len(m.survey.Patterns)
+	case tabNetworks:
+		n = len(m.networkRows())
 	case tabTunnels:
 		n = len(m.tunnels())
 	case tabSnippets:
