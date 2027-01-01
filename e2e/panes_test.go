@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -143,6 +144,28 @@ func TestPanesInZellij(t *testing.T) {
 	term.send("q")
 }
 
+// sessionsOn counts the sessions on a screen with panes. The console of Windows repeats the
+// text of a pane below itself when its size changes, which is still one session.
+func sessionsOn(screen string) (n int) {
+	above := map[int]bool{}
+	for line := range strings.SplitSeq(screen, "\n") {
+		here := map[int]bool{}
+		for at, rest := 0, line; ; {
+			before, after, found := strings.Cut(rest, "[target-reached]")
+			if !found {
+				break
+			}
+			at += utf8.RuneCountInString(before)
+			if here[at] = true; !above[at] {
+				n++
+			}
+			at, rest = at+len("[target-reached]"), after
+		}
+		above = here
+	}
+	return n
+}
+
 // TestPanesInOwnZellij starts Zellij only for the sessions, because the settings say so.
 func TestPanesInOwnZellij(t *testing.T) {
 	dir := shortDir(t)
@@ -158,11 +181,11 @@ func TestPanesInOwnZellij(t *testing.T) {
 	term.send("sweb", enter, "a", "M")
 	term.sees("This opens Zellij here")
 	term.pick("Connect")
-	term.wait("three sessions", func() bool { return strings.Count(term.emu.String(), "[target-reached]") == 3 })
+	term.wait("three sessions", func() bool { return sessionsOn(term.emu.String()) == 3 })
 	for left := 2; left >= 0; left-- { // each session has its own input
 		term.send("hello" + enter)
 		if left > 0 {
-			term.wait("the end of one session", func() bool { return strings.Count(term.emu.String(), "[target-reached]") == left })
+			term.wait("the end of one session", func() bool { return sessionsOn(term.emu.String()) == left })
 		}
 	}
 	term.sees("3 selected")
