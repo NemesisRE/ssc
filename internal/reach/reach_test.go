@@ -79,7 +79,7 @@ func TestWhy(t *testing.T) {
 	broken := errors.New("broken pipe")
 	p := &process{}
 	p.stderr.WriteString("channel 0: open failed: connect failed: Connection refused\r\n")
-	if got := Why(t.Context(), p, broken); got != broken {
+	if got := Why(t.Context(), p, broken); !errors.Is(got, broken) {
 		t.Errorf("ssh has not ended the connection, but the reason is %v", got)
 	}
 	p.ended.Store(true)
@@ -88,7 +88,7 @@ func TestWhy(t *testing.T) {
 	}
 	late, cancel := context.WithCancel(t.Context())
 	cancel()
-	if got := Why(late, p, broken); got != ErrNoAnswer {
+	if got := Why(late, p, broken); !errors.Is(got, ErrNoAnswer) {
 		t.Errorf("out of time, but the reason is %v", got)
 	}
 }
