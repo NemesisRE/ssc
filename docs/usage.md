@@ -76,8 +76,9 @@ both, so that you can also log in there. `ssc list` and `ssh` know every entry b
 ## Details
 
 If the details beside the list are longer than the window, their last line says how much is
-missing, for example `↓ 5 more`. `Tab` leads to them, and the frame or line around them gets
-the accent color. There, `↑` `↓`, `PgUp` `PgDn`, `Home` `End` and the keys as in Vim scroll.
+missing, for example `↓ 5 more`. `Tab` leads to them. The list and the details each have a
+frame or a line, and the one that the keys move in has the accent color. In the details, `↑`
+`↓`, `PgUp` `PgDn`, `Home` `End` and the keys as in Vim scroll.
 `Tab` or `Esc` leads back to the list. All other keys still act on the selected row, so `Enter`
 connects from there too. Another row begins at the top again.
 

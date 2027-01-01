@@ -171,28 +171,47 @@ func TestSelectWhileScrolling(t *testing.T) {
 	}
 }
 
-// Every theme shows where the keys move, without moving anything itself.
+// Every theme shows where the keys move: one edge is blue and the other one is not, and
+// Tab swaps them without moving anything.
 func TestActivePlaceStandsOut(t *testing.T) {
 	defer draw.Use("", "", false)
 	for _, style := range theme.Styles() {
-		m := start(t, 130, 30)
-		draw.Use(style, "", false)
-		beside := func() string {
-			var out []string
-			lines := strings.Split(m.render(), "\n")
-			for _, l := range lines[m.layout().head : len(lines)-1] {
-				out = append(out, ansi.Cut(l, m.listWidth(), m.width))
+		for _, height := range []int{13, 30} { // without and with room for frames
+			m := start(t, 130, height)
+			draw.Use(style, "", false)
+			edges := func() (list, details string) {
+				l := strings.Split(m.render(), "\n")[m.layout().rows+1]
+				at := m.listWidth()
+				return ansi.Cut(l, 0, 1), ansi.Cut(l, at, at+2)
 			}
-			return strings.Join(out, "\n")
-		}
-		before := beside()
-		press(m, "tab")
-		if beside() == before {
-			t.Errorf("%s: nobody sees that the keys move in the details", style)
-		}
-		for l := range strings.SplitSeq(m.render(), "\n") {
-			if w := lineWidth(l); w > m.width {
-				t.Errorf("%s: a line of %d cells", style, w)
+			bar := "│"
+			if style == theme.Retro && m.layout().framed {
+				bar = "║"
+			}
+			active, other := draw.EdgeLook(true).Render(bar), draw.EdgeLook(false).Render(bar)
+			check := func(where, wantList, wantDetails string) {
+				list, details := edges()
+				if !strings.Contains(list, wantList) {
+					t.Errorf("%s, height %d, in the %s: edge of the list %q, want %q", style, height, where, list, wantList)
+				}
+				if !strings.Contains(details, strings.TrimSuffix(strings.TrimSuffix(wantDetails, "\x1b[m"), bar)) || !strings.Contains(details, bar) {
+					t.Errorf("%s, height %d, in the %s: edge of the details %q, want %q", style, height, where, details, wantDetails)
+				}
+			}
+			check("list", active, other)
+			before := ansi.Strip(strings.Join(m.renderList(), "\n"))
+			press(m, "tab")
+			check("details", other, active)
+			if ansi.Strip(strings.Join(m.renderList(), "\n")) != before {
+				t.Errorf("%s: Tab must not move the list", style)
+			}
+			for l := range strings.SplitSeq(m.render(), "\n") {
+				if w := lineWidth(l); w > m.width {
+					t.Errorf("%s: a line of %d cells", style, w)
+				}
+			}
+			if press(m, "d"); m.layout().barred {
+				t.Errorf("%s: without details, there is nothing to tell apart", style)
 			}
 		}
 	}

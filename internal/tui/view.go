@@ -86,7 +86,11 @@ func (m *model) render() string {
 	default:
 		body = m.renderList()
 	}
-	copy(lines[l.head-l.left:], body)
+	first := l.head
+	if l.framed {
+		first--
+	}
+	copy(lines[first:], body)
 	draw(m.bottom())
 	screen := strings.Join(lines, "\n")
 	if m.form != nil {
@@ -499,8 +503,14 @@ func (m *model) rowsHeight() int {
 	return max(1, m.height-l.rows-l.below)
 }
 
-// listInner is the width of the list without its frame.
-func (m *model) listInner() int { return m.listWidth() - 2*m.layout().left }
+// listInner is the width of the list without its frame or line.
+func (m *model) listInner() int {
+	l := m.layout()
+	if l.framed {
+		return m.listWidth() - 2*l.left
+	}
+	return m.listWidth() - l.left
+}
 
 func (m *model) listWidth() int {
 	if m.showsDetails() {
@@ -767,6 +777,11 @@ func (m *model) renderList() []string {
 		return draw.TitledFrame(lines, width, t.icon, t.name, !m.scrolling())
 	} else if l.framed {
 		return draw.Frame(lines, width, !m.scrolling())
+	} else if l.barred {
+		bar := draw.EdgeLook(!m.scrolling()).Render("│")
+		for i := range lines {
+			lines[i] = bar + lines[i]
+		}
 	}
 	return lines
 }
@@ -1379,9 +1394,7 @@ func (m *model) renderDetail() []string {
 		case l.framed:
 			lines[i] = " " + draw.Pad(lines[i], m.detailInner()) + " "
 		case draw.Style == theme.Cards:
-			lines[i] = when(!here, " ") + when(here, edge.Render("▌")) + draw.OnPanel("  "+draw.Pad(lines[i], m.detailInner())+"  ")
-		case draw.Style == theme.Pills:
-			lines[i] = when(!here, "   ") + when(here, edge.Render(" │ ")) + lines[i]
+			lines[i] = edge.Render("│") + draw.OnPanel("  "+draw.Pad(lines[i], m.detailInner())+"  ")
 		default:
 			lines[i] = edge.Render(" │ ") + lines[i]
 		}

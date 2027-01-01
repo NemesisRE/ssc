@@ -16,6 +16,7 @@ type layout struct {
 	boxed  bool // frames around the tabs and the search
 	framed bool // frames around the list, the details and the form
 	titled bool // with titles in these frames
+	barred bool // no frames, but a line at the left of the list and of the details
 
 	tabs, search, filter int // filter is -1 without a line for it
 	head, rows           int // column titles and the first row
@@ -61,6 +62,9 @@ func (m *model) layout() layout {
 		}
 	default:
 		l.search, l.filter, l.head = 2, 3, 4
+	}
+	if !l.framed && m.showsDetails() { // without a frame, this line says where the keys move
+		l.barred, l.left = true, 1
 	}
 	if roomy && !l.framed {
 		// A blank line does what the frame does otherwise.
