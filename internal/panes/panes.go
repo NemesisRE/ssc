@@ -109,6 +109,7 @@ type Job struct {
 	Config        string // the value of -F, or empty
 	Hosts         []string
 	Title         string // of the tab or window
+	Layout        string // one of Layouts, or empty
 	TypeOnAll     bool   // what the user types goes to all hosts
 	Width, Height int    // of the terminal, in cells
 }
@@ -168,6 +169,16 @@ func label(name string) string {
 	}, name), "- "), "host")
 }
 
+// The arrangements of the panes.
+const (
+	Grid    = "grid" // also if nothing is set
+	Columns = "columns"
+	Rows    = "rows"
+)
+
+// Layouts returns the names of all arrangements in the settings.
+func Layouts() []string { return []string{Grid, Columns, Rows} }
+
 // The smallest pane that is of any use.
 const (
 	minWidth  = 20
@@ -191,9 +202,16 @@ func grid(n, width, height int) (columns, rows int, ok bool) {
 	return columns, rows, columns > 0
 }
 
-// Room is the number of panes that fit into a terminal.
-func Room(width, height int) int {
-	return max(1, (width/minWidth)*(height/minHeight))
+// Room is the number of panes that fit into a terminal in an arrangement.
+func Room(layout string, width, height int) int {
+	columns, rows := width/minWidth, height/minHeight
+	switch layout {
+	case Columns:
+		rows = 1
+	case Rows:
+		columns = 1
+	}
+	return max(1, columns*rows)
 }
 
 // rowsOf splits the hosts into the rows of the grid.
@@ -201,6 +219,12 @@ func (j Job) rowsOf() [][]string {
 	columns, _, ok := grid(len(j.Hosts), j.Width, j.Height)
 	if !ok {
 		columns = int(math.Ceil(math.Sqrt(float64(len(j.Hosts)))))
+	}
+	switch j.Layout {
+	case Columns:
+		columns = len(j.Hosts)
+	case Rows:
+		columns = 1
 	}
 	var out [][]string
 	for rest := j.Hosts; len(rest) > 0; {

@@ -2,6 +2,7 @@ package panes
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func TestHostileNames(t *testing.T) {
 	if host != bad || config != j.Config || err != nil {
 		t.Errorf("%q, %q, %v", host, config, err)
 	}
-	for _, text := range []string{zellijLayout(j), Place{path: "kitty"}.kittySession(j), strings.Join(windowsTerminalArgs(j, true), " ")} {
+	for _, text := range []string{zellijLayout(j), Place{path: "kitty"}.kittySession(j, true), strings.Join(windowsTerminalArgs(j, true), " ")} {
 		if strings.Contains(text, "$(") || strings.Contains(text, "`") || strings.Contains(text, "-x'") {
 			t.Errorf("the name is in\n%s", text)
 		}
@@ -97,8 +98,25 @@ func TestGrid(t *testing.T) {
 			t.Errorf("%d in %dx%d: %dx%d, %v", c.n, c.width, c.height, columns, rows, ok)
 		}
 	}
-	if got := Room(80, 24); got != 16 {
-		t.Errorf("room for %d", got)
+	for layout, want := range map[string]int{"": 16, Grid: 16, Columns: 4, Rows: 4} {
+		if got := Room(layout, 80, 24); got != want {
+			t.Errorf("%q: room for %d", layout, got)
+		}
+	}
+}
+
+func TestLayouts(t *testing.T) {
+	for layout, want := range map[string]string{"": "[[a b] [c d]]", Grid: "[[a b] [c d]]", Columns: "[[a b c d]]", Rows: "[[a] [b] [c] [d]]"} {
+		j := job("a", "b", "c", "d")
+		j.Layout = layout
+		if got := fmt.Sprint(j.rowsOf()); got != want {
+			t.Errorf("%q: %s", layout, got)
+		}
+	}
+	j := job("a", "b", "c", "d", "e")
+	j.Width, j.Height = 10, 4 // too small for any
+	if got := fmt.Sprint(j.rowsOf()); got != "[[a b c] [d e]]" {
+		t.Errorf("without room: %s", got)
 	}
 }
 
@@ -131,11 +149,19 @@ func TestWindowsTerminal(t *testing.T) {
 func TestKittySession(t *testing.T) {
 	j := job("web01", "web02")
 	p := Place{Kind: Kitty, path: "/usr/bin/kitty"}
-	if got := p.kittySession(j); strings.Contains(got, "remote-control") || strings.Count(got, "\nlaunch ") != 2 || !strings.Contains(got, "--title 'web01' '/opt/my tools/ssc' 'internal-pane' 'ey") {
+	if got := p.kittySession(j, true); strings.Contains(got, "remote-control") || !strings.Contains(got, "\nlayout grid\n") || strings.Count(got, "\nlaunch ") != 2 || !strings.Contains(got, "--title 'web01' '/opt/my tools/ssc' 'internal-pane' 'ey") {
 		t.Errorf("session:\n%s", got)
 	}
-	j.TypeOnAll = true
-	if got := p.kittySession(j); strings.Count(got, "--allow-remote-control") != 1 || !strings.HasSuffix(got, "+kitten broadcast --match env:SSC_PANE=1\nfocus\n") {
+	// The field for all hosts is a low one at the bottom.
+	j.TypeOnAll, j.Layout = true, Rows
+	if got := p.kittySession(j, true); strings.Count(got, "--allow-remote-control") != 1 || !strings.Contains(got, "\nlayout vertical\n") || !strings.Contains(got, "\nlaunch --type=tab-dock --dock-edge bottom --dock-size 3 ") || !strings.HasSuffix(got, "+kitten broadcast --match env:SSC_PANE=1\nfocus\n") {
+		t.Errorf("session:\n%s", got)
+	}
+	if got := p.kittySession(j, false); strings.Contains(got, "dock") || !strings.Contains(got, "mirrored=true\nlaunch --allow-remote-control") || !strings.Contains(got, "=1\nfocus\nlaunch --env") {
+		t.Errorf("session for an old kitty:\n%s", got)
+	}
+	j.TypeOnAll, j.Layout = false, Columns
+	if got := p.kittySession(j, false); !strings.Contains(got, "\nlayout horizontal\n") {
 		t.Errorf("session:\n%s", got)
 	}
 }

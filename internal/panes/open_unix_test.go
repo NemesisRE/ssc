@@ -55,6 +55,12 @@ func TestOpenKitty(t *testing.T) {
 	if _, _, err := (Place{Kind: Kitty, path: path}).Open(t.Context(), job("web01")); err == nil || !strings.Contains(err.Error(), "kitty: no display") {
 		t.Errorf("error %v", err)
 	}
+	for version, want := range map[string]bool{"0.49.2": false, "0.50.0": true, "1.0.0": true, "unknown": false} {
+		path, _ = standIn(t, "kitty", "echo 'kitty "+version+" created by Kovid Goyal'\n")
+		if docks := (Place{Kind: Kitty, path: path}).hasDocks(t.Context()); docks != want {
+			t.Errorf("kitty %s: docks %v", version, docks)
+		}
+	}
 	// A kitty that stays open must not hold up ssc.
 	path, _ = standIn(t, "kitty", "exec sleep 5\n")
 	start := time.Now()
@@ -73,6 +79,17 @@ func TestTmuxWithoutRoom(t *testing.T) {
 	path, _ = standIn(t, "tmux", "echo something else entirely\nexit 0\n")
 	if _, _, err := (Place{Kind: Tmux, path: path}).Open(t.Context(), job("web01")); err == nil {
 		t.Error("an answer without ids has to be an error")
+	}
+}
+
+func TestTmuxLayouts(t *testing.T) {
+	for layout, want := range map[string]string{"": "tiled", Columns: "even-horizontal", Rows: "even-vertical"} {
+		path, calls := standIn(t, "tmux", "case \"$1\" in\nnew-window) echo '$1 @2 %3' ;;\nsplit-window) echo '%4' ;;\nesac\n")
+		j := job("web01", "web02")
+		j.Layout = layout
+		if _, _, err := (Place{Kind: Tmux, Inside: true, path: path}).Open(t.Context(), j); err != nil || !strings.Contains(calls(), "select-layout -t @2 "+want+"\n") || !strings.HasSuffix(calls(), "select-window -t @2\n") {
+			t.Errorf("%q: %v, calls:\n%s", layout, err, calls())
+		}
 	}
 }
 
