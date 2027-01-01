@@ -28,6 +28,7 @@ func TestFill(t *testing.T) {
 		{"a {{name}}", "x&calc", "windows", "does not hand"},
 		{"a {{name}}", "x&calc", "linux", ""},
 		{"a --host={{name}}", "-x", "linux", ""},
+		{`a "{{name}}`, "web01", "linux", "a quote is missing"},
 	} {
 		values["name"] = c.name
 		got, err := (Command{Name: "x", Run: c.run}).fill(values, c.system)
@@ -72,5 +73,15 @@ func TestCommands(t *testing.T) {
 	change(&a, nil, c)
 	if err := ChangeCommand(path, nil, &c); err == nil {
 		t.Error("the same name twice")
+	}
+}
+
+func TestChangeBrokenFile(t *testing.T) {
+	c := Command{Name: "a", Run: "b"}
+	if err := ChangeCommand(file(t, "commands: none\n"), nil, &c); err == nil {
+		t.Error("a file that ssc does not understand was changed")
+	}
+	if err := ChangeCommand(t.TempDir(), nil, &c); err == nil {
+		t.Error("a folder is no file")
 	}
 }
