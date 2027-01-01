@@ -120,6 +120,7 @@ func TestSessionThroughBastion(t *testing.T) {
 	key := keygen(t, dir, "id", "")
 	target := sshd(t, dir, "target", key+".pub", `ForceCommand echo "[target-reached]"; read -r line; echo "[got $line]"; exit 3`)
 	bastion := sshd(t, dir, "bastion", key+".pub", fmt.Sprintf("PermitOpen localhost:%d", target))
+	restarts := sshd(t, dir, "restarts", key+".pub", "ForceCommand kill -9 $PPID")
 	closed := freePort(t)
 
 	config := filepath.Join(dir, "config")
@@ -134,21 +135,24 @@ Host web01
 Host broken
   HostName 127.0.0.1
   Port %d
+Host restarts
+  HostName 127.0.0.1
+  Port %d
 Host *
   User %s
   IdentityFile %s
   IdentitiesOnly yes
   UserKnownHostsFile %s
   StrictHostKeyChecking accept-new
-`, bastion, target, closed, me.Username, key, filepath.Join(dir, "known_hosts")))
+`, bastion, target, closed, restarts, me.Username, key, filepath.Join(dir, "known_hosts")))
 
 	term := openSSC(t, dir, config)
 
-	term.sees("3 of 3")
+	term.sees("4 of 4")
 	term.send("P")
-	term.sees("2 reachable, 1 not")
+	term.sees("3 reachable, 1 not")
 	term.send("sweb")
-	term.sees("1 of 3")
+	term.sees("1 of 4")
 	term.send("\r", "\r")
 	term.expect("[target-reached]")
 	term.send("hello\r")
@@ -161,9 +165,9 @@ Host *
 	}
 
 	term.send("\x1b")
-	term.sees("3 of 3")
+	term.sees("4 of 4")
 	term.send("sbroken")
-	term.sees("1 of 3")
+	term.sees("1 of 4")
 	term.send("\r", "\r")
 	term.expect("Press Enter to return to ssc.")
 	term.send("\r")
@@ -172,7 +176,17 @@ Host *
 		t.Errorf("a failed connection was remembered: %v", last)
 	}
 	term.send("\x1b")
-	term.sees("3 of 3")
+	term.sees("4 of 4")
+	// A session that the host ends is no failed login, and nothing waits for Enter.
+	term.send("srestarts")
+	term.sees("1 of 4")
+	term.send("\r", "\r")
+	term.sees("The connection to restarts has ended")
+	if last := state.Connections(connections, config); last.Last("restarts").IsZero() {
+		t.Errorf("connections %v", last)
+	}
+	term.send("\x1b")
+	term.sees("4 of 4")
 	term.send("qq")
 	term.exits()
 }

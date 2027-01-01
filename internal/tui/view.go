@@ -1082,6 +1082,18 @@ func (m *model) describe(bars int) (name string, lines []string) {
 			lines = append(lines, b.String())
 		}
 	}
+	showTags := func(list []string) {
+		title(draw.IconTag, i18n.T("Tags"))
+		if len(list) == 0 {
+			lines = append(lines, draw.Dim.Render(i18n.T("None")))
+			return
+		}
+		parts := make([]string, len(list))
+		for i, t := range list {
+			parts[i] = draw.Tag(t)
+		}
+		lines = append(lines, draw.Flow(parts, m.detailInner())...)
+	}
 	i, ok := m.selected()
 	switch {
 	case !ok && m.tab == tabList && m.edited() != nil:
@@ -1131,16 +1143,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		} else {
 			lines = append(lines, draw.Dim.Render(i18n.T("None")))
 		}
-		title(draw.IconTag, i18n.T("Tags"))
-		if list := m.tagsOf(i); len(list) > 0 {
-			parts := make([]string, len(list))
-			for i, t := range list {
-				parts[i] = draw.Tag(t)
-			}
-			lines = append(lines, draw.Flow(parts, m.detailInner())...)
-		} else {
-			lines = append(lines, draw.Dim.Render(i18n.T("None")))
-		}
+		showTags(m.tagsOf(i))
 		if _, lost := hostlist.JoinTags(m.listTags(i), m.ownTags(i)); len(lost) > 0 {
 			lines = append(lines, draw.Bad.Render(sshconfig.Clean(i18n.Tf("A list overrides your tag: %s", strings.Join(lost, ", ")))))
 		}
@@ -1331,6 +1334,9 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		for _, o := range b.Options {
 			lines = append(lines, draw.Option(o, m.detailInner())...)
 		}
+		if m.tags != nil {
+			showTags(m.tags.Get([]string{b.Title()}))
+		}
 		if hosts, known := m.appliesTo(i); known && !m.column().side {
 			title(draw.IconHost, i18n.T("Applies to")+" ("+strconv.Itoa(len(hosts))+")")
 			shown := min(len(hosts), maxApplies)
@@ -1453,7 +1459,7 @@ func (m *model) buttons() strip {
 		return s
 	}
 	add(char('e'), i18n.T("Edit"))
-	if m.tab == tabHosts {
+	if m.tab == tabHosts || m.tab == tabPatterns {
 		add(char('t'), i18n.T("Tags"))
 	}
 	return s

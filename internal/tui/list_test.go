@@ -76,7 +76,7 @@ hosts:
 	if m.prompt == nil || !strings.Contains(m.prompt.err, "ENV::prod") {
 		t.Error("a conflict with the list must be reported")
 	}
-	typed(m, "esc", "t", "n", "SVC:db", "enter", "esc")
+	typed(m, "esc", "n", "SVC:db", "enter", "esc")
 	if got := strings.Join(m.tagsOf(host), "|"); got != "ENV::prod|SVC:db" {
 		t.Errorf("tags %q", got)
 	}

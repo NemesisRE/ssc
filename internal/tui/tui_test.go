@@ -281,7 +281,7 @@ func TestTags(t *testing.T) {
 	if m.tagsOf(0)[0] != "Env::Prod" {
 		t.Error("the tag changed although it should be kept")
 	}
-	press(m, "t", "n", "env::Test", "enter", "down", "enter")
+	press(m, "n", "env::Test", "enter", "down", "enter")
 	if m.tagsOf(0)[0] != "env::Test" || m.menu == nil {
 		t.Errorf("not replaced: %q", m.tagsOf(0))
 	}
@@ -300,7 +300,7 @@ func TestTags(t *testing.T) {
 	if m.prompt == nil || m.prompt.err == "" {
 		t.Error("an invalid tag needs an explanation")
 	}
-	press(m, "esc", "t", "D")
+	press(m, "esc", "D")
 	if got := m.tagsOf(0); len(got) != 1 || got[0] != "Service:Web" {
 		t.Errorf("after removal: %q", got)
 	}
@@ -874,7 +874,7 @@ func TestButtonsWhileSearching(t *testing.T) {
 	m := start(t, 140, 30)
 	press(m, "s", "w", "e", "b")
 	for _, z := range m.zonesOf(m.buttons()) {
-		m.click(z.from, z.y) // Connect, Edit, Tags
+		m.click(z.from, z.y, false) // Connect, Edit, Tags
 		if m.query != "web" || m.searching {
 			t.Errorf("query = %q, still typing: %v", m.query, m.searching)
 		}

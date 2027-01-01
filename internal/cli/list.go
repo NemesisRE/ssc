@@ -30,13 +30,13 @@ type listed struct {
 
 func listFor(f format, stdout, stderr io.Writer, s *sshconfig.Survey, own config.Config) int {
 	code := exitOK
-	tagsOf := hostTags(stderr, own)
+	tagsOf := hostTags(stderr, s, own)
 	out := make([]listed, len(s.Hosts))
 	for i, h := range s.Hosts {
 		set := s.Settings[i]
 		out[i] = listed{
 			Name: h.Name, Aliases: append([]string{}, h.Aliases...), Address: set.HostName, User: set.User, Port: set.Port,
-			Jump: set.ProxyJump, Tags: append([]string{}, tagsOf(h)...), File: h.File, Line: h.Line,
+			Jump: set.ProxyJump, Tags: append([]string{}, tagsOf(h, set)...), File: h.File, Line: h.Line,
 		}
 		if set.Err != nil {
 			out[i].Error, code = clean(set.Err.Error()), exitProblems
@@ -48,9 +48,9 @@ func listFor(f format, stdout, stderr io.Writer, s *sshconfig.Survey, own config
 	return code
 }
 
-// hostTags returns a function for the tags of a host, those of the lists and
-// the user's own.
-func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string {
+// hostTags returns a function for the tags of a host, those of the lists, the user's own
+// and those of the patterns that apply to it.
+func hostTags(stderr io.Writer, survey *sshconfig.Survey, own config.Config) func(sshconfig.Host, sshconfig.Settings) []string {
 	var store *tags.Store
 	if file, err := tags.DefaultPath(); err == nil {
 		if store, err = tags.Open(file); err != nil { // the hosts are worth more
@@ -69,7 +69,7 @@ func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string
 			shared[strings.ToLower(h.Name)] = h.Tags
 		}
 	}
-	return func(h sshconfig.Host) []string {
+	return func(h sshconfig.Host, set sshconfig.Settings) []string {
 		var list []string
 		for _, n := range h.Names() {
 			if t, ok := shared[strings.ToLower(n)]; ok {
@@ -79,6 +79,11 @@ func hostTags(stderr io.Writer, own config.Config) func(sshconfig.Host) []string
 		}
 		if store != nil {
 			list, _ = hostlist.JoinTags(list, store.Get(h.Names()))
+			for _, b := range survey.Patterns {
+				if more := store.Get([]string{b.Title()}); len(more) > 0 && survey.Config.Applies(b, h, set) {
+					list, _ = hostlist.JoinTags(list, more)
+				}
+			}
 		}
 		return list
 	}

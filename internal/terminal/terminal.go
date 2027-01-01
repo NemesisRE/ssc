@@ -33,7 +33,14 @@ type Program struct {
 	out    io.Writer
 	// Ready reports that a command which never ends by itself has done its work.
 	Ready func() bool
+	// LoggedIn reports that ssh has got through. What it says at the end is then no reason to
+	// wait: the session was there, and has ended.
+	LoggedIn func() bool
 }
+
+// ErrLost means that a session has not ended by itself: the host has closed the connection, for
+// example to restart, or the network is gone.
+var ErrLost = i18n.Error("the connection was lost")
 
 // SetStdin is for tea.Exec.
 func (s *Program) SetStdin(r io.Reader) { s.Cmd.Stdin = r }
@@ -66,6 +73,9 @@ func (s *Program) Run() error {
 	}
 	if exit != nil && s.Quiet != 0 && exit.ExitCode() == s.Quiet {
 		return err
+	}
+	if exit != nil && s.LoggedIn != nil && exit.ExitCode() == sshFailed && s.LoggedIn() {
+		return ErrLost
 	}
 	waitForEnter(s.Cmd.Stdin, s.out, cmp.Or(s.End, i18n.T("Press Enter to return to ssc.")))
 	return err

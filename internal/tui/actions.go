@@ -118,6 +118,8 @@ func (m *model) actions() []action {
 	letter(m.tab == tabShared, 'D', true, i18n.T("disconnect"))
 	if (m.tab.marks() || m.tab.picks()) && selected {
 		out = append(out, action{key: tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, name: i18n.T("Space"), text: i18n.T("select"), row: true})
+		rare(true, '-', i18n.T("select up to here"))
+		out[len(out)-1].row = m.spanWaits()
 	}
 	if m.tab == tabFiles {
 		letter(true, 'd', false, i18n.T("preview on or off"))
@@ -128,7 +130,7 @@ func (m *model) actions() []action {
 	letter(m.tab.picks(), 'a', false, i18n.T("reachable, all or none"))
 	letter(m.tab.marks(), 'a', false, i18n.T("select all or none"))
 	letter(m.tab.picks(), 'i', false, i18n.T("Ansible inventory"))
-	letter(hosts, 't', true, i18n.T("tags"))
+	letter(hosts || m.tab == tabPatterns, 't', true, i18n.T("tags"))
 	letter(m.tab.hasFavorites(), 'F', true, i18n.T("favorite"))
 	rare(hosts || m.tab == tabBastions, 'N', i18n.T("Network (VPN or LAN)"))
 	letter(hosts, 'z', true, i18n.T("files: browse and copy"))
@@ -225,7 +227,7 @@ func moves() []action {
 		{name: "↑ ↓ k j", text: i18n.T("select a row, or scroll the details")},
 		{name: "← → h l", text: i18n.T("to the next column: lists, hosts, details")},
 		{name: i18n.T("Shift") + "+← →", text: i18n.T("sideways, if something does not fit")},
-		{name: i18n.T("Shift") + "+↑ ↓", text: i18n.T("scroll the text below the left column")},
+		{name: i18n.T("Shift") + "+↑ ↓", text: i18n.T("select rows, or scroll the text below the left column")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
 		{name: "gg G", text: i18n.T("first or last row")},

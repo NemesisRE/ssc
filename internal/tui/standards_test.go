@@ -66,6 +66,7 @@ var meanings = map[string][]string{
 	"Q": {"other host"},
 	"#": {"sudo on or off"}, // as the prompt of root
 	",": {"settings"},
+	"-": {"select up to here"},
 	".": {"where ssc keeps its files"}, // as the names of hidden files
 	"/": {"search the keys"},
 	"?": {"keys"},

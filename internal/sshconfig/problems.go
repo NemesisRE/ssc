@@ -42,6 +42,8 @@ const (
 	ShortNamesDiffer Kind = "short-names-differ"
 	// JumpLoop is a jump host that ssh would reach through itself.
 	JumpLoop Kind = "jump-loop"
+	// SlowExec is a Match block whose command takes long, for every host.
+	SlowExec Kind = "slow-exec"
 )
 
 // Problem is something in the configuration that does not work as it looks.

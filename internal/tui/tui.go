@@ -121,12 +121,14 @@ type model struct {
 	sort       string
 	descending bool
 	// filters, orders and marks are the same for the other views that have them.
-	filters map[tab]map[string][]string
-	orders  map[tab]state.Order
-	marks   map[tab]map[string]bool
-	applies [][]int // hosts of each pattern
-	repeats []bool  // which hosts only repeat another one, for a tunnel
-	imports imports
+	filters   map[tab]map[string][]string
+	orders    map[tab]state.Order
+	marks     map[tab]map[string]bool
+	span      span    // the last selection from one row to another
+	applies   [][]int // hosts of each pattern
+	inherited inheritedTags
+	repeats   []bool // which hosts only repeat another one, for a tunnel
+	imports   imports
 	// exporting and exportTarget say what the selected hosts are for, see target.
 	exporting    bool
 	exportTarget string
@@ -177,6 +179,7 @@ type model struct {
 	menu          *menu
 	prompt        *prompt
 	form          *form
+	opener        string // the last key outside of a window, which closes what it has opened
 
 	lastClick    time.Time
 	lastClickRow int
@@ -507,7 +510,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg:
 		switch msg.Button {
 		case tea.MouseLeft:
-			return m, m.click(msg.X, msg.Y)
+			return m, m.click(msg.X, msg.Y, msg.Mod.Contains(tea.ModShift) || msg.Mod.Contains(tea.ModAlt))
 		case tea.MouseRight:
 			m.rightClick(msg.X, msg.Y)
 		}
@@ -660,7 +663,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return nil // only some terminals report these
 	}
 	if msg.Code == tea.KeySpace && msg.Mod.Contains(tea.ModCtrl) {
-		return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
+		if m.control.Children || m.menu != nil || m.typing() {
+			return nil // on Windows also Ctrl, Shift or Alt alone, so Ctrl+S would first change a choice
+		}
+		msg = char('-') // as in k9s
 	}
 	if !m.typing() || msg.Text == "" {
 		var foreign bool
@@ -680,11 +686,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case m.menu != nil:
 		return m.menuKey(name)
+	case m.form != nil && m.form.live && name == m.opener: // no field of it has text
+		if m.form.drop != nil {
+			m.closeDrop(false)
+		}
+		return m.formKey(msg, "esc")
 	case m.form != nil:
 		return m.formKey(msg, name)
 	case m.prompt != nil:
 		return m.promptKey(msg, name)
 	}
+	m.opener = name
 	switch name {
 	case "up", "ctrl+p":
 		m.walk(-1)
@@ -699,9 +711,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+right":
 		m.sideways(1)
 	case "shift+up":
-		m.scrollInfo(-1)
+		m.shiftWalk(-1)
 	case "shift+down":
-		m.scrollInfo(1)
+		m.shiftWalk(1)
+	case "shift+pgup":
+		m.shiftWalk(-m.rowsHeight())
+	case "shift+pgdown":
+		m.shiftWalk(m.rowsHeight())
+	case "shift+home":
+		m.shiftWalk(-toTheEnd)
+	case "shift+end":
+		m.shiftWalk(toTheEnd)
 	case "pgup":
 		m.walk(-m.rowsHeight())
 	case "pgdown":
@@ -727,7 +747,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		if s := m.files.active(); m.tab == tabFiles && !m.searching && m.query == "" && len(s.marks) > 0 {
-			s.marks = nil
+			s.marks, m.span = nil, span{}
 			return nil
 		}
 		if !m.searching && m.query == "" {
@@ -757,19 +777,17 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 func (m *model) command(name string) tea.Cmd {
 	switch name {
 	case "1", "2", "3", "4", "5", "6":
-		return m.show(tab(name[0] - '1'))
+		return m.visit(tab(name[0] - '1'))
 	case "0": // always the last one, however many there are
 		return m.show(tabMessages)
 	case "I":
-		return m.show(tabImport)
+		return m.visit(tabImport)
 	case "X":
-		cmd := m.show(tabExport)
-		m.askTarget()
-		return cmd
+		return m.export()
 	case "Z":
-		return m.show(tabCleanup)
+		return m.visit(tabCleanup)
 	case "R":
-		return m.show(tabArchive)
+		return m.visit(tabArchive)
 	case "Y":
 		return m.askResults()
 	case "k":
@@ -822,7 +840,12 @@ func (m *model) command(name string) tea.Cmd {
 		m.openMenu(m.pathsMenu())
 	case "q":
 		return m.quit()
+	case "-":
+		if m.survey != nil && m.hasBoxes() && !m.scrolling() {
+			m.spanHere()
+		}
 	case "a":
+		m.span = span{}
 		switch {
 		case m.survey == nil:
 		case m.tab.marks():
@@ -863,7 +886,7 @@ func (m *model) command(name string) tea.Cmd {
 			m.say(i18n.T("Windows has no sockets. The jump hosts and tunnels show what is open."), false)
 			return nil
 		}
-		return m.show(tabShared)
+		return m.visit(tabShared)
 	case "O":
 		if m.survey != nil && m.tab == tabTunnels {
 			return m.openBrowser()
@@ -948,6 +971,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
+		case m.tab == tabPatterns && name == "t":
+			m.tagMenu()
 		case m.tab == tabFiles:
 			return m.filesCommand(name)
 		case m.tab == tabNetworks:
@@ -979,7 +1004,7 @@ func (m *model) hostCommand(name string) tea.Cmd {
 	case "P":
 		return m.checkReach(m.hostTargets(m.visible(tabHosts)...))
 	case "space":
-		m.markSelected()
+		m.toggleSelected()
 	case "x":
 		if rows, hidden := m.markedHosts(); len(rows) > 0 {
 			return m.askArchive(rows, hidden)
@@ -1063,7 +1088,8 @@ func (m *model) enter() tea.Cmd {
 	return nil
 }
 
-func (m *model) click(x, y int) tea.Cmd {
+// click is a left click. With upTo, it selects all rows up to the one below the mouse.
+func (m *model) click(x, y int, upTo bool) tea.Cmd {
 	if m.menu != nil || m.prompt != nil {
 		for _, z := range m.zonesOf(m.bottom()) {
 			if y == z.y && x >= z.from && x < z.to {
@@ -1078,6 +1104,9 @@ func (m *model) click(x, y int) tea.Cmd {
 		if cmd, done := m.clickPrompt(x, y); done {
 			return cmd
 		}
+	}
+	if m.form == nil {
+		m.opener = "" // no key has opened what comes now
 	}
 	if t, ok := m.columnAt(x, y); ok && m.form == nil {
 		m.toColumn(t)
@@ -1106,6 +1135,12 @@ func (m *model) click(x, y int) tea.Cmd {
 		return nil
 	}
 	m.inDetails = false
+	if upTo && m.hasBoxes() {
+		from := m.cursor[m.tab]
+		m.cursor[m.tab], m.lastClickRow, m.searching = row, -1, false
+		m.spanTo(from, row)
+		return nil
+	}
 	again := row == m.lastClickRow && m.now().Sub(m.lastClick) < doubleClick
 	m.cursor[m.tab] = row
 	m.lastClickRow, m.lastClick = row, m.now()
@@ -1114,13 +1149,12 @@ func (m *model) click(x, y int) tea.Cmd {
 	}
 	if m.overBox(x) {
 		m.lastClickRow = -1
-		r, _ := m.selectedFile()
-		m.markFile(r)
+		m.toggleSelected()
 		return nil
 	}
 	if from := m.column().x + m.layout().left + len(m.beforeRow()) - lipgloss.Width(pickMark(true)); m.marking() && x >= from && x < from+lipgloss.Width(pickMark(true)) {
 		m.lastClickRow = -1
-		m.markRow(m.visible(m.tab)[row])
+		m.toggleSelected()
 		return nil
 	}
 	if again {
@@ -1164,6 +1198,7 @@ func (m *model) rightClick(x, y int) {
 	if d := m.rowMenu(); d != nil {
 		d.at = &[2]int{x, y}
 		m.openMenu(d)
+		m.opener = "m" // the key for this menu
 	}
 }
 
@@ -1219,6 +1254,14 @@ func (m *model) show(t tab) tea.Cmd {
 		return tea.Batch(m.closeFiles(), m.entered(t))
 	}
 	return m.entered(t)
+}
+
+// visit is for the key of a view. In a view that Esc leaves, the same key leads back, too.
+func (m *model) visit(t tab) tea.Cmd {
+	if m.view() == t && !t.permanent() {
+		t = m.back
+	}
+	return m.show(t)
 }
 
 // entered reads what a view needs.
@@ -1383,22 +1426,36 @@ func (m *model) connect(host string) tea.Cmd {
 }
 
 func (m *model) connectNow(host string) tea.Cmd {
-	program, args, env, err := connect.Command(m.ctx, m.control.Self, m.resolver.Args(host))
+	kitten := ""
+	if m.own.KittenSSH {
+		kitten = connect.Kitten(os.Getenv)
+	}
+	program, args, env, err := connect.Command(m.ctx, m.control.Self, kitten, m.resolver.Args(host))
 	if err != nil {
 		m.say(err.Error(), true)
 		return nil
 	}
 	cmd := exec.CommandContext(m.ctx, program, args...) //nolint:gosec // no shell, host follows "--"
 	cmd.Env = env
-	return m.foreground(&terminal.Program{Cmd: cmd}, i18n.Tf("Connection to %s closed.", host), host)
+	start := m.now().Truncate(time.Second) // as exact as the file
+	loggedIn := func() bool {
+		return m.connections != "" && !state.Connections(m.connections, m.path).Last(host).Before(start)
+	}
+	return m.foreground(&terminal.Program{Cmd: cmd, LoggedIn: loggedIn}, i18n.Tf("Connection to %s closed.", host), host)
 }
 
 // foreground runs a command that needs the terminal.
 func (m *model) foreground(s *terminal.Program, done, host string) tea.Cmd {
 	m.status = ""
 	return tea.Exec(s, func(err error) tea.Msg {
+		if errors.Is(err, terminal.ErrLost) {
+			return sessionMsg{done: i18n.Tf("The connection to %s has ended: closed by the host, or the network is gone.", host)}
+		}
 		if err != nil {
 			program := strings.TrimSuffix(filepath.Base(s.Cmd.Path), ".exe")
+			if program == "kitten" { // it only hands on what ssh says
+				program = "ssh"
+			}
 			return sessionMsg{program: program, host: host, err: err}
 		}
 		return sessionMsg{done: done}

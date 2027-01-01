@@ -18,6 +18,7 @@ It can also show a file beside the list, and open it in your editor.
 | `←` `→` | The next column: this computer, the host, and beside each of them [its file](#look-into-a-file) |
 | `s` | Search in the folder. A path that begins with `/` or `~` leads to this folder |
 | `Space`, `a` | Select a file or folder, or all of them or none |
+| `-`, `Shift+↑` `Shift+↓` | Select [from one row to another](usage.md#several-hosts-at-once) |
 | `Q` | Show the files of another one of the hosts |
 | `d` | The [preview](#look-into-a-file) of the file under the cursor on or off. ssc remembers it |
 | `e`, `B` | [Edit](#edit-a-file) a file, or go back to an older version |

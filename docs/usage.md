@@ -18,7 +18,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
 | `←` `→`, or `h` `l` | To the [column](#columns) beside this one: to the left the shared lists, to the right the details |
 | `Shift+←` `Shift+→` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
-| `Shift+↑` `Shift+↓` | Scroll the text below the left column |
+| `Shift+↑` `Shift+↓` | [Select](#several-hosts-at-once) the rows that you pass. In a column without anything to select, scroll the text below the left column |
 | `Home` `End`, or `gg` `G` | First or last row, also in a menu |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
@@ -50,12 +50,13 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f` | Filter, also for the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
 | `F` | Mark the selected entry as a [favorite](#favorites), or take the star away |
 | `o` | Sort, or click a column title |
-| `t` | Tags of the selected host |
+| `t` | Tags of the selected host or [pattern](#tags) |
 | `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
 | `L` | Write the selected host, tunnel, snippet or network to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
 | `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import, export and networks view |
 | `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
+| `-` | Select all rows [from the last selected one up to here](#several-hosts-at-once) |
 | `i` | In the import and the export: read an Ansible inventory |
 | `w`, `u` | In the view for lists: save, undo |
 | `W` | [Find out why](connections.md#why-does-it-not-connect) the selected host or jump host does not connect |
@@ -72,6 +73,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `,` | Settings: theme, icons, colors, language |
 | `.` | [Where ssc keeps its files](settings.md#files), `Enter` copies a path |
 | `Esc` | One step back: search, column, view, selected list, or from a form to the menu that opened it, then to the list. A form with changes asks before it discards them. It never quits ssc |
+| The same key again | Close what it has opened, for example `f` `f` for the filter, `,` `,` for the settings or `I` `I` for the import. Not while letters are text. Two keys go on first: `H` `H` shows all host keys, a third one leads back. `Y` in the results asks for earlier ones, if there are any |
 | `q` | Close an open menu. Without one, `q` twice quits ssc, so that one too many does no harm |
 
 In the jump host and tunnel views, `Enter` connects and disconnects. Before a jump host is
@@ -184,7 +186,22 @@ Numbers in names count as numbers when ssc sorts them: `web2` comes before `web1
 
 `Space` selects the host under the cursor, and `a` all that search and filter show. From then
 on, every host has a box that you can also click. `Enter` lists what can be done with the
-selection, and these keys do it at once:
+selection.
+
+To select from one host to another, select the first one with `Space`, go to the last one and
+press `-`. `Space` still adds or removes single hosts beside that:
+
+| Key | What it selects |
+| :--- | :--- |
+| `-` | Everything from the host that `Space` has selected last up to here. Further up or down, `-` makes the selection shorter or longer. If `Space` has taken a selection back, so does `-` |
+| `Ctrl+Space` | The same, as in k9s, on Linux and macOS. The Windows console cannot tell it from `Ctrl` alone, and macOS may use it to switch the keyboard |
+| `Shift+↑` `Shift+↓` | What you pass, also with `PgUp` `PgDn` `Home` `End`, unless your terminal scrolls with them |
+| `Alt` and a click | Everything up to there. `Shift` and a click do so, too, but most terminals keep that to select text |
+
+All of this is the same in the import, the export, the archive, when you clean up, and for
+[files](files.md).
+
+These keys work at once with the selection:
 
 | Key | What it does with all selected hosts |
 | :--- | :--- |
@@ -353,7 +370,16 @@ have several tags of a group, but only one value of a scoped group. Both look th
 details of a host. You see the colons where you type or change a tag.
 
 `t` changes the tags of a host, and its form has a field for them. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
-never sets a tag by itself. To suggest others, list them in the
+never sets a tag by itself.
+
+A pattern can have tags, too: `t` in the view for patterns. Every host that the pattern applies to
+has them, also new ones and those from shared lists, and search, filter and `ssc list --json` find
+them. What the host or its list says wins, and then the first pattern in the SSH config: with
+`ENV::prod` on `*.example.com` and `ENV::test` on `web01.example.com`, only `web01` is a test host.
+The tags belong to the text of the pattern. If you change it in your editor and not in ssc, you have
+to set them again.
+
+To have ssc suggest other tags, list them in the
 [settings](settings.md#settings-file):
 
 ```yaml
@@ -373,6 +399,7 @@ bars that show when they were.
   most connections in that time, so compare hosts by their numbers.
 - **Dots** are the time before ssc has counted. A gap is time without any connection.
 - **Little room** makes the bars lower. A small window only shows the last connection.
+- **A new name** for a host in ssc keeps its connections and the saved results of snippets.
 
 It only knows connections through ssc, and nobody else sees them: they are never part of a
 shared list. To count connections that you start yourself as well, let `ssc ssh` take the place of `ssh`:

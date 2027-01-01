@@ -27,7 +27,46 @@ type field struct {
 
 func (m *model) tagsOf(host int) []string {
 	list, _ := hostlist.JoinTags(m.listTags(host), m.ownTags(host))
+	for _, t := range m.patternTags(host) {
+		list, _ = hostlist.JoinTags(list, []string{t.tag}) // the host itself is more exact
+	}
 	return list
+}
+
+type (
+	// inheritedTag is a tag that a host has because of a pattern.
+	inheritedTag struct{ tag, pattern string }
+	// inheritedTags are those of all hosts, as long as nothing changes.
+	inheritedTags struct {
+		survey  *sshconfig.Survey
+		store   *tags.Store
+		changes int
+		hosts   map[int][]inheritedTag
+	}
+)
+
+// patternTags are the tags of all patterns that apply to a host, in the order of the
+// config. The first of two that exclude each other wins, like an option for ssh.
+func (m *model) patternTags(host int) []inheritedTag {
+	if m.tags == nil {
+		return nil
+	}
+	if c := &m.inherited; c.survey != m.survey || c.store != m.tags || c.changes != m.tags.Changes() {
+		*c = inheritedTags{m.survey, m.tags, m.tags.Changes(), map[int][]inheritedTag{}}
+		for p, b := range m.survey.Patterns {
+			list := m.tags.Get([]string{b.Title()})
+			if len(list) == 0 {
+				continue
+			}
+			hosts, _ := m.appliesTo(p)
+			for _, h := range hosts {
+				for _, t := range list {
+					c.hosts[h] = append(c.hosts[h], inheritedTag{t, b.Title()})
+				}
+			}
+		}
+	}
+	return m.inherited.hosts[host]
 }
 
 // ownTags are those that the user has set.
@@ -73,7 +112,21 @@ func (m *model) suggestTags(have []string) []string {
 	return out
 }
 
-// tagMenu lists the tags of the selected host, with the same keys for new, edit
+// tagNames are the names of the selected host or pattern in the tag file, with its own tags.
+func (m *model) tagNames() (names, list []string) {
+	row, ok := m.selected()
+	switch {
+	case !ok || m.tags == nil:
+		return nil, nil
+	case m.tab == tabHosts:
+		names = m.survey.Hosts[row].Names()
+	case m.tab == tabPatterns:
+		names = []string{m.survey.Patterns[row].Title()}
+	}
+	return names, m.tags.Get(names)
+}
+
+// tagMenu lists the tags of the selected host or pattern, with the same keys for new, edit
 // and delete as everywhere else.
 func (m *model) tagMenu() {
 	host, ok := m.selected()
@@ -88,14 +141,20 @@ func (m *model) tagMenu() {
 		m.openMenu(m.manyTags(rows, hidden))
 		return
 	}
-	names, list := m.survey.Hosts[host].Names(), m.ownTags(host)
+	if m.tab == tabPatterns {
+		if _, known := m.appliesTo(host); !known {
+			m.say(i18n.T("Only ssh knows to which hosts it applies."), true)
+			return
+		}
+	}
+	names, list := m.tagNames()
 	create := func() { m.askTagText(names, "") }
 	d := &menu{title: i18n.Tf("Tags of %s", names[0])}
 	d.keys = []menuKey{{key: 'n', text: i18n.T("new tag"), run: func(int) { create() }}}
 	if len(list) == 0 {
 		d.items = []menuItem{{label: i18n.T("No tags yet"), run: func() tea.Cmd { create(); return nil }}}
 		d.same = 'n'
-		m.addListTags(d, host)
+		m.addFixedTags(d, host)
 		m.openMenu(d)
 		return
 	}
@@ -108,14 +167,14 @@ func (m *model) tagMenu() {
 	for i, t := range list {
 		d.items = append(d.items, menuItem{label: t, run: func() tea.Cmd { change(i); return nil }})
 	}
-	m.addListTags(d, host)
+	m.addFixedTags(d, host)
 	m.openMenu(d)
 }
 
 // reopenTags shows the menu again after a change, unless the filter now hides the
 // host and another one is selected.
 func (m *model) reopenTags(names []string, at int) {
-	if h, ok := m.selectedHost(); ok && h.Name == names[0] {
+	if now, _ := m.tagNames(); len(now) > 0 && now[0] == names[0] {
 		m.tagMenu()
 		m.menu.cursor = min(at, len(m.menu.items)-1)
 	}

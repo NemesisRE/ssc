@@ -72,7 +72,10 @@ func (m *model) changeRow(i int, remove bool) tea.Cmd {
 			return m.patternForm(&b)
 		}
 		p, err := m.editor().DeletePattern(m.ctx, b)
-		return m.confirm(i18n.Tf("Really delete %s?", b.Title()), i18n.T("Delete"), p, err, func() string { return i18n.Tf("%s deleted", b.Title()) })
+		return m.confirm(i18n.Tf("Really delete %s?", b.Title()), i18n.T("Delete"), p, err, func() string {
+			m.movePatternTags(b.Title(), "")
+			return i18n.Tf("%s deleted", b.Title())
+		})
 	case tabBastions:
 		b := m.survey.Bastions[i]
 		at := slices.IndexFunc(m.survey.Hosts, func(h sshconfig.Host) bool { return slices.ContainsFunc(h.Names(), b.Is) })
@@ -342,6 +345,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			m.moveTags(h.Names(), saved)
 			m.moveNetwork(h.Names(), saved)
 			m.moveFavorite(h.Names(), saved)
+			m.moveConnections(h.Names(), saved)
 		}
 		names := []string{saved}
 		if at := slices.IndexFunc(m.survey.Hosts, func(o sshconfig.Host) bool { return containsFold(o.Names(), saved) }); at >= 0 {
@@ -482,9 +486,32 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		if global {
 			return i18n.Tf("%s saved", "Host *")
 		}
+		if b != nil {
+			m.movePatternTags(b.Title(), "Host "+strings.Join(strings.Fields(words.value()), " "))
+		}
 		return i18n.Tf("%s saved", words.value())
 	}
 	return m.openForm(f)
+}
+
+// movePatternTags keeps the tags of a pattern that has changed, or drops them without a new
+// title. They stay as long as another block has the same patterns.
+func (m *model) movePatternTags(old, title string) {
+	if m.tags == nil || old == title {
+		return
+	}
+	list := m.tags.Get([]string{old})
+	if len(list) == 0 {
+		return
+	}
+	var entries []tags.Entry
+	if !slices.ContainsFunc(m.survey.Patterns, func(b sshconfig.Block) bool { return b.Title() == old }) {
+		entries = append(entries, tags.Entry{Names: []string{old}})
+	}
+	if title != "" {
+		entries = append(entries, tags.Entry{Names: []string{title}, Tags: list})
+	}
+	_ = m.tags.SetAll(entries) // at worst, tags of a pattern that is gone remain
 }
 
 // askTunnelKind is the first step for a new tunnel.
@@ -558,6 +585,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 		if h != nil {
 			m.moveTags(h.Names(), name)
 			m.moveFavorite(h.Names(), name)
+			m.moveConnections(h.Names(), name)
 		}
 		m.show(tabTunnels)
 		for pos, i := range m.visible(tabTunnels) {

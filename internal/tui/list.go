@@ -260,15 +260,31 @@ func (m *model) sources(host int) []string {
 	return out
 }
 
-func (m *model) addListTags(d *menu, host int) {
-	list := m.listTags(host)
-	if len(list) == 0 {
+// addFixedTags adds those tags of a host that come from a list or a pattern.
+func (m *model) addFixedTags(d *menu, host int) {
+	if m.tab != tabHosts {
 		return
 	}
-	d.items = append(d.items, menuItem{label: i18n.T("From a list"), heading: true})
-	for _, t := range list {
-		d.items = append(d.items, menuItem{label: "  " + t, heading: true})
+	add := func(title string, list []string) {
+		if len(list) == 0 {
+			return
+		}
+		d.items = append(d.items, menuItem{label: title, heading: true})
+		for _, t := range list {
+			d.items = append(d.items, menuItem{label: "  " + t, heading: true})
+		}
 	}
+	add(i18n.T("From a list"), m.listTags(host))
+	var inherited []string
+	have, _ := hostlist.JoinTags(m.listTags(host), m.ownTags(host))
+	for _, t := range m.patternTags(host) {
+		next, _ := hostlist.JoinTags(have, []string{t.tag})
+		if len(next) > len(have) {
+			inherited = append(inherited, t.tag+"  ("+t.pattern+")")
+		}
+		have = next
+	}
+	add(i18n.T("From a pattern"), inherited)
 }
 
 // listConflict returns the tag of a list that excludes text.
