@@ -143,6 +143,8 @@ jobs:
         with:
           version: "~> v2"
           args: release --snapshot --clean
+        env:
+          SNAPSHOT_VERSION: 0.0.0 # a package must have a number
       - name: Check that the binary needs no libraries
         run: |
           bin=$(echo dist/ssc_linux_amd64*/ssc)
@@ -151,11 +153,30 @@ jobs:
             exit 1
           fi
           "$bin" version
+      - name: Install the Linux packages
+        run: |
+          try() { # image, command
+            echo "::group::$1"
+            docker run --rm -v "$PWD/dist:/dist:ro" "$1" sh -euc "$2
+              ssc version
+              ssh -V
+              test -s /usr/share/bash-completion/completions/ssc"
+            echo "::endgroup::"
+          }
+          try debian:stable-slim 'apt-get -q update; apt-get -qy install /dist/*_amd64.deb'
+          try fedora:latest 'dnf -qy install /dist/*_amd64.rpm'
+          try opensuse/tumbleweed 'zypper -nq install --allow-unsigned-rpm /dist/*_amd64.rpm'
+          try alpine:latest 'apk add -q --allow-untrusted /dist/*_amd64.apk'
+          try archlinux:latest 'pacman -Syq --noconfirm; pacman -U --noconfirm /dist/*_amd64.pkg.tar.zst'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ssc-snapshot
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
             dist/checksums.txt
           retention-days: 7

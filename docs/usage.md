@@ -325,6 +325,7 @@ everything as you left it.
 
 `ssc completion` prints what your shell needs to complete commands, options and, after
 `ssc ssh`, all hosts of your SSH config with their aliases.
+The Linux packages already bring it for Bash, Zsh and Fish.
 
 | Shell | How to use it |
 | :--- | :--- |

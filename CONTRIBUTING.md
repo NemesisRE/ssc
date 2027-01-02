@@ -148,7 +148,7 @@ After each merge, once CI is green on `main`:
 - The prerelease `preview` gets new files for all platforms.
 
 To release, open the draft on GitHub, read the notes and publish it. This creates
-the tag. CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and
-adds the files a few minutes later. To see the files before others do, push the tag
+the tag. CI tests again, builds Linux, macOS and Windows for amd64 and arm64, with
+packages for Linux, and adds the files a few minutes later. To see the files before others do, push the tag
 of the draft first (`git tag v1.1.0 && git push origin v1.1.0`), and publish the
 draft when the files are there.
