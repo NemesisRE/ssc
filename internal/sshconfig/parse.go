@@ -230,25 +230,41 @@ func skipGlobMatch(pattern, match string) bool {
 // SplitLine splits a configuration line into its keyword and arguments, with
 // OpenSSH's rules for quotes, escapes, comments and the optional "=".
 func SplitLine(line string) (key string, args []string) {
+	key, args, _ = splitLine(line)
+	return key, args
+}
+
+// Comment returns the comment behind an option, with the space in front of it.
+func Comment(line string) string {
+	key, _, comment := splitLine(line)
+	switch strings.ToLower(key) {
+	case "proxycommand", "localcommand", "remotecommand", "knownhostscommand":
+		return "" // for ssh, all of it is the command
+	}
+	return comment
+}
+
+func splitLine(line string) (key string, args []string, comment string) {
 	line = strings.TrimSpace(line)
 	if line == "" || line[0] == '#' {
-		return "", nil
+		return "", nil, ""
 	}
 	end := strings.IndexAny(line, " \t=")
 	if end < 0 {
-		return line, nil
+		return line, nil, ""
 	}
 	key = line[:end]
 	rest := strings.TrimLeft(line[end:], " \t")
 	if strings.HasPrefix(rest, "=") {
 		rest = strings.TrimLeft(rest[1:], " \t")
 	}
-	return key, splitArgs(rest)
+	args, end = splitArgs(rest)
+	return key, args, rest[len(strings.TrimRight(rest[:end], " \t")):]
 }
 
-func splitArgs(s string) []string {
+// splitArgs also returns where the arguments end and a comment begins.
+func splitArgs(s string) (args []string, end int) {
 	var (
-		args  []string
 		word  strings.Builder
 		open  bool // a word has started, possibly an empty quoted one
 		quote byte
@@ -275,7 +291,7 @@ func splitArgs(s string) []string {
 				open = false
 			}
 		case c == '#' && !open:
-			return args
+			return args, i
 		default:
 			word.WriteByte(c)
 			open = true
@@ -284,7 +300,7 @@ func splitArgs(s string) []string {
 	if open {
 		args = append(args, word.String())
 	}
-	return args
+	return args, len(s)
 }
 
 func isEscapable(c, quote byte) bool {

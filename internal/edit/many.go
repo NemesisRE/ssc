@@ -103,12 +103,7 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 	err := e.changeBlocks(ctx, p, blocks, func(_ string, t *text, s span) {
 		for _, o := range settings {
 			if o.Key == MoreKey {
-				for _, old := range t.others(s, known) {
-					s = t.remove(s, old)
-				}
-				for _, next := range wantMore {
-					s = t.add(s, next)
-				}
+				s = t.change(s, t.others(s, known), wantMore)
 				continue
 			}
 			s = t.set(s, o.Key, o.Value)
