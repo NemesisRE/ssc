@@ -112,6 +112,22 @@ backups are in `~/.ssh`.
   `build:`, `chore:` for the rest. `!` marks a breaking change: `feat!: …`.
 - A bug fix comes with a test that fails without it.
 
+## Labels
+
+The title of a pull request also sets its label. Only pull requests from forks get it by
+hand. Labels do not change the release notes.
+
+| Label | Meaning |
+| :--- | :--- |
+| `enhancement`, `bug`, `documentation` | `feat:` and `perf:`, `fix:`, `docs:`, or the kind of an issue |
+| `internal` | Nothing changes for users: `ci:`, `test:`, `build:`, `chore:`, `refactor:` |
+| `dependencies` | Updates, `(deps)` in the title |
+| `breaking change` | `!` in the title |
+| `area: …` | The part of ssc that an issue is about |
+| `os: …` | Happens only on this system |
+| `needs info` | Waits for an answer of the person who has opened it |
+| `upstream` | The cause is in OpenSSH, a terminal or a library |
+
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org). The titles of the merged

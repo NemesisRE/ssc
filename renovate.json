@@ -10,7 +10,7 @@
   "minimumReleaseAge": "7 days",
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "vulnerabilityAlerts": {
-    "labels": ["security"],
+    "labels": ["dependencies", "security"],
     "minimumReleaseAge": null
   },
   "packageRules": [
