@@ -119,7 +119,8 @@ func (t *text) indent(s span) string {
 }
 
 // set changes an option, adds it, or removes it if value is empty. It returns
-// the block's new extent.
+// the block's new extent. ssh uses only the first value of an option, so the others go with
+// it. But it tries every IdentityFile, so the further ones stay.
 func (t *text) set(s span, key, value string) span {
 	found := false
 	for i := s.start + 1; i < s.end; i++ {
@@ -136,11 +137,23 @@ func (t *text) set(s span, key, value string) span {
 			t.replace(i, k+" "+quote(value))
 		}
 		found = true
+		if strings.EqualFold(key, "IdentityFile") {
+			break
+		}
 	}
 	if found || value == "" {
 		return s
 	}
 	return t.add(s, key+" "+quote(value))
+}
+
+// drop removes an option, however often it is there.
+func (t *text) drop(s span, key string) {
+	for i := s.end - 1; i > s.start; i-- {
+		if k, _ := sshconfig.SplitLine(t.lines[i]); strings.EqualFold(k, key) {
+			t.delete(i, i+1)
+		}
+	}
 }
 
 func (t *text) add(s span, option string) span {
@@ -158,13 +171,18 @@ func (t *text) remove(s span, option string) span {
 }
 
 // others lists the options of a block that have no field of their own, without comments. An option
-// with a semicolon cannot be shown in one line with others and is left alone.
+// with a semicolon cannot be shown in one line with others and is left alone. The field for
+// the key file shows the first one, further ones are listed.
 func (t *text) others(s span, fields []string) []string {
 	var out []string
+	keyFile := false
 	for _, l := range t.lines[s.start+1 : s.end] {
 		l = withoutComment(l)
 		key, _ := sshconfig.SplitLine(l)
-		own := slices.ContainsFunc(fields, func(f string) bool { return strings.EqualFold(f, key) })
+		own := containsFold(fields, key)
+		if strings.EqualFold(key, "IdentityFile") {
+			own, keyFile = !keyFile, true
+		}
 		if key != "" && !own && !strings.EqualFold(key, "include") && !strings.Contains(l, ";") {
 			out = append(out, l)
 		}

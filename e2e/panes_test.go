@@ -142,7 +142,7 @@ func TestPanesInZellij(t *testing.T) {
 	term.sees("Connect to 3 hosts?", "This opens a new tab in Zellij")
 	term.pick("Connect and type on all hosts at once")
 	term.wait("three sessions", func() bool { return sessionsOn(term.emu.String()) == 3 })
-	term.sees("web01", "web03", "3 hosts")
+	term.sees("web01", "web03", "3 hosts (SYNC)") // turned on after the tab is there
 	term.send("hello" + enter)
 	term.sees("3 hosts: opened in Zellij", "3 selected")
 	term.send("qq")
@@ -191,6 +191,16 @@ func TestPanesInOwnZellij(t *testing.T) {
 		if left > 0 {
 			term.wait("the end of one session", func() bool { return sessionsOn(term.emu.String()) == left })
 		}
+	}
+	// The server of Zellij can end before its thread has said goodbye to the client (seen in 0.46.2).
+	// Zellij then ends with an error, and ssc leaves that on the screen until Enter.
+	const lost = "Lost connection to the Zellij server"
+	term.wait("the end of Zellij", func() bool {
+		s := term.emu.String()
+		return strings.Contains(s, "3 selected") || strings.Contains(s, lost) && strings.Contains(s, "Press Enter to return to ssc.")
+	})
+	if strings.Contains(term.emu.String(), lost) {
+		term.send(enter)
 	}
 	term.sees("3 selected")
 	if files, _ := filepath.Glob(filepath.Join(dir, "ssc-*.kdl")); len(files) > 0 {

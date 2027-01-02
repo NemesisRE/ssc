@@ -41,6 +41,11 @@ the command only for them:
 Match originalhost *.example.com exec "nc -z vpn.example.com 22"
 ```
 
+## Several key files
+
+The field for the key file shows the first `IdentityFile` of an entry. `ssh` tries several, so the
+others are in the further options and stay until you take them out there.
+
 ## Restore a backup
 
 For the last changes since you have started ssc, [`Ctrl+Z`](usage.md#undo) is faster.

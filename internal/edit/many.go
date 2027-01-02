@@ -101,9 +101,10 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 	}
 	known := slices.Concat(ownFields, switchFields)
 	err := e.changeBlocks(ctx, p, blocks, func(_ string, t *text, s span) {
+		more := t.others(s, known) // before a second key file becomes the first
 		for _, o := range settings {
 			if o.Key == MoreKey {
-				s = t.change(s, t.others(s, known), wantMore)
+				s = t.change(s, more, wantMore)
 				continue
 			}
 			s = t.set(s, o.Key, o.Value)
