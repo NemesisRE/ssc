@@ -30,20 +30,20 @@ From OpenSSH 9.9 on, an `Include` can have variables, such as `${WORK}/ssh/*` or
 reads these files as well, unless the path depends on the host, as with `%h` or `%n`. Then the
 [messages](usage.md#messages) say so, because ssc does not know the hosts in there.
 
-## Yes/no options
+## Options
 
-Options of `ssh` that are only on or off, such as `ForwardAgent` or `BatchMode`, share one field, which
-says how many are set. `Enter` opens its list, `Space` changes an option from "not set" to `yes` and
-`no`, and the text below explains it. What is not set comes from your patterns or from `ssh`, and its
-value is in brackets. Options that your `ssh` does not know are left out. Everything else goes into the
-further options.
+All options of `ssh` without a field of their own share the field "Options", which says how many are set.
+`Enter` opens it. Options that belong together are below one title, such as "Forwarding" or "Login".
 
-## Further options
+Options that are only on or off, such as `ForwardAgent` or `BatchMode`, are always there. `Space` changes
+them from "not set" to `yes` and `no`, and the text below explains them. What is not set comes from your
+patterns or from `ssh`, and its value is in brackets. Options that your `ssh` does not know are left out.
 
-All other options of `ssh` have a line each, in a list that `Enter` opens. Change them right there.
-`Enter` goes on with a new line, and in an empty one it closes the list. `Ctrl+U` empties a line, and
-empty lines go away. You can paste several lines from another config at once, comments are left out.
-Options with a semicolon in them are not in the list, ssc leaves them as they are.
+Any other option, such as `ServerAliveInterval 60`, has a line in its group as soon as it is set. Change it
+right there. To add one, type it while the field is closed, or go to the last line with `G`. `Enter` goes
+on with the next option, and in an empty line it closes the field. `Ctrl+U` empties a line, and empty lines
+go away. You can paste several lines from another config at once, comments are left out. Options with
+a semicolon in them are not in the field, ssc leaves them as they are.
 
 ## Commands in Match blocks
 
@@ -59,7 +59,7 @@ Match originalhost *.example.com exec "nc -z vpn.example.com 22"
 ## Several key files
 
 The field for the key file shows the first `IdentityFile` of an entry. `ssh` tries several, so the
-others are in the further options and stay until you take them out there.
+others are in the field "Options" and stay until you take them out there.
 
 ## Restore a backup
 

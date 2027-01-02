@@ -235,7 +235,6 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			now = m.survey.Settings[at].Options
 		}
 	}
-	extra := newSwitches(v.More, now, m.knownOptions())
 	var (
 		addr    = newExample(i18n.T("Full name or IP"), "web03.example.com", v.Address)
 		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
@@ -245,7 +244,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		port    = newExample(i18n.T("Port"), "22", v.Port)
 		key     = newInput(i18n.T("Key file"), i18n.T("default of ssh"), v.Key)
 		domains = newExample(i18n.T("Domains behind it"), "*.example.com", "")
-		more    = newOptionList(extra.more)
+		more    = newOptions(v.More, now, m.knownOptions())
 	)
 	var (
 		tagsIn    *input
@@ -269,7 +268,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	if bastion && h == nil {
 		f.fields = append(f.fields, domains)
 	}
-	f.fields = append(append(f.fields, extra.fields...), more)
+	f.fields = append(f.fields, more)
 	if !several && !bastion && m.tags != nil {
 		var have []string
 		if h != nil {
@@ -295,7 +294,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			Port: port.value(), Key: key.value(), Domains: domains.value(),
 		}
 		var err error
-		if n.More, err = extra.join(more.value()); err != nil {
+		if n.More, err = more.opts.all(); err != nil {
 			return func() (*edit.Plan, error) { return nil, err }
 		}
 		if tagsIn != nil {
@@ -316,7 +315,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		if s := p.Inherited; s.Err == nil {
 			user.hint, port.hint, jumpTo.hint = s.User, s.Port, jumpLabel(s)
 			user.example, jumpTo.example = true, s.ProxyJump != "" && s.ProxyJump != noJump
-			for _, in := range extra.inputs {
+			for _, in := range more.opts.choices {
 				in.hint = s.Options[strings.ToLower(in.label)]
 			}
 		}
@@ -441,21 +440,20 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 			return nil
 		}
 	}
-	extra := newSwitches(v.More, nil, m.knownOptions())
 	var (
 		words  = newExample(i18n.T("Pattern"), "*.example.com", v.Name)
 		jumpTo = newInput(i18n.T("Jump host"), "", v.Jump)
 		user   = newInput(i18n.T("User"), "", v.User)
 		port   = newInput(i18n.T("Port"), "", v.Port)
 		key    = newInput(i18n.T("Key file"), "", v.Key)
-		more   = newOptionList(extra.more)
+		more   = newOptions(v.More, nil, m.knownOptions())
 	)
 	suggest(jumpTo, m.suggestJumps())
 	suggest(key, suggestKeys())
 	if !global {
 		f.fields = append(f.fields, words)
 	}
-	f.fields = append(append(append(f.fields, jumpTo, user, port, key), extra.fields...), more)
+	f.fields = append(f.fields, jumpTo, user, port, key, more)
 	var (
 		tagsIn *input
 		have   []string
@@ -470,7 +468,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{Name: words.value(), Jump: jumpTo.value(), User: user.value(), Port: port.value(), Key: key.value()}
 		var err error
-		if n.More, err = extra.join(more.value()); err != nil {
+		if n.More, err = more.opts.all(); err != nil {
 			return func() (*edit.Plan, error) { return nil, err }
 		}
 		var want []string

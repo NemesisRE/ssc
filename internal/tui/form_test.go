@@ -403,16 +403,17 @@ func TestPromptInNarrowWindow(t *testing.T) {
 	}
 }
 
-// option opens the dropdown with the yes/no options and goes to one of them.
+// option opens the field for options and goes to one with fixed values.
 func option(t *testing.T, m *model, label string) *input {
 	t.Helper()
 	m.closeDrop(false)
-	m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.group != nil })
+	in := fieldAt(t, m, "Options")
+	m.form.cursor = slices.Index(m.form.fields, in)
 	press(m, "enter")
-	for i, in := range m.form.fields[m.form.cursor].group {
-		if in.label == label {
-			m.moveDrop(i)
-			return in
+	for _, r := range in.opts.rows() {
+		if r.in != nil && r.in.label == label {
+			m.toOption(r.in)
+			return r.in
 		}
 	}
 	t.Fatalf("no option %s", label)
@@ -423,29 +424,12 @@ func TestSwitches(t *testing.T) {
 	work := strings.Replace(workText, "  HostName db01.example.com\n", "  HostName db01.example.com\n  forwardagent=yes\n  Compression yes\n  ServerAliveInterval 7\n  LogLevel ERROR\n", 1)
 	m, dir := realConfig(t, mainText, work)
 	typed(m, "e")
-	field := func(label string) *input {
-		t.Helper()
-		for i, in := range m.form.fields {
-			if in.label == label {
-				m.form.cursor = i
-				return in
-			}
-		}
-		t.Fatalf("no field %s", label)
-		return nil
-	}
-	if in := field("ServerAliveInterval"); in.choices[in.chosen] != "7" {
-		t.Errorf("a value of its own must stay: %+v", in)
-	}
-	if got := field("Further options").value(); got != "LogLevel ERROR" {
-		t.Errorf("further options: %q", got)
-	}
 	if in := option(t, m, "IdentitiesOnly"); in.chosen != 0 || in.hint != "no" {
 		t.Errorf("not set, and ssh says no: %+v", in)
 	}
 	typed(m, "right") // yes
 	option(t, m, "Compression")
-	if s := screen(m); !strings.Contains(s, "3 options set ▴") || !strings.Contains(s, "slow lines") {
+	if s := screen(m); !strings.Contains(s, "5 options set ▴") || !strings.Contains(s, "slow lines") {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
@@ -457,14 +441,14 @@ func TestSwitches(t *testing.T) {
 		t.Errorf("status %q, file\n%s", m.status, data)
 	}
 
-	// The same option twice is a mistake.
+	// Typing an option with fixed values changes it, and it stays a single one.
 	typed(m, "e")
-	field("Further options")
-	typed(m, "IdentitiesOnly no", "esc")
-	typed(m, "ctrl+s")
-	if m.form == nil || !strings.Contains(m.form.err, "IdentitiesOnly") {
-		t.Error("the option is set twice")
+	in := option(t, m, "IdentitiesOnly")
+	typed(m, "esc", "identitiesonly no", "enter")
+	if text, err := fieldAt(t, m, "Options").opts.all(); in.choices[in.chosen] != "no" || strings.Count(strings.ToLower(text), "identitiesonly") != 1 || err != nil {
+		t.Errorf("%q, %v", text, err)
 	}
+	typed(m, "esc")
 
 	// With the mouse.
 	typed(m, "esc", "down", "enter", "n", "web01.example.com")
@@ -1193,38 +1177,14 @@ func TestPathsBreakBetweenFolders(t *testing.T) {
 	}
 }
 
-func TestYesNoOptions(t *testing.T) {
-	notes := yesNoNotes()
-	for _, o := range sshconfig.YesNo {
-		if notes[o] == "" {
-			t.Errorf("%s has no explanation", o)
-		}
-	}
-	if len(notes) != len(sshconfig.YesNo) {
-		t.Errorf("%d explanations for %d options", len(notes), len(sshconfig.YesNo))
-	}
-
-	// ssh refuses a config with an option that it does not know. What the file has stays.
-	known := map[string]string{"forwardagent": "no", "compression": "no"}
-	s := newSwitches("VisualHostKey yes", nil, known)
-	var got []string
-	for _, in := range s.fields[0].group {
-		got = append(got, in.label)
-	}
-	if strings.Join(got, " ") != "ForwardAgent Compression VisualHostKey" {
-		t.Errorf("offered: %q", got)
-	}
-}
-
 // Keys and the mouse change an option, and the dropdown stays open for the next one.
 func TestYesNoDropdown(t *testing.T) {
 	m, dir := realConfig(t, mainText, workText)
 	typed(m, "e")
-	m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.group != nil })
-	typed(m, "x", "backspace", "right")
-	m.Update(tea.PasteMsg{Content: "pasted"})
-	if in := m.form.fields[m.form.cursor]; in.value() != "" || len(in.text) != 0 || m.form.dirty() || !strings.Contains(screen(m), "not set ▾") {
-		t.Fatalf("the closed field takes no text: %q\n%s", in.value(), screen(m))
+	m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.opts != nil })
+	typed(m, "backspace", "right")
+	if m.form.dirty() || !strings.Contains(screen(m), "not set ▾") {
+		t.Fatalf("these keys do nothing in the closed field:\n%s", screen(m))
 	}
 	typed(m, " ")
 	if m.form.drop == nil {
@@ -1249,34 +1209,6 @@ func TestYesNoDropdown(t *testing.T) {
 	typed(m, "ctrl+s")
 	if data, _ := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf")); !strings.Contains(string(data), "  BatchMode yes\n") {
 		t.Errorf("status %q, file\n%s", m.status, data)
-	}
-}
-
-// The values of all switches stand in columns, whatever the language calls them.
-func TestChoicesAreInColumns(t *testing.T) {
-	defer i18n.SetLanguage("en")
-	for _, language := range []string{"en", "de"} {
-		i18n.SetLanguage(language)
-		for _, more := range []string{"", "ForwardAgent yes", "ServerAliveInterval 12345", "ForwardAgent /run/agent.sock"} {
-			m := start(t, 130, 40)
-			s := newSwitches(more, map[string]string{"compression": "no", "identitiesonly": "yes", "serveraliveinterval": "0"}, nil)
-			m.form = &form{title: "x", fields: s.inputs}
-			var columns []int
-			for i, in := range s.inputs {
-				x := 0
-				for c, p := range m.choicePieces(i) {
-					if c%3 == 0 { // a box, the text and a gap
-						if c/3 == len(columns) {
-							columns = append(columns, x)
-						}
-						if columns[c/3] != x {
-							t.Errorf("%s, %q: value %d of %s begins at %d, above at %d", language, more, c/3, in.label, x, columns[c/3])
-						}
-					}
-					x += ansi.StringWidth(p.Text)
-				}
-			}
-		}
 	}
 }
 
@@ -1431,7 +1363,7 @@ func TestFormNetworkDropdown(t *testing.T) {
 		}
 	}
 	// Long network names in a dropdown must not widen horizontal switch columns.
-	if len(widthsWithNetwork) == 0 || widthsWithNetwork[0] >= len("very-long-network-alpha") {
+	if len(widthsWithNetwork) != 0 {
 		t.Fatalf("expected dropdown network excluded from choiceWidths, got %v", widthsWithNetwork)
 	}
 	m.form.cursor = networkIdx

@@ -27,7 +27,7 @@ func fieldAt(t *testing.T, m *model, label string) *input {
 func TestSaveButton(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
 	typed(m, "n", "web99.example.com", "up")
-	if s := screen(m); !strings.Contains(s, "▌                      [ Save ]") || !strings.Contains(s, "Enter  save") {
+	if s := screen(m); !strings.Contains(s, "▌                  [ Save ]") || !strings.Contains(s, "Enter  save") {
 		t.Errorf("the button is not selected:\n%s", s)
 	}
 	typed(m, "x", " ", "backspace") // no text

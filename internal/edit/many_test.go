@@ -105,6 +105,8 @@ func TestDeleteHosts(t *testing.T) {
 
 func TestEditHostsMore(t *testing.T) {
 	e, file := setup(t)
+	p, _, err := e.EditHosts(ctx, e.hosts(t, "db01"), []Setting{{"BatchMode", "yes"}})
+	e, _ = e.must(t, p, err)
 	// Reject own fields, switch fields, and invalid syntax.
 	for _, bad := range []string{"Port 22", "Compression yes", "Host evil"} {
 		if _, _, err := e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, bad}}); err == nil {
@@ -121,7 +123,7 @@ func TestEditHostsMore(t *testing.T) {
 	if strings.Count(text, "ConnectTimeout 10") != 2 || strings.Count(text, "LogLevel ERROR") != 2 {
 		t.Fatalf("expected further options on both hosts:\n%s", text)
 	}
-	if !strings.Contains(text, "ServerAliveInterval 7") {
+	if !strings.Contains(text, "BatchMode yes") {
 		t.Fatalf("switch option must be preserved:\n%s", text)
 	}
 	// Replace and remove further options.
@@ -132,7 +134,7 @@ func TestEditHostsMore(t *testing.T) {
 	}
 	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, ""}})
 	e.must(t, p, err)
-	if text = get(t, file); strings.Contains(text, "LogLevel") || !strings.Contains(text, "ServerAliveInterval 7") {
+	if text = get(t, file); strings.Contains(text, "LogLevel") || !strings.Contains(text, "BatchMode yes") {
 		t.Fatalf("expected further options removed while switch stays:\n%s", text)
 	}
 }

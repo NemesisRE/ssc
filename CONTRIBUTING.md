@@ -45,8 +45,8 @@ most of these rules, also after every step of a test with random keys and clicks
 5. **A form saves with `Ctrl+S` and with its button `Save`**, because Zellij keeps `Ctrl+S`.
    A field whose values ssc knows offers them in a dropdown (`▾`). If others are possible
    too, it is still a text field (`suggest`). Few short values stand next to each other.
-   Options with the same few values share one field (`group`): `Space` changes the one with
-   the cursor, and the closed field says how many are set. Any number of values have a line each (`list`).
+   The many options of `ssh` share one field (`optionSet`), in groups: `Space` changes one with
+   fixed values, any other has a line of its own, and the closed field says how many are set.
 6. **`Enter` says what it does.** Keys are named only in the last line, which fits what is
    open. Menus repeat them only if they do not fit there.
 7. **An example does not look like a value.** In an empty field it is pale and in italics,

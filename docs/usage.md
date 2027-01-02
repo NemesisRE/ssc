@@ -207,7 +207,7 @@ These keys work at once with the selection:
 | Key | What it does with all selected hosts |
 | :--- | :--- |
 | `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
-| `e` | Change the jump host, user, port, key file, yes/no options, `ServerAliveInterval`, further options, tags and the network |
+| `e` | Change the jump host, user, port, key file, [options](ssh-config.md#options), tags and the network |
 | `F` | Mark them as [favorites](#favorites) |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
 | `N` | Assign a network (VPN or LAN), none, or what the lists say |
@@ -218,8 +218,8 @@ These keys work at once with the selection:
 | `J` | Run a [snippet](snippets.md) and compare the results |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field
-removes the value, so that your patterns provide it again. Only the further options that all hosts have in
-common are already there, so that you can change one of them. A field in which the hosts differ is
+removes the value, so that your patterns provide it again. Options without fixed values,
+such as `ConnectTimeout`, are already there if all hosts have the same, so that you can change one of them. A field in which the hosts differ is
 locked, so that you do not overwrite by accident what only some of them have. Before anything is saved, ssc shows
 all changes. Either all of them are made, with one backup, or none.
 

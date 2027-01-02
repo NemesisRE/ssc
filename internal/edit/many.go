@@ -14,11 +14,11 @@ import (
 // so that the patterns provide it.
 type Setting struct{ Key, Value string }
 
-// MoreKey identifies the combined "Further options" field in EditHosts.
+// MoreKey identifies the options without a field or fixed values of their own in EditHosts.
 const MoreKey = "*"
 
 // switchFields are the options that the form does not count as further ones.
-var switchFields = append(slices.Clone(sshconfig.YesNo), "ServerAliveInterval")
+var switchFields = sshconfig.YesNo
 
 // Skipped is a host that a change for several hosts has to leave out.
 type Skipped struct {
