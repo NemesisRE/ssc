@@ -271,13 +271,11 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	}
 	f.fields = append(append(f.fields, extra.inputs...), more)
 	if !several && !bastion && m.tags != nil {
-		initialTags := ""
+		var have []string
 		if h != nil {
-			initialTags = strings.Join(m.tags.Get(h.Names()), ", ")
+			have = m.tags.Get(h.Names())
 		}
-		tagsIn = newExample(i18n.T("Tags"), "ENV::prod, SVC:web", initialTags)
-		tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
-		tagsIn.suggest = func() []string { return m.suggestTags(nil) }
+		tagsIn = m.tagInput(have)
 		f.fields = append(f.fields, tagsIn)
 	}
 	if !several && m.networks.store != nil {
@@ -291,16 +289,6 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		networkIn = &input{label: i18n.T("Network"), choices: labels, chosen: at, dropdown: true, note: i18n.T("The VPN or LAN that is needed to reach this host.")}
 		f.fields = append(f.fields, networkIn)
 	}
-	parseTags := func() ([]string, error) {
-		var out []string
-		for _, t := range splitTags(tagsIn.value()) {
-			var err error
-			if out, err = tags.Add(out, t, false); err != nil {
-				return nil, err
-			}
-		}
-		return out, nil
-	}
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{
 			Name: short.value(), Address: addr.value(), Aliases: alias.value(), Jump: jumpTo.value(), User: user.value(),
@@ -311,7 +299,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			return func() (*edit.Plan, error) { return nil, err }
 		}
 		if tagsIn != nil {
-			if _, err = parseTags(); err != nil {
+			if _, err = parseTags(tagsIn.value()); err != nil {
 				return func() (*edit.Plan, error) { return nil, err }
 			}
 		}
@@ -353,7 +341,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		}
 		var saveErr string
 		if tagsIn != nil && m.tags != nil {
-			if wantTags, err := parseTags(); err == nil && !slices.Equal(m.tags.Get(names), wantTags) {
+			if wantTags, err := parseTags(tagsIn.value()); err == nil && !slices.Equal(m.tags.Get(names), wantTags) {
 				if err := m.tags.Set(names, wantTags); err != nil {
 					saveErr = i18n.Tf("The tags could not be saved: %v", err)
 				}
@@ -431,7 +419,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 	e := m.editor()
 	var v edit.Entry
 	f := &form{title: i18n.T("New pattern"), info: i18n.T("* and ? are allowed, several patterns with spaces, exceptions with ! in front. Values of your existing patterns win.")}
-	global := false
+	global, empty := false, false // empty: nothing in config.override yet
 	if b != nil {
 		f.title, f.info = i18n.Tf("Edit %s", b.Title()), i18n.T("ssc makes a backup before it saves.")
 		if b.Match {
@@ -442,7 +430,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		v, err = e.Read(m.ctx, *b)
 		if path, own := e.Global(); err != nil && path != "" && slices.Equal(b.Patterns, []string{"*"}) {
 			// The main file is taboo, but the override file wins over it.
-			global, err, v = true, nil, edit.Entry{}
+			global, empty, err, v = true, own == nil, nil, edit.Entry{}
 			f.info = i18n.Tf("ssc leaves %s alone. Values in %s win over it.", b.File, path)
 			if own != nil {
 				v, err = e.Read(m.ctx, *own)
@@ -468,13 +456,32 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		f.fields = append(f.fields, words)
 	}
 	f.fields = append(append(append(f.fields, jumpTo, user, port, key), extra.inputs...), more)
+	var (
+		tagsIn *input
+		have   []string
+	)
+	if m.tags != nil {
+		if b != nil {
+			have = m.tags.Get([]string{b.Title()})
+		}
+		tagsIn = m.tagInput(have)
+		f.fields = append(f.fields, tagsIn)
+	}
 	f.read = func() func() (*edit.Plan, error) {
 		n := edit.Entry{Name: words.value(), Jump: jumpTo.value(), User: user.value(), Port: port.value(), Key: key.value()}
 		var err error
 		if n.More, err = extra.join(more.value()); err != nil {
 			return func() (*edit.Plan, error) { return nil, err }
 		}
+		var want []string
+		if tagsIn != nil {
+			if want, err = parseTags(tagsIn.value()); err != nil {
+				return func() (*edit.Plan, error) { return nil, err }
+			}
+		}
 		switch {
+		case empty && n == (edit.Entry{}) && !slices.Equal(want, have): // only the tags
+			return func() (*edit.Plan, error) { return &edit.Plan{}, nil }
 		case global:
 			return func() (*edit.Plan, error) { return e.EditGlobal(m.ctx, n) }
 		case b == nil:
@@ -483,13 +490,24 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		return func() (*edit.Plan, error) { return e.EditPattern(m.ctx, *b, n) }
 	}
 	f.saved = func() string {
+		name, title := words.value(), "Host "+strings.Join(strings.Fields(words.value()), " ")
 		if global {
-			return i18n.Tf("%s saved", "Host *")
+			name, title = "Host *", b.Title()
 		}
 		if b != nil {
-			m.movePatternTags(b.Title(), "Host "+strings.Join(strings.Fields(words.value()), " "))
+			m.movePatternTags(b.Title(), title)
 		}
-		return i18n.Tf("%s saved", words.value())
+		if tagsIn != nil {
+			if b == nil {
+				have = m.tags.Get([]string{title}) // left over from a pattern that an editor has deleted
+			}
+			if want, err := parseTags(tagsIn.value()); err == nil && !slices.Equal(want, have) {
+				if err := m.tags.Set([]string{title}, want); err != nil {
+					return i18n.Tf("The tags could not be saved: %v", err)
+				}
+			}
+		}
+		return i18n.Tf("%s saved", name)
 	}
 	return m.openForm(f)
 }

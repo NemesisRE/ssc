@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 )
 
 // Hosts take over the tags of their patterns, and what they say themselves wins.
@@ -67,4 +70,100 @@ func TestTagsOfPatterns(t *testing.T) {
 	if m.menu != nil || !strings.Contains(m.status, "Only ssh knows") {
 		t.Errorf("status %q", m.status)
 	}
+}
+
+// The form of a pattern has the same field as that of a host.
+func TestPatternFormTags(t *testing.T) {
+	m, dir := realConfig(t, "Include @DIR@/config.override\nInclude @DIR@/config.d/*.conf\nHost *\n  ServerAliveInterval 9\n",
+		"Host web01.example.com\n  User me\nHost *.example.com\n  Port 2222\n")
+	on := func(pattern string) {
+		t.Helper()
+		typed(m, "4")
+		m.cursor[tabPatterns] = slices.IndexFunc(m.survey.Patterns, func(b sshconfig.Block) bool { return b.Patterns[0] == pattern })
+	}
+	field := func(text string) {
+		t.Helper()
+		m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.label == "Tags" })
+		typed(m, "ctrl+u")
+		if text != "" {
+			typed(m, text)
+		}
+		settle(m, m.replan())
+	}
+	want := func(pattern, list string) {
+		t.Helper()
+		if got := strings.Join(m.tags.Get([]string{"Host " + pattern}), " "); got != list || m.form != nil {
+			t.Errorf("%s has %q, want %q, status %q", pattern, got, list, m.status)
+		}
+	}
+	on("*.example.com")
+	typed(m, "e")
+	field("ENV::prod, ENV::dev")
+	if m.form.err == "" {
+		t.Error("two values of ENV are accepted")
+	}
+	field("ENV::prod, SVC:web")
+	typed(m, "ctrl+s")
+	want("*.example.com", "ENV::prod SVC:web")
+	if got := m.tagsOf(0); len(got) != 2 {
+		t.Errorf("the host has %q", got)
+	}
+	typed(m, "ctrl+z")
+	want("*.example.com", "")
+	typed(m, "ctrl+y")
+	want("*.example.com", "ENV::prod SVC:web")
+
+	// Another text and other tags at once.
+	on("*.example.com")
+	typed(m, "e", "ctrl+u", "web*")
+	field("SVC:web")
+	typed(m, "ctrl+s")
+	want("*.example.com", "")
+	want("web*", "SVC:web")
+	on("web*")
+	typed(m, "e")
+	field("")
+	typed(m, "ctrl+s")
+	want("web*", "")
+
+	// A new pattern does not take over what an old one has left.
+	if err := m.tags.Set([]string{"Host db*"}, []string{"old"}); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "n", "db*", "tab", "tab", "me")
+	typed(m, "ctrl+s")
+	want("db*", "")
+
+	// ssc does not change the main file, but the tags are not in there.
+	on("*")
+	typed(m, "e")
+	field("everywhere")
+	typed(m, "ctrl+s")
+	want("*", "everywhere")
+	if _, err := os.Stat(filepath.Join(dir, "config.override")); err == nil {
+		t.Error("only for a tag, config.override was written")
+	}
+
+	m.tags = brokenTags(t)
+	on("db*")
+	typed(m, "e")
+	field("new")
+	typed(m, "ctrl+s")
+	if !strings.Contains(m.status, "The tags could not be saved") {
+		t.Errorf("status %q", m.status)
+	}
+}
+
+// brokenTags cannot be saved.
+func brokenTags(t *testing.T) *tags.Store {
+	t.Helper()
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	store, err := tags.Open(filepath.Join(blocker, "tags.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
