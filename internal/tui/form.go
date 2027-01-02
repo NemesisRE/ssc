@@ -77,9 +77,15 @@ type formDrop struct {
 	field  int
 	cursor int
 	scroll int
+	rows   int // visible at once, 0 for dropMaxRows
 }
 
-const dropMaxRows = 6
+func (d *formDrop) page() int { return cmp.Or(d.rows, dropMaxRows) }
+
+const (
+	dropMaxRows = 6
+	optionRows  = 8 // for the many options of ssh, with their titles
+)
 
 // input is one line of text.
 type input struct {
@@ -100,7 +106,7 @@ type input struct {
 	onCancel  func()          // called when closing a dropdown without committing
 	suggest   func() []string // values for autocomplete and the dropdown, tags with commas in between
 	one       bool            // the field takes one of the suggestions, or any other text
-	group     []*input        // options with fixed values that share this field and its dropdown
+	opts      *optionSet      // options of ssh, each with a row in the dropdown
 	button    bool            // saves the form
 	note      string          // explains the field while it is selected
 
@@ -127,7 +133,7 @@ func (f *input) hasDropdown() bool {
 	if f.locked {
 		return false
 	}
-	if f.choices != nil && f.dropdown || f.group != nil {
+	if f.choices != nil && f.dropdown || f.opts != nil {
 		return true
 	}
 	return f.suggest != nil && len(f.suggest()) > 0
@@ -143,10 +149,18 @@ func (f *input) offers() bool {
 }
 
 func (f *input) value() string {
-	if f.group != nil {
-		return f.groupValue()
+	if f.opts != nil {
+		return f.opts.value()
 	}
 	return string(f.text)
+}
+
+// touched reports whether the field is more than it was without the user.
+func (f *input) touched() bool {
+	if f.opts != nil {
+		return f.opts.summary() != i18n.T("unchanged")
+	}
+	return f.value() != ""
 }
 
 // tagParts splits a comma-separated tag field into complete preceding tags and
@@ -239,7 +253,7 @@ func (f *input) paste(text string) {
 }
 
 func (f *input) insert(s string) {
-	if f.locked || f.choices != nil || f.group != nil {
+	if f.locked || f.choices != nil || f.opts != nil {
 		return
 	}
 	r := []rune(s)
@@ -250,7 +264,7 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
-	if f.locked || f.group != nil {
+	if f.locked || f.opts != nil {
 		return false
 	}
 	if f.choices != nil {
@@ -430,12 +444,19 @@ func (m *model) openDrop(field int) {
 		return
 	}
 	cursor := 0
-	if in.choices != nil {
+	switch {
+	case in.opts != nil:
+		rows := in.opts.rows()
+		cursor = max(1, slices.IndexFunc(rows, func(r optionRow) bool { return r.in != nil && (r.in.chosen != 0 || len(r.in.text) > 0) }))
+	case in.choices != nil:
 		cursor = in.chosen
-	} else if in.one {
+	case in.one:
 		cursor = max(0, slices.IndexFunc(items, in.hasTag))
 	}
 	f.drop = &formDrop{field: field, cursor: cursor}
+	if in.opts != nil {
+		f.drop.rows = optionRows
+	}
 	ensureDropScroll(f.drop, len(items))
 }
 
@@ -446,6 +467,9 @@ func (m *model) closeDrop(commit bool) {
 	}
 	in := f.fields[f.drop.field]
 	f.drop = nil
+	if in.opts != nil {
+		in.opts.tidy(true)
+	}
 	if !commit && in.onCancel != nil {
 		in.onCancel()
 	}
@@ -516,9 +540,13 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			f.cursor = (f.cursor + 1) % len(f.fields)
 		}
 	default:
-		if (cur.choices != nil && cur.dropdown || cur.group != nil) && !cur.locked && msg.Code == tea.KeySpace {
+		if (cur.choices != nil && cur.dropdown || cur.opts != nil) && !cur.locked && msg.Code == tea.KeySpace {
 			m.openDrop(f.cursor)
 			return nil
+		}
+		if cur.opts != nil && msg.Text != "" {
+			m.addOption()
+			return m.optionKey(msg, name)
 		}
 		if cur.key(msg, name) {
 			if cur.onChange != nil {
@@ -531,17 +559,17 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 }
 
 func ensureDropScroll(d *formDrop, total int) {
-	if total <= dropMaxRows {
+	if total <= d.page() {
 		d.scroll = 0
 		return
 	}
 	if d.cursor < d.scroll {
 		d.scroll = d.cursor
 	}
-	if d.cursor >= d.scroll+dropMaxRows {
-		d.scroll = d.cursor - dropMaxRows + 1
+	if d.cursor >= d.scroll+d.page() {
+		d.scroll = d.cursor - d.page() + 1
 	}
-	d.scroll = max(0, min(d.scroll, total-dropMaxRows))
+	d.scroll = max(0, min(d.scroll, total-d.page()))
 }
 
 func (f *form) dropItems(field int) []string {
@@ -553,12 +581,8 @@ func (f *form) dropItems(field int) []string {
 		}
 		return out
 	}
-	if in.group != nil {
-		out := make([]string, len(in.group))
-		for i, o := range in.group {
-			out[i] = o.label
-		}
-		return out
+	if in.opts != nil {
+		return make([]string, len(in.opts.rows()))
 	}
 	if in.suggest == nil {
 		return nil
@@ -585,12 +609,10 @@ func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	f := m.form
 	d := f.drop
 	in := f.fields[d.field]
-	items := f.dropItems(d.field)
-	if in.group != nil {
-		if o := in.group[d.cursor]; !o.locked && o.choose(msg, name) {
-			return m.replan()
-		}
+	if in.opts != nil {
+		return m.optionKey(msg, name)
 	}
+	items := f.dropItems(d.field)
 	if !in.one { // there, letters belong to the text
 		name = cmp.Or(map[string]string{"k": "up", "j": "down", "G": "end"}[name], name)
 	}
@@ -761,8 +783,8 @@ func (m *model) labelWidth() int {
 // note explains the field with the cursor, or the option in its open dropdown.
 func (f *form) note() string {
 	in := f.fields[f.cursor]
-	if d := f.drop; d != nil && f.fields[d.field].group != nil {
-		in = f.fields[d.field].group[d.cursor]
+	if r, ok := f.optionAt(); ok {
+		in = r.in
 	}
 	return in.note
 }
@@ -784,7 +806,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		}
 		var value string
 		switch {
-		case (in.choices != nil && in.dropdown || in.group != nil) && !in.locked:
+		case (in.choices != nil && in.dropdown || in.opts != nil) && !in.locked:
 			arrow := " ▾"
 			if f.drop != nil && f.drop.field == i {
 				arrow = " ▴"
@@ -853,8 +875,14 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		if f.drop != nil && f.drop.field == i {
 			items := f.dropItems(i)
 			ensureDropScroll(f.drop, len(items))
-			end := min(len(items), f.drop.scroll+dropMaxRows)
+			end := min(len(items), f.drop.scroll+f.drop.page())
 			indent := strings.Repeat(" ", valueX)
+			var options []optionRow
+			names := 0
+			if in.opts != nil {
+				options = in.opts.rows()
+				names = in.opts.names(options, max(1, valueWidth-2))
+			}
 			for idx := f.drop.scroll; idx < end; idx++ {
 				rowY := len(lines)
 				var selected bool
@@ -875,21 +903,27 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				if selected {
 					look = draw.Accent
 				}
-				if in.group != nil {
-					text, look = in.groupRow(idx, max(1, valueWidth-2))
-				}
 				if idx == f.drop.cursor {
 					look = draw.OnCursor(look.Bold(selected))
 				}
-				lines = append(lines, indent+draw.Dim.Render("│ ")+look.Render(text))
+				row := look.Render(text)
+				if in.opts != nil {
+					row = options[idx].render(idx == f.drop.cursor, names, max(1, valueWidth-2))
+				}
+				lines = append(lines, indent+draw.Dim.Render("│ ")+row)
 				itemIdx := idx
 				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
 					switch {
-					case in.group != nil:
-						f.drop.cursor = itemIdx
-						if o := in.group[itemIdx]; !o.locked {
-							o.chosen = (o.chosen + 1) % len(o.choices)
+					case in.opts != nil:
+						o := options[itemIdx].in
+						if o == nil { // a title
+							return nil
 						}
+						cmd := m.toOption(o)
+						if o.locked || o.choices == nil {
+							return cmd
+						}
+						o.chosen = (o.chosen + 1) % len(o.choices)
 					case in.choices != nil:
 						in.chosen = itemIdx
 						m.closeDrop(true)
@@ -906,7 +940,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 					return m.replan()
 				}})
 			}
-			if len(items) > dropMaxRows {
+			if len(items) > f.drop.page() {
 				hint := ""
 				if f.drop.scroll > 0 {
 					hint += "↑ "
@@ -933,7 +967,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(i18n.T("Saving and checking all hosts …"), draw.Heading)
 	case f.err != "" && f.failed:
 		wrap(f.err, draw.Bad)
-	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
+	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].touched()): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
 	case f.note() != "":
 		wrap(f.note(), draw.Dim)

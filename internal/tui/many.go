@@ -201,17 +201,6 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	})
 	suggest(add(i18n.T("Key file"), keyVal, keySame), suggestKeys())
 	values := slices.Clone(f.fields)
-	extra := newSwitches("", nil, m.knownOptions())
-	for _, in := range extra.inputs {
-		val, same := common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
-		in.hint = val
-		in.choices, in.keeps = append([]string{""}, in.choices...), true
-		if !same {
-			lockField(in)
-		}
-		keys, values = append(keys, in.label), append(values, in)
-	}
-	f.fields = append(f.fields, extra.fields...)
 	moreVal, moreSame := common(rows, func(i int) string {
 		blocks := e.Blocks(m.survey.Hosts[i])
 		if len(blocks) == 0 {
@@ -221,13 +210,28 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		if err != nil {
 			return ""
 		}
-		return newSwitches(v.More, nil, nil).more
+		return newOptions(v.More, nil, nil).opts.text()
 	})
-	moreIn := add(i18n.T("Further options"), moreVal, moreSame)
-	if moreSame {
-		moreIn.note = i18n.T("Separated by semicolons, e.g. ConnectTimeout 10; LogLevel ERROR.")
+	if !moreSame {
+		moreVal = ""
 	}
-	keys, values = append(keys, edit.MoreKey), append(values, moreIn)
+	// Unlike in the other fields, the options that all have are there to be changed.
+	moreIn := newOptions(moreVal, nil, m.knownOptions())
+	moreIn.opts.many = true
+	if !moreSame {
+		moreIn.opts.differ = &input{}
+		lockField(moreIn.opts.differ)
+	}
+	for _, in := range moreIn.opts.choices {
+		val, same := common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
+		in.hint = val
+		in.choices, in.keeps = append([]string{""}, in.choices...), true
+		if !same {
+			lockField(in)
+		}
+		keys, values = append(keys, in.label), append(values, in)
+	}
+	f.fields = append(f.fields, moreIn)
 
 	var tagsIn, networkIn *input
 	var networkValues []string
@@ -286,6 +290,9 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			if in.removed || value != "" || in.choices != nil && in.chosen > 0 {
 				changes = append(changes, edit.Setting{Key: key, Value: value})
 			}
+		}
+		if text := moreIn.opts.text(); text != moreIn.opts.was {
+			changes = append(changes, edit.Setting{Key: edit.MoreKey, Value: text})
 		}
 		tagsChanged = tagsIn != nil && !tagsIn.locked && (tagsIn.removed || strings.TrimSpace(tagsIn.value()) != "")
 		networkChanged = networkIn != nil && !networkIn.locked && networkIn.chosen > 0
