@@ -43,6 +43,10 @@ type Config struct {
 	// SuggestedTags replaces the standard ones. It is nil if it is not set.
 	SuggestedTags []string `yaml:"suggested_tags"`
 
+	// ProductionTags mark the hosts that need an extra yes among several. It is nil if it is
+	// not set.
+	ProductionTags []string `yaml:"production_tags"`
+
 	AnsibleInventory string `yaml:"ansible_inventory"` // file or folder for the import
 
 	// KittenSSH opens sessions with the ssh of kitty, if ssc runs in kitty.
@@ -91,6 +95,14 @@ func (c Config) ChecksUpdates() bool { return c.CheckUpdates == nil || *c.CheckU
 // UnusedAfter is the number of days without an answer or a connection after which ssc
 // suggests to clean up a host.
 func (c Config) UnusedAfter() int { return cmp.Or(c.UnusedAfterDays, 90) }
+
+// Production are the tags of production systems.
+func (c Config) Production() []string {
+	if c.ProductionTags == nil {
+		return []string{"ENV::prod"}
+	}
+	return c.ProductionTags
+}
 
 // SnippetTimeout is how long a snippet may take on a host.
 func (c Config) SnippetTimeout() time.Duration {
@@ -176,13 +188,18 @@ func Load(path string) (Config, error) {
 			*o.value = ""
 		}
 	}
-	c.SuggestedTags = slices.DeleteFunc(c.SuggestedTags, func(t string) bool {
-		if tags.Valid(t) {
-			return false
-		}
-		err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, "suggested_tags"))
-		return true
-	})
+	for _, o := range []struct {
+		key  string
+		tags *[]string
+	}{{"suggested_tags", &c.SuggestedTags}, {"production_tags", &c.ProductionTags}} {
+		*o.tags = slices.DeleteFunc(*o.tags, func(t string) bool {
+			if tags.Valid(t) {
+				return false
+			}
+			err = errors.New(i18n.Tf("%s: %q in %s is not a tag", path, t, o.key))
+			return true
+		})
+	}
 	if c.UnusedAfterDays < 0 {
 		err = errors.New(i18n.Tf("%s: %s must be a number of days", path, "unused_after_days"))
 		c.UnusedAfterDays = 0

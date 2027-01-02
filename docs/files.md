@@ -96,6 +96,8 @@ files would be overwritten, which hosts are left out and why, and the command:
 ![The question before a copy, with the files that it overwrites](images/files-copy.png)
 
 - **Missing folder:** hosts without the folder are left out, unless you let ssc create it.
+- **[Production systems](usage.md#production-systems)** among several hosts are left out until you
+  include them. This does not apply to downloads.
 - **Only what differs** in size or time is copied, unless you turn that off. Then `scp` copies
   everything again, until ssc ends.
 - **Trial run:** shows for each host what is new and what would be replaced, before you decide. It

@@ -100,6 +100,14 @@ func (m *model) readyFor(hosts []string) (targets []fleet.Target, skipped []stri
 	return targets, skipped, login
 }
 
+func hostsOf(targets []fleet.Target) []string {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Host
+	}
+	return names
+}
+
 // loginItems offer to connect the jump hosts that need a login, and then go on with again.
 func (m *model) loginItems(login []sshconfig.Bastion, again func() tea.Cmd) (out []menuItem) {
 	for _, b := range login {
@@ -142,29 +150,43 @@ func (d *menu) report(width int) (line func(...draw.Piece), section func(title s
 
 // askRun is the question before every start. It shows the whole command and all hosts.
 func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
+	return m.askRunOn(r, hosts, hidden, false)
+}
+
+// askRunOn is the same question, after the user has included production systems or not.
+func (m *model) askRunOn(r snippetRow, hosts []string, hidden int, included bool) tea.Cmd {
 	if m.runs.going() {
 		m.say(i18n.Tf("%s is still running, Y shows it.", m.runs.snippet.Name), true)
 		return nil
 	}
 	m.snippets.last = r.Name
 	targets, skipped, login := m.readyFor(hosts)
+	risky := m.productionAmong(hostsOf(targets), len(hosts), included)
+	targets = slices.DeleteFunc(targets, func(t fleet.Target) bool { return risky.leavesOut(t.Host) })
 	d := &menu{title: i18n.Count(len(targets), "Run %[2]s on %[1]d host?", "Run %[2]s on %[1]d hosts?", len(targets), r.Name), dialog: true, items: []menuItem{cancelItem()}}
-	switch len(targets) {
-	case 0:
+	switch {
+	case len(targets) == 0 && risky.asks:
+		d.title = i18n.Tf("Run %s on production systems?", r.Name)
+	case len(targets) == 0:
 		d.title = i18n.Tf("%s cannot run yet", r.Name)
 		if len(login) == 0 {
 			d.title = i18n.Tf("%s cannot run on these hosts", r.Name)
 		}
-	case 1:
+	case len(targets) == 1:
 		d.title = i18n.Tf("Run %s on %s?", r.Name, targets[0].Host)
 	}
 	if len(targets) > 0 {
 		yes := i18n.T("Run")
 		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startRun(r, targets) }})
 	}
+	if risky.asks {
+		d.items = append(d.items, risky.box(m, func(on bool) tea.Cmd { return m.askRunOn(r, hosts, hidden, on) }))
+	}
+	// After a login there can be more production systems, so the user decides again.
 	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRun(r, hosts, hidden) })...)
 	width := m.dialogWidth()
 	line, section := d.report(width)
+	risky.show(section)
 	section(i18n.T("Command"), draw.Base)
 	for _, l := range draw.Code(strings.TrimRight(r.Command, "\n"), width) {
 		line(l...)
@@ -178,11 +200,7 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 	}
 	section(i18n.T("From"), draw.Base, origin)
 	if len(targets) > 0 {
-		names := make([]string, len(targets))
-		for i, t := range targets {
-			names[i] = t.Host
-		}
-		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
+		section(i18n.T("Hosts"), draw.Base, strings.Join(hostsOf(targets), ", "))
 	}
 	if hidden > 0 {
 		skipped = append(skipped, i18n.Count(hidden, "%d selected host is hidden by search or filter.", "%d selected hosts are hidden by search or filter.", hidden))
