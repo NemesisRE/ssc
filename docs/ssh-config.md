@@ -35,6 +35,8 @@ reads these files as well, unless the path depends on the host, as with `%h` or 
 All options of `ssh` without a field of their own share the field "Options", which says how many are set.
 `Enter` opens it. Options that belong together are below one title, such as "Forwarding" or "Login".
 
+<img src="images/host-options.png" alt="The open field for options: groups with one option and its value in each line, and below them what the option does" width="750">
+
 Options with a few fixed values, such as `ForwardAgent`, `AddKeysToAgent` or `LogLevel`, are always there.
 `Space` goes through the values, from "not set" to the last one, and the text below explains them. What is
 not set comes from your patterns or from `ssh`, and its value is in brackets. Options that your `ssh` does

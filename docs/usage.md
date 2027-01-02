@@ -274,6 +274,10 @@ Menus and lists to choose from open at the bottom left, always in the same size.
 questions and information open in the middle. Every question starts with `Cancel`, so
 pressing `Enter` once too often changes nothing.
 
+In a form, `?` explains the current field, all others and the keys:
+
+![The help for the form of a host, with each field explained](images/form-help.png)
+
 The number `(1/3)` beside the jump hosts and the tunnels says that one of three is open.
 Messages appear behind the keys in the last line. They disappear after some seconds, errors after
 twenty.

@@ -8,6 +8,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/NemesisRE/ssc/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square)](https://github.com/NemesisRE/ssc/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/coverallsCoverage/github/NemesisRE/ssc?branch=main&label=Coverage&logo=coveralls&style=flat-square)](https://coveralls.io/github/NemesisRE/ssc?branch=main)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/NemesisRE/ssc/github-code-scanning/codeql?branch=main&label=CodeQL&logo=github&logoColor=white&style=flat-square)](https://github.com/NemesisRE/ssc/actions/workflows/github-code-scanning/codeql)
 [![Release](https://img.shields.io/github/v/release/NemesisRE/ssc?label=Release&logo=github&style=flat-square)](https://github.com/NemesisRE/ssc/releases)
 [![Go](https://img.shields.io/github/go-mod/go-version/NemesisRE/ssc?label=Go&logo=go&logoColor=white&color=00ADD8&style=flat-square)](go.mod)
 [![License](https://img.shields.io/github/license/NemesisRE/ssc?label=License&logo=gnu&logoColor=white&color=A42E2B&style=flat-square)](LICENSE)
@@ -103,6 +104,9 @@ A plain `ssh` still logs in by itself. [What else is different on Windows](docs/
 - **Files:** browse the folders of a host beside your own, and [copy](docs/files.md) what differs
   to or from many hosts at once. Look into a file in colors, and
   [edit it in your editor](docs/files.md#edit-a-file), also with `sudo`. ssc shows first what would change.
+- **Tags:** group hosts your way and [see and change them](docs/usage.md#the-view-for-tags) in one
+  place. [Production systems](docs/usage.md#production-systems) among many selected hosts are left
+  out until you include them.
 - **Side by side:** open sessions on [several hosts at once](docs/usage.md#sessions-side-by-side)
   in tmux, Zellij, Windows Terminal or kitty, and type on all of them if you want to.
 - **Reachability:** see which hosts answer, also behind a jump host, without a ping, and
@@ -188,5 +192,23 @@ ssc check-list hosts.yaml   # check a list
 | [Your SSH config](docs/ssh-config.md) | What ssc changes, backups, short names, aliases |
 | [Themes and colors](docs/themes.md) | Pictures of all themes and color schemes |
 | [Settings](docs/settings.md) | Settings file, where ssc keeps its files |
+
+## Inspiration
+
+No code of these projects is in ssc, but some of their ideas are:
+
+- [purple](https://github.com/erickochen/purple), also for SSH, was the model for how ssc is built
+  up. Its issues led to several features, too.
+- [sofka](https://github.com/nklmilojevic/sofka), for Kubernetes, was the other model for how you
+  move through the interface.
+- [ClusterSSH](https://github.com/duncs/clusterssh) was the model for sessions on several hosts
+  side by side.
+- [delta](https://github.com/dandavison/delta) was the model for how ssc shows changes, and
+  [powerlevel10k](https://github.com/romkatv/powerlevel10k) for one of the
+  [themes](docs/themes.md#p10k).
+
+The public issues of [lazyssh](https://github.com/Adembc/lazyssh),
+[susshi](https://github.com/yatoub/susshi) and [XPipe](https://github.com/xpipe-io/xpipe) helped
+to find mistakes in ssc. Thank you to everybody who works on these projects.
 
 [Contribute](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [GPL-3.0](LICENSE)
