@@ -112,6 +112,24 @@ func (m *model) suggestTags(have []string) []string {
 	return out
 }
 
+// tagInput is the field for tags in the form of a host or a pattern.
+func (m *model) tagInput(have []string) *input {
+	in := newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(have, ", "))
+	in.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
+	in.suggest = func() []string { return m.suggestTags(nil) }
+	return in
+}
+
+// parseTags reads the text of such a field.
+func parseTags(text string) (out []string, err error) {
+	for _, t := range splitTags(text) {
+		if out, err = tags.Add(out, t, false); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // tagNames are the names of the selected host or pattern in the tag file, with its own tags.
 func (m *model) tagNames() (names, list []string) {
 	row, ok := m.selected()

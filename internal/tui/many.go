@@ -260,18 +260,11 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		f.fields = append(f.fields, networkIn)
 	}
 
-	parseTags := func() ([]string, error) {
+	readTags := func() ([]string, error) {
 		if tagsIn == nil || tagsIn.removed {
 			return nil, nil
 		}
-		var out []string
-		for _, t := range splitTags(tagsIn.value()) {
-			var err error
-			if out, err = tags.Add(out, t, false); err != nil {
-				return nil, err
-			}
-		}
-		return out, nil
+		return parseTags(tagsIn.value())
 	}
 	read := func() (changes []edit.Setting, tagsChanged, networkChanged bool) {
 		for i, key := range keys {
@@ -295,7 +288,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		changes, tagsChanged, networkChanged := read()
 		var tagErr error
 		if tagsChanged {
-			_, tagErr = parseTags()
+			_, tagErr = readTags()
 		}
 		return func() (*edit.Plan, error) {
 			if tagErr != nil {
@@ -332,7 +325,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		saved := func() string {
 			var saveErr string
 			if tagsChanged && m.tags != nil {
-				if wantTags, parseErr := parseTags(); parseErr == nil {
+				if wantTags, parseErr := readTags(); parseErr == nil {
 					entries := make([]tags.Entry, len(hosts))
 					for i, h := range hosts {
 						entries[i] = tags.Entry{Names: h.Names(), Tags: wantTags}
@@ -369,7 +362,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 					notes = append(notes, stayText(hidden))
 				}
 				if tagsChanged {
-					wantTags, _ := parseTags()
+					wantTags, _ := readTags()
 					val := i18n.T("none")
 					if len(wantTags) > 0 {
 						val = strings.Join(wantTags, ", ")

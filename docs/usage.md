@@ -403,7 +403,7 @@ details of a host. You see the colons where you type or change a tag.
 `t` changes the tags of a host, and its form has a field for them. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
 never sets a tag by itself.
 
-A pattern can have tags, too: `t` in the view for patterns. Every host that the pattern applies to
+A pattern can have tags, too: `t` in the view for patterns, or the field in its form. Every host that the pattern applies to
 has them, also new ones and those from shared lists, and search, filter and `ssc list --json` find
 them. What the host or its list says wins, and then the first pattern in the SSH config: with
 `ENV::prod` on `*.example.com` and `ENV::test` on `web01.example.com`, only `web01` is a test host.
