@@ -116,7 +116,7 @@ backups are in `~/.ssh`.
 
 Versions follow [Semantic Versioning](https://semver.org). The titles of the merged
 pull requests decide the next one: `!` raises the first number, `feat` the second, and
-everything else the third. The first release is 1.0.0.
+everything else the third.
 
 A breaking change is one that stops something from working that people already have:
 their settings, their shared lists, a command in a script, or the files that ssc has
@@ -132,5 +132,5 @@ After each merge, once CI is green on `main`:
 To release, open the draft on GitHub, read the notes and publish it. This creates
 the tag. CI tests again, builds Linux, macOS and Windows for amd64 and arm64, and
 adds the files a few minutes later. To see the files before others do, push the tag
-of the draft first (`git tag v1.0.0 && git push origin v1.0.0`), and publish the
+of the draft first (`git tag v1.1.0 && git push origin v1.1.0`), and publish the
 draft when the files are there.
