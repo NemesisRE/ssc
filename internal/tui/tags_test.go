@@ -192,7 +192,77 @@ func TestTagsInForm(t *testing.T) {
 	}
 	m.form = nil
 	typed(m, "a", "e")
-	if s := screen(m); !strings.Contains(s, "unchanged (ENV::prod, important +2)") {
+	if s := screen(m); !strings.Contains(s, "unchanged (ENV::prod, SVC:web +2)") {
 		t.Errorf("the hint for several hosts is short, too:\n%s", s)
+	}
+}
+
+// Wherever tags are to choose from, they have the same order, however their group is written.
+func TestTagOrder(t *testing.T) {
+	m := start(t, 120, 50)
+	for _, e := range []struct{ host, tags string }{{"db01", "we, SVC:api, Env::WAN"}, {"web01.example.com", "ENV::LAN"}, {"gate", "ENV::dev"}} {
+		if err := m.tags.Set([]string{e.host}, splitTags(e.tags)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	labels := func() string {
+		var out []string
+		for _, it := range m.menu.items {
+			out = append(out, strings.TrimLeft(it.label, " ☐□"))
+		}
+		return strings.Join(out, "|")
+	}
+	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|ENV::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
+	if got := strings.Join(m.suggestTags(nil), "|"); got != want {
+		t.Errorf("suggestions: %s", got)
+	}
+	press(m, "f")
+	if got, want := labels(), "# ENV|dev (1)|LAN (1)|WAN (1)|# SVC|api (1)|Tags without a group|we (1)"; !strings.HasSuffix(got, want) {
+		t.Errorf("filter: %s", got)
+	}
+	press(m, "esc")
+
+	m.selectHost("db01")
+	press(m, "t")
+	if got := labels(); got != "Env::WAN|SVC:api|we" {
+		t.Errorf("tags of a host: %s", got)
+	}
+	press(m, "down", "D") // SVC:api, the second one there but not in the file
+	if got := strings.Join(m.tags.Get([]string{"db01"}), "|"); got != "we|Env::WAN" {
+		t.Errorf("after deleting: %s", got)
+	}
+	press(m, "n", "SVC:web", "enter")
+	if at := m.menu.items[m.menu.cursor].label; at != "SVC:web" {
+		t.Errorf("the cursor is on %q and not on the new tag", at)
+	}
+}
+
+// A new tag is written like the others of its group. What is saved already stays.
+func TestTagSpelling(t *testing.T) {
+	m := start(t, 120, 50)
+	saved := func(host string) string { return strings.Join(m.tags.Get([]string{host}), "|") }
+	for host, list := range map[string][]string{"gate": {"ENV::LAN"}, "web01.example.com": {"ENV::dev"}, "db01": {"Env::WAN"}} {
+		if err := m.tags.Set([]string{host}, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.selectHost("db01")
+	press(m, "t", "n", "svc:web", "enter", "n", "Svc:db", "enter", "esc")
+	if got := saved("db01"); got != "Env::WAN|svc:web|svc:db" {
+		t.Errorf("new ones: %s", got)
+	}
+	if list, err := m.parseTags("Env::WAN, SVC:api", m.tags.Get([]string{"db01"})); err != nil || strings.Join(list, "|") != "Env::WAN|svc:api" {
+		t.Errorf("in the form: %q, %v", list, err)
+	}
+	// Only its spelling changes, and that is what the user wants.
+	press(m, "t", "e", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "eNV::WAN", "enter", "esc")
+	if got := saved("db01"); got != "eNV::WAN|svc:web|svc:db" {
+		t.Errorf("edited: %s", got)
+	}
+	// For several hosts.
+	m.selectHost("gate")
+	press(m, " ", "t", "n", "SVC:mail", "enter", "esc")
+	if got := saved("gate"); got != "ENV::LAN|svc:mail" {
+		t.Errorf("marked: %s", got)
 	}
 }

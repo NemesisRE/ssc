@@ -87,28 +87,56 @@ func (m *model) allTags() []string {
 			}
 		}
 	}
-	slices.SortFunc(out, natural.Compare)
+	slices.SortFunc(out, m.tagOrder())
 	return out
+}
+
+// standardTags are those that ssc suggests, also if nobody uses them yet.
+func (m *model) standardTags() []string {
+	if m.own.SuggestedTags == nil {
+		return tags.Standard()
+	}
+	return m.own.SuggestedTags
+}
+
+// tagOrder is the order of tags wherever they are to choose from.
+func (m *model) tagOrder() func(a, b string) int { return tags.Order(m.standardTags()) }
+
+// tagSpelling writes the group of a tag as it is written already, so that Env::WAN does not
+// come next to ENV::LAN.
+func (m *model) tagSpelling() func(text string) string {
+	var used []string
+	for i := range m.survey.Hosts {
+		used = append(used, m.tagsOf(i)...)
+	}
+	return tags.Spelling(used, m.standardTags())
+}
+
+// spellTag does this for a tag that somebody has typed. have are the tags from before: these
+// stay, and a change of only their spelling is on purpose.
+func (m *model) spellTag(text string, have []string) string {
+	if containsFold(have, text) {
+		return text
+	}
+	return m.tagSpelling()(text)
 }
 
 // suggestTags lists the standard tags and all others in use, without those that
 // the host has already.
 func (m *model) suggestTags(have []string) []string {
-	used := m.allTags()
-	standard := m.own.SuggestedTags
-	if standard == nil {
-		standard = tags.Standard()
-	}
+	used, spell := m.allTags(), m.tagSpelling()
 	var out []string
-	for _, t := range slices.Concat(standard, used) {
+	for _, t := range slices.Concat(m.standardTags(), used) {
 		// The way it is written already wins, so that there is only one.
 		if i := slices.IndexFunc(used, func(u string) bool { return strings.EqualFold(u, t) }); i >= 0 {
 			t = used[i]
 		}
+		t = spell(t)
 		if !containsFold(out, t) && !containsFold(have, t) {
 			out = append(out, t)
 		}
 	}
+	slices.SortFunc(out, m.tagOrder())
 	return out
 }
 
@@ -120,10 +148,10 @@ func (m *model) tagInput(have []string) *input {
 	return in
 }
 
-// parseTags reads the text of such a field.
-func parseTags(text string) (out []string, err error) {
+// parseTags reads the text of such a field. have are the tags from before.
+func (m *model) parseTags(text string, have []string) (out []string, err error) {
 	for _, t := range splitTags(text) {
-		if out, err = tags.Add(out, t, false); err != nil {
+		if out, err = tags.Add(out, m.spellTag(t, have), false); err != nil {
 			return nil, err
 		}
 	}
@@ -166,6 +194,7 @@ func (m *model) tagMenu() {
 		}
 	}
 	names, list := m.tagNames()
+	list = slices.SortedFunc(slices.Values(list), m.tagOrder())
 	create := func() { m.askTagText(names, "") }
 	d := &menu{title: i18n.Tf("Tags of %s", names[0])}
 	d.keys = []menuKey{{key: 'n', text: i18n.T("new tag"), run: func(int) { create() }}}
@@ -179,7 +208,7 @@ func (m *model) tagMenu() {
 	d.same = 'e'
 	change := func(i int) { m.askTagText(names, list[i]) }
 	d.keys = append(d.keys, menuKey{key: 'e', text: i18n.T("edit"), run: change}, menuKey{key: 'D', text: i18n.T("delete"), run: func(i int) {
-		m.saveTags(names, tags.Remove(list, list[i]), i18n.Tf("Tag %s removed", list[i]))
+		m.saveTags(names, tags.Remove(m.tags.Get(names), list[i]), i18n.Tf("Tag %s removed", list[i]))
 		m.reopenTags(names, i)
 	}})
 	for i, t := range list {
@@ -205,7 +234,7 @@ func (m *model) askTagText(names []string, old string) {
 		label = i18n.Tf("Edit tag %s:", old)
 	}
 	m.prompt = newPrompt(label, old, m.suggestTags(m.tags.Get(names)), func(text string) tea.Cmd {
-		m.setTag(names, old, strings.TrimSpace(text), false)
+		m.setTag(names, old, m.spellTag(strings.TrimSpace(text), m.tags.Get(names)), false)
 		return nil
 	})
 }
@@ -239,6 +268,7 @@ func (m *model) setTag(names []string, old, text string, replace bool) {
 	}
 	m.prompt = nil
 	m.saveTags(names, list, i18n.Tf("Tag %s set", text))
+	list = slices.SortedFunc(slices.Values(list), m.tagOrder()) // as in the menu
 	m.reopenTags(names, max(0, slices.IndexFunc(list, func(t string) bool { return strings.EqualFold(t, text) })))
 }
 
@@ -505,7 +535,7 @@ func (m *model) fieldsOf(t tab) []field {
 		for i := range m.survey.Patterns {
 			all = append(all, of(i)...)
 		}
-		slices.SortFunc(all, natural.Compare)
+		slices.SortFunc(all, m.tagOrder())
 		return append([]field{{"source", i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Patterns[i].File)} }}}, tagFields(all, of)...)
 	case tabSnippets:
 		return []field{
@@ -598,7 +628,14 @@ func (m *model) filterMenu() *menu {
 		if len(values) == 0 {
 			continue
 		}
-		slices.SortFunc(values, natural.Compare)
+		order := natural.Compare
+		if group, ok := strings.CutPrefix(f.key, "tag:"); ok && group != "" {
+			byTag := m.tagOrder()
+			order = func(a, b string) int { return byTag(group+"::"+a, group+"::"+b) }
+		} else if ok {
+			order = m.tagOrder()
+		}
+		slices.SortFunc(values, order)
 		d.items = append(d.items, menuItem{label: f.name, heading: true})
 		for _, v := range values {
 			label := valueLabel(f.key, v) + " (" + strconv.Itoa(counts[strings.ToLower(v)]) + ")"

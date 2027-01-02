@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,32 @@ func TestTwoWindows(t *testing.T) {
 	}
 	if len(last.Get([]string{"web01"})) != 1 || len(last.Get([]string{"db01"})) != 1 {
 		t.Errorf("the second window has overwritten the tags of the first: %v", last.hosts)
+	}
+}
+
+func TestOrder(t *testing.T) {
+	list := []string{
+		"we", "web10", "SVC:mail", "SVC:api", "Customer::B", "Env::WAN", "important", "customer::a", "web2",
+		"ENV::LAN", "env::dev", "SVC:web", "ENV:prod", "ENV::test",
+	}
+	slices.SortFunc(list, Order(Standard()))
+	if got, want := strings.Join(list, " "), "ENV:prod ENV::test env::dev ENV::LAN Env::WAN SVC:web SVC:mail SVC:api customer::a Customer::B important we web2 web10"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestSpelling(t *testing.T) {
+	for _, c := range []struct{ used, first, text, want string }{
+		{"ENV::prod ENV::LAN Env::WAN", "", "env::Test", "ENV::Test"},
+		{"Env::prod Env::LAN ENV::WAN", "ENV::prod", "ENV:x", "Env:x"}, // the number counts first
+		{"Env::prod ENV::WAN", "ENV::prod", "env::x", "ENV::x"},
+		{"env::prod Env::WAN", "Env::prod", "env::x", "Env::x"},
+		{"SVC:web", "ENV::prod", "Env::x", "Env::x"}, // nobody uses the group
+		{"We ENV::prod", "", "we", "we"},
+		{"Customer::A::prod", "", "customer::a::test", "Customer::A::test"},
+	} {
+		if got := Spelling(strings.Fields(c.used), strings.Fields(c.first))(c.text); got != c.want {
+			t.Errorf("%q with %q in use: %q, want %q", c.text, c.used, got, c.want)
+		}
 	}
 }
