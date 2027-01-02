@@ -1,7 +1,8 @@
 // Package i18n translates ssc's user-facing texts.
 //
 // The code contains the English texts, which are also the keys, as with gettext.
-// Every other language is a file locales/<language>.json. A missing translation
+// Every other language is a file locales/<language>.json, such as de.json. A region or
+// script is only part of the name where it matters, as in pt-BR.json or zh-Hant.json. A missing translation
 // shows up in English instead of breaking anything; a test finds it.
 package i18n
 
@@ -49,7 +50,10 @@ type language struct {
 
 var current = open(detect())
 
-func open(lang string) language { return language{code: code(lang), texts: load(lang)} }
+func open(lang string) language {
+	code, _ := Match(lang)
+	return language{code: code, texts: load(code)}
+}
 
 // detect returns the language the user wants, such as "de_DE.UTF-8".
 func detect() string {
@@ -61,10 +65,9 @@ func detect() string {
 	return systemLanguage()
 }
 
-// load returns the texts of a language, or nothing for English and for
-// languages without a translation.
-func load(lang string) map[string]text {
-	data, err := locales.ReadFile("locales/" + code(lang) + ".json")
+// load returns the texts of a file, or nothing for English, which has none.
+func load(code string) map[string]text {
+	data, err := locales.ReadFile("locales/" + code + ".json")
 	if err != nil {
 		return nil
 	}
@@ -86,12 +89,51 @@ func parse(data []byte) map[string]text {
 	return texts
 }
 
-// code reduces "de_DE.UTF-8" or "de-AT" to "de".
-func code(lang string) string {
-	if i := strings.IndexAny(lang, "_-.@"); i >= 0 {
-		lang = lang[:i]
+// Match returns the available language that fits best, such as "de" for "de_AT.UTF-8", and
+// whether there is one. Otherwise it is English.
+func Match(lang string) (string, bool) { return match(lang, Languages()) }
+
+func match(lang string, available []string) (string, bool) {
+	wanted, err := parseLocale(lang)
+	if err != nil {
+		return "en", false
 	}
-	return strings.ToLower(lang)
+	// Only the same language counts. The matcher would also offer Russian for Armenian.
+	base, _ := wanted.Base()
+	var codes []string
+	var tags []xlanguage.Tag
+	for _, code := range available {
+		tag := xlanguage.Make(code)
+		if b, _ := tag.Base(); b == base {
+			codes, tags = append(codes, code), append(tags, tag)
+		}
+	}
+	if len(tags) == 0 {
+		return "en", false
+	}
+	// Low would be another script that not everybody reads.
+	_, i, confidence := xlanguage.NewMatcher(tags).Match(wanted)
+	if confidence < xlanguage.High {
+		return "en", false
+	}
+	return codes[i], true
+}
+
+// parseLocale reads "pt-BR" as well as the form of Unix, such as "sr_RS.UTF-8@latin".
+func parseLocale(lang string) (xlanguage.Tag, error) {
+	lang, modifier, _ := strings.Cut(lang, "@")
+	lang, _, _ = strings.Cut(lang, ".")
+	tag, err := xlanguage.Parse(lang)
+	if err != nil {
+		return tag, err
+	}
+	switch modifier {
+	case "latin":
+		return xlanguage.Compose(tag, xlanguage.MustParseScript("Latn"))
+	case "cyrillic":
+		return xlanguage.Compose(tag, xlanguage.MustParseScript("Cyrl"))
+	}
+	return tag, nil
 }
 
 // override is the variable that wins over the setting, for a single call.
@@ -118,9 +160,6 @@ func Languages() []string {
 	slices.Sort(out)
 	return out
 }
-
-// Supported reports whether ssc has texts for a language.
-func Supported(lang string) bool { return slices.Contains(Languages(), code(lang)) }
 
 // english is the key under which each translation has its own name.
 const english = "English"

@@ -496,6 +496,19 @@ func TestSettingsMenu(t *testing.T) {
 	}
 }
 
+// TestSettingsRegion expects the language that is in use, also if the file names a region.
+func TestSettingsRegion(t *testing.T) {
+	m := start(t, 160, 40)
+	for lang, want := range map[string]string{"de_AT": "Deutsch", "en-GB": "English", "": "Same as the system"} {
+		m.own.Language = lang
+		for _, f := range m.settingsForm(0).fields {
+			if f.label == "Language" && f.choices[f.chosen] != want {
+				t.Errorf("%q: %s is chosen, want %s", lang, f.choices[f.chosen], want)
+			}
+		}
+	}
+}
+
 func TestSettingsDropdownLivePreview(t *testing.T) {
 	m := start(t, 160, 40)
 	t.Cleanup(func() { i18n.SetLanguage("en"); draw.Use("", "", false) })

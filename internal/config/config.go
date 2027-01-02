@@ -149,7 +149,7 @@ func Load(path string) (Config, error) {
 	if !partial {
 		return Config{}, err
 	}
-	if c.Language != "" && !i18n.Supported(c.Language) {
+	if _, ok := i18n.Match(c.Language); c.Language != "" && !ok {
 		err = errors.New(i18n.Tf("%s: there is no language %q, only %s", path, c.Language, strings.Join(i18n.Languages(), ", ")))
 		c.Language = ""
 	}

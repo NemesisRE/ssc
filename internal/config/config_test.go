@@ -36,6 +36,7 @@ func TestLoad(t *testing.T) {
 		{"language: \"en\"\n", "en", false},
 		{"language: de\ntheme: plain\n", "de", false},
 		{"language: xx\n", "", true},
+		{"language: de_AT\n", "de_AT", false},
 		{"language: de\nsessions_in: screen\n", "de", true},
 		{"language: de\nsessions_layout: tiled\n", "de", true},
 		{"language: de\nsessions_in: windows-terminal\n", "de", false},
