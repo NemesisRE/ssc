@@ -107,7 +107,7 @@ func TestOptionRows(t *testing.T) {
 	onOption(t, m, "ConnectTimeout 5")
 	typed(m, "pgup")
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
-	typed(m, "ctrl+p", "pgdown", "home")
+	typed(m, "ctrl+p", "pgdown", "up", "pgup", "pgup", "pgup", "home")
 	onOption(t, m, "ForwardAgent")
 	if got := screen(m); !strings.Contains(got, "│ Forwarding") {
 		t.Errorf("the first title is out of sight:\n%s", got)
