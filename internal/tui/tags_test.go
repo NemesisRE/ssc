@@ -212,7 +212,7 @@ func TestTagOrder(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|ENV::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
+	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|Env::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
 	if got := strings.Join(m.suggestTags(nil), "|"); got != want {
 		t.Errorf("suggestions: %s", got)
 	}
@@ -237,32 +237,36 @@ func TestTagOrder(t *testing.T) {
 	}
 }
 
-// A new tag is written like the others of its group. What is saved already stays.
+// ssc points out a group that is written in another way, but keeps what somebody types.
 func TestTagSpelling(t *testing.T) {
 	m := start(t, 120, 50)
-	saved := func(host string) string { return strings.Join(m.tags.Get([]string{host}), "|") }
-	for host, list := range map[string][]string{"gate": {"ENV::LAN"}, "web01.example.com": {"ENV::dev"}, "db01": {"Env::WAN"}} {
+	for host, list := range map[string][]string{"gate": {"ENV::LAN"}, "web01.example.com": {"ENV::dev"}} {
 		if err := m.tags.Set([]string{host}, list); err != nil {
 			t.Fatal(err)
 		}
 	}
+	const advice = "Other tags have ENV, not Env."
+	shows := func(where string, want bool) {
+		t.Helper()
+		if s := screen(m); strings.Contains(s, advice) != want {
+			t.Errorf("%s: advice is there: %v\n%s", where, !want, s)
+		}
+	}
 	m.selectHost("db01")
-	press(m, "t", "n", "svc:web", "enter", "n", "Svc:db", "enter", "esc")
-	if got := saved("db01"); got != "Env::WAN|svc:web|svc:db" {
-		t.Errorf("new ones: %s", got)
+	press(m, "t", "n", "ENV::WAN")
+	shows("the same spelling", false)
+	press(m, "esc", "n", "Env::WAN")
+	shows("another spelling", true)
+	press(m, "enter", "esc")
+	if got := strings.Join(m.tags.Get([]string{"db01"}), "|"); got != "Env::WAN" {
+		t.Errorf("saved: %s", got)
 	}
-	if list, err := m.parseTags("Env::WAN, SVC:api", m.tags.Get([]string{"db01"})); err != nil || strings.Join(list, "|") != "Env::WAN|svc:api" {
-		t.Errorf("in the form: %q, %v", list, err)
-	}
-	// Only its spelling changes, and that is what the user wants.
-	press(m, "t", "e", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "eNV::WAN", "enter", "esc")
-	if got := saved("db01"); got != "eNV::WAN|svc:web|svc:db" {
-		t.Errorf("edited: %s", got)
-	}
-	// For several hosts.
+	// A suggestion that is selected counts, not the text.
 	m.selectHost("gate")
-	press(m, " ", "t", "n", "SVC:mail", "enter", "esc")
-	if got := saved("gate"); got != "ENV::LAN|svc:mail" {
-		t.Errorf("marked: %s", got)
-	}
+	press(m, "t", "n", "wan", "down")
+	shows("suggestion", true)
+	press(m, "esc", "esc")
+	// For several hosts.
+	press(m, " ", "t", "n", "Env::x")
+	shows("marked", true)
 }

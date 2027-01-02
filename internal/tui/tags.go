@@ -102,8 +102,7 @@ func (m *model) standardTags() []string {
 // tagOrder is the order of tags wherever they are to choose from.
 func (m *model) tagOrder() func(a, b string) int { return tags.Order(m.standardTags()) }
 
-// tagSpelling writes the group of a tag as it is written already, so that Env::WAN does not
-// come next to ENV::LAN.
+// tagSpelling writes the group of a tag like the other tags in use.
 func (m *model) tagSpelling() func(text string) string {
 	var used []string
 	for i := range m.survey.Hosts {
@@ -112,13 +111,17 @@ func (m *model) tagSpelling() func(text string) string {
 	return tags.Spelling(used, m.standardTags())
 }
 
-// spellTag does this for a tag that somebody has typed. have are the tags from before: these
-// stay, and a change of only their spelling is on purpose.
-func (m *model) spellTag(text string, have []string) string {
-	if containsFold(have, text) {
-		return text
+// tagAdvice points out a group that other tags write in another way, such as Env::WAN next
+// to ENV::LAN. ssc never changes what the user types.
+func (m *model) tagAdvice(text string) string { return adviseSpelling(text, m.tagSpelling()) }
+
+func adviseSpelling(text string, spell func(string) string) string {
+	for _, t := range splitTags(text) {
+		if other := spell(t); other != t {
+			return sshconfig.Clean(i18n.Tf("Other tags have %s, not %s.", tags.Parse(other).Group, tags.Parse(t).Group))
+		}
 	}
-	return m.tagSpelling()(text)
+	return ""
 }
 
 // suggestTags lists the standard tags and all others in use, without those that
@@ -130,8 +133,9 @@ func (m *model) suggestTags(have []string) []string {
 		// The way it is written already wins, so that there is only one.
 		if i := slices.IndexFunc(used, func(u string) bool { return strings.EqualFold(u, t) }); i >= 0 {
 			t = used[i]
+		} else {
+			t = spell(t)
 		}
-		t = spell(t)
 		if !containsFold(out, t) && !containsFold(have, t) {
 			out = append(out, t)
 		}
@@ -144,14 +148,14 @@ func (m *model) suggestTags(have []string) []string {
 func (m *model) tagInput(have []string) *input {
 	in := newExample(i18n.T("Tags"), "ENV::prod, SVC:web", strings.Join(have, ", "))
 	in.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
-	in.suggest = func() []string { return m.suggestTags(nil) }
+	in.suggest, in.advice = func() []string { return m.suggestTags(nil) }, m.tagAdvice
 	return in
 }
 
-// parseTags reads the text of such a field. have are the tags from before.
-func (m *model) parseTags(text string, have []string) (out []string, err error) {
+// parseTags reads the text of such a field.
+func parseTags(text string) (out []string, err error) {
 	for _, t := range splitTags(text) {
-		if out, err = tags.Add(out, m.spellTag(t, have), false); err != nil {
+		if out, err = tags.Add(out, t, false); err != nil {
 			return nil, err
 		}
 	}
@@ -234,9 +238,10 @@ func (m *model) askTagText(names []string, old string) {
 		label = i18n.Tf("Edit tag %s:", old)
 	}
 	m.prompt = newPrompt(label, old, m.suggestTags(m.tags.Get(names)), func(text string) tea.Cmd {
-		m.setTag(names, old, m.spellTag(strings.TrimSpace(text), m.tags.Get(names)), false)
+		m.setTag(names, old, strings.TrimSpace(text), false)
 		return nil
 	})
+	m.prompt.advice = m.tagAdvice
 }
 
 // setTag adds a tag, or changes the tag old if there is one.

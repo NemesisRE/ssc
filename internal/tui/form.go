@@ -100,18 +100,19 @@ type input struct {
 
 	choices   []string // fixed values instead of a text, the first is "not set"
 	chosen    int
-	dropdown  bool            // render choices as a compact dropdown instead of inline boxes
-	onChange  func(int)       // called immediately when a choice changes
-	onPreview func(int)       // called while moving inside a choice dropdown without committing
-	onCancel  func()          // called when closing a dropdown without committing
-	suggest   func() []string // values for autocomplete and the dropdown, tags with commas in between
-	one       bool            // the field takes one of the suggestions, or any other text
-	opts      *optionSet      // options of ssh, each with a row in the dropdown
-	button    bool            // saves the form
-	note      string          // explains the field while it is selected
-	help      string          // explains it in the help for the form, if fieldHelp does not
-	free      bool            // a text that can have a ?
-	wild      bool            // a pattern, which can also begin with ?
+	dropdown  bool                     // render choices as a compact dropdown instead of inline boxes
+	onChange  func(int)                // called immediately when a choice changes
+	onPreview func(int)                // called while moving inside a choice dropdown without committing
+	onCancel  func()                   // called when closing a dropdown without committing
+	suggest   func() []string          // values for autocomplete and the dropdown, tags with commas in between
+	one       bool                     // the field takes one of the suggestions, or any other text
+	opts      *optionSet               // options of ssh, each with a row in the dropdown
+	button    bool                     // saves the form
+	note      string                   // explains the field while it is selected
+	advice    func(text string) string // points out what is allowed, but maybe not meant
+	help      string                   // explains it in the help for the form, if fieldHelp does not
+	free      bool                     // a text that can have a ?
+	wild      bool                     // a pattern, which can also begin with ?
 
 	// In a form for several hosts an empty field changes nothing.
 	removes bool // Backspace in the empty field removes the value from all of them
@@ -785,6 +786,14 @@ func (m *model) labelWidth() int {
 	return min(width, full/2-4)
 }
 
+// advice is what the field with the cursor points out about its text.
+func (f *form) advice() string {
+	if in := f.fields[f.cursor]; in.advice != nil && !in.locked {
+		return in.advice(in.value())
+	}
+	return ""
+}
+
 // note explains the field with the cursor, or the option in its open dropdown.
 func (f *form) note() string {
 	in := f.fields[f.cursor]
@@ -974,6 +983,8 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(f.err, draw.Bad)
 	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].touched()): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
+	case f.advice() != "":
+		wrap(f.advice(), draw.Warn)
 	case f.note() != "":
 		wrap(f.note(), draw.Dim)
 	case f.info != "":

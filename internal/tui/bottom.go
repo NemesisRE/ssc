@@ -104,6 +104,14 @@ func (m *model) promptLine() string {
 	text := draw.Heading.Render(label) + p.render(true, m.width-ansi.StringWidth(label))
 	if left := m.width - ansi.StringWidth(text); p.err != "" && left > 0 {
 		text += draw.Bad.Render(ansi.Truncate("  "+p.err, left, "…"))
+	} else if p.advice != nil && left > 0 {
+		value := p.value()
+		if list := p.matches(); p.picked >= 0 && p.picked < len(list) {
+			value = list[p.picked]
+		}
+		if advice := p.advice(value); advice != "" {
+			text += draw.Warn.Render(ansi.Truncate("  "+advice, left, "…"))
+		}
 	}
 	return text
 }

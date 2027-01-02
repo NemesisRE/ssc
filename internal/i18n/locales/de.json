@@ -744,6 +744,7 @@
   "Other columns: %s": "Andere Spalten: %s",
   "Other computers in the network can reach this port.": "Andere Rechner im Netzwerk erreichen diesen Port.",
   "Other hosts would change as well: %s": "Andere Hosts würden sich mit ändern: %s",
+  "Other tags have %s, not %s.": "Andere Tags haben %s, nicht %s.",
   "Others": "Andere",
   "Output": "Ausgabe",
   "Overwritten files": "Überschriebene Dateien",
