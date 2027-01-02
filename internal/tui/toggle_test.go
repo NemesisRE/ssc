@@ -109,7 +109,7 @@ func TestSameKeyLeavesView(t *testing.T) {
 	for _, c := range []struct {
 		key  string
 		view tab
-	}{{"6", tabNetworks}, {"I", tabImport}, {"X", tabExport}, {"Z", tabCleanup}, {"R", tabArchive}, {"S", tabShared}} {
+	}{{"6", tabNetworks}, {"8", tabTags}, {"I", tabImport}, {"X", tabExport}, {"Z", tabCleanup}, {"R", tabArchive}, {"S", tabShared}} {
 		m.show(tabTunnels)
 		if typed(m, c.key); m.view() != c.view {
 			t.Errorf("%s leads to %d, not %d", c.key, m.view(), c.view)

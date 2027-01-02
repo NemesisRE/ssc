@@ -271,6 +271,7 @@ func (m *model) askReturn(list []archive.Host, hidden int, rename string) tea.Cm
 	back[0].Rename = rename
 	p, notes, skipped, err := m.editor().ReturnHosts(m.ctx, back)
 	if errors.Is(err, edit.ErrNoInclude) {
+		m.prompt = nil // the question for a new name
 		return m.askSetup()
 	}
 	if len(list) == 1 && (rename != "" && err != nil || err == nil && len(skipped) > 0) {

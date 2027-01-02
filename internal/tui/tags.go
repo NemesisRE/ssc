@@ -102,12 +102,13 @@ func (m *model) standardTags() []string {
 // tagOrder is the order of tags wherever they are to choose from.
 func (m *model) tagOrder() func(a, b string) int { return tags.Order(m.standardTags()) }
 
-// tagSpelling writes the group of a tag like the other tags in use.
-func (m *model) tagSpelling() func(text string) string {
+// tagSpelling writes the group of a tag like the other tags in use, apart from those in without.
+func (m *model) tagSpelling(without ...string) func(text string) string {
 	var used []string
 	for i := range m.survey.Hosts {
 		used = append(used, m.tagsOf(i)...)
 	}
+	used = slices.DeleteFunc(used, func(t string) bool { return slices.Contains(without, t) })
 	return tags.Spelling(used, m.standardTags())
 }
 
@@ -480,6 +481,8 @@ func (m *model) rowsOf(t tab) []int {
 		n = len(m.survey.Patterns)
 	case tabNetworks:
 		n = len(m.networkRows())
+	case tabTags:
+		n = len(m.tagRows())
 	case tabTunnels:
 		n = len(m.tunnels())
 	case tabSnippets:

@@ -410,3 +410,21 @@ func TestReturnNeedsSetup(t *testing.T) {
 		t.Errorf("status %q\n%s", m.status, s)
 	}
 }
+
+// The name is taken, and then ssc needs its setup first. Only one of both can be open.
+func TestBringBackBeforeSetup(t *testing.T) {
+	m, dir := realConfig(t, "Host gate\n  HostName 192.0.2.1\n", "")
+	m.archive.path = filepath.Join(dir, "archive.yaml")
+	if err := os.WriteFile(m.archive.path, []byte(archiveText(m.path)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.openArchive()
+	typed(m, "R")
+	m.cursor[tabArchive] = slices.IndexFunc(m.visible(tabArchive), func(i int) bool { return m.archive.hosts[i].Name == "gate" })
+	if typed(m, "enter"); m.prompt == nil {
+		t.Fatalf("no question for another name:\n%s", screen(m))
+	}
+	if typed(m, "2", "enter"); m.menu == nil || m.prompt != nil {
+		t.Errorf("the setup has to be the only question:\n%s", screen(m))
+	}
+}

@@ -136,6 +136,9 @@ func (m *model) listed(t tab) func(row int) bool {
 			}
 		}
 		return func(i int) bool { return rows[i].list == c.name || needed[strings.ToLower(rows[i].Name)] }
+	case tabTags:
+		rows := m.tagRows()
+		return func(i int) bool { return slices.ContainsFunc(rows[i].hosts, m.hostListed) }
 	case tabBastions:
 		return m.listedBastions()
 	}

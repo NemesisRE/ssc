@@ -50,16 +50,21 @@ func (m *model) productionTag(name string) string {
 			continue
 		}
 		for _, text := range m.tagsOf(i) {
-			t := tags.Parse(text)
-			if slices.ContainsFunc(m.own.Production(), func(want string) bool {
-				w := tags.Parse(want)
-				return strings.EqualFold(w.Group, t.Group) && strings.EqualFold(w.Value, t.Value)
-			}) {
+			if m.isProduction(text) {
 				return text
 			}
 		}
 	}
 	return ""
+}
+
+// isProduction reports whether a tag marks production systems.
+func (m *model) isProduction(text string) bool {
+	t := tags.Parse(text)
+	return slices.ContainsFunc(m.own.Production(), func(want string) bool {
+		w := tags.Parse(want)
+		return strings.EqualFold(w.Group, t.Group) && strings.EqualFold(w.Value, t.Value)
+	})
 }
 
 // leavesOut reports whether the user has not included the host.

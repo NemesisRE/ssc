@@ -17,7 +17,7 @@ import (
 // each other:
 //
 //	shared lists | entries | details
-//	shared lists | jump hosts, patterns or networks | their hosts | details
+//	shared lists | jump hosts, patterns, networks or tags | their hosts | details
 //
 // A narrow window shows the one with the keys. tab is always the column with the keys, which
 // makes the hosts of a jump host a host list like any other. view says what it belongs to.
@@ -55,10 +55,12 @@ type column struct {
 }
 
 // isGroup reports whether the rows of a view have hosts, which are in the next column.
-func (t tab) isGroup() bool { return t == tabBastions || t == tabPatterns || t == tabNetworks }
+func (t tab) isGroup() bool {
+	return t == tabBastions || t == tabPatterns || t == tabNetworks || t == tabTags
+}
 
 // hasLists reports whether the selected shared list matters for a view.
-func (t tab) hasLists() bool { return t <= tabNetworks }
+func (t tab) hasLists() bool { return t <= tabTags }
 
 // view is what the title of the window says. Its columns can have the keys as well.
 func (m *model) view() tab {
@@ -326,7 +328,7 @@ func (m *model) followGroup() {
 	}
 }
 
-// groupRow is the selected jump host, pattern or network.
+// groupRow is the selected jump host, pattern, network or tag.
 func (m *model) groupRow() (row int, ok bool) {
 	rows := m.visible(m.view())
 	if c := m.cursor[m.view()]; c < len(rows) {
@@ -361,6 +363,9 @@ func (m *model) memberOf(t tab, row int) func(host int) bool {
 	case tabPatterns:
 		hosts, _ := m.appliesTo(row)
 		return func(i int) bool { _, found := slices.BinarySearch(hosts, i); return found }
+	case tabTags:
+		hosts := m.tagRows()[row].hosts
+		return func(i int) bool { _, found := slices.BinarySearch(hosts, i); return found }
 	}
 	name := m.networkRows()[row].Name
 	return func(i int) bool { return containsFold(m.networkNames(i), name) }
@@ -387,7 +392,7 @@ func (m *model) sideColumns(full []int) {
 	if !m.column().side {
 		return
 	}
-	keep := map[tab][]int{tabBastions: {0, 1, 4}, tabPatterns: {0, 2}, tabNetworks: {0, 1, 3}}[m.tab]
+	keep := map[tab][]int{tabBastions: {0, 1, 4}, tabPatterns: {0, 2}, tabNetworks: {0, 1, 3}, tabTags: {0, 1, 3}}[m.tab]
 	for i := range full {
 		if keep != nil && !slices.Contains(keep, i) {
 			full[i] = 0

@@ -300,6 +300,71 @@ func (s *Store) SetAll(entries []Entry) error {
 	return nil
 }
 
+// Using returns the names under which the store has a tag.
+func (s *Store) Using(text string) []string {
+	var out []string
+	for name, list := range s.hosts {
+		if has(list, text) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Conflicts returns the tags that would give way if text took the place of old, and how many
+// names have one of them.
+func (s *Store) Conflicts(old, text string) (others []string, count int) {
+	for _, name := range s.Using(old) {
+		var conflict *ConflictError
+		if _, err := Change(s.hosts[name], old, text, false); errors.As(err, &conflict) {
+			count++
+			if !has(others, conflict.Old) {
+				others = append(others, conflict.Old)
+			}
+		}
+	}
+	return others, count
+}
+
+// Rename puts text in the place of a tag wherever the store has it. Without text, it takes
+// the tag away. What the new one excludes gives way.
+func (s *Store) Rename(old, text string) error {
+	saved, err := Open(s.path)
+	if err != nil {
+		return err
+	}
+	for name, list := range saved.hosts {
+		if list, err = Renamed(list, old, text); err != nil {
+			return err
+		}
+		if saved.hosts[name] = list; len(list) == 0 {
+			delete(saved.hosts, name)
+		}
+	}
+	if err := write(s.path, saved.hosts); err != nil {
+		return err
+	}
+	s.hosts = saved.hosts
+	s.changes++
+	return nil
+}
+
+// Renamed is what Rename does with the tags of one host.
+func Renamed(list []string, old, text string) ([]string, error) {
+	switch {
+	case !has(list, old):
+		return list, nil
+	case text == "":
+		return Remove(list, old), nil
+	}
+	return Change(list, old, text, true)
+}
+
+func has(list []string, text string) bool {
+	return slices.ContainsFunc(list, func(t string) bool { return strings.EqualFold(t, text) })
+}
+
 func write(path string, hosts map[string][]string) error {
 	data, err := json.MarshalIndent(file{Version: version, Hosts: hosts}, "", "  ")
 	if err != nil {
