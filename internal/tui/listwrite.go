@@ -18,6 +18,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
@@ -193,12 +194,19 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 	suggest(jumpTo, m.suggestListJumps(now))
 	suggest(networkIn, m.suggestNetworks(now))
 	known := m.suggestTags(nil)
+	var used []string // what the list has decides before the user's own tags
 	for _, h := range now.Hosts {
+		used = append(used, h.Tags...)
 		for _, t := range h.Tags {
 			if !containsFold(known, t) {
 				known = append(known, t)
 			}
 		}
+	}
+	slices.SortFunc(known, m.tagOrder())
+	tagsIn.advice = func(text string) string {
+		own, list := m.tagSpelling(), tags.Spelling(used, m.standardTags())
+		return adviseSpelling(text, func(t string) string { return list(own(t)) })
 	}
 	tagsIn.suggest = func() []string { return known }
 	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, networkIn}

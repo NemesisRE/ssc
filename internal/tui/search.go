@@ -35,6 +35,8 @@ func searchFields(t tab) map[string]int {
 		return map[string]int{"host": 0, "source": 3}
 	case tabNetworks:
 		return map[string]int{"host": 0, "state": 1, "source": 4}
+	case tabTags:
+		return map[string]int{"tag": 0, "source": 3}
 	case tabLists:
 		return map[string]int{"state": 2}
 	case tabFiles: // = is a part of some names
@@ -52,7 +54,7 @@ func plainColumns(t tab) []int {
 	switch t {
 	case tabHosts, tabArchive:
 		return []int{0, 1}
-	case tabCleanup:
+	case tabCleanup, tabTags:
 		return []int{0}
 	case tabBastions, tabList:
 		return []int{0, 2}

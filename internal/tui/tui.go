@@ -55,6 +55,8 @@ const (
 	tabSnippets
 	// Hidden by default, opened via 6 or the command prompt.
 	tabNetworks
+	// The tags with their hosts, hidden as well, opened via 8.
+	tabTags
 	// These are needed rarely, see shown.
 	tabShared
 	tabImport
@@ -76,6 +78,7 @@ const (
 type drawing struct {
 	cells   map[tab][][]string
 	visible map[tab][]int
+	tags    []tagRow
 
 	// These are set while the columns are drawn one after the other, see renderColumns.
 	layout *layout
@@ -807,6 +810,8 @@ func (m *model) command(name string) tea.Cmd {
 	switch name {
 	case "1", "2", "3", "4", "5", "6":
 		return m.visit(tab(name[0] - '1'))
+	case "8":
+		return m.visit(tabTags)
 	case "0": // always the last one, however many there are
 		return m.show(tabMessages)
 	case "I":
@@ -974,6 +979,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.snippetCommand(name)
 		case m.tab == tabNetworks:
 			return m.networkCommand(name)
+		case m.tab == tabTags:
+			return m.tagCommand(name)
 		case m.tab == tabResults:
 			switch {
 			case name != "D":
@@ -1004,6 +1011,8 @@ func (m *model) command(name string) tea.Cmd {
 			return m.bastionCommand(name)
 		case m.tab == tabPatterns && name == "t":
 			m.tagMenu()
+		case m.tab == tabTags:
+			return m.tagCommand(name)
 		case m.tab == tabFiles:
 			return m.filesCommand(name)
 		case m.tab == tabNetworks:
@@ -1123,6 +1132,8 @@ func (m *model) enter() tea.Cmd {
 		return m.runSelectedSnippet()
 	case tabNetworks:
 		return m.networkCommand("enter")
+	case tabTags:
+		return m.tagCommand("enter")
 	case tabResults:
 		m.showOutput(m.runs.groups[i], m.runs.snippet.Name)
 	case tabFiles:

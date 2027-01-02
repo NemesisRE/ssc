@@ -30,6 +30,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any. Jump hosts and patterns have their hosts [beside them](#columns) |
 | `6` | [Networks](lists.md#networks): VPNs and LANs that hosts need, hidden by default, `Esc` leads back |
 | `7` | [Shared lists](#columns) at the left, on or off. The selected one filters all views, `e` [edits](lists.md#create-and-edit) it, `V` shows what a new version changes, `A` logs in to fetch it |
+| `8` | [Tags](#the-view-for-tags) with their hosts, `Esc` leads back |
 | `S` | [Sockets](connections.md#shared-connections) that `ssh` shares, `Esc` leads back. Not on Windows |
 | `I` | [Import](lists.md#import) hosts into your SSH config, `Esc` leads back |
 | `X` | [Export](lists.md#export) hosts to a file or a list, there also to choose another one |
@@ -51,7 +52,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `f` | Filter, also for jump hosts, tunnels, patterns, snippets, the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
 | `F` | Mark the selected entry as a [favorite](#favorites), or take the star away |
 | `o` | Sort, or click a column title |
-| `t` | Tags of the selected host or [pattern](#tags) |
+| `t` | Tags of the selected host or [pattern](#tags). In the view for tags, the hosts that get the selected one |
 | `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
 | `L` | Write the selected host, tunnel, snippet or network to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
@@ -91,7 +92,7 @@ there yet slides in, and what has no room slides out:
 | View | From left to right |
 | :--- | :--- |
 | Hosts, tunnels, snippets | Shared lists, entries, details |
-| Jump hosts, patterns, networks | Shared lists, the group, its hosts, details of a host |
+| Jump hosts, patterns, networks, tags | Shared lists, the group, its hosts, details of a host |
 
 ![The shared lists slid in beside the hosts, the list infra is selected](images/lists.png)
 
@@ -100,8 +101,8 @@ there yet slides in, and what has no room slides out:
   selected one, and `×` or `Esc` shows everything again. ssc does not remember it, because
   hidden hosts would look like missing ones. Jump hosts and networks that the hosts of the list
   need are there as well, even if they come from elsewhere.
-- **Jump hosts, patterns and networks:** beside the selected one are the hosts that go through it, that it
-  applies to, or that need it. They have a search and a filter of their own, and all keys for hosts work there:
+- **Jump hosts, patterns, networks and tags:** beside the selected one are the hosts that go through it, that it
+  applies to, that need it, or that have it. They have a search and a filter of their own, and all keys for hosts work there:
   select, copy files, run a snippet. `d` slides on to the details of a host.
   For a `Match` block with conditions such as `exec`, only `ssh` knows the hosts.
 
@@ -407,7 +408,9 @@ have several tags of a group, but only one value of a scoped group. Both look th
 details of a host. You see the colons where you type or change a tag.
 
 `t` changes the tags of a host, and its form has a field for them. It shows the first tags and the
-number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use.
+The tags of a group stay together, your own values after the suggested ones, and tags without a group come last. If you
+write a group in another way than in your other tags, such as `Env::WAN` next to `ENV::LAN`, ssc points it out. It
 never sets a tag by itself.
 
 A pattern can have tags, too: `t` in the view for patterns, or the field in its form. Every host that the pattern applies to
@@ -423,6 +426,27 @@ To have ssc suggest other tags, list them in the
 ```yaml
 suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ```
+
+Their order is also that of the groups and values in menus and in the filter.
+
+### The view for tags
+
+`8` shows all tags that are in use, and beside the selected one its hosts. Below it stands who has
+set it: you, a pattern, or a shared list.
+
+![All tags, and beside ENV::prod its hosts](images/tags.png)
+
+- **`e` renames** the tag for all hosts, patterns and archived hosts at once. ssc asks first if the
+  new name exists already, or if it excludes another tag. `suggested_tags` follow, and a new name for
+  one of the `production_tags` becomes one as well.
+- **`D` deletes** the tag everywhere. The hosts stay.
+- **`t` gives** it to hosts and patterns: `Space` selects, `s` searches, and `Enter` saves everything
+  at once. A tag next to a name is the one that the new one replaces.
+- **`n` creates** a tag and asks which hosts get it. A tag without any host or pattern does not exist.
+
+Your tags are the same for every SSH config on this computer, so a change also reaches hosts that
+the current one does not have. Tags from a shared list [change only there](lists.md#create-and-edit).
+`Ctrl+Z` takes everything back.
 
 ### Production systems
 

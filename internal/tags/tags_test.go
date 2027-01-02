@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,85 @@ func TestTwoWindows(t *testing.T) {
 	}
 	if len(last.Get([]string{"web01"})) != 1 || len(last.Get([]string{"db01"})) != 1 {
 		t.Errorf("the second window has overwritten the tags of the first: %v", last.hosts)
+	}
+}
+
+func TestOrder(t *testing.T) {
+	list := []string{
+		"we", "web10", "SVC:mail", "SVC:api", "Customer::B", "Env::WAN", "important", "customer::a", "web2",
+		"ENV::LAN", "env::dev", "SVC:web", "ENV:prod", "ENV::test",
+	}
+	slices.SortFunc(list, Order(Standard()))
+	if got, want := strings.Join(list, " "), "ENV:prod ENV::test env::dev ENV::LAN Env::WAN SVC:web SVC:mail SVC:api customer::a Customer::B important we web2 web10"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestSpelling(t *testing.T) {
+	for _, c := range []struct{ used, first, text, want string }{
+		{"ENV::prod ENV::LAN Env::WAN", "", "env::Test", "ENV::Test"},
+		{"Env::prod Env::LAN ENV::WAN", "ENV::prod", "ENV:x", "Env:x"}, // the number counts first
+		{"Env::prod ENV::WAN", "ENV::prod", "env::x", "ENV::x"},
+		{"env::prod Env::WAN", "Env::prod", "env::x", "Env::x"},
+		{"SVC:web", "ENV::prod", "Env::x", "Env::x"}, // nobody uses the group
+		{"We ENV::prod", "", "we", "we"},
+		{"Customer::A::prod", "", "customer::a::test", "Customer::A::test"},
+	} {
+		if got := Spelling(strings.Fields(c.used), strings.Fields(c.first))(c.text); got != c.want {
+			t.Errorf("%q with %q in use: %q, want %q", c.text, c.used, got, c.want)
+		}
+	}
+}
+
+func TestRename(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "tags.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(name string, list ...string) {
+		t.Helper()
+		if err := s.Set([]string{name}, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("a", "first", "SVC:web", "last")
+	set("b", "svc:WEB", "ENV::prod")
+	set("c", "SVC:web", "SVC:http")
+	set("d", "other")
+	if got := s.Using("SVC:web"); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("used by %q", got)
+	}
+	if others, n := s.Conflicts("SVC:web", "ENV::web"); n != 1 || !slices.Equal(others, []string{"ENV::prod"}) {
+		t.Errorf("conflicts: %q, %d", others, n)
+	}
+	want := func(lists ...string) {
+		t.Helper()
+		saved, err := Open(s.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range []string{"a", "b", "c", "d"} {
+			if got := strings.Join(saved.Get([]string{name}), " "); got != lists[i] || strings.Join(s.Get([]string{name}), " ") != got {
+				t.Errorf("%s has %q, want %q", name, got, lists[i])
+			}
+		}
+	}
+	if err := s.Rename("SVC:web", "SVC:http"); err != nil {
+		t.Fatal(err)
+	}
+	want("first SVC:http last", "SVC:http ENV::prod", "SVC:http", "other")
+	if err := s.Rename("SVC:http", "ENV::web"); err != nil {
+		t.Fatal(err)
+	}
+	want("first ENV::web last", "ENV::web", "ENV::web", "other")
+	if err := s.Rename("ENV::web", ""); err != nil {
+		t.Fatal(err)
+	}
+	want("first last", "", "", "other")
+	if _, left := s.hosts["b"]; left {
+		t.Error("a host without tags must not stay in the file")
+	}
+	if err := s.Rename("other", "a,b"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("no error for an invalid tag: %v", err)
 	}
 }

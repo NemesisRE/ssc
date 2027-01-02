@@ -16,6 +16,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -116,11 +117,11 @@ type tabTitle struct {
 }
 
 func (m *model) tabTitles() []tabTitle {
-	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Networks"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Files"), i18n.T("Results"), i18n.T("Messages"), i18n.T("Shared lists")}
-	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconNetwork, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconFolder, draw.IconResult, draw.IconMessage, draw.IconFile}
+	names := []string{i18n.T("Hosts"), i18n.T("Jump hosts"), i18n.T("Tunnels"), i18n.T("Patterns"), i18n.T("Snippets"), i18n.T("Networks"), i18n.T("Tags"), i18n.T("Sockets"), i18n.T("Import"), i18n.T("Export"), i18n.T("Shared lists"), i18n.T("Host keys"), i18n.T("Clean up"), i18n.T("Archive"), i18n.T("Files"), i18n.T("Results"), i18n.T("Messages"), i18n.T("Shared lists")}
+	icons := []string{draw.IconHost, draw.IconBastion, draw.IconTunnel, draw.IconPattern, draw.IconCommand, draw.IconNetwork, draw.IconTag, draw.IconShared, draw.IconImport, draw.IconExport, draw.IconFile, draw.IconKey, draw.IconCleanup, draw.IconArchive, draw.IconFolder, draw.IconResult, draw.IconMessage, draw.IconFile}
 	var counts []int
 	if m.survey != nil {
-		counts = []int{m.total(tabHosts), m.total(tabBastions), m.total(tabTunnels), m.total(tabPatterns), m.total(tabSnippets), m.total(tabNetworks), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), 0, len(m.runs.results), 0, 0}
+		counts = []int{m.total(tabHosts), m.total(tabBastions), m.total(tabTunnels), m.total(tabPatterns), m.total(tabSnippets), m.total(tabNetworks), m.total(tabTags), len(m.open.shared), len(m.imports.rows), len(m.imports.rows), len(m.listRows()), len(m.keys.rows), m.total(tabCleanup), len(m.archive.hosts), 0, len(m.runs.results), 0, 0}
 	}
 	out := make([]tabTitle, len(names))
 	for i, name := range names {
@@ -260,6 +261,8 @@ func tabKey(t tab) rune {
 		return 'X'
 	case tabList, tabLists:
 		return '7'
+	case tabTags:
+		return '8'
 	case tabKeys:
 		return 'H'
 	case tabCleanup:
@@ -315,6 +318,8 @@ func searchHint(t tab) string {
 		return i18n.T("Search: name, command or source=work")
 	case tabNetworks:
 		return i18n.T("Search: name, state or source=work")
+	case tabTags:
+		return i18n.T("Search: tag or source=work")
 	case tabFiles:
 		return i18n.T("Search, or a path that begins with / or ~")
 	case tabResults:
@@ -610,6 +615,8 @@ func (m *model) header(t tab) []string {
 		return []string{i18n.T("NAME"), i18n.T("DESCRIPTION"), i18n.T("COMMAND"), i18n.T("SOURCE")}
 	case tabNetworks:
 		return []string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("CHECKS"), i18n.T("HOSTS"), i18n.T("SOURCE")}
+	case tabTags:
+		return []string{i18n.T("TAG"), i18n.T("HOSTS"), i18n.T("PATTERNS"), i18n.T("SOURCE")}
 	case tabFiles:
 		return []string{i18n.T("NAME"), i18n.T("SIZE"), i18n.T("CHANGED")}
 	case tabResults:
@@ -743,6 +750,10 @@ func (m *model) readCells(t tab) [][]string {
 			state, _ := m.networkStatus(r.Name)
 			out = append(out, []string{r.Name, mark + state, r.Summary(), strconv.Itoa(m.memberCount(t, i)), r.source()})
 		}
+	case tabTags:
+		for _, r := range m.tagRows() {
+			out = append(out, []string{r.text, strconv.Itoa(m.countHosts(r.hosts)), strconv.Itoa(len(r.patterns)), r.source()})
+		}
 	case tabFiles:
 		for _, r := range m.files.rows(m.files.at) {
 			out = append(out, r.cells())
@@ -840,6 +851,8 @@ func (m *model) renderList() []string {
 			text = m.networks.err
 		case m.tab == tabNetworks && m.query == "":
 			text = i18n.T("No network yet, n adds a VPN or LAN. ssc checks subnets, DNS or a TCP port.")
+		case m.tab == tabTags && m.query == "":
+			text = i18n.T("No tag yet, n adds one. Tags group hosts, for example ENV::prod or SVC:web.")
 		case m.tab == tabKeys && !m.keys.done:
 			text = i18n.T("reading host keys …")
 		case m.tab == tabKeys && m.query == "":
@@ -976,10 +989,16 @@ func (m *model) cellStyle(row, column int) lipgloss.Style {
 		}
 		return []lipgloss.Style{g.look(), draw.Strong.Bold(false), output}[column]
 	}
+	if m.tab == tabTags && column == 0 {
+		return draw.TagStyle(tags.Parse(m.tagRows()[row].text))
+	}
 	if column == 0 {
 		return draw.Strong.Bold(false)
 	}
 	if m.tab == tabSnippets && column == 3 {
+		return draw.Dim
+	}
+	if m.tab == tabTags && column == 3 {
 		return draw.Dim
 	}
 	if m.tab == tabNetworks {
@@ -1292,6 +1311,10 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		r := m.networkRows()[i]
 		name = sshconfig.Clean(r.Name)
 		m.describeNetwork(r, title, field, func(s string) { lines = append(lines, s) })
+	case m.tab == tabTags:
+		r := m.tagRows()[i]
+		name = sshconfig.Clean(r.text)
+		m.describeTag(r, title, field, func(s string) { lines = append(lines, s) })
 	case m.tab == tabResults:
 		g := m.runs.groups[i]
 		name = sshconfig.Clean(g.hosts[0])

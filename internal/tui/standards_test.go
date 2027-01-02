@@ -47,7 +47,7 @@ var meanings = map[string][]string{
 	"r": {"reload", "refresh"},
 	"s": {"search"},
 	"S": {"view: Sockets"},
-	"t": {"tags"},
+	"t": {"tags", "give to hosts"},
 	"T": {"tunnel"},
 	"u": {"undo"},
 	"U": {"look for a new version of ssc"},
@@ -245,6 +245,7 @@ func TestEscGoesOneStepBack(t *testing.T) {
 		{"!"},
 		{"5", "n"},
 		{"6", "n"},
+		{"8", "n"},
 		{"?", "/"},
 	} {
 		m.show(tabHosts)

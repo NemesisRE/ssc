@@ -861,9 +861,9 @@ func TestKeysMenuLogo(t *testing.T) {
 		{80, 24},
 		{120, 30},
 		{120, 34},
-		{120, 43},
-		{120, 47},
-		{120, 51},
+		{120, 44},
+		{120, 48},
+		{120, 52},
 		{200, 70},
 	}
 	for _, lang := range []string{"en", "de"} {
@@ -885,7 +885,7 @@ func TestKeysMenuLogo(t *testing.T) {
 			if (hasBig || hasSmall) && b.note > 0 {
 				t.Errorf("%s %dx%d: logo causes scrolling (note=%d):\n%s", lang, sz.w, sz.h, b.note, s)
 			}
-			if sz.w == 120 && sz.h == 51 && !hasBig {
+			if sz.w == 120 && sz.h == 52 && !hasBig {
 				t.Errorf("%s %dx%d: expected big logo:\n%s", lang, sz.w, sz.h, s)
 			}
 			if sz.w == 80 && sz.h == 24 && (hasBig || hasSmall) {
@@ -924,16 +924,16 @@ func TestKeysMenuLogo(t *testing.T) {
 		wantSmall bool
 		wantNote  int
 	}{
-		{120, 51, true, false, 0},
-		{120, 47, false, true, 0},
-		{120, 43, false, false, 0},
+		{120, 52, true, false, 0},
+		{120, 48, false, true, 0},
+		{120, 44, false, false, 0},
 		{80, 24, false, false, 1},
-		{120, 51, true, false, 0},
+		{120, 52, true, false, 0},
 	}
 	for _, lang := range []string{"en", "de"} {
 		m, _ := realConfig(t, mainText, workText)
 		i18n.SetLanguage(lang)
-		m.Update(tea.WindowSizeMsg{Width: 120, Height: 51})
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: 52})
 		typed(m, "?")
 		for _, st := range steps {
 			m.Update(tea.WindowSizeMsg{Width: st.w, Height: st.h})

@@ -145,6 +145,27 @@ func (s *Store) Remove(hosts []Host) error {
 	return s.change(func(now *Store) ([]byte, error) { return now.Without(hosts) })
 }
 
+// Uses reports whether an archived host has a tag.
+func (s *Store) Uses(tag string) bool {
+	return slices.ContainsFunc(s.file.Hosts, func(h Host) bool { return has(h.Tags, tag) })
+}
+
+// ChangeTags changes the tags of all archived hosts.
+func (s *Store) ChangeTags(change func([]string) ([]string, error)) error {
+	return s.change(func(now *Store) ([]byte, error) {
+		next := now.file
+		next.Hosts = slices.Clone(next.Hosts)
+		for i := range next.Hosts {
+			list, err := change(next.Hosts[i].Tags)
+			if err != nil {
+				return nil, err
+			}
+			next.Hosts[i].Tags = list
+		}
+		return encode(next)
+	})
+}
+
 // change works on the newest state, which another window may have saved.
 func (s *Store) change(do func(now *Store) ([]byte, error)) error {
 	now, err := Open(s.path)

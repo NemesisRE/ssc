@@ -192,7 +192,81 @@ func TestTagsInForm(t *testing.T) {
 	}
 	m.form = nil
 	typed(m, "a", "e")
-	if s := screen(m); !strings.Contains(s, "unchanged (ENV::prod, important +2)") {
+	if s := screen(m); !strings.Contains(s, "unchanged (ENV::prod, SVC:web +2)") {
 		t.Errorf("the hint for several hosts is short, too:\n%s", s)
 	}
+}
+
+// Wherever tags are to choose from, they have the same order, however their group is written.
+func TestTagOrder(t *testing.T) {
+	m := start(t, 120, 50)
+	for _, e := range []struct{ host, tags string }{{"db01", "we, SVC:api, Env::WAN"}, {"web01.example.com", "ENV::LAN"}, {"gate", "ENV::dev"}} {
+		if err := m.tags.Set([]string{e.host}, splitTags(e.tags)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	labels := func() string {
+		var out []string
+		for _, it := range m.menu.items {
+			out = append(out, strings.TrimLeft(it.label, " ☐□"))
+		}
+		return strings.Join(out, "|")
+	}
+	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|Env::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
+	if got := strings.Join(m.suggestTags(nil), "|"); got != want {
+		t.Errorf("suggestions: %s", got)
+	}
+	press(m, "f")
+	if got, want := labels(), "# ENV|dev (1)|LAN (1)|WAN (1)|# SVC|api (1)|Tags without a group|we (1)"; !strings.HasSuffix(got, want) {
+		t.Errorf("filter: %s", got)
+	}
+	press(m, "esc")
+
+	m.selectHost("db01")
+	press(m, "t")
+	if got := labels(); got != "Env::WAN|SVC:api|we" {
+		t.Errorf("tags of a host: %s", got)
+	}
+	press(m, "down", "D") // SVC:api, the second one there but not in the file
+	if got := strings.Join(m.tags.Get([]string{"db01"}), "|"); got != "we|Env::WAN" {
+		t.Errorf("after deleting: %s", got)
+	}
+	press(m, "n", "SVC:web", "enter")
+	if at := m.menu.items[m.menu.cursor].label; at != "SVC:web" {
+		t.Errorf("the cursor is on %q and not on the new tag", at)
+	}
+}
+
+// ssc points out a group that is written in another way, but keeps what somebody types.
+func TestTagSpelling(t *testing.T) {
+	m := start(t, 120, 50)
+	for host, list := range map[string][]string{"gate": {"ENV::LAN"}, "web01.example.com": {"ENV::dev"}} {
+		if err := m.tags.Set([]string{host}, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const advice = "Other tags have ENV, not Env."
+	shows := func(where string, want bool) {
+		t.Helper()
+		if s := screen(m); strings.Contains(s, advice) != want {
+			t.Errorf("%s: advice is there: %v\n%s", where, !want, s)
+		}
+	}
+	m.selectHost("db01")
+	press(m, "t", "n", "ENV::WAN")
+	shows("the same spelling", false)
+	press(m, "esc", "n", "Env::WAN")
+	shows("another spelling", true)
+	press(m, "enter", "esc")
+	if got := strings.Join(m.tags.Get([]string{"db01"}), "|"); got != "Env::WAN" {
+		t.Errorf("saved: %s", got)
+	}
+	// A suggestion that is selected counts, not the text.
+	m.selectHost("gate")
+	press(m, "t", "n", "wan", "down")
+	shows("suggestion", true)
+	press(m, "esc", "esc")
+	// For several hosts.
+	press(m, " ", "t", "n", "Env::x")
+	shows("marked", true)
 }

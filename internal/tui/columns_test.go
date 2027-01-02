@@ -40,7 +40,7 @@ func withLists(t *testing.T) *model {
 
 // columnNames names the columns that are on the screen, and the one with the keys.
 func columnNames(m *model) string {
-	names := map[tab]string{tabLists: "lists", tabDetails: "details", tabHosts: "hosts", tabBastions: "jumps", tabPatterns: "patterns", tabNetworks: "networks", tabTunnels: "tunnels", tabSnippets: "snippets"}
+	names := map[tab]string{tabLists: "lists", tabDetails: "details", tabHosts: "hosts", tabBastions: "jumps", tabPatterns: "patterns", tabNetworks: "networks", tabTags: "tags", tabTunnels: "tunnels", tabSnippets: "snippets"}
 	var out []string
 	for _, c := range m.shownColumns() {
 		name := names[c.tab]
@@ -107,6 +107,10 @@ func TestKeysMoveBetweenColumns(t *testing.T) {
 			{"2", "[jumps] hosts"},
 			{"4", "[patterns] hosts"},
 			{"6", "[networks] hosts"},
+			{"esc", "[patterns] hosts"},
+			{"8", "[tags] hosts"},
+			{"7", "[lists] tags"},
+			{"esc", "[tags] hosts"},
 			{"esc", "[patterns] hosts"},
 		},
 	} {

@@ -102,7 +102,8 @@ type prompt struct {
 	picked  int  // position in matches, -1 for the text itself
 	typed   bool // the text has changed
 	submit  func(string) tea.Cmd
-	back    *menu // where it was opened, Esc leads there
+	advice  func(string) string // points out what is allowed, but maybe not meant
+	back    *menu               // where it was opened, Esc leads there
 }
 
 // cancelItem is the first answer to every question. It changes nothing.
