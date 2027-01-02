@@ -64,7 +64,12 @@ func (t *trial) copy(path string) (string, error) {
 		}
 		var includes []string
 		for _, arg := range args {
-			for _, file := range t.matches(t.expand(arg)) {
+			pattern, why := t.expand(arg)
+			if why != "" { // only ssh can tell, for each host
+				includes = append(includes, `Include "`+arg+`"`)
+				continue
+			}
+			for _, file := range t.matches(pattern) {
 				name, err := t.copy(file)
 				if errors.Is(err, os.ErrPermission) {
 					continue // ssh cannot read it either

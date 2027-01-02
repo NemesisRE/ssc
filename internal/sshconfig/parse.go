@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/NemesisRE/ssc/internal/xdg"
@@ -184,7 +183,13 @@ func (l *loader) include(from string, line int, args []string, depth int, outer 
 			})
 			return
 		}
-		pattern := l.expand(arg)
+		pattern, why := l.expand(arg)
+		if why != "" {
+			l.cfg.Problems = append(l.cfg.Problems, Problem{
+				Kind: IncludeUnknown, Severity: Warning, File: from, Line: line, Subject: arg, Detail: why,
+			})
+			continue
+		}
 		if outer == nil || appliesToAll(*outer) {
 			l.cfg.includes = append(l.cfg.includes, pattern)
 		}
@@ -206,20 +211,6 @@ func (l *loader) include(from string, line int, args []string, depth int, outer 
 			}
 		}
 	}
-}
-
-// expand turns an Include argument into an absolute glob pattern. Relative
-// paths are relative to ~/.ssh, no matter where the including file is.
-func (l *loader) expand(arg string) string {
-	switch {
-	case arg == "~":
-		return l.home
-	case strings.HasPrefix(arg, "~/"), runtime.GOOS == "windows" && strings.HasPrefix(arg, `~\`):
-		return filepath.Join(l.home, arg[2:])
-	case filepath.IsAbs(arg):
-		return filepath.Clean(arg)
-	}
-	return filepath.Join(l.home, ".ssh", arg)
 }
 
 // skipGlobMatch hides dot files that ssh's glob(3) would not return either.

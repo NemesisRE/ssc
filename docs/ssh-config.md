@@ -26,6 +26,10 @@ back. For patterns, the message names how many hosts have changed.
 ssc needs `Include ~/.ssh/config.d/*` at the top of `~/.ssh/config`. It offers to
 add the line, or to create the file if you have none. It leaves files outside of `~/.ssh` alone.
 
+From OpenSSH 9.9 on, an `Include` can have variables, such as `${WORK}/ssh/*` or `%d/.ssh/work`. ssc
+reads these files as well, unless the path depends on the host, as with `%h` or `%n`. Then the
+[messages](usage.md#messages) say so, because ssc does not know the hosts in there.
+
 ## Commands in Match blocks
 
 `ssh` runs the command of a `Match exec` whenever it reads the config, and ssc asks `ssh` for the
