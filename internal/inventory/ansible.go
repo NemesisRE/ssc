@@ -313,21 +313,20 @@ func expandRange(name string) []string {
 		}
 		return name[at[2*i]:at[2*i+1]]
 	}
-	from, to, step := part(1), part(2), 1
-	if s, err := strconv.Atoi(part(3)); err == nil && s > 0 {
-		step = s
-	}
+	from, to := part(1), part(2)
+	step, _ := strconv.ParseInt(part(3), 10, 16) // the largest one if it is too large, 0 without one
+	step = max(1, step)
 	var middle []string
 	first, err1 := strconv.Atoi(from)
 	last, err2 := strconv.Atoi(to)
 	switch {
 	case err1 == nil && err2 == nil && last-first < maxRange:
-		for n := first; n <= last; n += step {
-			s := strconv.Itoa(n)
+		for n := 0; n <= last-first; n += int(step) { // not up to last, n could overflow there
+			s := strconv.Itoa(first + n)
 			middle = append(middle, strings.Repeat("0", max(0, len(from)-len(s)))+s)
 		}
 	case len(from) == 1 && len(to) == 1:
-		for r := rune(from[0]); r <= rune(to[0]); r += rune(min(step, 0xff)) {
+		for r := rune(from[0]); r <= rune(to[0]); r += rune(step) {
 			middle = append(middle, string(r))
 		}
 	}

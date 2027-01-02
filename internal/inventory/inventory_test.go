@@ -143,6 +143,8 @@ func TestRange(t *testing.T) {
 	for in, want := range map[string]string{
 		"a": "a", "w[1:3]x": "w1x w2x w3x", "w[08:10]": "w08 w09 w10", "d-[a:c]": "d-a d-b d-c",
 		"w[1:5:2]": "w1 w3 w5", "[a:b][1:2]": "a1 a2 b1 b2", "w[1:99999999]": "w[1:99999999]",
+		"w[1:3:9223372036854775807]": "w1", "w[1:3:99999999999999999999]": "w1", "[a:c:99999999999]": "a", "w[1:3:0]": "w1 w2 w3",
+		"w[9223372036854775806:9223372036854775807]": "w9223372036854775806 w9223372036854775807",
 	} {
 		if got := strings.Join(expandRange(in), " "); got != want {
 			t.Errorf("%s = %s, want %s", in, got, want)
