@@ -112,21 +112,24 @@ func hostsOf(targets []fleet.Target) []string {
 func (m *model) loginItems(login []sshconfig.Bastion, again func() tea.Cmd) (out []menuItem) {
 	for _, b := range login {
 		label := i18n.Tf("Connect %s and go on", b.Name)
-		out = append(out, menuItem{label: label, enter: label, run: func() tea.Cmd {
-			cmd := m.toggleBastion(b)
-			if cmd != nil {
-				m.why = func() tea.Cmd {
-					if m.open.bastions == nil {
-						m.open.bastions = map[string]bool{}
-					}
-					m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
-					return again()
-				}
-			}
-			return cmd
-		}})
+		out = append(out, menuItem{label: label, enter: label, run: func() tea.Cmd { return m.loginAnd(b, again) }})
 	}
 	return out
+}
+
+// loginAnd connects a jump host and then goes on with again.
+func (m *model) loginAnd(b sshconfig.Bastion, again func() tea.Cmd) tea.Cmd {
+	cmd := m.toggleBastion(b)
+	if cmd != nil {
+		m.why = func() tea.Cmd {
+			if m.open.bastions == nil {
+				m.open.bastions = map[string]bool{}
+			}
+			m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
+			return again()
+		}
+	}
+	return cmd
 }
 
 // report returns what adds lines and sections with a title below the answers of a question.
@@ -150,16 +153,16 @@ func (d *menu) report(width int) (line func(...draw.Piece), section func(title s
 
 // askRun is the question before every start. It shows the whole command and all hosts.
 func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
-	return m.askRunOn(r, hosts, hidden, false)
-}
-
-// askRunOn is the same question, after the user has included production systems or not.
-func (m *model) askRunOn(r snippetRow, hosts []string, hidden int, included bool) tea.Cmd {
 	if m.runs.going() {
 		m.say(i18n.Tf("%s is still running, Y shows it.", m.runs.snippet.Name), true)
 		return nil
 	}
 	m.snippets.last = r.Name
+	return m.ifAnswered(hosts, false, func() tea.Cmd { return m.askRunOn(r, hosts, hidden, false) })
+}
+
+// askRunOn is the same question, after the user has included production systems or not.
+func (m *model) askRunOn(r snippetRow, hosts []string, hidden int, included bool) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
 	risky := m.productionAmong(hostsOf(targets), len(hosts), included)
 	targets = slices.DeleteFunc(targets, func(t fleet.Target) bool { return risky.leavesOut(t.Host) })
@@ -183,7 +186,7 @@ func (m *model) askRunOn(r snippetRow, hosts []string, hidden int, included bool
 		d.items = append(d.items, risky.box(m, func(on bool) tea.Cmd { return m.askRunOn(r, hosts, hidden, on) }))
 	}
 	// After a login there can be more production systems, so the user decides again.
-	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRun(r, hosts, hidden) })...)
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRunOn(r, hosts, hidden, false) })...)
 	width := m.dialogWidth()
 	line, section := d.report(width)
 	risky.show(section)
@@ -200,7 +203,11 @@ func (m *model) askRunOn(r snippetRow, hosts []string, hidden int, included bool
 	}
 	section(i18n.T("From"), draw.Base, origin)
 	if len(targets) > 0 {
-		section(i18n.T("Hosts"), draw.Base, strings.Join(hostsOf(targets), ", "))
+		names := hostsOf(targets)
+		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
+		if noNetwork := m.withoutNetwork(names); len(noNetwork) > 0 {
+			section(i18n.T("Without the network they need"), draw.Warn, noNetwork...)
+		}
 	}
 	if hidden > 0 {
 		skipped = append(skipped, i18n.Count(hidden, "%d selected host is hidden by search or filter.", "%d selected hosts are hidden by search or filter.", hidden))

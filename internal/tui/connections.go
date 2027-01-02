@@ -216,6 +216,10 @@ func (m *model) toggleTunnel(host string) tea.Cmd {
 }
 
 func (m *model) openTunnelNow(host string, settings sshconfig.Settings) tea.Cmd {
+	return m.ifAnswered([]string{host}, true, func() tea.Cmd { return m.startTunnel(host, settings) })
+}
+
+func (m *model) startTunnel(host string, settings sshconfig.Settings) tea.Cmd {
 	started := i18n.Tf("Tunnel %s is running", host)
 	if m.control.Children {
 		m.say(i18n.Tf("Starting tunnel %s …", host), false)

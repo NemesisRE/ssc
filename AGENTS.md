@@ -82,6 +82,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   ssc cannot end between writing and checking.
 - Whatever changes a file for the user calls `remember` in `internal/tui/undo.go`, or `noUndo`
   if it cannot be taken back. Otherwise `Ctrl+Z` silently undoes the change before it.
+- What starts something on hosts goes through `ifAnswered` in `internal/tui/silent.go`. Otherwise it
+  hangs if the open connection to a jump host is dead.
 - A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
 - Never save or replace a host key without the user's answer, and never let shared lists
   bring host keys along. Everybody decides alone which host to trust.

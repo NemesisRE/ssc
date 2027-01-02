@@ -451,6 +451,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 	default:
 		// The search line shows its own key, and so do the buttons beside it.
 		buttons := m.hasSearchButtons()
+		add(m.asking != nil && m.asking.slow, escKey, i18n.T("Esc"), i18n.T("cancel"))
 		if m.searching {
 			if m.typesPath() {
 				add(true, enterKey, i18n.T("Enter"), i18n.T("open the folder"))
