@@ -475,6 +475,8 @@ func (m *model) rowsOf(t tab) []int {
 		n = len(m.survey.Patterns)
 	case tabNetworks:
 		n = len(m.networkRows())
+	case tabTags:
+		n = len(m.tagRows())
 	case tabTunnels:
 		n = len(m.tunnels())
 	case tabSnippets:

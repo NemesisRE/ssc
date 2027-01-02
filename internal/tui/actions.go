@@ -52,6 +52,7 @@ func (m *model) actions() []action {
 		tabImport: i18n.T("create selected"), tabExport: i18n.T("write selected to a file"), tabShared: i18n.T("end the connection"),
 		tabList: i18n.T("edit"), tabCleanup: i18n.T("decide what to do"), tabArchive: i18n.T("bring back"),
 		tabSnippets: i18n.T("run on the selected hosts"), tabNetworks: i18n.T("check connection"), tabResults: i18n.T("show the output"),
+		tabTags: i18n.T("to the hosts"),
 	}[m.tab]
 	marked, _ := m.markedRows()
 	if len(marked) > 0 {
@@ -112,6 +113,10 @@ func (m *model) actions() []action {
 	letter(m.tab == tabNetworks, 'n', false, i18n.T("new"))
 	letter(m.tab == tabNetworks, 'e', true, i18n.T("edit"))
 	letter(m.tab == tabNetworks, 'D', true, i18n.T("delete"))
+	letter(m.tab == tabTags, 'n', false, i18n.T("new"))
+	letter(m.tab == tabTags, 'e', true, i18n.T("edit"))
+	letter(m.tab == tabTags, 'D', true, i18n.T("delete"))
+	letter(m.tab == tabTags, 't', true, i18n.T("give to hosts"))
 	letter(m.tab == tabResults && m.runs.going(), 'D', true, i18n.T("stop"))
 	letter(m.tab == tabResults && m.runs.file != "", 'D', true, i18n.T("delete"))
 	letter(m.tab == tabResults && !m.runs.going() && len(m.saved.runs) > 0, 'Y', false, i18n.T("earlier results"))
@@ -171,6 +176,7 @@ func (m *model) actions() []action {
 	every('U', true, i18n.T("look for a new version of ssc"))
 	view('6', i18n.T("Networks (VPN, LAN)"))
 	view('7', i18n.T("Shared lists"))
+	view('8', i18n.T("Tags"))
 	view('I', i18n.T("Import"))
 	view('X', i18n.T("Export"))
 	view('Z', i18n.T("Clean up"))

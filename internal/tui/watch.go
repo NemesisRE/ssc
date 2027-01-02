@@ -260,6 +260,8 @@ func (m *model) rowName(t tab, row int) string {
 		return connectionKey(m.open.shared[row])
 	case t == tabImport, t == tabExport:
 		return m.imports.rows[row].Address
+	case t == tabTags:
+		return strings.ToLower(m.tagRows()[row].text)
 	case t == tabNetworks:
 		r := m.networkRows()[row]
 		return r.Name + "\x00" + r.list

@@ -33,6 +33,7 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 	"corp networks name " + // for the networks, whose errors name the field of the file
 	"kitty tmux Zellij " + // for the sessions side by side
 	"Jump User " + // parts of options in a narrow window
+	"exec " + // what the system says if a program is missing, in a narrow window
 	"Session Console " + // product name next to the logo
 	"address host jump network port source state target user favorite") // the columns for the search
 
@@ -69,7 +70,7 @@ Host web[1-3].example.com *.example.net
 	t.Chdir(t.TempDir()) // for files that the wizard creates
 	t.Setenv("PATH", "") // from here on, nothing may start
 	keys := strings.Split("up down left right pgup pgdown home end tab shift+tab enter enter esc space backspace delete "+
-		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y shift+left shift+right shift+up shift+down left right 0 1 2 2 3 4 4 5 6 6 7 7 7 a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J z z Q # d E B , : ? ? / / . ä - * @", " ")
+		"ctrl+s ctrl+u ctrl+w ctrl+d ctrl+z ctrl+z ctrl+y shift+left shift+right shift+up shift+down left right 0 1 2 2 3 4 4 5 6 6 7 7 7 8 8 t a A b c C d D e E f F g G h H i j k K l L m M n o p P q r s t T u v w W x X I R R Z Z N N Y J J z z Q # d E B , : ? ? / / . ä - * @", " ")
 	codes := map[string]tea.KeyPressMsg{
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "home": {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
@@ -172,7 +173,7 @@ Host web[1-3].example.com *.example.net
 					m.prompt = nil // would create one
 				}
 				before, isEsc := depth(m), fmt.Sprint(msg) == "esc"
-				if m.form != nil && (m.form.saving || (m.form.drop == nil && m.form.dirty())) || m.width < minWidth || m.height < minHeight { // no key works now, or Esc asks to discard
+				if m.form != nil && (m.form.saving || (m.form.drop == nil && m.form.dirty())) || m.menu != nil && m.menu.esc != "" || m.width < minWidth || m.height < minHeight { // no key works now, or Esc asks to discard or clears a search
 					before = 0
 				}
 				_, cmd := m.Update(msg)
