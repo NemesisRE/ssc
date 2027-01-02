@@ -21,6 +21,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/hostlist"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/panes"
+	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/theme"
 )
 
@@ -34,6 +35,8 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 	"Jump User " + // parts of options in a narrow window
 	"Session Console " + // product name next to the logo
 	"address host jump network port source state target user favorite") // the columns for the search
+
+func init() { fixedNames = append(fixedNames, sshconfig.YesNo...) }
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 

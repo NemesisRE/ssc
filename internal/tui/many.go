@@ -200,15 +200,18 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		return "" // the names that ssh tries by itself say nothing
 	})
 	suggest(add(i18n.T("Key file"), keyVal, keySame), suggestKeys())
-	for _, in := range newSwitches("", nil).inputs {
+	values := slices.Clone(f.fields)
+	extra := newSwitches("", nil, m.knownOptions())
+	for _, in := range extra.inputs {
 		val, same := common(rows, func(i int) string { return settings(i).Options[strings.ToLower(in.label)] })
 		in.hint = val
 		in.choices, in.keeps = append([]string{""}, in.choices...), true
 		if !same {
 			lockField(in)
 		}
-		keys, f.fields = append(keys, in.label), append(f.fields, in)
+		keys, values = append(keys, in.label), append(values, in)
 	}
+	f.fields = append(f.fields, extra.fields...)
 	moreVal, moreSame := common(rows, func(i int) string {
 		blocks := e.Blocks(m.survey.Hosts[i])
 		if len(blocks) == 0 {
@@ -218,13 +221,13 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		if err != nil {
 			return ""
 		}
-		return newSwitches(v.More, nil).more
+		return newSwitches(v.More, nil, nil).more
 	})
 	moreIn := add(i18n.T("Further options"), moreVal, moreSame)
 	if moreSame {
 		moreIn.note = i18n.T("Separated by semicolons, e.g. ConnectTimeout 10; LogLevel ERROR.")
 	}
-	keys = append(keys, edit.MoreKey)
+	keys, values = append(keys, edit.MoreKey), append(values, moreIn)
 
 	var tagsIn, networkIn *input
 	var networkValues []string
@@ -234,7 +237,11 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			slices.SortFunc(list, natural.Compare)
 			return strings.Join(list, ", ")
 		})
-		tagsIn = add(i18n.T("Tags"), val, same)
+		var short strings.Builder
+		for _, p := range formTagPieces(splitTags(val), formTags) {
+			short.WriteString(p.Text)
+		}
+		tagsIn = add(i18n.T("Tags"), short.String(), same)
 		if same {
 			tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
 			tagsIn.suggest = func() []string { return m.suggestTags(nil) }
@@ -268,7 +275,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 	}
 	read := func() (changes []edit.Setting, tagsChanged, networkChanged bool) {
 		for i, key := range keys {
-			in := f.fields[i]
+			in := values[i]
 			if in.locked {
 				continue
 			}

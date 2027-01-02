@@ -294,6 +294,19 @@ func (m *model) cellTags(row, column int) ([]string, bool) {
 
 // tagPieces fits as many complete tag values as possible into room, with "+N" for the rest.
 func tagPieces(list []string, room int) []draw.Piece {
+	return fitTags(list, room, func(raw string) string { return tags.Parse(raw).Value })
+}
+
+// formTags is the width of the tags in a form, enough for two of them. Only the
+// field with the cursor shows all of them.
+const formTags = 24
+
+// formTagPieces shows tags as the form takes them, with their group.
+func formTagPieces(list []string, room int) []draw.Piece {
+	return fitTags(list, min(room, formTags), func(raw string) string { return raw })
+}
+
+func fitTags(list []string, room int, text func(raw string) string) []draw.Piece {
 	if len(list) == 0 || room <= 0 {
 		return nil
 	}
@@ -302,7 +315,7 @@ func tagPieces(list []string, room int) []draw.Piece {
 	total := 0
 	for i, raw := range list {
 		t := tags.Parse(raw)
-		vals[i] = sshconfig.Clean(t.Value)
+		vals[i] = sshconfig.Clean(text(raw))
 		styles[i] = draw.TagStyle(t)
 		total += ansi.StringWidth(vals[i])
 		if i > 0 {

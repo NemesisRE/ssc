@@ -235,7 +235,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			now = m.survey.Settings[at].Options
 		}
 	}
-	extra := newSwitches(v.More, now)
+	extra := newSwitches(v.More, now, m.knownOptions())
 	var (
 		addr    = newExample(i18n.T("Full name or IP"), "web03.example.com", v.Address)
 		short   = newInput(i18n.T("Short name"), i18n.T("is suggested"), v.Name)
@@ -269,7 +269,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 	if bastion && h == nil {
 		f.fields = append(f.fields, domains)
 	}
-	f.fields = append(append(f.fields, extra.inputs...), more)
+	f.fields = append(append(f.fields, extra.fields...), more)
 	if !several && !bastion && m.tags != nil {
 		var have []string
 		if h != nil {
@@ -441,7 +441,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 			return nil
 		}
 	}
-	extra := newSwitches(v.More, nil)
+	extra := newSwitches(v.More, nil, m.knownOptions())
 	var (
 		words  = newExample(i18n.T("Pattern"), "*.example.com", v.Name)
 		jumpTo = newInput(i18n.T("Jump host"), "", v.Jump)
@@ -455,7 +455,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 	if !global {
 		f.fields = append(f.fields, words)
 	}
-	f.fields = append(append(append(f.fields, jumpTo, user, port, key), extra.inputs...), more)
+	f.fields = append(append(append(f.fields, jumpTo, user, port, key), extra.fields...), more)
 	var (
 		tagsIn *input
 		have   []string
