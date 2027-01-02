@@ -53,17 +53,16 @@ func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
 		return nil
 	}
 	at := slices.IndexFunc(places, func(p panes.Place) bool { return p.Kind.ID() == m.own.SessionsIn })
-	return m.askConnectIn(places[max(0, at)], hosts, hidden)
+	return m.askConnectIn(places[max(0, at)], hosts, hidden, false)
 }
 
 // askConnectIn asks before it opens several sessions, and if there is something to know
-// first.
-func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.Cmd {
+// first. included says whether the user has included production systems.
+func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int, included bool) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = t.Host
-	}
+	names := hostsOf(targets)
+	risky := m.productionAmong(names, len(hosts), included)
+	names = slices.DeleteFunc(names, risky.leavesOut)
 	noNetwork := m.withoutNetwork(names)
 	if len(hosts) == 1 && len(names) == 1 && len(noNetwork) == 0 && hidden == 0 {
 		return m.openPanes(place, names, false)
@@ -71,6 +70,8 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 	room := panes.Room(m.own.SessionsLayout, m.width, m.height)
 	d := &menu{title: i18n.Count(len(names), "Connect to %d host?", "Connect to %d hosts?", len(names)), dialog: true, items: []menuItem{cancelItem()}}
 	switch {
+	case len(names) == 0 && risky.asks:
+		d.title = i18n.T("Connect to production systems?")
 	case len(names) == 0 && len(login) > 0:
 		d.title = i18n.T("A jump host is not connected yet")
 	case len(names) == 0:
@@ -87,14 +88,19 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 		if len(m.places.list) > 1 {
 			other := i18n.T("Choose where to open")
 			d.items = append(d.items, menuItem{label: other, enter: other, run: func() tea.Cmd {
-				m.openMenu(m.placeMenu(place, hosts, hidden))
+				m.openMenu(m.placeMenu(place, hosts, hidden, included))
 				return nil
 			}})
 		}
 	}
-	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askConnectIn(place, hosts, hidden) })...)
+	if risky.asks {
+		d.items = append(d.items, risky.box(m, func(on bool) tea.Cmd { return m.askConnectIn(place, hosts, hidden, on) }))
+	}
+	// After a login there can be more production systems, so the user decides again.
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askConnectIn(place, hosts, hidden, false) })...)
 	width := m.dialogWidth()
 	line, section := d.report(width)
+	risky.show(section)
 	if len(names) > 0 {
 		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
 	}
@@ -131,13 +137,13 @@ func (m *model) askConnectIn(place panes.Place, hosts []string, hidden int) tea.
 }
 
 // placeMenu offers all programs that can show the sessions here.
-func (m *model) placeMenu(now panes.Place, hosts []string, hidden int) *menu {
+func (m *model) placeMenu(now panes.Place, hosts []string, hidden int, included bool) *menu {
 	d := &menu{title: i18n.T("Open the sessions in")}
 	for i, p := range m.places.list {
 		if p.Kind == now.Kind {
 			d.cursor = i
 		}
-		d.items = append(d.items, choice(p.Kind == now.Kind, p.Kind.Name(), func() tea.Cmd { return m.askConnectIn(p, hosts, hidden) }))
+		d.items = append(d.items, choice(p.Kind == now.Kind, p.Kind.Name(), func() tea.Cmd { return m.askConnectIn(p, hosts, hidden, included) }))
 	}
 	return d
 }

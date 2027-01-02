@@ -120,6 +120,23 @@ func TestSuggestedTags(t *testing.T) {
 	}
 }
 
+func TestProductionTags(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want []string
+		bad  bool
+	}{
+		{"", []string{"ENV::prod"}, false},
+		{"production_tags: []", []string{}, false}, // turned off
+		{"production_tags: [critical, \"ENV::\"]", []string{"critical"}, true},
+	} {
+		got, err := Load(file(t, c.text))
+		if !reflect.DeepEqual(got.Production(), c.want) || (err != nil) != c.bad {
+			t.Errorf("%q: %q, %v", c.text, got.Production(), err)
+		}
+	}
+}
+
 func TestSetText(t *testing.T) {
 	for _, value := range []string{"", "yes", "1", `C:\Users\me\hosts`, "~/a b/#c", "it's: \"x\"", "*"} {
 		path := file(t, "")

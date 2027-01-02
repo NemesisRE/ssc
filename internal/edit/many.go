@@ -18,7 +18,7 @@ type Setting struct{ Key, Value string }
 const MoreKey = "*"
 
 // switchFields are the options that the form does not count as further ones.
-var switchFields = sshconfig.YesNo
+var switchFields = sshconfig.ChoiceNames()
 
 // Skipped is a host that a change for several hosts has to leave out.
 type Skipped struct {

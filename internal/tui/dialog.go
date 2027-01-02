@@ -30,6 +30,7 @@ type menu struct {
 	leave  func() tea.Cmd // what the key that has opened it does, instead of closing it
 	back   *menu          // where it was opened, Esc leads there
 	open   func() tea.Cmd // it stands for a form, which Esc opens again
+	redone bool           // the same question after a change, even if its title is another one
 	passes bool           // it only presses keys for the user and is no step of its own
 	keys   []menuKey      // more actions for the current item
 	at     *[2]int        // column and line of the mouse, nil for the usual place
@@ -341,6 +342,9 @@ func (m *model) leadsBack(from *menu) {
 	switch {
 	case m.menu != nil && m.menu != from:
 		m.menu.back = from
+		if m.menu.redone {
+			m.menu.back = from.back
+		}
 		for d := from; d != nil; d = d.back {
 			if d.title == m.menu.title { // the same one after a change
 				m.menu.back = d.back

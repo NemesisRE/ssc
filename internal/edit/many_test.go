@@ -114,27 +114,40 @@ func TestEditHostsMore(t *testing.T) {
 		}
 	}
 	// Set further options across multiple hosts while preserving own and switch fields.
-	p, skipped, err := e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "ConnectTimeout 10; LogLevel ERROR"}})
+	p, skipped, err := e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "ConnectTimeout 10; EscapeChar none"}})
 	if err != nil || len(skipped) > 0 {
 		t.Fatal(err, skipped)
 	}
 	e, _ = e.must(t, p, nil)
 	text := get(t, file)
-	if strings.Count(text, "ConnectTimeout 10") != 2 || strings.Count(text, "LogLevel ERROR") != 2 {
+	if strings.Count(text, "ConnectTimeout 10") != 2 || strings.Count(text, "EscapeChar none") != 2 {
 		t.Fatalf("expected further options on both hosts:\n%s", text)
 	}
 	if !strings.Contains(text, "BatchMode yes") {
 		t.Fatalf("switch option must be preserved:\n%s", text)
 	}
 	// Replace and remove further options.
-	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "LogLevel QUIET"}})
+	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, "EscapeChar ~"}})
 	e, _ = e.must(t, p, err)
-	if text = get(t, file); strings.Contains(text, "ConnectTimeout") || strings.Count(text, "LogLevel QUIET") != 2 {
-		t.Fatalf("expected ConnectTimeout replaced by LogLevel QUIET:\n%s", text)
+	if text = get(t, file); strings.Contains(text, "ConnectTimeout") || strings.Count(text, "EscapeChar ~") != 2 {
+		t.Fatalf("expected ConnectTimeout replaced by EscapeChar ~:\n%s", text)
 	}
 	p, _, err = e.EditHosts(ctx, e.hosts(t, "gate", "db01"), []Setting{{MoreKey, ""}})
 	e.must(t, p, err)
-	if text = get(t, file); strings.Contains(text, "LogLevel") || !strings.Contains(text, "BatchMode yes") {
+	if text = get(t, file); strings.Contains(text, "EscapeChar") || !strings.Contains(text, "BatchMode yes") {
 		t.Fatalf("expected further options removed while switch stays:\n%s", text)
+	}
+}
+
+// ssh refuses an unknown option that comes before IgnoreUnknown.
+func TestIgnoreUnknownComesFirst(t *testing.T) {
+	e, file := setup(t)
+	p, _, err := e.EditHosts(ctx, e.hosts(t, "db01"), []Setting{{MoreKey, "SendEnv LANG; IgnoreUnknown UseKeychain"}})
+	e.must(t, p, err)
+	text := get(t, file)
+	_, entry, _ := strings.Cut(text, "Host db01")
+	_, after, _ := strings.Cut(entry, "\n")
+	if !strings.HasPrefix(strings.TrimSpace(after), "IgnoreUnknown UseKeychain\n") || !strings.Contains(after, "  SendEnv LANG\n") {
+		t.Errorf("file\n%s", text)
 	}
 }

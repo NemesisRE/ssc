@@ -87,6 +87,8 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   bring host keys along. Everybody decides alone which host to trust.
 - A command from a shared list is code of somebody else: show all of it before it can be used,
   with invisible characters visible, and never start one without a question that names the hosts.
+- Whatever does something on several hosts at once goes through `productionAmong` in
+  `internal/tui/production.go`, in the question that it has anyway and not in a second one.
 - Never change a file without a backup in `~/.ssh/config.backup/`.
 - An output of a command can contain secrets. It goes only to the files of `internal/results`,
   never to a log, a message or an export.

@@ -258,6 +258,7 @@ for that. By itself, it uses the program that it runs in:
   that ssc starts itself. In tmux, `[SYNC]` beside the names shows that it is on.
 - **Jump hosts first:** If a jump host with a shared login is not connected yet, ssc offers
   that before. So you type a one-time code once and not in every pane.
+- **[Production systems](#production-systems)** are left out until you include them.
 - **A failed connection** stays open with its message until you press `Enter`.
 - **Limits:** ssc opens only as many sessions as fit into its window, with at least 20
   columns and 5 lines for each. For one command on many hosts, a [snippet](snippets.md) is the
@@ -426,6 +427,23 @@ suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ```
 
 Their order is also that of the groups and values in menus and in the filter.
+
+### Production systems
+
+One production system among many selected hosts is easily overlooked. So hosts with the tag
+`ENV::prod` are left out at first when you run a [snippet](snippets.md), connect with `M` or copy
+[files](files.md) to several hosts. The question names them, and a box includes them: `Space` on
+`Include 2 production systems`.
+
+It does not matter whether the tag is from you, from a pattern or from a shared list. If you have
+chosen only one host, the question just says that it is a production system. Connecting to one host
+and copying from hosts work as always.
+
+Other tags go into the [settings](settings.md#settings-file). An empty list, `[]`, turns this off:
+
+```yaml
+production_tags: ["ENV::prod", "ENV::staging", "critical"]
+```
 
 ## Last connected and activity
 

@@ -36,6 +36,7 @@ type (
 	copyChoice struct {
 		create bool // folders that are missing
 		all    bool // also what is the same
+		risky  bool // also on production systems
 	}
 )
 
@@ -146,7 +147,15 @@ func byReason(plans []transfer.Plan, why func(transfer.Plan) string) (out []stri
 // copyMenu is the question before every copy.
 func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 	job, sudo := plans[0].Job, m.files.session.Sudo()
-	ready, skipped := copyable(plans, c)
+	var usable []string
+	for _, p := range plans {
+		if job.Up && p.Skip == "" { // a download changes nothing there
+			usable = append(usable, p.Host)
+		}
+	}
+	risky := m.productionAmong(usable, len(plans), c.risky)
+	chosen := slices.DeleteFunc(slices.Clone(plans), func(p transfer.Plan) bool { return risky.leavesOut(p.Host) })
+	ready, skipped := copyable(chosen, c)
 	by := m.ways(ready, c.all)
 	tried := append(slices.Clip(by[transfer.Rsync]), by[transfer.Direct]...)
 	d := &menu{title: i18n.Count(len(plans), "Copy to %[2]s?", "Copy to %[1]d hosts?", len(plans), plans[0].Host), dialog: true, items: []menuItem{cancelItem()}}
@@ -172,8 +181,11 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 			return nil
 		}))
 	}
+	if risky.asks {
+		change(c.risky, risky.label(), func(c *copyChoice) { c.risky = !c.risky })
+	}
 	var missing []string
-	for _, p := range plans {
+	for _, p := range chosen {
 		if p.Missing && p.Skip == "" && job.Up {
 			missing = append(missing, p.Host)
 		}
@@ -193,6 +205,7 @@ func (m *model) copyMenu(plans []transfer.Plan, c copyChoice) *menu {
 
 	width := m.dialogWidth()
 	line, section := d.report(width)
+	risky.show(section)
 	from, to := m.showDir(here, job.From), m.showDir(there, job.To)
 	if !job.Up {
 		from, to = m.showDir(there, job.From), m.showDir(here, job.To)

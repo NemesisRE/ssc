@@ -3,6 +3,8 @@ package tui
 import (
 	"cmp"
 	"errors"
+	"maps"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -16,11 +18,13 @@ import (
 
 // optionSet is a field of a form for all options of ssh without a field of their own.
 type optionSet struct {
-	choices []*input          // the options in sshconfig.YesNo, with fixed values
+	choices []*input          // the options in sshconfig.Choices, with fixed values
 	raw     []string          // how each of them is written in the file so far
 	known   map[string]string // the options of the installed ssh, which refuses a config with any other
 	lines   []*input          // one for each other option, the last one is empty
 	group   map[*input]int    // where each line is shown
+	edited  *input            // a choice whose value somebody types instead of choosing it
+	editing *input            // the line for that, in its place
 	differ  *input            // stands for the lines if they differ between several hosts
 	many    bool              // for several hosts, so what is not touched stays
 	was     string            // the lines at first
@@ -38,7 +42,7 @@ func (r optionRow) line() bool { return r.in != nil && r.in.choices == nil }
 // optionGroup puts options that belong together below one title.
 type optionGroup struct {
 	title string
-	names string // those with yes and no in this order, the others where the config has them
+	names string // those with fixed values in this order, the others where the config has them
 }
 
 func optionGroups() []optionGroup {
@@ -46,17 +50,17 @@ func optionGroups() []optionGroup {
 		{i18n.T("Forwarding"), "ForwardAgent ForwardX11 ForwardX11Trusted ExitOnForwardFailure GatewayPorts StreamLocalBindUnlink " +
 			"ClearAllForwardings DynamicForward ForwardX11Timeout LocalForward PermitRemoteOpen RemoteForward StreamLocalBindMask XAuthLocation"},
 		{i18n.T("Login"), "IdentitiesOnly PubkeyAuthentication PasswordAuthentication KbdInteractiveAuthentication GSSAPIAuthentication " +
-			"GSSAPIDelegateCredentials HostbasedAuthentication BatchMode " +
-			"AddKeysToAgent CertificateFile HostbasedAcceptedAlgorithms IdentityAgent IdentityFile KbdInteractiveDevices NumberOfPasswordPrompts " +
+			"GSSAPIDelegateCredentials HostbasedAuthentication AddKeysToAgent UseKeychain BatchMode " +
+			"CertificateFile HostbasedAcceptedAlgorithms IdentityAgent IdentityFile KbdInteractiveDevices NumberOfPasswordPrompts " +
 			"PKCS11Provider PreferredAuthentications PubkeyAcceptedAlgorithms RequiredRSASize SecurityKeyProvider"},
-		{i18n.T("Connection"), "Compression TCPKeepAlive " +
-			"AddressFamily BindAddress BindInterface Ciphers ConnectionAttempts ConnectTimeout ControlMaster ControlPath ControlPersist " +
+		{i18n.T("Connection"), "Compression TCPKeepAlive AddressFamily ControlMaster " +
+			"BindAddress BindInterface Ciphers ConnectionAttempts ConnectTimeout ControlPath ControlPersist " +
 			"IPQoS KexAlgorithms MACs ProxyCommand ProxyUseFdpass RekeyLimit ServerAliveCountMax ServerAliveInterval"},
-		{i18n.T("Host keys"), "CheckHostIP HashKnownHosts NoHostAuthenticationForLocalhost VisualHostKey " +
+		{i18n.T("Host keys"), "StrictHostKeyChecking UpdateHostKeys VerifyHostKeyDNS CheckHostIP HashKnownHosts NoHostAuthenticationForLocalhost VisualHostKey " +
 			"CASignatureAlgorithms FingerprintHash GlobalKnownHostsFile HostKeyAlgorithms HostKeyAlias KnownHostsCommand RevokedHostKeys " +
-			"StrictHostKeyChecking UpdateHostKeys UserKnownHostsFile VerifyHostKeyDNS"},
-		{i18n.T("Session"), "EnableEscapeCommandline PermitLocalCommand " +
-			"EscapeChar LocalCommand LogLevel LogVerbose ObscureKeystrokeTiming RemoteCommand RequestTTY SendEnv SessionType SetEnv SyslogFacility"},
+			"UserKnownHostsFile"},
+		{i18n.T("Session"), "LogLevel RequestTTY ObscureKeystrokeTiming EnableEscapeCommandline PermitLocalCommand " +
+			"EscapeChar LocalCommand LogVerbose RemoteCommand SendEnv SessionType SetEnv SyslogFacility"},
 		{i18n.T("Others"), ""}, // and the line for the next one
 	}
 }
@@ -70,8 +74,8 @@ func groupOf(groups []optionGroup, option string) int {
 	return at
 }
 
-// yesNoNotes explains the options in sshconfig.YesNo.
-func yesNoNotes() map[string]string {
+// optionNotes explains the options in sshconfig.Choices.
+func optionNotes() map[string]string {
 	return map[string]string{
 		"ForwardAgent":                     i18n.T("Use your SSH keys on the target as well. Its administrators can then use them too while you are connected, so turn this on only for hosts you trust."),
 		"IdentitiesOnly":                   i18n.T("Offer only the key file from the config, not every key of the agent. Helps against \"Too many authentication failures\"."),
@@ -95,6 +99,16 @@ func yesNoNotes() map[string]string {
 		"NoHostAuthenticationForLocalhost": i18n.T("Do not check the host key of localhost. Nobody notices then if another server answers there."),
 		"VisualHostKey":                    i18n.T("Show a picture of the host key at the login."),
 		"PermitLocalCommand":               i18n.T("Run the command of LocalCommand on this computer after the login."),
+		"AddKeysToAgent":                   i18n.T("Put a key into the agent when it is used, so that you enter its passphrase only once. With ask, ssh asks before that, and with confirm, each time the key is used. A time such as 1h removes it again."),
+		sshconfig.UseKeychain:              i18n.T("Save passphrases in the keychain of macOS. Any other ssh refuses a config with this option, unless IgnoreUnknown UseKeychain comes before it."),
+		"AddressFamily":                    i18n.T("Connect only over IPv4 (inet) or only over IPv6 (inet6)."),
+		"ControlMaster":                    i18n.T("Share one connection between several sessions, which needs a ControlPath. With auto, the first one opens it and the others use it. The ssh of Windows cannot do this."),
+		"StrictHostKeyChecking":            i18n.T("What happens with a host key that ssh does not know. ask asks you, accept-new saves it unseen, yes refuses it. With no, ssh even connects if a known key has changed, so somebody can listen in."),
+		"UpdateHostKeys":                   i18n.T("Save further host keys that a known server names after the login, so that it can replace its key later."),
+		"VerifyHostKeyDNS":                 i18n.T("Compare the host key with the one in the DNS. yes trusts it without a question if DNSSEC protects the answer, ask only shows the result."),
+		"LogLevel":                         i18n.T("How much ssh says about itself. ERROR leaves out notices, VERBOSE and DEBUG help to find a problem."),
+		"RequestTTY":                       i18n.T("Ask for a terminal on the target. auto does so for a login without a command, force always."),
+		"ObscureKeystrokeTiming":           i18n.T("Hide the rhythm of your typing from others in the network, at the cost of some traffic."),
 	}
 }
 
@@ -103,9 +117,11 @@ func yesNoNotes() map[string]string {
 // leads to. known has all options of the installed ssh. Without it, all are offered.
 func newOptions(text string, now, known map[string]string) *input {
 	s := &optionSet{known: known}
-	notes := yesNoNotes()
-	for _, o := range sshconfig.YesNo {
-		s.choices = append(s.choices, &input{label: o, choices: []string{"", "yes", "no"}, hint: now[strings.ToLower(o)], note: notes[o]})
+	notes := optionNotes()
+	for _, c := range sshconfig.Choices {
+		s.choices = append(s.choices, &input{
+			label: c.Name, choices: append([]string{""}, c.Values...), free: c.Other, hint: now[strings.ToLower(c.Name)], note: notes[c.Name],
+		})
 	}
 	s.raw = make([]string, len(s.choices))
 	s.tidy(false)
@@ -125,11 +141,27 @@ func newOptions(text string, now, known map[string]string) *input {
 // knownOptions returns what ssh says about any host, because it always names all options.
 func (m *model) knownOptions() map[string]string {
 	for _, s := range m.survey.Settings {
-		if s.Options != nil {
+		if s.Options == nil {
+			continue
+		}
+		if !m.keychain() {
 			return s.Options
 		}
+		out := maps.Clone(s.Options)
+		out[strings.ToLower(sshconfig.UseKeychain)] = ""
+		return out
 	}
 	return nil
+}
+
+// keychain reports whether ssh has the option UseKeychain. Only the one of Apple can have
+// it, and not one from Homebrew.
+func (m *model) keychain() bool {
+	if m.hasKeychain == nil {
+		has := runtime.GOOS == "darwin" && m.resolver.Knows(m.ctx, sshconfig.UseKeychain, "no")
+		m.hasKeychain = &has
+	}
+	return *m.hasKeychain
 }
 
 // next is the empty line for the next option.
@@ -178,12 +210,21 @@ func (s *optionSet) all() (string, error) {
 			}
 		}
 		text := o.label + " " + value
-		if _, args := sshconfig.SplitLine(s.raw[i]); len(args) == 1 && strings.EqualFold(args[0], value) {
+		if _, args := sshconfig.SplitLine(s.raw[i]); strings.EqualFold(strings.Join(args, " "), value) {
 			text = s.raw[i] // unchanged, so leave the line as it is
 		}
 		out = append(out, text)
 	}
-	return strings.Join(append(out, s.text()), "; "), nil
+	// ssh has to know what to ignore before it comes.
+	var first, rest []string
+	for l := range strings.SplitSeq(s.text(), "; ") {
+		if key, _ := sshconfig.SplitLine(l); strings.EqualFold(key, "IgnoreUnknown") {
+			first = append(first, l)
+		} else {
+			rest = append(rest, l)
+		}
+	}
+	return strings.Join(slices.Concat(first, out, rest), "; "), nil
 }
 
 // summary counts what is set, or what changes for several hosts.
@@ -220,6 +261,7 @@ func (s *optionSet) summary() string {
 // replace, only if it has no value yet: for ssh, the first of two counts. The same goes for
 // a second line from the config, which must not win only because somebody looks at it.
 func (s *optionSet) tidy(replace bool) {
+	s.edit(nil)
 	groups := optionGroups()
 	s.group = map[*input]int{}
 	var left []*input
@@ -243,18 +285,42 @@ func (s *optionSet) tidy(replace bool) {
 func (s *optionSet) take(text string, replace bool) bool {
 	key, args := sshconfig.SplitLine(text)
 	at := slices.IndexFunc(s.choices, func(o *input) bool { return strings.EqualFold(o.label, key) })
-	if at < 0 || len(args) != 1 || s.choices[at].locked || s.choices[at].chosen != 0 && !replace {
+	if at < 0 || len(args) == 0 || len(args) > 1 && !s.choices[at].free || s.choices[at].locked || s.choices[at].chosen != 0 && !replace {
 		return false
 	}
-	o := s.choices[at]
-	i := slices.IndexFunc(o.choices, func(c string) bool { return c != "" && strings.EqualFold(c, args[0]) })
+	o, value := s.choices[at], strings.Join(args, " ") // two words for AddKeysToAgent confirm 1h
+	i := slices.IndexFunc(o.choices, func(c string) bool { return c != "" && strings.EqualFold(c, value) })
 	if i < 0 { // such as a socket for ForwardAgent
-		i, o.choices = len(o.choices), append(o.choices, args[0])
+		i, o.choices = len(o.choices), append(o.choices, value)
 	}
 	if o.chosen = i; s.raw[at] == "" {
 		s.raw[at] = text
 	}
 	return true
+}
+
+// edit puts a line in the place of a choice, for a value that is not in its list. What was
+// typed for the choice before is taken over, and an empty line means that it is not set.
+func (s *optionSet) edit(choice *input) {
+	before, line := s.edited, s.editing
+	s.edited, s.editing = nil, nil
+	if before != nil {
+		text := strings.TrimSpace(line.value())
+		key, args := sshconfig.SplitLine(text)
+		switch {
+		case text == "", strings.EqualFold(key, before.label) && len(args) == 0:
+			before.chosen = 0
+		default:
+			before.chosen = 0
+			if !s.take(text, true) { // it is another option now
+				s.lines = slices.Insert(s.lines, len(s.lines)-1, line)
+			}
+		}
+	}
+	if choice != nil {
+		s.edited, s.editing = choice, s.newLine(choice.label+" "+choice.choices[choice.chosen])
+		s.editing.note = choice.note
+	}
 }
 
 // insert adds text at the cursor of a line. Several options, such as from a config file,
@@ -305,7 +371,11 @@ func (s *optionSet) rows() []optionRow {
 				break // the others follow those with yes and no
 			}
 			o := s.choices[at]
-			if _, ok := s.known[strings.ToLower(name)]; ok || s.known == nil || o.chosen != 0 {
+			_, ok := s.known[strings.ToLower(name)]
+			switch {
+			case o == s.edited:
+				out = append(out, optionRow{in: s.editing})
+			case ok, s.known == nil && name != sshconfig.UseKeychain, o.chosen != 0:
 				out = append(out, optionRow{in: o})
 			}
 		}
@@ -326,6 +396,20 @@ func (s *optionSet) rows() []optionRow {
 	return out
 }
 
+// splitOption returns where the name ends in the text of a line, and where the value begins.
+// Without a separator, there is no value yet.
+func splitOption(text []rune) (end, begin int) {
+	separates := func(r rune) bool { return r == ' ' || r == '\t' || r == '=' }
+	if end = slices.IndexFunc(text, separates); end < 0 {
+		return len(text), len(text)
+	}
+	begin = slices.IndexFunc(text[end:], func(r rune) bool { return !separates(r) })
+	if begin < 0 {
+		return end, len(text)
+	}
+	return end, end + begin
+}
+
 // names returns the width of the column with the names, so that all values are below each
 // other. A narrow window cuts the names first.
 func (s *optionSet) names(rows []optionRow, width int) int {
@@ -333,6 +417,9 @@ func (s *optionSet) names(rows []optionRow, width int) int {
 	for _, r := range rows {
 		if r.in != nil && !r.line() {
 			names, values = max(names, ansi.StringWidth(r.in.label)), max(values, ansi.StringWidth(r.in.stateLabel()))
+		} else if r.line() {
+			end, _ := splitOption(r.in.text)
+			names = max(names, min(end, longestOption))
 		}
 	}
 	return max(1, min(names, width-values-len(draw.ConfigIndent)-2))
@@ -346,33 +433,56 @@ func (f *input) stateLabel() string {
 	return f.choiceLabel(f.chosen)
 }
 
+// longestOption is enough for every option of ssh. What is longer is none, and must not move
+// the values of all others.
+const longestOption = 32
+
+// render shows the name and the value in columns of their own, also while somebody types.
 func (r optionRow) render(focus bool, names, width int) string {
 	if r.in == nil {
 		return draw.Heading.Render(ansi.Truncate(r.title, width, "…"))
 	}
 	width = max(1, width-len(draw.ConfigIndent))
-	column := func(name string) string { return draw.Pad(ansi.Truncate(name, names, "…"), names) + "  " }
 	if r.line() {
-		if focus || r.in.locked || len(r.in.text) == 0 {
-			return draw.ConfigIndent + r.in.render(focus, width)
-		}
-		pieces := draw.Config(strings.TrimSpace(r.in.value())) // indent, name, separator and the value
-		if len(pieces) > 3 {
-			pieces[1].Text, pieces[2].Text = column(pieces[1].Text), ""
-		}
-		return draw.ConfigIndent + ansi.Truncate(draw.Render(pieces, draw.Width(pieces)), width, "…")
+		return draw.ConfigIndent + r.in.renderOption(focus, names, width)
 	}
-	look := draw.Dim
+	look, value := draw.Dim, draw.Faint
 	switch {
 	case r.in.locked:
 		look = draw.Faint
 	case r.in.chosen != 0:
-		look = draw.Accent
+		look, value = draw.Accent, draw.Strong
 	}
 	if focus {
-		look = draw.OnCursor(look.Bold(r.in.chosen != 0))
+		look, value = draw.OnCursor(look), draw.OnCursor(value)
 	}
-	return draw.ConfigIndent + look.Render(ansi.Truncate(column(r.in.label)+r.in.stateLabel(), width, "…"))
+	name := draw.Pad(ansi.Truncate(r.in.label, names, "…"), names) + optionGap
+	return draw.ConfigIndent + ansi.Truncate(look.Render(name)+value.Render(r.in.stateLabel()), width, "…")
+}
+
+const optionGap = "  "
+
+// renderOption shows a line. Only the value looks like a field with text.
+func (f *input) renderOption(focus bool, names, width int) string {
+	end, begin := splitOption(f.text)
+	room := width - names - len(optionGap)
+	if f.locked || len(f.text) == 0 || end > names || room < 1 {
+		return f.render(focus, width)
+	}
+	name := []rune(draw.Pad(sshconfig.Clean(string(f.text[:end])), names) + optionGap)
+	value := newInput("", "", string(f.text[begin:]))
+	if !focus {
+		comment := sshconfig.Comment(f.value())
+		text := strings.TrimSuffix(strings.TrimRight(value.value(), " "), comment)
+		return draw.Accent.Render(string(name)) + ansi.Truncate(draw.Strong.Render(sshconfig.Clean(text))+draw.Faint.Render(sshconfig.Clean(comment)), room, "…")
+	}
+	if begin > end && f.pos >= begin {
+		value.pos = f.pos - begin
+		return draw.Accent.Render(string(name)) + value.render(true, room)
+	}
+	at := min(f.pos, len(name)-1) // still in the name, or right behind it
+	return draw.Accent.Render(string(name[:at])) + draw.Selected.Render(string(name[at])) + draw.Accent.Render(string(name[at+1:])) +
+		value.render(false, room)
 }
 
 // optionAt returns the row with the cursor in the open field for options.
@@ -483,12 +593,17 @@ func (m *model) optionKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		return move(-len(rows))
 	case name == "last":
 		return move(len(rows))
+	case name == "e" && !edits && cur.in.free && !cur.in.locked:
+		s.edit(cur.in)
 	case !edits:
 		if !cur.in.locked && cur.in.choose(msg, name) {
 			return m.replan()
 		}
+	case cur.in == s.editing && (name == "enter" || msg.Text == ";"):
+		return m.toOption(s.edited)
 	case name == "enter", msg.Text == ";":
 		return m.toOption(s.next())
+	case empty && msg.Code == tea.KeySpace: // it would be in front of the name
 	case empty && msg.Code == tea.KeyBackspace:
 		return move(-1)
 	case cur.in.key(msg, name):

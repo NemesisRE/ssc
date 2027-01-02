@@ -377,10 +377,14 @@ func (m *model) hints(room int) (line, rest []hint) {
 				if add(!r.line() && !r.in.locked, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("change")); r.line() && len(r.in.text) > 0 {
 					does = i18n.T("next option")
 				}
+				if r.in == m.form.fields[d.field].opts.editing {
+					does = i18n.T("take over")
+				}
 				add(true, enterKey, i18n.T("Enter"), does)
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
 				add(r.in.offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
+				add(!r.line() && r.in.free && !r.in.locked, char('e'), "e", i18n.T("edit"))
 			} else if in := m.form.fields[d.field]; in.choices != nil || in.one {
 				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
