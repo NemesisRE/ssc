@@ -140,6 +140,15 @@ Download the file for your system from the
 [latest release](https://github.com/NemesisRE/ssc/releases/latest), or build it. The
 [preview](https://github.com/NemesisRE/ssc/releases/tag/preview) is always the newest commit.
 
+With [aqua](https://aquaproj.github.io), on all three systems:
+
+```bash
+aqua g -i NemesisRE/ssc   # add it to aqua.yaml
+aqua i
+```
+
+From the source:
+
 ```bash
 git clone https://github.com/NemesisRE/ssc
 cd ssc
