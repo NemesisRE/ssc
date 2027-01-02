@@ -20,8 +20,10 @@ func TestWebScheme(t *testing.T) {
 	defer plain.Close()
 	defer secure.Close()
 	for want, s := range map[string]*httptest.Server{"http": plain, "https": secure} {
-		if got, err := WebScheme(context.Background(), s.Listener.Addr().String(), "web01.example.com:443"); got != want || err != nil {
-			t.Errorf("%q instead of %q, %v", got, want, err)
+		for _, target := range []string{"web01.example.com:443", "192.0.2.1:443", ""} {
+			if got, err := WebScheme(context.Background(), s.Listener.Addr().String(), target); got != want || err != nil {
+				t.Errorf("%q: %q instead of %q, %v", target, got, want, err)
+			}
 		}
 	}
 	// A database says something of its own, or nothing at all.

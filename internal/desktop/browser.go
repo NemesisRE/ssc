@@ -2,8 +2,10 @@
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -35,10 +37,13 @@ func WebScheme(ctx context.Context, address, target string) (string, error) {
 	// TLS first: many servers answer HTTP on their port for HTTPS, but only with an error.
 	secure, err := ask(func(conn net.Conn) bool {
 		name, _, _ := net.SplitHostPort(target)
-		// This only looks who answers. The browser checks the certificate.
-		err := tls.Client(conn, &tls.Config{ServerName: name, InsecureSkipVerify: true}).HandshakeContext(ctx) //nolint:gosec // see above
+		// This only looks who answers, and the browser checks the certificate. So ssc trusts
+		// nobody: whoever shows a certificate speaks TLS, and the connection ends there.
+		err := tls.Client(conn, &tls.Config{ServerName: cmp.Or(name, "localhost"), RootCAs: x509.NewCertPool()}).HandshakeContext(ctx)
+		var refused *tls.CertificateVerificationError
 		var alert *net.OpError
-		return err == nil || errors.As(err, &alert) && alert.Op == "remote error" // only TLS sends an alert
+		return err == nil || errors.As(err, &refused) ||
+			errors.As(err, &alert) && alert.Op == "remote error" // only TLS sends an alert
 	})
 	if err != nil {
 		return "", err
