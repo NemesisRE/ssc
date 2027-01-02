@@ -23,6 +23,9 @@ import (
 // Timeout is how long a host has to answer.
 const Timeout = 8 * time.Second
 
+// stuckTimeout is how long a jump host has at most to answer over a connection that is open.
+const stuckTimeout = 5 * time.Second
+
 // State is what is known about a host.
 type State int
 
@@ -47,6 +50,9 @@ var (
 	// ErrNotFromJump means that the jump host cannot connect to a host. A shared
 	// connection does not tell why.
 	ErrNotFromJump = i18n.Error("the jump host cannot connect to it")
+	// ErrJumpSilent means that the connection to the jump host is open, but leads nowhere, for
+	// example after the computer slept. ssh may not notice that for a long time.
+	ErrJumpSilent = i18n.Error("the jump host no longer answers")
 	// ErrHungUp means that something has answered and closed the connection, but not as
 	// an SSH server does.
 	ErrHungUp = i18n.Error("the connection was closed at once")
@@ -69,8 +75,8 @@ type Checker struct {
 // Check waits for the first line of the SSH server of a host. Behind a jump
 // host, ssh connects to it as it would for a session. It asks for nothing, so a
 // jump host that needs a code has to be connected already.
-func (c Checker) Check(ctx context.Context, s sshconfig.Settings) Result {
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+func (c Checker) Check(all context.Context, s sshconfig.Settings) Result {
+	ctx, cancel := context.WithTimeout(all, c.Timeout)
 	defer cancel()
 	start := time.Now()
 	conn, failed := c.Connect(ctx, s)
@@ -88,6 +94,8 @@ func (c Checker) Check(ctx context.Context, s sshconfig.Settings) Result {
 	switch through, ok := conn.(*process); {
 	case err == nil:
 		return Result{State: Up, Server: server, Took: took}
+	case ok && late && c.Stuck(all, s.ProxyJump):
+		return Result{Err: ErrJumpSilent}
 	case ok:
 		return through.failure(late)
 	}
@@ -138,6 +146,22 @@ func Why(ctx context.Context, conn net.Conn, err error) error {
 	return err
 }
 
+// Stuck reports whether a shared connection to the last jump host is open, but gets no answer.
+// Each server answers at once if it is asked for a port, whatever it thinks of it. Without a
+// shared connection, ssh ends at once as well.
+func (c Checker) Stuck(ctx context.Context, proxyJump string) bool {
+	limit, cancel := context.WithTimeout(ctx, min(c.Timeout, stuckTimeout))
+	defer cancel()
+	c.NoLogin = true
+	conn, _ := c.through(limit, proxyJump, "127.0.0.1:1")
+	if conn == nil {
+		return false
+	}
+	_, _ = conn.Read(make([]byte, 1))
+	_ = conn.Close()
+	return limit.Err() != nil && ctx.Err() == nil
+}
+
 func (c Checker) through(ctx context.Context, proxyJump, address string) (net.Conn, Result) {
 	// ssh -W asks the last jump host for a connection, the ones before lead to it.
 	hops := strings.Split(proxyJump, ",")
@@ -166,6 +190,13 @@ func (c Checker) through(ctx context.Context, proxyJump, address string) (net.Co
 	}
 	if p.out, err = p.cmd.StdoutPipe(); err != nil {
 		return nil, Result{Err: err}
+	}
+	// Over a shared connection, its process has the other end of the pipe as well, so the end of
+	// this ssh alone would not end a Read.
+	p.cmd.Cancel = func() error {
+		err := p.cmd.Process.Kill()
+		_ = p.out.Close()
+		return err
 	}
 	if err := p.cmd.Start(); err != nil {
 		return nil, Result{Err: err}
