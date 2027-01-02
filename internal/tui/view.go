@@ -373,7 +373,11 @@ func (m *model) hints(room int) (line, rest []hint) {
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
 			} else {
-				add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), i18n.T("select"))
+				does := i18n.T("select")
+				if in.group != nil {
+					does = i18n.T("change")
+				}
+				add(true, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, i18n.T("Space"), does)
 				add(true, enterKey, i18n.T("Enter"), i18n.T("close"))
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 				add(true, escKey, i18n.T("Esc"), i18n.T("close"))

@@ -167,3 +167,32 @@ func brokenTags(t *testing.T) *tags.Store {
 	}
 	return store
 }
+
+// Many tags do not fill the form. The field with the cursor shows all, because it is a text.
+func TestTagsInForm(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	list := []string{"ENV::prod", "SVC:web", "important", "SVC:db"}
+	for _, h := range m.survey.Hosts {
+		if err := m.tags.Set(h.Names(), list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	typed(m, "e")
+	in := fieldAt(t, m, "Tags")
+	m.form.cursor = 0
+	if s := screen(m); !strings.Contains(s, "ENV::prod, SVC:web +2 ▾") || strings.Contains(s, "important, SVC:db") {
+		t.Errorf("two tags fit and two are counted:\n%s", s)
+	}
+	m.form.cursor = slices.Index(m.form.fields, in)
+	if s := screen(m); !strings.Contains(s, "ENV::prod, SVC:web, important, SVC:db") {
+		t.Errorf("while editing, all tags are there:\n%s", s)
+	}
+	if got := splitTags(in.value()); !slices.Equal(got, list) {
+		t.Errorf("the value must stay complete: %q", got)
+	}
+	m.form = nil
+	typed(m, "a", "e")
+	if s := screen(m); !strings.Contains(s, "unchanged (ENV::prod, important +2)") {
+		t.Errorf("the hint for several hosts is short, too:\n%s", s)
+	}
+}

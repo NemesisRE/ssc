@@ -99,6 +99,7 @@ type input struct {
 	onCancel  func()          // called when closing a dropdown without committing
 	suggest   func() []string // values for autocomplete and the dropdown, tags with commas in between
 	one       bool            // the field takes one of the suggestions, or any other text
+	group     []*input        // options with fixed values that share this field and its dropdown
 	button    bool            // saves the form
 	note      string          // explains the field while it is selected
 
@@ -125,7 +126,7 @@ func (f *input) hasDropdown() bool {
 	if f.locked {
 		return false
 	}
-	if f.choices != nil && f.dropdown {
+	if f.choices != nil && f.dropdown || f.group != nil {
 		return true
 	}
 	return f.suggest != nil && len(f.suggest()) > 0
@@ -140,7 +141,12 @@ func (f *input) offers() bool {
 	return suffix != ""
 }
 
-func (f *input) value() string { return string(f.text) }
+func (f *input) value() string {
+	if f.group != nil {
+		return f.groupValue()
+	}
+	return string(f.text)
+}
 
 // tagParts splits a comma-separated tag field into complete preceding tags and
 // the trimmed current trailing token.
@@ -232,7 +238,7 @@ func (f *input) paste(text string) {
 }
 
 func (f *input) insert(s string) {
-	if f.locked || f.choices != nil {
+	if f.locked || f.choices != nil || f.group != nil {
 		return
 	}
 	r := []rune(s)
@@ -243,7 +249,7 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
-	if f.locked {
+	if f.locked || f.group != nil {
 		return false
 	}
 	if f.choices != nil {
@@ -505,7 +511,7 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			f.cursor = (f.cursor + 1) % len(f.fields)
 		}
 	default:
-		if cur.choices != nil && cur.dropdown && !cur.locked && msg.Code == tea.KeySpace {
+		if (cur.choices != nil && cur.dropdown || cur.group != nil) && !cur.locked && msg.Code == tea.KeySpace {
 			m.openDrop(f.cursor)
 			return nil
 		}
@@ -542,6 +548,13 @@ func (f *form) dropItems(field int) []string {
 		}
 		return out
 	}
+	if in.group != nil {
+		out := make([]string, len(in.group))
+		for i, o := range in.group {
+			out[i] = o.label
+		}
+		return out
+	}
 	if in.suggest == nil {
 		return nil
 	}
@@ -568,6 +581,11 @@ func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	d := f.drop
 	in := f.fields[d.field]
 	items := f.dropItems(d.field)
+	if in.group != nil {
+		if o := in.group[d.cursor]; !o.locked && o.choose(msg, name) {
+			return m.replan()
+		}
+	}
 	if !in.one { // there, letters belong to the text
 		name = cmp.Or(map[string]string{"k": "up", "j": "down", "G": "end"}[name], name)
 	}
@@ -735,6 +753,15 @@ func (m *model) labelWidth() int {
 	return min(width, full/2-4)
 }
 
+// note explains the field with the cursor, or the option in its open dropdown.
+func (f *form) note() string {
+	in := f.fields[f.cursor]
+	if d := f.drop; d != nil && f.fields[d.field].group != nil {
+		in = f.fields[d.field].group[d.cursor]
+	}
+	return in.note
+}
+
 // formLines returns the visible lines, the line of each field in them, and extra
 // click zones relative to the form's top-left inner corner.
 func (m *model) formLines() (lines []string, at []int, extra []zone) {
@@ -752,12 +779,12 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		}
 		var value string
 		switch {
-		case in.choices != nil && in.dropdown && !in.locked:
+		case (in.choices != nil && in.dropdown || in.group != nil) && !in.locked:
 			arrow := " ▾"
 			if f.drop != nil && f.drop.field == i {
 				arrow = " ▴"
 			}
-			text := ansi.Truncate(in.choiceLabel(in.chosen), max(1, valueWidth-ansi.StringWidth(arrow)), "…") + arrow
+			text := ansi.Truncate(in.dropLabel(), max(1, valueWidth-ansi.StringWidth(arrow)), "…") + arrow
 			look := draw.Strong
 			if i == f.cursor {
 				look = draw.OnCursor(draw.Accent.Bold(true))
@@ -843,6 +870,9 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				if selected {
 					look = draw.Accent
 				}
+				if in.group != nil {
+					text, look = in.groupRow(idx, max(1, valueWidth-2))
+				}
 				if idx == f.drop.cursor {
 					look = draw.OnCursor(look.Bold(selected))
 				}
@@ -850,6 +880,11 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				itemIdx := idx
 				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
 					switch {
+					case in.group != nil:
+						f.drop.cursor = itemIdx
+						if o := in.group[itemIdx]; !o.locked {
+							o.chosen = (o.chosen + 1) % len(o.choices)
+						}
 					case in.choices != nil:
 						in.chosen = itemIdx
 						m.closeDrop(true)
@@ -895,8 +930,8 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(f.err, draw.Bad)
 	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
-	case f.fields[f.cursor].note != "":
-		wrap(f.fields[f.cursor].note, draw.Dim)
+	case f.note() != "":
+		wrap(f.note(), draw.Dim)
 	case f.info != "":
 		wrap(f.info, draw.Dim)
 	}
@@ -968,6 +1003,10 @@ func (f *input) render(focus bool, width int) string {
 	if !focus {
 		if len(f.text) == 0 {
 			return draw.Faint.Render(ansi.Truncate(sshconfig.Clean(f.hint), width, "…"))
+		}
+		if f.suggest != nil && !f.one {
+			pieces := formTagPieces(splitTags(f.value()), width)
+			return draw.Render(pieces, draw.Width(pieces))
 		}
 		return draw.Strong.Render(ansi.Truncate(sshconfig.Clean(f.value()), width, "…"))
 	}

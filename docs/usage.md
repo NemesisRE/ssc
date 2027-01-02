@@ -207,7 +207,7 @@ These keys work at once with the selection:
 | Key | What it does with all selected hosts |
 | :--- | :--- |
 | `M` | [Connect](#sessions-side-by-side) to all of them, side by side |
-| `e` | Change the jump host, user, port, key file, the switches, further options, tags and the network |
+| `e` | Change the jump host, user, port, key file, yes/no options, `ServerAliveInterval`, further options, tags and the network |
 | `F` | Mark them as [favorites](#favorites) |
 | `t` | Give them a tag or take it away. The number says how many have it, and `Enter` gives it to the rest |
 | `N` | Assign a network (VPN or LAN), none, or what the lists say |
@@ -400,7 +400,8 @@ A tag is plain (`important`), grouped (`SVC:web`) or scoped (`ENV::prod`). A hos
 have several tags of a group, but only one value of a scoped group. Both look the same in the
 details of a host. You see the colons where you type or change a tag.
 
-`t` changes the tags of a host, and its form has a field for them. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+`t` changes the tags of a host, and its form has a field for them. It shows the first tags and the
+number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
 never sets a tag by itself.
 
 A pattern can have tags, too: `t` in the view for patterns, or the field in its form. Every host that the pattern applies to

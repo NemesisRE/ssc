@@ -232,12 +232,12 @@ func parseSettings(s string) Settings {
 			out.Forwards = addForward(out.Forwards, f)
 			continue
 		}
-		switch key {
-		case "forwardagent", "compression", "identitiesonly", "serveraliveinterval":
+		if key == "serveraliveinterval" || slices.ContainsFunc(YesNo, func(o string) bool { return strings.EqualFold(o, key) }) {
 			if out.Options == nil {
 				out.Options = map[string]string{}
 			}
-			out.Options[key] = value
+			// ssh -G prints some options in these words, and reads both.
+			out.Options[key] = cmp.Or(map[string]string{"true": "yes", "false": "no"}[value], value)
 		}
 		switch key {
 		case "hostname":

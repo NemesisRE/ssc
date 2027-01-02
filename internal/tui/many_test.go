@@ -55,7 +55,7 @@ func TestEditMany(t *testing.T) {
 	}
 	typed(m, "e")
 	s := screen(m)
-	for _, want := range []string{"Edit 2 hosts", "different", "unchanged (direct)", "unchanged (no)"} {
+	for _, want := range []string{"Edit 2 hosts", "different", "unchanged (direct)", "unchanged ▾"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing:\n%s", want, s)
 		}
@@ -74,9 +74,11 @@ func TestEditMany(t *testing.T) {
 		t.Fatalf("differing Port field must stay locked: %+v", m.form.fields[2])
 	}
 	// Set the key file and turn on compression (both equal on web1 and web2).
-	typed(m, "tab", "~/.ssh/work", "tab", "tab", "right", "right")
+	typed(m, "tab", "~/.ssh/work")
+	option(t, m, "Compression")
+	typed(m, "right", "right", "esc")
 	settle(m, m.replan())
-	if fs := screen(m); !strings.Contains(fs, "⋮  4 │  IdentityFile ~/.ssh/work") || !strings.Contains(fs, "⋮  5 │  Compression yes") {
+	if fs := screen(m); !strings.Contains(fs, "1 option changed ▾") || !strings.Contains(fs, "⋮  4 │  IdentityFile ~/.ssh/work") || !strings.Contains(fs, "⋮  5 │  Compression yes") {
 		t.Fatalf("expected live diff in manyForm:\n%s", fs)
 	}
 	typed(m, "ctrl+s")
@@ -212,10 +214,21 @@ func TestEditManyEdgeCases(t *testing.T) {
 	m, _ := realConfig(t, "Include @DIR@/config.d/*\nHost *\n  User me\n", work)
 	addNetworks(t, m)
 	typed(m, "s", "web", "enter", "a", "e")
-	focus(m, "ForwardAgent")
-	if !m.form.fields[m.form.cursor].locked {
-		t.Fatal("differing ForwardAgent field must be locked")
+	agent := option(t, m, "ForwardAgent")
+	typed(m, "right", " ", "backspace")
+	if !agent.locked || agent.chosen != 0 || m.form.drop == nil {
+		t.Fatalf("differing ForwardAgent must be locked: %+v", agent)
 	}
+	s := screen(m)
+	for y, l := range strings.Split(s, "\n") {
+		if before, _, ok := strings.Cut(l, "ForwardAgent "); ok {
+			m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
+		}
+	}
+	if agent.chosen != 0 || !strings.Contains(s, "different values here") || !strings.Contains(s, "unchanged (no)") {
+		t.Fatalf("a click must not change it either, and the form has to say why:\n%s", s)
+	}
+	typed(m, "esc")
 	focus(m, "User")
 	m.Update(tea.PasteMsg{Content: "pasted"})
 	if !m.form.fields[m.form.cursor].locked || m.form.fields[m.form.cursor].value() != "" {

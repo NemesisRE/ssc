@@ -403,6 +403,22 @@ func TestPromptInNarrowWindow(t *testing.T) {
 	}
 }
 
+// option opens the dropdown with the yes/no options and goes to one of them.
+func option(t *testing.T, m *model, label string) *input {
+	t.Helper()
+	m.closeDrop(false)
+	m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.group != nil })
+	press(m, "enter")
+	for i, in := range m.form.fields[m.form.cursor].group {
+		if in.label == label {
+			m.moveDrop(i)
+			return in
+		}
+	}
+	t.Fatalf("no option %s", label)
+	return nil
+}
+
 func TestSwitches(t *testing.T) {
 	work := strings.Replace(workText, "  HostName db01.example.com\n", "  HostName db01.example.com\n  forwardagent=yes\n  Compression yes\n  ServerAliveInterval 7\n  LogLevel ERROR\n", 1)
 	m, dir := realConfig(t, mainText, work)
@@ -424,12 +440,12 @@ func TestSwitches(t *testing.T) {
 	if got := field("Further options").value(); got != "LogLevel ERROR" {
 		t.Errorf("further options: %q", got)
 	}
-	if in := field("IdentitiesOnly"); in.chosen != 0 || in.hint != "no" {
+	if in := option(t, m, "IdentitiesOnly"); in.chosen != 0 || in.hint != "no" {
 		t.Errorf("not set, and ssh says no: %+v", in)
 	}
 	typed(m, "right") // yes
-	field("Compression")
-	if s := screen(m); !strings.Contains(s, "□ not set       ■ yes  □ no") || !strings.Contains(s, "slow lines") {
+	option(t, m, "Compression")
+	if s := screen(m); !strings.Contains(s, "3 options set ▴") || !strings.Contains(s, "slow lines") {
 		t.Errorf("screen:\n%s", s)
 	}
 	settle(m, press(m, "backspace")) // not set
@@ -451,14 +467,15 @@ func TestSwitches(t *testing.T) {
 
 	// With the mouse.
 	typed(m, "esc", "down", "enter", "n", "web01.example.com")
+	option(t, m, "ForwardAgent")
 	for y, l := range strings.Split(screen(m), "\n") {
-		if before, _, ok := strings.Cut(l, "□ yes"); ok && strings.Contains(l, "ForwardAgent ") {
+		if before, _, ok := strings.Cut(l, "ForwardAgent "); ok {
 			_, cmd := m.Update(tea.MouseClickMsg{X: ansi.StringWidth(before) + 2, Y: y, Button: tea.MouseLeft})
 			settle(m, cmd)
 			break
 		}
 	}
-	if s := screen(m); !strings.Contains(s, "  ForwardAgent yes") || !strings.Contains(s, "administrators") {
+	if s := screen(m); !strings.Contains(s, "1 option set") || !strings.Contains(s, "administrators") {
 		t.Errorf("the click must turn it on and show the risk:\n%s", s)
 	}
 }
@@ -1175,6 +1192,65 @@ func TestPathsBreakBetweenFolders(t *testing.T) {
 	}
 }
 
+func TestYesNoOptions(t *testing.T) {
+	notes := yesNoNotes()
+	for _, o := range sshconfig.YesNo {
+		if notes[o] == "" {
+			t.Errorf("%s has no explanation", o)
+		}
+	}
+	if len(notes) != len(sshconfig.YesNo) {
+		t.Errorf("%d explanations for %d options", len(notes), len(sshconfig.YesNo))
+	}
+
+	// ssh refuses a config with an option that it does not know. What the file has stays.
+	known := map[string]string{"forwardagent": "no", "compression": "no"}
+	s := newSwitches("VisualHostKey yes", nil, known)
+	var got []string
+	for _, in := range s.fields[0].group {
+		got = append(got, in.label)
+	}
+	if strings.Join(got, " ") != "ForwardAgent Compression VisualHostKey" {
+		t.Errorf("offered: %q", got)
+	}
+}
+
+// Keys and the mouse change an option, and the dropdown stays open for the next one.
+func TestYesNoDropdown(t *testing.T) {
+	m, dir := realConfig(t, mainText, workText)
+	typed(m, "e")
+	m.form.cursor = slices.IndexFunc(m.form.fields, func(in *input) bool { return in.group != nil })
+	typed(m, "x", "backspace", "right")
+	m.Update(tea.PasteMsg{Content: "pasted"})
+	if in := m.form.fields[m.form.cursor]; in.value() != "" || len(in.text) != 0 || m.form.dirty() || !strings.Contains(screen(m), "not set ▾") {
+		t.Fatalf("the closed field takes no text: %q\n%s", in.value(), screen(m))
+	}
+	typed(m, " ")
+	if m.form.drop == nil {
+		t.Fatal("Space opens the dropdown")
+	}
+	batch := option(t, m, "BatchMode")
+	if s := screen(m); batch.hint != "no" || !strings.Contains(s, "not set (no)") || !strings.Contains(s, "meant for scripts") {
+		t.Errorf("value in effect and explanation are missing: %q\n%s", batch.hint, s)
+	}
+	if pubkey := option(t, m, "PubkeyAuthentication"); pubkey.hint != "yes" {
+		t.Errorf("ssh -G says true, which is yes: %q", pubkey.hint)
+	}
+	option(t, m, "BatchMode")
+	typed(m, " ", " ")
+	if m.form.drop == nil || batch.choices[batch.chosen] != "no" {
+		t.Errorf("twice Space is no: %+v", batch)
+	}
+	typed(m, "left", "enter")
+	if s := screen(m); m.form == nil || m.form.drop != nil || !strings.Contains(s, "1 option set ▾") || !m.form.dirty() {
+		t.Fatalf("Enter closes the dropdown and keeps the value:\n%s", s)
+	}
+	typed(m, "ctrl+s")
+	if data, _ := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf")); !strings.Contains(string(data), "  BatchMode yes\n") {
+		t.Errorf("status %q, file\n%s", m.status, data)
+	}
+}
+
 // The values of all switches stand in columns, whatever the language calls them.
 func TestChoicesAreInColumns(t *testing.T) {
 	defer i18n.SetLanguage("en")
@@ -1182,7 +1258,7 @@ func TestChoicesAreInColumns(t *testing.T) {
 		i18n.SetLanguage(language)
 		for _, more := range []string{"", "ForwardAgent yes", "ServerAliveInterval 12345", "ForwardAgent /run/agent.sock"} {
 			m := start(t, 130, 40)
-			s := newSwitches(more, map[string]string{"compression": "no", "identitiesonly": "yes", "serveraliveinterval": "0"})
+			s := newSwitches(more, map[string]string{"compression": "no", "identitiesonly": "yes", "serveraliveinterval": "0"}, nil)
 			m.form = &form{title: "x", fields: s.inputs}
 			var columns []int
 			for i, in := range s.inputs {

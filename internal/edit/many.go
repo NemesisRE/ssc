@@ -17,7 +17,8 @@ type Setting struct{ Key, Value string }
 // MoreKey identifies the combined "Further options" field in EditHosts.
 const MoreKey = "*"
 
-var switchFields = []string{"ForwardAgent", "Compression", "IdentitiesOnly", "ServerAliveInterval"}
+// switchFields are the options that the form does not count as further ones.
+var switchFields = append(slices.Clone(sshconfig.YesNo), "ServerAliveInterval")
 
 // Skipped is a host that a change for several hosts has to leave out.
 type Skipped struct {
