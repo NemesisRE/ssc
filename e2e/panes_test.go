@@ -142,7 +142,7 @@ func TestPanesInZellij(t *testing.T) {
 	term.sees("Connect to 3 hosts?", "This opens a new tab in Zellij")
 	term.pick("Connect and type on all hosts at once")
 	term.wait("three sessions", func() bool { return sessionsOn(term.emu.String()) == 3 })
-	term.sees("web01", "web03", "3 hosts")
+	term.sees("web01", "web03", "3 hosts (SYNC)") // turned on after the tab is there
 	term.send("hello" + enter)
 	term.sees("3 hosts: opened in Zellij", "3 selected")
 	term.send("qq")
