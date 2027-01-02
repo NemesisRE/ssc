@@ -70,7 +70,7 @@ var meanings = map[string][]string{
 	"-": {"select up to here"},
 	".": {"where ssc keeps its files"}, // as the names of hidden files
 	"/": {"search the keys"},
-	"?": {"keys"},
+	"?": {"keys", "help"},
 }
 
 func TestOneKeyOneMeaning(t *testing.T) {

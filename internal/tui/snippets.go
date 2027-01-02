@@ -246,6 +246,7 @@ func (m *model) snippetForm(f *form, now hostlist.List, old *hostlist.Snippet, v
 		command = newExample(i18n.T("Command"), "df -h", strings.TrimRight(v.Command, "\n"))
 	)
 	command.code = true
+	text.free = true
 	command.note = i18n.T("The shell of the host runs it, with your login. Nothing can ask a question there: sudo works only where it needs no password. Ctrl+J starts a new line.")
 	shell := &input{label: i18n.T("Shell"), choices: []string{shellText(false), shellText(true)}}
 	shell.note = i18n.T("An interactive shell knows aliases and programs such as those of nvm, which only your .bashrc or .zshrc adds. It is slower, and the file must not start another program such as tmux.")

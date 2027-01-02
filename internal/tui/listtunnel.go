@@ -146,6 +146,7 @@ func (m *model) listTunnelForm(l sharedList, now hostlist.List, old *hostlist.Tu
 		portIn = newExample(i18n.T("Local port"), "3000", port)
 		target = newExample(i18n.T("Service, seen from the target"), "localhost:3000", v.Target)
 	)
+	host.help = i18n.T("The target of the tunnel. Enter shows the hosts that ssc knows.")
 	suggest(host, m.suggestListHosts(now, old == nil))
 	f.fields = []*input{name, host, portIn}
 	if v.IsSocks() {

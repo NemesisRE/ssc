@@ -700,6 +700,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case m.menu != nil:
 		return m.menuKey(name)
+	case m.form != nil && name == "?" && m.form.asksHelp():
+		m.openHelp(m.form)
+		return nil
 	case m.form != nil && m.form.live && name == m.opener: // no field of it has text
 		if m.form.drop != nil {
 			m.closeDrop(false)

@@ -136,6 +136,7 @@ func (s *optionSet) next() *input { return s.lines[len(s.lines)-1] }
 
 func (s *optionSet) newLine(text string) *input {
 	in := newInput("", i18n.T("next option"), text)
+	in.free = true
 	in.note = i18n.T("One option per line, such as ServerAliveInterval 60. Ctrl+U empties a line, and an empty line goes away.")
 	return in
 }

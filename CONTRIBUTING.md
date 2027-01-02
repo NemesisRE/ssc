@@ -52,6 +52,8 @@ most of these rules, also after every step of a test with random keys and clicks
 7. **An example does not look like a value.** In an empty field it is pale and in italics,
    and `→` takes it over (`newExample`). A hint that only explains the field cannot be
    taken over (`newInput`).
+   `?` explains every field of a form, with its `help`, its `note` or the text in `fieldHelp`.
+   It stays text where somebody can mean it (`free`, `wild`).
 8. **ssc remembers the view.** Sorting and details are as they were at the last start. A
    filter, a search or the selected shared list is not, because hidden hosts would look like
    missing ones. What is hidden is always visible beside the search.
