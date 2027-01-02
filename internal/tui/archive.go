@@ -14,7 +14,6 @@ import (
 	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
-	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/tags"
 )
@@ -102,7 +101,7 @@ func (m *model) archiveFields() []field {
 			}
 		}
 	}
-	slices.SortFunc(all, natural.Compare)
+	slices.SortFunc(all, m.tagOrder())
 	return append([]field{
 		{jumpField, i18n.T("Jump host"), func(i int) []string { return []string{cmp.Or(host(i).Jump, noJump)} }},
 		{"source", i18n.T("Source"), func(i int) []string { return []string{sourceOf(host(i))} }},

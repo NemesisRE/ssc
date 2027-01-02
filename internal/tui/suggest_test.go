@@ -179,3 +179,27 @@ func TestPickSuggestionWithTheMouse(t *testing.T) {
 		t.Errorf("%q is chosen:\n%s", in.value(), screen(m))
 	}
 }
+
+// In a shared list, its own hosts decide how a group is written, not the user's tags.
+func TestSpellingInLists(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	if err := m.tags.Set([]string{"db01"}, []string{"ENV::prod", "SVC:web"}); err != nil {
+		t.Fatal(err)
+	}
+	l := hostlist.List{Hosts: []hostlist.Host{{Name: "web7.example.com", Tags: []string{"Env::test"}}}}
+	m.listHostForm(sharedList{}, l, nil, hostlist.Host{}, nil)
+	in := fieldAt(t, m, "Tags")
+	m.form.cursor = slices.Index(m.form.fields, in)
+	for text, want := range map[string]string{
+		"Env::dev": "", "ENV::dev": "Other tags have Env, not ENV.", "Env::dev, svc:db": "Other tags have SVC, not svc.",
+	} {
+		in.text = []rune(text)
+		m.form.err = "" // about the name, which is missing
+		if got := m.form.advice(); got != want {
+			t.Errorf("%s: %q, want %q", text, got, want)
+		}
+		if s := screen(m); want != "" && !strings.Contains(s, want) {
+			t.Errorf("the form does not show it:\n%s", s)
+		}
+	}
+}

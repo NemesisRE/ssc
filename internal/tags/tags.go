@@ -6,6 +6,7 @@
 package tags
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -61,6 +63,85 @@ func Standard() []string {
 	return []string{
 		"ENV::prod", "ENV::staging", "ENV::test", "ENV::dev",
 		"SVC:web", "SVC:db", "SVC:dns", "SVC:mail", "SVC:monitoring",
+	}
+}
+
+// Order compares tags for lists to choose from. The tags of a group stay together. Groups and
+// values that are in first come in its order, then all others by name. Tags without a group
+// are the last. "ENV:prod" and "ENV::prod" have the same place.
+func Order(first []string) func(a, b string) int {
+	groups, values := map[string]int{}, map[Tag]int{}
+	key := func(t Tag) Tag { return Tag{Group: strings.ToLower(t.Group), Value: strings.ToLower(t.Value)} }
+	for i, text := range first {
+		k := key(Parse(text))
+		if _, ok := groups[k.Group]; !ok {
+			groups[k.Group] = i
+		}
+		if _, ok := values[k]; !ok {
+			values[k] = i
+		}
+	}
+	groupAt := func(name string) int {
+		if name == "" {
+			return len(first) + 1
+		}
+		if i, ok := groups[name]; ok {
+			return i
+		}
+		return len(first)
+	}
+	valueAt := func(k Tag) int {
+		if i, ok := values[k]; ok {
+			return i
+		}
+		return len(first)
+	}
+	return func(a, b string) int {
+		x, y := key(Parse(a)), key(Parse(b))
+		return cmp.Or(
+			cmp.Compare(groupAt(x.Group), groupAt(y.Group)), natural.Compare(x.Group, y.Group),
+			cmp.Compare(valueAt(x), valueAt(y)), natural.Compare(x.Value, y.Value),
+			strings.Compare(a, b),
+		)
+	}
+}
+
+// Spelling returns a function that writes the group of a tag as most of the tags in used do,
+// where a tag may come several times. If that is undecided, first decides. A group that
+// nobody uses yet stays as it is.
+func Spelling(used, first []string) func(text string) string {
+	counts := map[string]map[string]int{}
+	for _, text := range used {
+		group := Parse(text).Group
+		low := strings.ToLower(group)
+		if counts[low] == nil {
+			counts[low] = map[string]int{}
+		}
+		counts[low][group]++
+	}
+	best := map[string]string{}
+	for low, spelled := range counts {
+		preferred := slices.IndexFunc(first, func(t string) bool { return strings.ToLower(Parse(t).Group) == low })
+		best[low] = slices.MaxFunc(slices.Sorted(maps.Keys(spelled)), func(a, b string) int {
+			c := cmp.Compare(spelled[a], spelled[b])
+			if c != 0 || preferred < 0 {
+				return c
+			}
+			switch Parse(first[preferred]).Group {
+			case a:
+				return 1
+			case b:
+				return -1
+			}
+			return 0
+		})
+	}
+	return func(text string) string {
+		group := Parse(text).Group
+		if as, ok := best[strings.ToLower(group)]; ok && group != "" {
+			return as + text[len(group):]
+		}
+		return text
 	}
 }
 
