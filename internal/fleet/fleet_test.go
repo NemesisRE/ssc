@@ -220,6 +220,25 @@ func TestLimitsAndStop(t *testing.T) {
 	}
 }
 
+// Whoever stops while the first host still logs in to the jump host waits for nobody else.
+func TestStopBehindJumpHost(t *testing.T) {
+	release := make(chan struct{})
+	run := Each(t.Context(), []Target{{Host: "db01", Jump: "gate"}, {Host: "db02", Jump: "gate"}},
+		func(_ context.Context, t Target, _ func(Result)) (Result, bool) {
+			<-release
+			return Result{Host: t.Host, State: Stopped}, false
+		})
+	if r := <-run.Results; r.Host != "db01" || r.State != Running {
+		t.Errorf("first: %+v", r)
+	}
+	run.Stop()
+	if r := <-run.Results; r.Host != "db02" || r.State != Skipped {
+		t.Errorf("behind it: %+v", r)
+	}
+	close(release)
+	run.Wait()
+}
+
 // A jump host that refuses the login must not be asked again for every host behind it.
 func TestJumpHostRefuses(t *testing.T) {
 	l := newLab(t)

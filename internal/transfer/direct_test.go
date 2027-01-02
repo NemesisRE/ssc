@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -367,5 +368,37 @@ func TestRsyncOfTheHost(t *testing.T) {
 		if p.NoRsync != want || (s.Way(p, false) == Rsync) != (want == "") {
 			t.Errorf("%q: %q", says, p.NoRsync)
 		}
+	}
+}
+
+// noRights is a host that refuses to change the rights of a file.
+type noRights struct{ sftp.FileCmder }
+
+func (n noRights) Filecmd(r *sftp.Request) error {
+	if r.Method == "Setstat" {
+		return sftp.ErrSSHFxPermissionDenied
+	}
+	return n.FileCmder.Filecmd(r)
+}
+
+// Without the rights of the source, a file could be open to others, so its content stays here.
+func TestHostRefusesRights(t *testing.T) {
+	files := sftp.InMemHandler()
+	files.FileCmd = noRights{files.FileCmd}
+	near, far := net.Pipe()
+	s := sftp.NewRequestServer(far, files)
+	go func() { _ = s.Serve() }()
+	c, err := sftp.NewClientPipe(near, near)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = near.Close(); _ = s.Close() })
+	if f, err := (hostSide{c: c}).create("/secret", 0o600, nil); !errors.Is(err, fs.ErrPermission) || f != nil {
+		t.Errorf("%v, %v", f, err)
+	}
+	if f, err := (hostSide{c: c}).create("/secret", 0, nil); err != nil {
+		t.Error(err)
+	} else {
+		_ = f.Close()
 	}
 }
