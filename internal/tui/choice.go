@@ -37,7 +37,7 @@ func (f *input) choose(msg tea.KeyPressMsg, name string) bool {
 	return true
 }
 
-// choiceLabel returns the display text of a choice without its selection box.
+// choiceLabel returns the display text of a choice without its mark.
 func (f *input) choiceLabel(c int) string {
 	text := f.choices[c]
 	switch {
@@ -55,7 +55,7 @@ func (f *input) choiceLabel(c int) string {
 
 // choiceText names a value, with a mark that also works without colours.
 func (f *input) choiceText(c int) string {
-	return pickMark(c == f.chosen) + f.choiceLabel(c)
+	return radioMark(c == f.chosen) + f.choiceLabel(c)
 }
 
 // choiceWidths returns the widths of the columns that the values of all fields share.
@@ -95,7 +95,7 @@ func (m *model) choicePieces(i int) []draw.Piece {
 			}
 			return m.replan()
 		}
-		box := pickMark(c == in.chosen)
+		box := radioMark(c == in.chosen)
 		out = append(out, draw.Piece{Text: box, Style: look, Click: click}, draw.Piece{Text: strings.TrimPrefix(text, box), Style: look, Click: click}, draw.Piece{Text: strings.Repeat(" ", widths[c]-ansi.StringWidth(text)+2)})
 	}
 	return out

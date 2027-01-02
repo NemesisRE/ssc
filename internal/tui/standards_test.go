@@ -184,10 +184,18 @@ func checkPlaces(t *testing.T, m *model, lists map[[2]int]menuBox) {
 	if i := slices.IndexFunc(d.items, func(i menuItem) bool { return i.cancel }); i >= 0 && !d.dialog || d.dialog && i > 0 {
 		t.Errorf("the question %q has to be a dialog that begins with its harmless answer", d.title)
 	}
+	single := 0
 	for _, it := range d.items {
-		if strings.HasPrefix(it.label, "●") || strings.HasPrefix(it.label, "○") || it.choice != (strings.HasPrefix(it.label, pickMark(true)) || strings.HasPrefix(it.label, pickMark(false))) {
-			t.Errorf("%q in %q: a choice has a box, dots are for a status", it.label, d.title)
+		marked := slices.ContainsFunc([]string{pickMark(true), pickMark(false), radioMark(true), radioMark(false), "●"}, func(s string) bool { return strings.HasPrefix(it.label, s) })
+		if marked != it.choice || !strings.HasPrefix(it.label, it.mark()) {
+			t.Errorf("%q in %q: boxes are for several, round marks for only one", it.label, d.title)
 		}
+		if it.choice && !it.toggle && it.picked {
+			single++
+		}
+	}
+	if single > 1 {
+		t.Errorf("%q has %d selected items, but round marks allow only one", d.title, single)
 	}
 	b := m.menuBox(d)
 	if d.wizard { // like the forms between its steps

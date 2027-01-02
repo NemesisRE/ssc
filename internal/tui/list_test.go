@@ -252,7 +252,7 @@ func TestWriteList(t *testing.T) {
 		t.Fatalf("no form, status %q", m.status)
 	}
 	// The user differs from the local one, so it can go along, but only if chosen.
-	if s := screen(m); !strings.Contains(s, "■ everybody their own") || strings.Contains(s, "■ me") || strings.Contains(m.form.preview.Preview, "User me") {
+	if s := screen(m); !strings.Contains(s, "◉ everybody their own") || strings.Contains(s, "◉ me") || strings.Contains(m.form.preview.Preview, "User me") {
 		t.Errorf("no choice of the user:\n%s", s)
 	}
 	typed(m, "tab", "tab", "tab", "tab", "right")

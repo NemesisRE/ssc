@@ -174,7 +174,7 @@ agent of Windows. Without an `ssh` for Windows, ssc uses the one of the shell.
 
 ## Reachability
 
-`p` checks the selected host and `P` all hosts in the list. ssc uses no ping, because many
+`p` checks the selected host or jump host and `P` all in the list. ssc uses no ping, because many
 networks block it. It opens a connection to the SSH port, through the jump host if there
 is one (`ssh -W`), and waits for the server to name its version. It does not log in to
 the host, but the server may log a connection without a login.

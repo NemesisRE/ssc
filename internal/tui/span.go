@@ -149,7 +149,7 @@ func (d *menu) boxes() (keys []string, at []int) {
 		if !it.toggle {
 			continue
 		}
-		label := strings.TrimPrefix(it.label, pickMark(it.picked))
+		label := strings.TrimPrefix(it.label, it.mark())
 		seen[label]++
 		keys, at = append(keys, fmt.Sprint(seen[label], " ", label)), append(at, i)
 	}

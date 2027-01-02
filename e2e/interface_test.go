@@ -165,6 +165,8 @@ func TestMouse(t *testing.T) {
 	term.sees("Edit gate")
 	term.click("cancel")
 	term.sees("STATE")
+	term.click("Tunnels") // the jump hosts have too many keys to show this one
+	term.sees("KIND")
 	term.click("quit")
 	term.click("q again quits ssc.")
 	term.exits()

@@ -181,7 +181,7 @@ func (s *terminal) pick(entry string) {
 	for {
 		before := s.marked()
 		for line := range strings.SplitSeq(before, "\n") {
-			if _, after, found := strings.CutLast(line, "▌ "); found && strings.HasPrefix(strings.TrimLeft(after, "■□ "), entry) {
+			if _, after, found := strings.CutLast(line, "▌ "); found && strings.HasPrefix(strings.TrimLeft(after, "■□◉○ "), entry) {
 				s.send(enter)
 				return
 			}

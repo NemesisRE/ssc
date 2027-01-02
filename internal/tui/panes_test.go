@@ -67,7 +67,7 @@ func TestChoosePlace(t *testing.T) {
 	m.askConnect(two, 0)
 	sees("a new window of kitty")
 	typed(m, "end", "enter")
-	sees("Open the sessions in", "tmux", "▌ ■ kitty")
+	sees("Open the sessions in", "tmux", "▌ ◉ kitty")
 	typed(m, "up", "enter")
 	sees("Connect to 2 hosts?", "This opens tmux here")
 	if typed(m, "esc"); m.menu != nil {

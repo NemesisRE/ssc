@@ -48,14 +48,14 @@ ssc help list   # explain a command, the same as ssc list --help
 | `T` | Create a tunnel through the selected host. Its name is up to you, or ssc suggests one such as `web01-8080` |
 | `c` | Correct the selected pattern, or the selected problem in the messages |
 | `y` | Choose what goes to the [clipboard](#clipboard): the command for `ssh`, `scp` or `rsync`, the name or the address |
-| `f` | Filter, also for the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
+| `f` | Filter, also for jump hosts, tunnels, patterns, snippets, the archive and when you clean up. `Clear filter` at its top ends it, also with a click below the search. It ends with ssc |
 | `F` | Mark the selected entry as a [favorite](#favorites), or take the star away |
 | `o` | Sort, or click a column title |
 | `t` | Tags of the selected host or [pattern](#tags) |
 | `N` | Assign a [network](lists.md#networks), such as a VPN, to the selected host, selection or jump host |
 | `L` | Write the selected host, tunnel, snippet or network to a list |
 | `b` | Connect or disconnect the jump host of the selected host |
-| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also in the import, export and networks view |
+| `p`, `P` | Check whether the selected host, or every host in the list, can be reached, also for jump hosts, networks, the import and the export |
 | `Space`, `a` | Select a host, all or none, to [change several at once](#several-hosts-at-once). In the import and the export, `a` begins with those that can be reached |
 | `-` | Select all rows [from the last selected one up to here](#several-hosts-at-once) |
 | `i` | In the import and the export: read an Ansible inventory |

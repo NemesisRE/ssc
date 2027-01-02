@@ -10,6 +10,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/network"
+	"github.com/NemesisRE/ssc/internal/reach"
 )
 
 // The tests in this file hold what one window or form does to what the others do.
@@ -192,4 +195,73 @@ func TestPatternWithoutHosts(t *testing.T) {
 	if _, hosts, ok := strings.Cut(lines, "Applies to (0)"); !ok || !strings.Contains(strings.Split(hosts, "Source")[0], "None") {
 		t.Errorf("an empty section:\n%s", lines)
 	}
+}
+
+func TestFilterPatterns(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m.show(tabPatterns)
+	all := len(m.visible(tabPatterns))
+	if all < 2 {
+		t.Fatalf("too few patterns:\n%s", screen(m))
+	}
+	typed(m, "end")
+	row, _ := m.selected()
+	title := m.survey.Patterns[row].Title()
+	if err := m.tags.Set([]string{title}, []string{"ENV:prod"}); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "f")
+	sees(t, m, "Source", "# ENV")
+	pickItem(t, m, "□ prod (1)")
+	typed(m, "esc")
+	if got := m.visible(tabPatterns); len(got) != 1 || got[0] != row {
+		t.Errorf("only %s has the tag, got %v", title, got)
+	}
+	sees(t, m, "ENV: prod")
+	typed(m, "f", "home", "enter")
+	if len(m.visible(tabPatterns)) != all {
+		t.Errorf("the filter is still there:\n%s", screen(m))
+	}
+}
+
+func TestCheckJumpHosts(t *testing.T) {
+	m, _ := realConfig(t, "Host a\n  HostName 192.0.2.1\n  ProxyJump gate\nHost gate\n  HostName 192.0.2.9\n", "")
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m.show(tabBastions)
+	sees(t, m, "Reachable", "not checked")
+	for _, key := range []string{"p", "P"} {
+		if cmd := press(m, key); cmd == nil || !m.reach.waiting["gate"] {
+			t.Fatalf("%s checks nothing, status %q", key, m.status)
+		}
+		target := m.bastionTargets(0)[0].target()
+		m.Update(reachMsg{host: "gate", target: target, result: reach.Result{State: reach.Down, Err: reach.ErrNoAnswer}})
+		sees(t, m, "○ no (", "no answer")
+	}
+}
+
+func TestPatternOnlySSHKnows(t *testing.T) {
+	m, _ := realConfig(t, "Match exec \"false\"\n  User me\nHost web01\n  HostName 192.0.2.1\n", "")
+	m.Update(tea.WindowSizeMsg{Width: 90, Height: 40})
+	m.show(tabPatterns)
+	typed(m, "d")
+	sees(t, m, "Applies to", "Only ssh knows to which hosts it applies.")
+}
+
+func TestMarksForOneAndSeveral(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	typed(m, ",")
+	sees(t, m, "○ off  ◉ on")
+	store, err := network.Open(filepath.Join(t.TempDir(), "networks.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.networks.store = store
+	if err := store.ChangeNetwork(hostlist.NetworkChange{New: &hostlist.Network{Name: "corp", Subnets: []string{"10.0.0.0/8"}}}); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "esc", "N")
+	sees(t, m, "○ corp")
+	typed(m, "esc", "f")
+	sees(t, m, "□ direct")
 }
