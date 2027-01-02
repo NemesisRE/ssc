@@ -483,7 +483,7 @@ func splitMore(more string) ([]string, error) {
 		if !option.MatchString(o) || containsFold([]string{"host", "match", "include"}, key) {
 			return nil, errors.New(i18n.Tf("%q is not an option like ForwardAgent yes", o))
 		}
-		if containsFold(ownFields, key) {
+		if containsFold(ownFields, key) && !strings.EqualFold(key, "IdentityFile") { // ssh tries several
 			return nil, errors.New(i18n.Tf("%s has a field of its own", key))
 		}
 		out = append(out, o)

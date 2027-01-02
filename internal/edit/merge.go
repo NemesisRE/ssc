@@ -177,7 +177,7 @@ func (e Editor) Merge(ctx context.Context, a, b sshconfig.Host, choices []Choice
 			t := files[file]
 			for i := 0; i < len(t.lines); i++ { // it gets shorter on the way
 				if names(t.lines[i], a.Names()) {
-					t.set(span{i, t.end(i)}, key, "")
+					t.drop(span{i, t.end(i)}, key)
 				}
 			}
 		}
