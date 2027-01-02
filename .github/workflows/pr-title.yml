@@ -23,3 +23,43 @@ jobs:
             echo "::error::The title needs a type, for example \"fix: keep the selection after a reload\". See CONTRIBUTING.md."
             exit 1
           fi
+
+  labels:
+    name: Labels
+    # A pull request from a fork may not change labels, so there they are set by hand.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'opened' || github.event.changes.title)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write # set the labels
+    steps:
+      - name: Set the labels that belong to the title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+          TITLE: ${{ github.event.pull_request.title }}
+          OLD_TITLE: ${{ github.event.changes.title.from }}
+        run: |
+          labels() {
+            local pattern='^([a-z]+)(\(([a-z0-9-]+)\))?(!)?: '
+            [[ "$1" =~ $pattern ]] || return 0
+            case "${BASH_REMATCH[3]}:${BASH_REMATCH[1]}" in
+              deps:*) echo "dependencies" ;;
+              *:feat | *:perf) echo "enhancement" ;;
+              *:fix) echo "bug" ;;
+              *:docs) echo "documentation" ;;
+              *:ci | *:test | *:build | *:chore | *:refactor) echo "internal" ;;
+            esac
+            if [[ -n "${BASH_REMATCH[4]}" ]]; then echo "breaking change"; fi
+          }
+          # What somebody has set by hand stays, only the labels of the old title go.
+          labels "$OLD_TITLE" | while read -r label; do
+            if ! labels "$TITLE" | grep -qxF "$label"; then
+              gh api --silent -X DELETE "$LABELS/${label// /%20}" || true # already gone
+            fi
+          done
+          labels "$TITLE" | while read -r label; do
+            gh api --silent "$LABELS" -f "labels[]=$label"
+          done

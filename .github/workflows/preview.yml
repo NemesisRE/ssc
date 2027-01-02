@@ -72,9 +72,23 @@ jobs:
             echo
             echo "$CHANGES"
           } > notes.md
-          if gh release view preview --json tagName > /dev/null 2>&1; then
-            gh release delete preview --cleanup-tag --yes
-          fi
-          gh release create preview --target "$SHA" --prerelease --latest=false \
-            --title Preview --notes-file notes.md \
-            dist/*.tar.gz dist/*.zip dist/checksums.txt
+          for try in 1 2 3; do
+            # GitHub refuses a commit whose workflows differ from those on main. So stop
+            # before the old prerelease is gone if somebody has merged since the start.
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [[ "$newest" != "$SHA" ]]; then
+              echo "::notice::$newest is newer and gets the preview once its CI is done."
+              exit 0
+            fi
+            if gh release view preview --json tagName > /dev/null 2>&1; then
+              gh release delete preview --cleanup-tag --yes
+            fi
+            if gh release create preview --target "$SHA" --prerelease --latest=false \
+              --title Preview --notes-file notes.md \
+              dist/*.tar.gz dist/*.zip dist/checksums.txt; then
+              exit 0
+            fi
+            echo "::warning::Attempt $try to create the prerelease has failed."
+            sleep 15
+          done
+          exit 1
