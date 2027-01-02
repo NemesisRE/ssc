@@ -223,10 +223,15 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		}
 		return newSwitches(v.More, nil, nil).more
 	})
-	moreIn := add(i18n.T("Further options"), moreVal, moreSame)
+	// Unlike in the other fields, the options that all have are there to be changed.
+	moreIn := newOptionList("")
 	if moreSame {
-		moreIn.note = i18n.T("Separated by semicolons, e.g. ConnectTimeout 10; LogLevel ERROR.")
+		moreIn = newOptionList(moreVal)
+	} else {
+		lockField(moreIn)
 	}
+	moreIn.keeps = true
+	f.fields = append(f.fields, moreIn)
 	keys, values = append(keys, edit.MoreKey), append(values, moreIn)
 
 	var tagsIn, networkIn *input
@@ -283,7 +288,10 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 			if in.choices != nil {
 				value = in.choices[in.chosen]
 			}
-			if in.removed || value != "" || in.choices != nil && in.chosen > 0 {
+			if in.list && value == in.was {
+				continue
+			}
+			if in.list || in.removed || value != "" || in.choices != nil && in.chosen > 0 {
 				changes = append(changes, edit.Setting{Key: key, Value: value})
 			}
 		}

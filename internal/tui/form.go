@@ -101,6 +101,9 @@ type input struct {
 	suggest   func() []string // values for autocomplete and the dropdown, tags with commas in between
 	one       bool            // the field takes one of the suggestions, or any other text
 	group     []*input        // options with fixed values that share this field and its dropdown
+	list      bool            // options of ssh, one per line in the dropdown
+	lines     []*input        // the last one is empty, for the next option
+	was       string          // the value of the list at first
 	button    bool            // saves the form
 	note      string          // explains the field while it is selected
 
@@ -127,7 +130,7 @@ func (f *input) hasDropdown() bool {
 	if f.locked {
 		return false
 	}
-	if f.choices != nil && f.dropdown || f.group != nil {
+	if f.choices != nil && f.dropdown || f.group != nil || f.list {
 		return true
 	}
 	return f.suggest != nil && len(f.suggest()) > 0
@@ -145,6 +148,9 @@ func (f *input) offers() bool {
 func (f *input) value() string {
 	if f.group != nil {
 		return f.groupValue()
+	}
+	if f.list {
+		return f.listValue()
 	}
 	return string(f.text)
 }
@@ -239,7 +245,7 @@ func (f *input) paste(text string) {
 }
 
 func (f *input) insert(s string) {
-	if f.locked || f.choices != nil || f.group != nil {
+	if f.locked || f.choices != nil || f.group != nil || f.list {
 		return
 	}
 	r := []rune(s)
@@ -250,7 +256,7 @@ func (f *input) insert(s string) {
 
 // key edits the text and reports whether it changed.
 func (f *input) key(msg tea.KeyPressMsg, name string) bool {
-	if f.locked || f.group != nil {
+	if f.locked || f.group != nil || f.list {
 		return false
 	}
 	if f.choices != nil {
@@ -430,9 +436,12 @@ func (m *model) openDrop(field int) {
 		return
 	}
 	cursor := 0
-	if in.choices != nil {
+	switch {
+	case in.list:
+		cursor = in.tidy(0)
+	case in.choices != nil:
 		cursor = in.chosen
-	} else if in.one {
+	case in.one:
 		cursor = max(0, slices.IndexFunc(items, in.hasTag))
 	}
 	f.drop = &formDrop{field: field, cursor: cursor}
@@ -446,6 +455,9 @@ func (m *model) closeDrop(commit bool) {
 	}
 	in := f.fields[f.drop.field]
 	f.drop = nil
+	if in.list {
+		in.tidy(0)
+	}
 	if !commit && in.onCancel != nil {
 		in.onCancel()
 	}
@@ -516,9 +528,13 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 			f.cursor = (f.cursor + 1) % len(f.fields)
 		}
 	default:
-		if (cur.choices != nil && cur.dropdown || cur.group != nil) && !cur.locked && msg.Code == tea.KeySpace {
+		if (cur.choices != nil && cur.dropdown || cur.group != nil || cur.list) && !cur.locked && msg.Code == tea.KeySpace {
 			m.openDrop(f.cursor)
 			return nil
+		}
+		if cur.list && !cur.locked && msg.Text != "" {
+			m.openLines()
+			return m.linesKey(msg, name)
 		}
 		if cur.key(msg, name) {
 			if cur.onChange != nil {
@@ -560,6 +576,13 @@ func (f *form) dropItems(field int) []string {
 		}
 		return out
 	}
+	if in.list {
+		out := make([]string, len(in.lines))
+		for i, l := range in.lines {
+			out[i] = l.value()
+		}
+		return out
+	}
 	if in.suggest == nil {
 		return nil
 	}
@@ -585,6 +608,9 @@ func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	f := m.form
 	d := f.drop
 	in := f.fields[d.field]
+	if in.list {
+		return m.linesKey(msg, name)
+	}
 	items := f.dropItems(d.field)
 	if in.group != nil {
 		if o := in.group[d.cursor]; !o.locked && o.choose(msg, name) {
@@ -784,7 +810,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		}
 		var value string
 		switch {
-		case (in.choices != nil && in.dropdown || in.group != nil) && !in.locked:
+		case (in.choices != nil && in.dropdown || in.group != nil || in.list) && !in.locked:
 			arrow := " ▾"
 			if f.drop != nil && f.drop.field == i {
 				arrow = " ▴"
@@ -881,10 +907,17 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 				if idx == f.drop.cursor {
 					look = draw.OnCursor(look.Bold(selected))
 				}
-				lines = append(lines, indent+draw.Dim.Render("│ ")+look.Render(text))
+				row := look.Render(text)
+				if in.list {
+					row = in.lines[idx].renderOption(idx == f.drop.cursor, max(1, valueWidth-2))
+				}
+				lines = append(lines, indent+draw.Dim.Render("│ ")+row)
 				itemIdx := idx
 				extra = append(extra, zone{y: rowY, from: valueX, to: full, click: func() tea.Cmd {
 					switch {
+					case in.list:
+						f.drop.cursor = in.tidy(itemIdx)
+						return nil
 					case in.group != nil:
 						f.drop.cursor = itemIdx
 						if o := in.group[itemIdx]; !o.locked {
@@ -933,7 +966,7 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 		wrap(i18n.T("Saving and checking all hosts …"), draw.Heading)
 	case f.err != "" && f.failed:
 		wrap(f.err, draw.Bad)
-	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].value() != ""): // a form that leads on explains an empty field first
+	case f.err != "" && (!f.step && f.then == nil || f.fields[f.cursor].button || f.fields[f.cursor].value() != f.fields[f.cursor].was): // a form that leads on explains an empty field first
 		wrap(f.err, draw.Dim)
 	case f.note() != "":
 		wrap(f.note(), draw.Dim)
@@ -1048,6 +1081,15 @@ func (f *input) render(focus bool, width int) string {
 		out += draw.Faint.Render(ghost)
 	}
 	return out
+}
+
+// renderOption shows an option with the colours of a config, as long as nobody edits it.
+func (f *input) renderOption(focus bool, width int) string {
+	if focus || len(f.text) == 0 {
+		return f.render(focus, width)
+	}
+	pieces := draw.Config(f.value())
+	return ansi.Truncate(draw.Render(pieces, draw.Width(pieces)), width, "…")
 }
 
 // renderCode shows a command in one line. A mark stands for the end of each of its lines.

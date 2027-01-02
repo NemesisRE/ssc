@@ -459,7 +459,8 @@ func TestSwitches(t *testing.T) {
 
 	// The same option twice is a mistake.
 	typed(m, "e")
-	field("Further options").insert("; IdentitiesOnly no")
+	field("Further options")
+	typed(m, "IdentitiesOnly no", "esc")
 	typed(m, "ctrl+s")
 	if m.form == nil || !strings.Contains(m.form.err, "IdentitiesOnly") {
 		t.Error("the option is set twice")

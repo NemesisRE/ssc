@@ -496,6 +496,14 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		text := strings.TrimSpace(sshconfig.Clean(msg.Content))
 		switch {
 		case m.form != nil && !m.form.saving:
+			if in := m.form.fields[m.form.cursor]; in.list && !in.locked {
+				d := m.form.drop
+				if d == nil {
+					d = m.openLines()
+				}
+				d.cursor = in.insertLines(d.cursor, msg.Content)
+				return m, m.replan()
+			}
 			m.form.fields[m.form.cursor].paste(msg.Content)
 			return m, m.replan()
 		case m.prompt != nil:
@@ -658,7 +666,7 @@ func (m *model) typing() bool {
 // as commands if its field has no text.
 func (m *model) textKeys() bool {
 	if f := m.form; m.menu == nil && f != nil && f.drop != nil {
-		return f.fields[f.drop.field].one
+		return f.fields[f.drop.field].one || f.fields[f.drop.field].list
 	}
 	return m.typing()
 }

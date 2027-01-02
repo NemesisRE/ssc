@@ -38,6 +38,13 @@ says how many are set. `Enter` opens its list, `Space` changes an option from "n
 value is in brackets. Options that your `ssh` does not know are left out. Everything else goes into the
 further options.
 
+## Further options
+
+All other options of `ssh` have a line each, in a list that `Enter` opens. Change them right there.
+`Enter` goes on with a new line, and in an empty one it closes the list. `Ctrl+U` empties a line, and
+empty lines go away. You can paste several lines from another config at once, comments are left out.
+Options with a semicolon in them are not in the list, ssc leaves them as they are.
+
 ## Commands in Match blocks
 
 `ssh` runs the command of a `Match exec` whenever it reads the config, and ssc asks `ssh` for the

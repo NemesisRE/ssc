@@ -245,7 +245,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		port    = newExample(i18n.T("Port"), "22", v.Port)
 		key     = newInput(i18n.T("Key file"), i18n.T("default of ssh"), v.Key)
 		domains = newExample(i18n.T("Domains behind it"), "*.example.com", "")
-		more    = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
+		more    = newOptionList(extra.more)
 	)
 	var (
 		tagsIn    *input
@@ -448,7 +448,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		user   = newInput(i18n.T("User"), "", v.User)
 		port   = newInput(i18n.T("Port"), "", v.Port)
 		key    = newInput(i18n.T("Key file"), "", v.Key)
-		more   = newExample(i18n.T("Further options"), "ConnectTimeout 10; LogLevel ERROR", extra.more)
+		more   = newOptionList(extra.more)
 	)
 	suggest(jumpTo, m.suggestJumps())
 	suggest(key, suggestKeys())

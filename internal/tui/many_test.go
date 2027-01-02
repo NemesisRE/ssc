@@ -128,7 +128,7 @@ func TestEditManyExtraFieldsAndLock(t *testing.T) {
 	// Select web1 and web2: Further options, Tags, and network all match initially (empty).
 	typed(m, "s", "web", "enter", "a", "e")
 	focus("Further options")
-	typed(m, "ConnectTimeout 10")
+	typed(m, "ConnectTimeout 10", "esc")
 	focus("Tags")
 	typed(m, "ENV::prod, SVC:web")
 	focus("Network")

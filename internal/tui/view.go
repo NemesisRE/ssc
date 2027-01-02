@@ -369,7 +369,16 @@ func (m *model) hints(room int) (line, rest []hint) {
 	case m.form != nil:
 		m.formLines() // finds out what does not fit
 		if d := m.form.drop; d != nil {
-			if in := m.form.fields[d.field]; in.choices != nil || in.one {
+			if in := m.form.fields[d.field]; in.list {
+				does := i18n.T("next line")
+				if in.blank(d.cursor) {
+					does = i18n.T("close")
+				}
+				add(true, enterKey, i18n.T("Enter"), does)
+				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
+				add(true, escKey, i18n.T("Esc"), i18n.T("close"))
+				add(in.lines[d.cursor].offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
+			} else if in.choices != nil || in.one {
 				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
 				add(true, tea.KeyPressMsg{}, "↑ ↓", i18n.T("move"))
 				add(true, escKey, i18n.T("Esc"), i18n.T("close"))

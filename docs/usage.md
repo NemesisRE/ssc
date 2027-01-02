@@ -218,7 +218,8 @@ These keys work at once with the selection:
 | `J` | Run a [snippet](snippets.md) and compare the results |
 
 In the form, only the fields that you fill in are changed. `Backspace` in an empty field
-removes the value, so that your patterns provide it again. A field in which the hosts differ is
+removes the value, so that your patterns provide it again. Only the further options that all hosts have in
+common are already there, so that you can change one of them. A field in which the hosts differ is
 locked, so that you do not overwrite by accident what only some of them have. Before anything is saved, ssc shows
 all changes. Either all of them are made, with one backup, or none.
 

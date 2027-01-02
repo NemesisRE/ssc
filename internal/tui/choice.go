@@ -122,6 +122,19 @@ func (f *input) groupValue() string {
 
 // dropLabel is what a field with a dropdown shows while that is closed.
 func (f *input) dropLabel() string {
+	if f.list {
+		n, text := len(f.lines)-1, i18n.T("not set")
+		if n > 0 {
+			text = i18n.Count(n, "%d option set", "%d options set", n)
+		}
+		if f.keeps && f.value() == f.was {
+			if n == 0 {
+				text = ""
+			}
+			return unchanged(text)
+		}
+		return text
+	}
 	if f.group == nil {
 		return f.choiceLabel(f.chosen)
 	}
