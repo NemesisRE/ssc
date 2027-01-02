@@ -222,13 +222,14 @@ func (m *model) settingsForm(cursor int) *form {
 	langIDs := append([]string{""}, i18n.Languages()...)
 	langLabels := make([]string, len(langIDs))
 	langChosen := 0
+	own, _ := i18n.Match(m.own.Language) // the file can also say de_AT
 	for i, lang := range langIDs {
 		if lang == "" {
 			langLabels[i] = i18n.T("Same as the system")
 		} else {
 			langLabels[i] = i18n.Name(lang)
 		}
-		if lang == m.own.Language {
+		if m.own.Language != "" && lang == own {
 			langChosen = i
 		}
 	}

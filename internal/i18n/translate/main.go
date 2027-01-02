@@ -35,13 +35,13 @@ func main() {
 // run fills the file of one language in the repository at root.
 func run(args []string, root string, out io.Writer) error {
 	if len(args) != 1 {
-		return errors.New("usage: go run ./internal/i18n/translate <language>, for example fr")
+		return errors.New("usage: go run ./internal/i18n/translate <language>, for example fr or pt-BR")
 	}
-	base, err := xlanguage.ParseBase(args[0])
-	if err != nil {
-		return fmt.Errorf("%q is no language, it needs a code such as fr: %w", args[0], err)
+	tag, err := xlanguage.Parse(args[0])
+	if _, sure := tag.Base(); err != nil || sure != xlanguage.Exact {
+		return fmt.Errorf("%q is no language, it needs a code such as fr, pt-BR or zh-Hant", args[0])
 	}
-	lang := base.String()
+	lang := tag.String()
 	if lang == "en" {
 		return errors.New("the English texts are in the code")
 	}

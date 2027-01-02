@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"cmp"
 	"encoding/json"
 	"testing"
 )
@@ -86,14 +87,41 @@ func TestPseudo(t *testing.T) {
 	}
 }
 
-func TestCode(t *testing.T) {
-	for lang, want := range map[string]string{"de_DE.UTF-8": "de", "de-AT": "de", "DE": "de", "C": "c", "C.UTF-8": "c", "": ""} {
-		if got := code(lang); got != want {
-			t.Errorf("code(%q) = %q, want %q", lang, got, want)
+func TestMatch(t *testing.T) {
+	all := []string{"de", "en", "pt-BR", "ru", "sr", "sr-Latn", "zh", "zh-Hant"}
+	for _, c := range []struct {
+		lang, want string
+		available  []string
+	}{
+		{"de_DE.UTF-8", "de", all},
+		{"de-AT", "de", all},
+		{"DE", "de", all},
+		{"de_DE@euro", "de", all},
+		{"en_GB.UTF-8", "en", all},
+		{"pt", "pt-BR", all},
+		{"pt_BR.UTF-8", "pt-BR", []string{"en", "pt", "pt-BR"}},
+		{"pt_PT.UTF-8", "pt-BR", all}, // better than English
+		{"pt_PT.UTF-8", "pt-PT", []string{"en", "pt-BR", "pt-PT"}},
+		{"zh_CN.UTF-8", "zh", all},
+		{"zh_TW.UTF-8", "zh-Hant", all},
+		{"zh-Hant-HK", "zh-Hant", all},
+		{"sr_RS.UTF-8", "sr", all},
+		{"sr_RS.UTF-8@latin", "sr-Latn", all},
+		{"sr_RS@cyrillic", "sr", all},
+		{"zh_TW", "", []string{"en", "zh"}}, // another script
+		{"hy_AM", "", all},                  // similar for the matcher, but not the same language
+		{"fr", "", all},
+		{"C.UTF-8", "", all},
+		{"../de", "", all},
+		{"", "", all},
+	} {
+		got, ok := match(c.lang, c.available)
+		if want := cmp.Or(c.want, "en"); got != want || ok != (c.want != "") {
+			t.Errorf("%q: %q, %v, want %q", c.lang, got, ok, want)
 		}
 	}
-	if load("en_US.UTF-8") != nil || load("../de") != nil {
-		t.Error("English and unknown languages have no file")
+	if load("en") != nil {
+		t.Error("English has no file")
 	}
 }
 
@@ -111,7 +139,7 @@ func TestUse(t *testing.T) {
 			t.Errorf("%+v: got %s", c, T(english))
 		}
 	}
-	if Name("de") != "Deutsch" || Name("en") != "English" || !Supported("de") || Supported("xx") {
-		t.Error("wrong list of languages")
+	if Name("de") != "Deutsch" || Name("en") != "English" {
+		t.Error("wrong name of a language")
 	}
 }

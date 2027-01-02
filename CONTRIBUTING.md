@@ -96,6 +96,11 @@ SSC_LANG=fr go run ./cmd/ssc          # try it, what is still empty shows up in 
 go test ./internal/i18n/...           # says what is missing or does not fit
 ```
 
+Name a language without its region or script, so that it is there for everybody who speaks
+it: `de` is also used in Austria. Add one only where the texts have to differ, such as `pt-BR`
+and `pt-PT`, or `zh-Hant` for traditional Chinese beside `zh`. ssc takes the file that fits
+best, for example `zh-Hant` in Taiwan and Hong Kong.
+
 The same command adds new texts to a file that exists already. It keeps every translation
 and names those whose English text is not in the code any more.
 

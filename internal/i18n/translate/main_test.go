@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	xlanguage "golang.org/x/text/language"
 )
 
 const root = "../../.."
@@ -33,7 +35,11 @@ func TestTranslations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			problems := check(data, strings.TrimSuffix(filepath.Base(path), ".json"), texts)
+			lang := strings.TrimSuffix(filepath.Base(path), ".json")
+			if tag, err := xlanguage.Parse(lang); err != nil || tag.String() != lang {
+				t.Errorf("the name has to be a language such as fr.json or pt-BR.json: %v, %v", tag, err)
+			}
+			problems := check(data, lang, texts)
 			for i, p := range problems {
 				if i == 20 {
 					t.Errorf("and %d more", len(problems)-i)
@@ -214,6 +220,20 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// TestRunRegion expects one name for a file, however somebody writes the language.
+func TestRunRegion(t *testing.T) {
+	dir := project(t, "")
+	for _, lang := range []string{"pt_br", "ZH-hant"} {
+		if err := run([]string{lang}, dir, &strings.Builder{}); err != nil {
+			t.Error(err)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "internal", "i18n", "locales", "*"))
+	if err != nil || len(files) != 2 || filepath.Base(files[0]) != "pt-BR.json" || filepath.Base(files[1]) != "zh-Hant.json" {
+		t.Errorf("got %v, %v", files, err)
+	}
+}
+
 func TestRunErrors(t *testing.T) {
 	good := project(t, "")
 	broken := project(t, "")
@@ -226,7 +246,7 @@ func TestRunErrors(t *testing.T) {
 	}{
 		{good, "usage", nil},
 		{good, "no language", []string{"../x"}},
-		{good, "no language", []string{"pt-BR"}},
+		{good, "no language", []string{"und"}},
 		{good, "in the code", []string{"en"}},
 		{broken, "fr.json", []string{"fr"}},
 		{project(t, "var _ = i18n.T(name)"), "written out", []string{"fr"}},
