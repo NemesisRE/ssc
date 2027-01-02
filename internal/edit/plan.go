@@ -458,17 +458,29 @@ func (t *text) fill(s span, v Entry, more []string) (span, error) {
 	if err != nil {
 		return s, err
 	}
-	for _, o := range more {
-		if !slices.Contains(want, o) {
+	return t.change(s, more, want), nil
+}
+
+// change turns the further options of an entry into others.
+func (t *text) change(s span, old, want []string) span {
+	added := slices.DeleteFunc(slices.Clone(want), func(o string) bool { return slices.Contains(old, o) })
+	for _, o := range old {
+		if slices.Contains(want, o) {
+			continue
+		}
+		key, _ := sshconfig.SplitLine(o)
+		at := slices.IndexFunc(added, func(a string) bool { k, _ := sshconfig.SplitLine(a); return strings.EqualFold(k, key) })
+		if at < 0 {
 			s = t.remove(s, o)
+			continue
 		}
+		t.replace(t.find(s, o), added[at])
+		added = slices.Delete(added, at, at+1)
 	}
-	for _, o := range want {
-		if !slices.Contains(more, o) {
-			s = t.add(s, o)
-		}
+	for _, o := range added {
+		s = t.add(s, o)
 	}
-	return s, nil
+	return s
 }
 
 var option = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*[ \t=]+\S`)
@@ -758,8 +770,7 @@ func (e Editor) EditTunnel(ctx context.Context, h sshconfig.Host, b sshconfig.Bl
 				t.delete(i, i+1)
 				s.end--
 			} else {
-				l := t.lines[i]
-				t.lines[i] = l[:len(l)-len(strings.TrimLeft(l, " \t"))] + v.option()
+				t.replace(i, v.option())
 			}
 			if !rename {
 				return s, nil

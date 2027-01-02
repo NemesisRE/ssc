@@ -104,12 +104,7 @@ func (e Editor) EditHosts(ctx context.Context, hosts []sshconfig.Host, settings 
 		more := t.others(s, known) // before a second key file becomes the first
 		for _, o := range settings {
 			if o.Key == MoreKey {
-				for _, old := range more {
-					s = t.remove(s, old)
-				}
-				for _, next := range wantMore {
-					s = t.add(s, next)
-				}
+				s = t.change(s, more, wantMore)
 				continue
 			}
 			s = t.set(s, o.Key, o.Value)

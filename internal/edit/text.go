@@ -100,13 +100,13 @@ func (t *text) append(block string) {
 
 var headerStart = regexp.MustCompile(`^\s*\S+?(\s*=\s*|\s+)`)
 
-// setPatterns replaces the words of a header.
+// setPatterns replaces the words of a header. A comment behind them stays.
 func (t *text) setPatterns(at int, patterns []string) {
 	words := make([]string, len(patterns))
 	for i, p := range patterns {
 		words[i] = quote(p)
 	}
-	t.lines[at] = headerStart.FindString(t.lines[at]) + strings.Join(words, " ")
+	t.lines[at] = headerStart.FindString(t.lines[at]) + strings.Join(words, " ") + sshconfig.Comment(t.lines[at])
 }
 
 func (t *text) indent(s span) string {
@@ -134,8 +134,7 @@ func (t *text) set(s span, key, value string) span {
 			i--
 			s.end--
 		case !found && strings.Join(args, " ") != value:
-			l := t.lines[i]
-			t.lines[i] = l[:len(l)-len(strings.TrimLeft(l, " \t"))] + k + " " + quote(value)
+			t.replace(i, k+" "+quote(value))
 		}
 		found = true
 		if strings.EqualFold(key, "IdentityFile") {
@@ -164,30 +163,28 @@ func (t *text) add(s span, option string) span {
 }
 
 func (t *text) remove(s span, option string) span {
-	for i := s.start + 1; i < s.end; i++ {
-		if strings.TrimSpace(t.lines[i]) == option {
-			t.delete(i, i+1)
-			s.end--
-			break
-		}
+	if at := t.find(s, option); at >= 0 {
+		t.delete(at, at+1)
+		s.end--
 	}
 	return s
 }
 
-// others lists the options of a block that have no field of their own. An option
+// others lists the options of a block that have no field of their own, without comments. An option
 // with a semicolon cannot be shown in one line with others and is left alone. The field for
 // the key file shows the first one, further ones are listed.
 func (t *text) others(s span, fields []string) []string {
 	var out []string
 	keyFile := false
 	for _, l := range t.lines[s.start+1 : s.end] {
+		l = withoutComment(l)
 		key, _ := sshconfig.SplitLine(l)
 		own := containsFold(fields, key)
 		if strings.EqualFold(key, "IdentityFile") {
 			own, keyFile = !keyFile, true
 		}
 		if key != "" && !own && !strings.EqualFold(key, "include") && !strings.Contains(l, ";") {
-			out = append(out, strings.TrimSpace(l))
+			out = append(out, l)
 		}
 	}
 	return out
@@ -201,3 +198,27 @@ func quote(value string) string {
 }
 
 func (t *text) show(s span) string { return strings.Join(t.lines[s.start:s.end], "\n") }
+
+// replace changes the option in a line. A comment behind it stays.
+func (t *text) replace(at int, option string) {
+	l := t.lines[at]
+	if sshconfig.Comment(option) == "" {
+		option += sshconfig.Comment(l)
+	}
+	t.lines[at] = l[:len(l)-len(strings.TrimLeft(l, " \t"))] + option
+}
+
+// find returns the last line with an option of a block, or -1.
+func (t *text) find(s span, option string) int {
+	for i := s.end - 1; i > s.start; i-- {
+		if withoutComment(t.lines[i]) == option {
+			return i
+		}
+	}
+	return -1
+}
+
+func withoutComment(line string) string {
+	line = strings.TrimSpace(line)
+	return strings.TrimSuffix(line, sshconfig.Comment(line))
+}
