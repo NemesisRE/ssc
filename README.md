@@ -148,6 +148,18 @@ go build -o ssc ./cmd/ssc
 
 [Check that a download is genuine](SECURITY.md#check-a-download) before you run it.
 
+From 1.1.0 on, every release also has Linux packages. They install OpenSSH if it is missing, and
+the [completion](docs/usage.md#completion) for Bash, Zsh and Fish. For a new version, install
+the new package.
+
+| System | After the download |
+| :--- | :--- |
+| Debian, Ubuntu | `sudo apt install ./ssc_*.deb` |
+| Fedora | `sudo dnf install ./ssc_*.rpm` |
+| openSUSE | `sudo zypper install --allow-unsigned-rpm ./ssc_*.rpm` |
+| Alpine | `sudo apk add --allow-untrusted ./ssc_*.apk` |
+| Arch | `sudo pacman -U ./ssc_*.pkg.tar.zst` |
+
 ssc is a single file and needs only OpenSSH. Windows 10 and 11 include it as an optional
 feature.
 

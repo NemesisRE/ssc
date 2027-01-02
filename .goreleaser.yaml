@@ -3,6 +3,8 @@ project_name: ssc
 before:
   hooks:
     - sh -c '.github/licenses.sh > THIRD_PARTY_LICENSES'
+    - mkdir -p completions
+    - sh -c 'for s in bash zsh fish; do go run ./cmd/ssc completion $s > completions/$s || exit 1; done'
 builds:
   - main: ./cmd/ssc
     env:
@@ -21,12 +23,37 @@ archives:
       - goos: windows
         formats: [zip]
     files: [LICENSE, THIRD_PARTY_LICENSES, README.md, docs/*.md]
+nfpms:
+  - vendor: NemesisRE
+    homepage: https://github.com/NemesisRE/ssc
+    maintainer: NemesisRE <541525+NemesisRE@users.noreply.github.com>
+    description: Terminal interface for your SSH config, with hosts and jump hosts in shared lists
+    license: GPL-3.0
+    section: net
+    formats: [deb, rpm, apk, archlinux]
+    dependencies: [openssh-client]
+    overrides:
+      rpm:
+        dependencies: [openssh-clients]
+      archlinux:
+        dependencies: [openssh]
+    mtime: "{{ .CommitDate }}"
+    contents:
+      - {src: LICENSE, dst: /usr/share/doc/ssc/LICENSE}
+      - {src: THIRD_PARTY_LICENSES, dst: /usr/share/doc/ssc/THIRD_PARTY_LICENSES}
+      - {src: completions/bash, dst: /usr/share/bash-completion/completions/ssc}
+      - {src: completions/zsh, dst: /usr/share/zsh/site-functions/_ssc, packager: rpm}
+      - {src: completions/zsh, dst: /usr/share/zsh/site-functions/_ssc, packager: apk}
+      - {src: completions/zsh, dst: /usr/share/zsh/site-functions/_ssc, packager: archlinux}
+      - {src: completions/zsh, dst: /usr/share/zsh/vendor-completions/_ssc, packager: deb}
+      - {src: completions/fish, dst: /usr/share/fish/vendor_completions.d/ssc.fish}
 checksum:
   name_template: checksums.txt
 git:
   ignore_tags: [preview] # moves with main, is no version
 snapshot:
-  version_template: preview # for the file names
+  # For the file names. Packages need a number, so CI sets one to test them.
+  version_template: '{{ envOrDefault "SNAPSHOT_VERSION" "preview" }}'
 # Release Drafter writes the notes, the workflows upload the files.
 changelog:
   disable: true

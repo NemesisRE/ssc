@@ -57,7 +57,7 @@ jobs:
         if: steps.main.outputs.current
         with:
           version: "~> v2"
-          args: release --snapshot --clean
+          args: release --snapshot --clean --skip=nfpm # no packages without a number
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: steps.main.outputs.current
         with:
