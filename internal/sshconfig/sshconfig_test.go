@@ -288,3 +288,20 @@ Host WEB
 		t.Errorf("problems %+v", twice)
 	}
 }
+
+func TestComment(t *testing.T) {
+	for line, want := range map[string]string{
+		"User root":                  "",
+		"  User root \t# why ":       " \t# why",
+		"User=root #":                " #",
+		`User "a # b" # c`:           " # c",
+		"User a#b":                   "",
+		"# User root # x":            "",
+		"RemoteCommand top # no":     "",
+		"Host web01 web02  # both\r": "  # both",
+	} {
+		if got := Comment(line); got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
