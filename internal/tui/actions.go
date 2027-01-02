@@ -228,7 +228,7 @@ func moves() []action {
 		{name: "↑ ↓ k j", text: i18n.T("select a row, or scroll the details")},
 		{name: "← → h l", text: i18n.T("to the next column: lists, hosts, details")},
 		{name: i18n.T("Shift") + "+← →", text: i18n.T("sideways, if something does not fit")},
-		{name: i18n.T("Shift") + "+↑ ↓", text: i18n.T("select rows, or scroll the text below the left column")},
+		{name: i18n.T("Shift") + "+↑ ↓", text: i18n.T("select rows, or scroll a text or a preview")},
 		{name: i18n.T("PgUp PgDn"), text: i18n.T("one page up or down")},
 		{name: i18n.T("Home End"), text: i18n.T("first or last row")},
 		{name: "gg G", text: i18n.T("first or last row")},

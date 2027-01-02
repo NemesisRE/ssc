@@ -367,6 +367,7 @@ func (m *model) hints(room int) (line, rest []hint) {
 	enterKey, escKey, tabKey := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyTab}
 	switch {
 	case m.form != nil:
+		m.formLines() // finds out what does not fit
 		if d := m.form.drop; d != nil {
 			if in := m.form.fields[d.field]; in.choices != nil || in.one {
 				add(true, enterKey, i18n.T("Enter"), i18n.T("select"))
@@ -411,6 +412,8 @@ func (m *model) hints(room int) (line, rest []hint) {
 		}
 		// Last, so that the others stay in place while it comes and goes.
 		add(cur.offers(), tea.KeyPressMsg{Code: tea.KeyRight}, "→", i18n.T("take over"))
+		keys := m.form.scroll.keys()
+		add(keys != "", tea.KeyPressMsg{}, i18n.T("Shift")+"+"+keys, i18n.T("scroll"))
 	case m.menu != nil:
 		return splitHints(m.menu.hints(), room)
 	case m.prompt != nil:

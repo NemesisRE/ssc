@@ -45,6 +45,7 @@ type form struct {
 	live    bool         // changes apply immediately without a save/replan step
 	drop    *formDrop    // open dropdown for a choice or tag suggestion field
 	initial []fieldState // field values when the form opened, for discard warnings
+	scroll  formScroll
 }
 
 type fieldState struct {
@@ -473,6 +474,10 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	if f.drop != nil {
 		return m.dropKey(msg, name)
 	}
+	if m.scrollFormKey(name) {
+		return nil
+	}
+	f.scroll.release()
 	cur := f.fields[f.cursor]
 	switch name {
 	case "esc":
@@ -900,17 +905,25 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 	case f.info != "":
 		wrap(f.info, draw.Dim)
 	}
+	head, widest := len(lines), 0
+	config := map[int][]draw.Piece{} // rendered as soon as the widest line is known
+	show := func(rows [][]draw.Piece) {
+		for _, l := range rows {
+			widest = max(widest, draw.Width(l))
+			config[len(lines)] = l
+			lines = append(lines, "")
+		}
+	}
 	if f.preview != nil && f.err == "" {
 		if f.preview.Note != "" {
 			wrap(f.preview.Note, draw.Heading)
 		}
 		lines = append(lines, "")
+		head = len(lines)
 		if f.preview.ShowDiff && len(f.preview.Changes) > 0 {
 			for _, c := range f.preview.Changes {
 				wrap(i18n.Tf("Entry in %s:", c.Path), draw.Heading)
-				for _, l := range draw.Diff(c.Diff()) {
-					lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
-				}
+				show(draw.Diff(c.Diff()))
 			}
 		} else {
 			var files []string
@@ -919,31 +932,35 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 			}
 			if len(files) > 0 {
 				wrap(i18n.Tf("Entry in %s:", strings.Join(files, ", ")), draw.Heading)
+				head = len(lines)
 			}
 			rows := draw.Preview(f.preview, draw.Good, full-len(noMarker))
 			if changed := f.preview.BlockDiff(); len(changed) > 0 {
 				rows = draw.Diff(changed)
 			}
-			for _, l := range rows {
-				lines = append(lines, noMarker+ansi.Truncate(draw.RenderRow(l, full-len(noMarker)), full-len(noMarker), "…"))
-			}
+			show(rows)
 		}
 	}
-	// A low window shows the part around the current field.
-	from := min(at[f.cursor]-height/2, len(lines)-height)
+	room := full - len(noMarker)
+	f.scroll.over = max(0, widest-room)
+	if len(config) > 0 { // while a value is wrong, there is no preview
+		f.scroll.side = min(f.scroll.side, f.scroll.over)
+	}
+	for i, l := range config {
+		lines[i] = noMarker + ansi.Truncate(ansi.TruncateLeft(draw.RenderRow(l, f.scroll.side+room), f.scroll.side, ""), room, "…")
+	}
+	around := at[f.cursor] - height/2
 	if d := f.drop; d != nil { // opening it moves the form only if the selected row would be hidden
-		from = max(from, at[d.field]+1+d.cursor-d.scroll-height+1)
+		around = max(around, at[d.field]+1+d.cursor-d.scroll-height+2)
 	}
-	if from > 0 {
-		lines = lines[from:]
-		for i := range at {
-			at[i] -= from
-		}
-		for i := range extra {
-			extra[i].y -= from
-		}
+	lines, move := f.scroll.fit(lines, head, height, around)
+	for i := range at {
+		at[i] = move(at[i])
 	}
-	return lines[:min(len(lines), height)], at, extra
+	for i := range extra {
+		extra[i].y = move(extra[i].y)
+	}
+	return lines, at, extra
 }
 
 func (f *input) render(focus bool, width int) string {
@@ -1060,6 +1077,7 @@ func (m *model) formZones() []zone {
 		out = append(out, zone{y: top + y, from: left, to: left + width, click: func() tea.Cmd {
 			m.closeDrop(false)
 			m.form.cursor = idx
+			m.form.scroll.release()
 			return nil
 		}})
 	}

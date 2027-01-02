@@ -17,8 +17,8 @@ ssc help list   # explain a command, the same as ssc list --help
 | :--- | :--- |
 | `↑` `↓`, or as in Vim `k` `j` | Select, or scroll the [details](#details) |
 | `←` `→`, or `h` `l` | To the [column](#columns) beside this one: to the left the shared lists, to the right the details |
-| `Shift+←` `Shift+→` | Sideways, if `‹` or `›` beside the column titles shows that there is more |
-| `Shift+↑` `Shift+↓` | [Select](#several-hosts-at-once) the rows that you pass. In a column without anything to select, scroll the text below the left column |
+| `Shift+←` `Shift+→` | Sideways, if `‹` or `›` beside the column titles shows that there is more. In a form, sideways in a preview with long lines |
+| `Shift+↑` `Shift+↓` | [Select](#several-hosts-at-once) the rows that you pass. In a column without anything to select, scroll the text below the left column. In a form, scroll the preview, as `PgUp` `PgDn` and the mouse wheel do |
 | `Home` `End`, or `gg` `G` | First or last row, also in a menu |
 | `PgUp` `PgDn`, or `Ctrl+B` `Ctrl+F` | One page up or down, `Ctrl+U` `Ctrl+D` for half a page |
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
