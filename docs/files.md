@@ -129,5 +129,8 @@ ssc decides for each host, and the question says so:
 - **Hosts without SFTP,** such as some appliances: ssc cannot show their files. You can still
   upload, if you search for the path of the folder. `scp` then uses its old protocol, and nobody
   knows before what is overwritten.
+- **Hosts that print text at each login,** for example with an `echo` in `~/.bashrc`, break SFTP,
+  `scp` and `rsync`. ssc shows the text. Print it only if somebody is there to read it, for example
+  after `[[ $- == *i* ]] || return`.
 - ssc counts at most 2000 files for the question. It copies all of them.
 - Links are followed: what they lead to is copied.

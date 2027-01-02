@@ -1593,6 +1593,7 @@
   "the folder above": "Ordner darüber",
   "the folder is not empty": "der Ordner ist nicht leer",
   "the folder is not there": "der Ordner fehlt",
+  "the host answers with text instead of SFTP, which breaks every copy, often an echo in its ~/.bashrc: %s": "der Host antwortet mit Text statt mit SFTP, daran scheitert jedes Kopieren, oft ein echo in seiner ~/.bashrc: %s",
   "the host does not answer": "der Host antwortet nicht",
   "the host has closed the connection": "der Host hat die Verbindung geschlossen",
   "the host has no sudo": "der Host hat kein sudo",

@@ -19,13 +19,14 @@ import (
 	"github.com/NemesisRE/ssc/internal/sshtest"
 )
 
-// lab has the hosts web01 and web02 with SFTP, old without it, and off, where nobody answers.
+// lab has the hosts web01 and web02 with SFTP, old without it, noisy, which prints a text at the
+// login, and off, where nobody answers.
 func lab(t *testing.T) (s *Session, on map[string]fleet.Target) {
 	t.Helper()
-	s = &Session{SSH: sshconfig.Resolver{Config: sshtest.Lab(t)}}
+	s = &Session{SSH: sshconfig.Resolver{Config: sshtest.Lab(t, "noisy")}}
 	t.Cleanup(s.Close)
 	on = map[string]fleet.Target{}
-	for _, name := range []string{"web01", "web02", "old", "off"} {
+	for _, name := range []string{"web01", "web02", "old", "noisy", "off"} {
 		on[name] = fleet.Target{Host: name}
 	}
 	return s, on
@@ -270,6 +271,23 @@ func TestLinksAtTheTarget(t *testing.T) {
 	}
 	if read(t, filepath.Join(behind, "x")) != "new" || read(t, filepath.Join(behind, "f")) != "new" {
 		t.Error("the links were not followed")
+	}
+}
+
+func TestHostWithTextAtLogin(t *testing.T) {
+	unix(t)
+	s, on := lab(t)
+	for range 2 {
+		_, err := s.On(on["noisy"]).Home(t.Context())
+		if err == nil || errors.Is(err, ErrNoSFTP) || !strings.HasSuffix(err.Error(), "~/.bashrc: Welcome to noisy") {
+			t.Fatal(err)
+		}
+	}
+	here := t.TempDir()
+	write(t, filepath.Join(here, "f"), "x")
+	plans := check(t, s, Job{Up: true, From: here, Names: []string{"f"}, To: t.TempDir()}, on["noisy"])
+	if plans[0].Blind || !strings.Contains(plans[0].Skip, "Welcome") {
+		t.Errorf("%+v", plans[0])
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -257,13 +258,14 @@ func (r Remote) open(ctx context.Context, l *link) error {
 		stop()
 		return err
 	}
+	heard := &opening{}
 	type opened struct {
 		client *sftp.Client
 		err    error
 	}
 	done := make(chan opened, 1)
 	go func() {
-		c, err := sftp.NewClientPipe(out, in)
+		c, err := sftp.NewClientPipe(io.TeeReader(out, heard), in)
 		done <- opened{c, err}
 	}()
 	// ssh limits the time for the connection by itself, and this one is for all of it.
@@ -281,12 +283,22 @@ func (r Remote) open(ctx context.Context, l *link) error {
 		return i18n.Error("the host does not answer")
 	}
 	if got.err == nil {
+		heard.end()
 		l.client = got.client
 		l.stop = func() { stop(); _ = cmd.Wait() }
 		return nil
 	}
 	_ = in.Close()
 	ended := time.AfterFunc(time.Second, stop) // something else than SFTP may have answered
+	if heard.isText() {
+		_, _ = io.Copy(heard, io.LimitReader(out, maxOpening))
+		stop()
+		_ = cmd.Wait()
+		ended.Stop()
+		// Not remembered, because somebody can put it right while ssc is running.
+		first, _, _ := strings.Cut(strings.TrimSpace(fleet.Said(heard.said).Text), "\n")
+		return errors.New(i18n.Tf("the host answers with text instead of SFTP, which breaks every copy, often an echo in its ~/.bashrc: %s", first))
+	}
 	err = cmd.Wait()
 	ended.Stop()
 	stop()
@@ -299,6 +311,28 @@ func (r Remote) open(ctx context.Context, l *link) error {
 	}
 	return r.noConnection(text, said.Bytes())
 }
+
+// maxOpening is how much of a text at the login is worth reading.
+const maxOpening = 1024
+
+// opening keeps the first bytes that a host sends, until SFTP has begun.
+type opening struct {
+	said []byte
+	over atomic.Bool
+}
+
+func (o *opening) Write(p []byte) (int, error) {
+	if !o.over.Load() {
+		o.said = append(o.said, p[:min(len(p), maxOpening-len(o.said))]...)
+	}
+	return len(p), nil
+}
+
+func (o *opening) end() { o.over.Store(true) }
+
+// isText reports whether the host has said something else than SFTP. That begins with the length
+// of a message, of which the first byte is always 0.
+func (o *opening) isText() bool { return len(o.said) > 0 && o.said[0] != 0 }
 
 // noConnection says why ssh has not connected.
 func (r Remote) noConnection(log, said []byte) error {
