@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NemesisRE/ssc/internal/config"
+	"github.com/NemesisRE/ssc/internal/hostlist"
+	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/reach"
 )
 
@@ -244,4 +246,22 @@ func TestPatternOnlySSHKnows(t *testing.T) {
 	m.show(tabPatterns)
 	typed(m, "d")
 	sees(t, m, "Applies to", "Only ssh knows to which hosts it applies.")
+}
+
+func TestMarksForOneAndSeveral(t *testing.T) {
+	m, _ := realConfig(t, mainText, workText)
+	typed(m, ",")
+	sees(t, m, "○ off  ◉ on")
+	store, err := network.Open(filepath.Join(t.TempDir(), "networks.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.networks.store = store
+	if err := store.ChangeNetwork(hostlist.NetworkChange{New: &hostlist.Network{Name: "corp", Subnets: []string{"10.0.0.0/8"}}}); err != nil {
+		t.Fatal(err)
+	}
+	typed(m, "esc", "N")
+	sees(t, m, "○ corp")
+	typed(m, "esc", "f")
+	sees(t, m, "□ direct")
 }

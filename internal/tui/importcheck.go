@@ -86,7 +86,7 @@ func (m *model) rowTarget(row int) reachTarget {
 	return m.hostTargets(row)[0]
 }
 
-// pickMark is the box in front of everything that can be selected. It also works
+// pickMark is the box in front of everything of which several can be selected. It also works
 // without colours and in the current row.
 func pickMark(picked bool) string {
 	switch {
@@ -100,7 +100,7 @@ func pickMark(picked bool) string {
 	return "□ "
 }
 
-// radioMark marks a single-select option (like a radio button). It also works
+// radioMark is in front of values of which only one can be selected. It also works
 // without colours and in the current row.
 func radioMark(picked bool) string {
 	if picked {

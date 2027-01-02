@@ -38,11 +38,12 @@ most of these rules, also after every step of a test with random keys and clicks
    `Space` selects, and `Enter` goes on with everything that is selected. `-` and `Shift` with
    `↑` `↓` select several rows, in lists as well as in menus with boxes.
    In a menu without anything to select, `Space` may stand for one entry, as in `H`.
-   What can be selected has a box everywhere, in the list of hosts from the first selection
-   on, because most of the time only one host matters. If it is selected, the box is filled and
-   both have the accent color. Only the row with the cursor has a background. Dots show
-   a status. In dropdowns of forms, `◉` and `○` stand for values of which only one is possible,
-   such as a jump host or the tags of one group with `::`, and boxes for those that go together.
+   Where several can be selected, each has a box (`toggle`), in the list of hosts from the
+   first selection on, because most of the time only one host matters. Where only one is
+   possible, each has `◉` or `○` (`choice`): in menus, forms and settings, also for `yes`
+   and `no` and for tags of one group with `::`. What is selected has a filled mark and the
+   accent color. Only the row with the cursor has a background. `●` and `○` in lists and
+   details show a status.
 4. **Questions look the same.** They start with `Cancel`, which is selected, then comes
    what the question is about.
 5. **A form saves with `Ctrl+S` and with its button `Save`**, because Zellij keeps `Ctrl+S`.
