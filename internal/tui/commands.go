@@ -126,6 +126,7 @@ func (m *model) commandForm(row int, old *config.Command) tea.Cmd {
 		run   = newExample(i18n.T("Command"), "code --remote ssh-remote+{{name}} /", v.Run)
 		where = &input{label: i18n.T("Runs"), choices: []string{i18n.T("beside ssc"), i18n.T("in this terminal")}}
 	)
+	name.free, run.free = true, true
 	run.note = i18n.Tf("These become the values of the host: %s. Quotes keep words with spaces together.", "{{"+strings.Join(config.Placeholders(), "}} {{")+"}}")
 	where.note = i18n.T("A program with a window runs beside ssc. One without a window needs the terminal, and ssc comes back when it ends.")
 	if v.Terminal {

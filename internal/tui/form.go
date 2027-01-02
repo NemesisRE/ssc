@@ -109,6 +109,9 @@ type input struct {
 	opts      *optionSet      // options of ssh, each with a row in the dropdown
 	button    bool            // saves the form
 	note      string          // explains the field while it is selected
+	help      string          // explains it in the help for the form, if fieldHelp does not
+	free      bool            // a text that can have a ?
+	wild      bool            // a pattern, which can also begin with ?
 
 	// In a form for several hosts an empty field changes nothing.
 	removes bool // Backspace in the empty field removes the value from all of them
@@ -410,14 +413,7 @@ func (m *model) planned(msg planMsg) {
 }
 
 func (m *model) askDiscard(f *form) {
-	backToForm := &menu{
-		open: func() tea.Cmd {
-			m.menu = nil
-			m.form = f
-			return m.replan() // the preview may have come while the question was open
-		},
-		back: f.back,
-	}
+	backToForm := m.behind(f)
 	m.form = nil
 	m.openMenu(&menu{
 		title:  i18n.T("Discard changes?"),

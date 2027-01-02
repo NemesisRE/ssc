@@ -69,7 +69,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `C` | Check whether your SSH config is set up for ssc |
 | `r` | Read the config again |
 | `m` or a right click | Everything you can do with the selected row |
-| `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one |
+| `?` | All keys that work in the current view. They work there too. `/` finds one by its key or by what it does, `Enter` runs the marked one. In a form, it explains the current field, all others and the keys |
 | `U` | Look for a [new version of ssc](settings.md#new-versions) |
 | `,` | Settings: theme, icons, colors, language |
 | `.` | [Where ssc keeps its files](settings.md#files), `Enter` copies a path |

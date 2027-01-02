@@ -368,6 +368,9 @@ func (m *model) hints(room int) (line, rest []hint) {
 	switch {
 	case m.form != nil:
 		m.formLines() // finds out what does not fit
+		if m.form.asksHelp() {
+			last = &hint{char('?'), "?", i18n.T("help")}
+		}
 		if d := m.form.drop; d != nil {
 			if r, ok := m.form.optionAt(); ok {
 				does := i18n.T("close")

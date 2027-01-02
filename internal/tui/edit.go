@@ -258,6 +258,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		suggest(jumpTo, m.suggestJumps())
 	}
 	suggest(key, suggestKeys())
+	domains.note = i18n.T("Hosts with these names go through the jump host. ssc adds a pattern for them.")
 	if !several {
 		f.fields = append(f.fields, addr, short, alias)
 	}
@@ -448,6 +449,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		key    = newInput(i18n.T("Key file"), "", v.Key)
 		more   = newOptions(v.More, nil, m.knownOptions())
 	)
+	words.wild = true
 	suggest(jumpTo, m.suggestJumps())
 	suggest(key, suggestKeys())
 	if !global {
@@ -556,6 +558,7 @@ func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.T
 	e := m.editor()
 	f := &form{title: tunnelTitle(old.Kind), info: i18n.T("ssc makes a backup before it saves.")}
 	host := newExample(i18n.T("Host"), "web01", old.Host)
+	host.help = i18n.T("The target of the tunnel. Enter shows the hosts that ssc knows.")
 	suggest(host, m.suggestHosts())
 	listenAt := newExample(i18n.T("Port on your computer"), "8080", old.Listen)
 	target := newExample(i18n.T("Service, seen from the target"), "localhost:8080", old.Target)
