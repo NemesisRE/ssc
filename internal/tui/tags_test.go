@@ -212,7 +212,7 @@ func TestTagOrder(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|Env::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
+	want := "ENV::prod|ENV::staging|ENV::test|ENV::dev|ENV::LAN|ENV::WAN|SVC:web|SVC:db|SVC:dns|SVC:mail|SVC:monitoring|SVC:api|we"
 	if got := strings.Join(m.suggestTags(nil), "|"); got != want {
 		t.Errorf("suggestions: %s", got)
 	}
@@ -234,5 +234,35 @@ func TestTagOrder(t *testing.T) {
 	press(m, "n", "SVC:web", "enter")
 	if at := m.menu.items[m.menu.cursor].label; at != "SVC:web" {
 		t.Errorf("the cursor is on %q and not on the new tag", at)
+	}
+}
+
+// A new tag is written like the others of its group. What is saved already stays.
+func TestTagSpelling(t *testing.T) {
+	m := start(t, 120, 50)
+	saved := func(host string) string { return strings.Join(m.tags.Get([]string{host}), "|") }
+	for host, list := range map[string][]string{"gate": {"ENV::LAN"}, "web01.example.com": {"ENV::dev"}, "db01": {"Env::WAN"}} {
+		if err := m.tags.Set([]string{host}, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.selectHost("db01")
+	press(m, "t", "n", "svc:web", "enter", "n", "Svc:db", "enter", "esc")
+	if got := saved("db01"); got != "Env::WAN|svc:web|svc:db" {
+		t.Errorf("new ones: %s", got)
+	}
+	if list, err := m.parseTags("Env::WAN, SVC:api", m.tags.Get([]string{"db01"})); err != nil || strings.Join(list, "|") != "Env::WAN|svc:api" {
+		t.Errorf("in the form: %q, %v", list, err)
+	}
+	// Only its spelling changes, and that is what the user wants.
+	press(m, "t", "e", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "eNV::WAN", "enter", "esc")
+	if got := saved("db01"); got != "eNV::WAN|svc:web|svc:db" {
+		t.Errorf("edited: %s", got)
+	}
+	// For several hosts.
+	m.selectHost("gate")
+	press(m, " ", "t", "n", "SVC:mail", "enter", "esc")
+	if got := saved("gate"); got != "ENV::LAN|svc:mail" {
+		t.Errorf("marked: %s", got)
 	}
 }

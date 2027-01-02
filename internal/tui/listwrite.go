@@ -18,6 +18,7 @@ import (
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/network"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
+	"github.com/NemesisRE/ssc/internal/tags"
 	"github.com/NemesisRE/ssc/internal/terminal"
 )
 
@@ -193,14 +194,29 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 	suggest(jumpTo, m.suggestListJumps(now))
 	suggest(networkIn, m.suggestNetworks(now))
 	known := m.suggestTags(nil)
+	var used []string // what the list has decides before the user's own tags
 	for _, h := range now.Hosts {
+		used = append(used, h.Tags...)
 		for _, t := range h.Tags {
 			if !containsFold(known, t) {
 				known = append(known, t)
 			}
 		}
 	}
+	spell := tags.Spelling(used, m.standardTags())
+	for i, t := range known {
+		known[i] = spell(t)
+	}
 	slices.SortFunc(known, m.tagOrder())
+	readTags := func() []string {
+		list := splitTags(tagsIn.value())
+		for i, t := range list {
+			if old == nil || !containsFold(old.Tags, t) {
+				list[i] = spell(m.spellTag(t, nil))
+			}
+		}
+		return list
+	}
 	tagsIn.suggest = func() []string { return known }
 	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, networkIn}
 	var change hostlist.Change
@@ -208,7 +224,7 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		c, err := m.listChange(now, old, hostlist.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
 			Aliases: edit.SplitNames(alias.value()),
-			Jump:    readJump(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
+			Jump:    readJump(jumpTo.value()), User: who(), Tags: readTags(),
 			Network: strings.TrimSpace(networkIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c

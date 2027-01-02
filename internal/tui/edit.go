@@ -299,7 +299,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 			return func() (*edit.Plan, error) { return nil, err }
 		}
 		if tagsIn != nil {
-			if _, err = parseTags(tagsIn.value()); err != nil {
+			if _, err = m.parseTags(tagsIn.value(), nil); err != nil {
 				return func() (*edit.Plan, error) { return nil, err }
 			}
 		}
@@ -341,7 +341,7 @@ func (m *model) hostForm(h *sshconfig.Host, bastion bool, name string) tea.Cmd {
 		}
 		var saveErr string
 		if tagsIn != nil && m.tags != nil {
-			if wantTags, err := parseTags(tagsIn.value()); err == nil && !slices.Equal(m.tags.Get(names), wantTags) {
+			if wantTags, err := m.parseTags(tagsIn.value(), m.tags.Get(names)); err == nil && !slices.Equal(m.tags.Get(names), wantTags) {
 				if err := m.tags.Set(names, wantTags); err != nil {
 					saveErr = i18n.Tf("The tags could not be saved: %v", err)
 				}
@@ -475,7 +475,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 		}
 		var want []string
 		if tagsIn != nil {
-			if want, err = parseTags(tagsIn.value()); err != nil {
+			if want, err = m.parseTags(tagsIn.value(), have); err != nil {
 				return func() (*edit.Plan, error) { return nil, err }
 			}
 		}
@@ -501,7 +501,7 @@ func (m *model) patternForm(b *sshconfig.Block) tea.Cmd {
 			if b == nil {
 				have = m.tags.Get([]string{title}) // left over from a pattern that an editor has deleted
 			}
-			if want, err := parseTags(tagsIn.value()); err == nil && !slices.Equal(want, have) {
+			if want, err := m.parseTags(tagsIn.value(), have); err == nil && !slices.Equal(want, have) {
 				if err := m.tags.Set([]string{title}, want); err != nil {
 					return i18n.Tf("The tags could not be saved: %v", err)
 				}

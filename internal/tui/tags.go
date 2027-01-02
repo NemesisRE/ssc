@@ -102,16 +102,36 @@ func (m *model) standardTags() []string {
 // tagOrder is the order of tags wherever they are to choose from.
 func (m *model) tagOrder() func(a, b string) int { return tags.Order(m.standardTags()) }
 
+// tagSpelling writes the group of a tag as it is written already, so that Env::WAN does not
+// come next to ENV::LAN.
+func (m *model) tagSpelling() func(text string) string {
+	var used []string
+	for i := range m.survey.Hosts {
+		used = append(used, m.tagsOf(i)...)
+	}
+	return tags.Spelling(used, m.standardTags())
+}
+
+// spellTag does this for a tag that somebody has typed. have are the tags from before: these
+// stay, and a change of only their spelling is on purpose.
+func (m *model) spellTag(text string, have []string) string {
+	if containsFold(have, text) {
+		return text
+	}
+	return m.tagSpelling()(text)
+}
+
 // suggestTags lists the standard tags and all others in use, without those that
 // the host has already.
 func (m *model) suggestTags(have []string) []string {
-	used := m.allTags()
+	used, spell := m.allTags(), m.tagSpelling()
 	var out []string
 	for _, t := range slices.Concat(m.standardTags(), used) {
 		// The way it is written already wins, so that there is only one.
 		if i := slices.IndexFunc(used, func(u string) bool { return strings.EqualFold(u, t) }); i >= 0 {
 			t = used[i]
 		}
+		t = spell(t)
 		if !containsFold(out, t) && !containsFold(have, t) {
 			out = append(out, t)
 		}
@@ -128,10 +148,10 @@ func (m *model) tagInput(have []string) *input {
 	return in
 }
 
-// parseTags reads the text of such a field.
-func parseTags(text string) (out []string, err error) {
+// parseTags reads the text of such a field. have are the tags from before.
+func (m *model) parseTags(text string, have []string) (out []string, err error) {
 	for _, t := range splitTags(text) {
-		if out, err = tags.Add(out, t, false); err != nil {
+		if out, err = tags.Add(out, m.spellTag(t, have), false); err != nil {
 			return nil, err
 		}
 	}
@@ -214,7 +234,7 @@ func (m *model) askTagText(names []string, old string) {
 		label = i18n.Tf("Edit tag %s:", old)
 	}
 	m.prompt = newPrompt(label, old, m.suggestTags(m.tags.Get(names)), func(text string) tea.Cmd {
-		m.setTag(names, old, strings.TrimSpace(text), false)
+		m.setTag(names, old, m.spellTag(strings.TrimSpace(text), m.tags.Get(names)), false)
 		return nil
 	})
 }

@@ -106,6 +106,45 @@ func Order(first []string) func(a, b string) int {
 	}
 }
 
+// Spelling returns a function that writes the group of a tag as most of the tags in used do,
+// where a tag may come several times. If that is undecided, first decides. A group that
+// nobody uses yet stays as it is.
+func Spelling(used, first []string) func(text string) string {
+	counts := map[string]map[string]int{}
+	for _, text := range used {
+		group := Parse(text).Group
+		low := strings.ToLower(group)
+		if counts[low] == nil {
+			counts[low] = map[string]int{}
+		}
+		counts[low][group]++
+	}
+	best := map[string]string{}
+	for low, spelled := range counts {
+		preferred := slices.IndexFunc(first, func(t string) bool { return strings.ToLower(Parse(t).Group) == low })
+		best[low] = slices.MaxFunc(slices.Sorted(maps.Keys(spelled)), func(a, b string) int {
+			c := cmp.Compare(spelled[a], spelled[b])
+			if c != 0 || preferred < 0 {
+				return c
+			}
+			switch Parse(first[preferred]).Group {
+			case a:
+				return 1
+			case b:
+				return -1
+			}
+			return 0
+		})
+	}
+	return func(text string) string {
+		group := Parse(text).Group
+		if as, ok := best[strings.ToLower(group)]; ok && group != "" {
+			return as + text[len(group):]
+		}
+		return text
+	}
+}
+
 // Valid reports whether text is a tag.
 func Valid(text string) bool {
 	t := Parse(text)
