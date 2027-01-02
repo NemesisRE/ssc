@@ -1361,6 +1361,12 @@ func (m *model) describe(bars int) (name string, lines []string) {
 			if more := len(hosts) - shown; more > 0 {
 				lines = append(lines, draw.Dim.Render(i18n.Tf("and %d more", more)))
 			}
+			if len(hosts) == 0 {
+				none()
+			}
+		} else if !m.column().side {
+			title(draw.IconHost, i18n.T("Applies to"))
+			lines = append(lines, draw.Dim.Render(i18n.T("Only ssh knows to which hosts it applies.")))
 		}
 		title(draw.IconFile, i18n.T("Source"))
 		lines = append(lines, draw.Dim.Render(sshconfig.Clean(b.File)+":"+strconv.Itoa(b.Line)))

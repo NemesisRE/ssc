@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -419,12 +420,7 @@ func (c compared) same() bool { return strings.EqualFold(c.a, c.b) }
 func (m *model) compare(a, b int) []compared {
 	x, y := m.survey.Settings[a], m.survey.Settings[b]
 	h, o := m.survey.Hosts[a], m.survey.Hosts[b]
-	none := func(s string) string {
-		if s == "" {
-			return "-"
-		}
-		return s
-	}
+	none := func(s string) string { return cmp.Or(s, noValue) }
 	out := []compared{
 		{i18n.T("Address"), x.HostName, y.HostName},
 		{i18n.T("Port"), x.Port, y.Port},

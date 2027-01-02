@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -456,8 +457,9 @@ func (m *model) optionKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		f.cursor = (f.cursor + len(f.fields) + delta) % len(f.fields)
 		return m.replan()
 	}
-	if to, ok := map[string]string{"k": "up", "j": "down", "home": "first", "G": "last", "end": "last"}[name]; ok && !edits {
-		name = to
+	if !edits {
+		name = cmp.Or(listKeys[name], name)
+		name = cmp.Or(map[string]string{"home": "first", "end": "last"}[name], name)
 	}
 	switch {
 	case name == "esc", name == "enter" && (!edits || empty):

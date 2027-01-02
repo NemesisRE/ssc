@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -228,6 +229,12 @@ func (m *model) menuKey(name string) tea.Cmd {
 		m.menu.step(-1)
 	case "down", "j", "ctrl+n":
 		m.menu.step(1)
+	case "shift+up":
+		m.spanMenu(-1)
+	case "shift+down":
+		m.spanMenu(1)
+	case "-":
+		m.spanMenu(0)
 	case "left", "h":
 		m.sideways(-1)
 	case "right", "l":
@@ -305,6 +312,14 @@ func (d *menu) again() *menu {
 	next := d.reopen()
 	next.back, next.at = d.back, d.at
 	next.cursor = min(d.cursor, len(next.items)-1)
+	// Another item can have come above it, such as the one that clears the filter.
+	keys, at := d.boxes()
+	if i := slices.Index(at, d.cursor); i >= 0 {
+		now, places := next.boxes()
+		if to := slices.Index(now, keys[i]); to >= 0 {
+			next.cursor = places[to]
+		}
+	}
 	return next
 }
 
@@ -329,6 +344,17 @@ func (m *model) leadsBack(from *menu) {
 }
 
 func (m *model) choose() tea.Cmd {
+	d := m.menu
+	keys, at := d.boxes()
+	cmd := m.runItem()
+	if i := slices.Index(at, d.cursor); i >= 0 { // a selection of several can begin here
+		m.span = span{place: d.title, anchor: keys[i], end: keys[i], on: !d.items[d.cursor].picked, before: map[string]bool{}}
+	}
+	return cmd
+}
+
+// runItem does what the item under the cursor is for.
+func (m *model) runItem() tea.Cmd {
 	d := m.menu
 	if d.cursor < len(d.items) && d.items[d.cursor].cancel {
 		return m.closeMenu()
@@ -359,7 +385,11 @@ func (m *model) promptKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		p.step(-1)
 	case "down", "ctrl+n":
 		p.step(1)
-	case "enter":
+	case "pgup":
+		p.step(-menuPage)
+	case "pgdown":
+		p.step(menuPage)
+	case "enter", "ctrl+s": // as in a form
 		text := p.value()
 		if p.picked >= 0 {
 			text = p.matches()[p.picked]

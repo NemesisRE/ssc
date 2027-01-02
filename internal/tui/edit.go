@@ -557,6 +557,9 @@ func tunnelTitle(k sshconfig.ForwardKind) string {
 func (m *model) tunnelForm(h *sshconfig.Host, block *sshconfig.Block, old edit.Tunnel) tea.Cmd {
 	e := m.editor()
 	f := &form{title: tunnelTitle(old.Kind), info: i18n.T("ssc makes a backup before it saves.")}
+	if h != nil {
+		f.title, f.info = i18n.Tf("Edit %s", h.Name), f.title+". "+f.info
+	}
 	host := newExample(i18n.T("Host"), "web01", old.Host)
 	host.help = i18n.T("The target of the tunnel. Enter shows the hosts that ssc knows.")
 	suggest(host, m.suggestHosts())

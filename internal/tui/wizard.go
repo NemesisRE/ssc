@@ -501,6 +501,14 @@ func (m *model) askLists(w *listWizard) {
 	d.keys = []menuKey{{key: 'n', text: i18n.T("new list"), start: func(int) tea.Cmd {
 		w.create, w.from = true, d
 		return m.checkAccess(w)
+	}}, {key: 'a', text: i18n.T("select all or none"), can: func(int) bool { return len(free) > 1 }, run: func(int) {
+		on := slices.ContainsFunc(free, func(path string) bool { return !w.files[path] })
+		for _, path := range free {
+			w.files[path] = on
+		}
+		m.span = span{}
+		m.askLists(w)
+		m.menu.cursor = d.cursor
 	}}}
 	w.create, w.from = false, w.access
 	m.wizardStep(d, w.access)
@@ -681,11 +689,12 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 		return nil
 	}
 	d.keys = []menuKey{
-		{key: 'a', text: i18n.T("all or none"), run: func(int) {
+		{key: 'a', text: i18n.T("select all or none"), run: func(int) {
 			on := slices.ContainsFunc(shown, func(i int) bool { return !w.hosts.rows[i].picked })
 			for _, i := range shown {
 				w.hosts.rows[i].picked = on
 			}
+			m.span = span{}
 			m.askHosts(w, d.cursor)
 		}},
 		{key: 's', text: i18n.T("search"), run: func(int) {
@@ -705,7 +714,7 @@ func (m *model) askHosts(w *listWizard, cursor int) {
 			w.search, w.query = false, ""
 		case key == "/" && !w.search:
 			w.search = true
-		case !w.search || slices.Contains([]string{"up", "down", "pgup", "pgdown"}, key):
+		case !w.search || slices.Contains([]string{"up", "down", "pgup", "pgdown", "shift+up", "shift+down"}, key):
 			return nil, false
 		case key == "enter":
 			w.search = false

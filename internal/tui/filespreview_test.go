@@ -198,8 +198,8 @@ func TestEditFile(t *testing.T) {
 	}
 	// The backup brings it back, after the same question.
 	typed(m, "B")
-	sees(t, m, "Backups of site.conf")
-	typed(m, "enter")
+	sees(t, m, "Backups of site.conf", "Enter/V  show changes")
+	typed(m, "V")
 	sees(t, m, "Save site.conf on web01?", "b = 2", "b = 4")
 	if strings.Contains(screen(m), "Open the editor again") {
 		t.Error("a backup has no editor")

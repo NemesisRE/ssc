@@ -27,14 +27,16 @@ most of these rules, also after every step of a test with random keys and clicks
    the accent color. `Shift` with `←` `→` scrolls
    sideways, with `↑` `↓` it selects rows that have boxes. Steps that belong
    together, such as those for a new list, all have one place and size in the middle.
-2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu. If
-   there is none, a second `q` right after the first one quits, or the answer to a question.
+2. **`Esc` goes exactly one step back** and never quits. `q` closes an open menu, a dropdown
+   without text and the settings. If nothing is open, a second `q` right after the first
+   one quits, or the answer to a question.
    The key that has opened a window or a view also closes it (`closeWindow`, `visit`), unless
    it is text there or has a use of its own, as `H` in its menu.
 3. **One key, one meaning.** `n` creates, `e` edits, `D` deletes or disconnects, `d` shows
-   details. A new action gets a key without a meaning so far, and a line in `meanings` in
-   the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.
-   `Space` selects, and `Enter` goes on with everything that is selected.
+   details. `D` asks first, except for a tag and for changes of a list that are not saved
+   yet. A new action gets a key without a meaning so far, and a line in `meanings` in the test. No function keys, `Del` or square brackets: small keyboards and Macs lack them.
+   `Space` selects, and `Enter` goes on with everything that is selected. `-` and `Shift` with
+   `↑` `↓` select several rows, in lists as well as in menus with boxes.
    In a menu without anything to select, `Space` may stand for one entry, as in `H`.
    What can be selected has a box everywhere, in the list of hosts from the first selection
    on, because most of the time only one host matters. If it is selected, the box is filled and

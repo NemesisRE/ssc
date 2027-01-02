@@ -902,9 +902,9 @@ Host *
 	term.send("sweb01", enter)
 	term.sees("1 of 2")
 	term.send("D")
-	term.sees("Really remove the host key of " + name)
-	term.pick("Remove")
-	term.sees("Host keys removed: 1", "Host keys (1)")
+	term.sees("Really delete the host key of " + name)
+	term.pick("Delete")
+	term.sees("Host keys deleted: 1", "Host keys (1)")
 	if text, err := os.ReadFile(known); err != nil || string(text) != gate {
 		t.Errorf("%v\n%s", err, text)
 	}
