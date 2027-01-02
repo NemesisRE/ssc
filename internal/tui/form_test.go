@@ -421,7 +421,7 @@ func option(t *testing.T, m *model, label string) *input {
 }
 
 func TestSwitches(t *testing.T) {
-	work := strings.Replace(workText, "  HostName db01.example.com\n", "  HostName db01.example.com\n  forwardagent=yes\n  Compression yes\n  ServerAliveInterval 7\n  LogLevel ERROR\n", 1)
+	work := strings.Replace(workText, "  HostName db01.example.com\n", "  HostName db01.example.com\n  forwardagent=yes\n  Compression yes\n  ServerAliveInterval 7\n  EscapeChar none\n", 1)
 	m, dir := realConfig(t, mainText, work)
 	typed(m, "e")
 	if in := option(t, m, "IdentitiesOnly"); in.chosen != 0 || in.hint != "no" {
@@ -436,7 +436,7 @@ func TestSwitches(t *testing.T) {
 	typed(m, "ctrl+s")
 	data, _ := os.ReadFile(filepath.Join(dir, "config.d", "10-work.conf"))
 	want := strings.Replace(work, "  Compression yes\n", "", 1)
-	want = strings.Replace(want, "  LogLevel ERROR\n", "  LogLevel ERROR\n  IdentitiesOnly yes\n", 1)
+	want = strings.Replace(want, "  EscapeChar none\n", "  EscapeChar none\n  IdentitiesOnly yes\n", 1)
 	if string(data) != want {
 		t.Errorf("status %q, file\n%s", m.status, data)
 	}

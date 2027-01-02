@@ -122,6 +122,10 @@ func (t *text) indent(s span) string {
 // the block's new extent. ssh uses only the first value of an option, so the others go with
 // it. But it tries every IdentityFile, so the further ones stay.
 func (t *text) set(s span, key, value string) span {
+	written := quote(value)
+	if strings.EqualFold(key, "AddKeysToAgent") {
+		written = value // it can have two words: confirm 1h
+	}
 	found := false
 	for i := s.start + 1; i < s.end; i++ {
 		k, args := sshconfig.SplitLine(t.lines[i])
@@ -134,7 +138,7 @@ func (t *text) set(s span, key, value string) span {
 			i--
 			s.end--
 		case !found && strings.Join(args, " ") != value:
-			t.replace(i, k+" "+quote(value))
+			t.replace(i, k+" "+written)
 		}
 		found = true
 		if strings.EqualFold(key, "IdentityFile") {
@@ -144,7 +148,7 @@ func (t *text) set(s span, key, value string) span {
 	if found || value == "" {
 		return s
 	}
-	return t.add(s, key+" "+quote(value))
+	return t.add(s, key+" "+written)
 }
 
 // drop removes an option, however often it is there.
@@ -157,7 +161,11 @@ func (t *text) drop(s span, key string) {
 }
 
 func (t *text) add(s span, option string) span {
-	t.lines = slices.Insert(t.lines, s.end, t.indent(s)+option)
+	at := s.end
+	if key, _ := sshconfig.SplitLine(option); strings.EqualFold(key, "IgnoreUnknown") {
+		at = s.start + 1 // ssh has to know what to ignore before it comes
+	}
+	t.lines = slices.Insert(t.lines, at, t.indent(s)+option)
 	s.end++
 	return s
 }

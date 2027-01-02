@@ -18,6 +18,8 @@ starts only after `Run`:
 - **ssc never starts a snippet by itself**, and only one runs at a time.
 - **Jump hosts:** a jump host that needs a password or a code has to be connected first. The
   question offers that, and names all hosts that are left out.
+- **[Production systems](usage.md#production-systems)** among several hosts are left out until you
+  include them in the question.
 - **No questions while it runs:** what asks for a password fails instead of waiting, for example
   `sudo` without `-n`. So does a host whose key `ssh` does not know yet. `H`
   [compares it](connections.md#host-keys).

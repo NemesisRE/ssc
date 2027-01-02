@@ -232,7 +232,7 @@ func parseSettings(s string) Settings {
 			out.Forwards = addForward(out.Forwards, f)
 			continue
 		}
-		if key == "serveraliveinterval" || slices.ContainsFunc(YesNo, func(o string) bool { return strings.EqualFold(o, key) }) {
+		if key == "serveraliveinterval" || isChoice(key) {
 			if out.Options == nil {
 				out.Options = map[string]string{}
 			}

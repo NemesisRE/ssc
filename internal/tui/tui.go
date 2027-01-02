@@ -85,14 +85,15 @@ type drawing struct {
 }
 
 type model struct {
-	ctx      context.Context
-	path     string
-	resolver sshconfig.Resolver
-	control  *control.Manager
-	writing  writeLock
-	keyboard keyboard.Keyboard
-	foreign  bool // the keyboard has typed something that is not Latin
-	firstG   bool // the last key was a g, which does nothing until the second one
+	ctx         context.Context
+	path        string
+	resolver    sshconfig.Resolver
+	hasKeychain *bool // see keychain, nil until somebody needs it
+	control     *control.Manager
+	writing     writeLock
+	keyboard    keyboard.Keyboard
+	foreign     bool // the keyboard has typed something that is not Latin
+	firstG      bool // the last key was a g, which does nothing until the second one
 
 	survey  *sshconfig.Survey
 	loadErr error

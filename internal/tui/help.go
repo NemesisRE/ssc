@@ -44,7 +44,7 @@ func fieldHelp() map[string]string {
 // helpText explains a field in the help for its form.
 func (f *input) helpText(known map[string]string) string {
 	if f.opts != nil {
-		return i18n.T("All options of ssh without a field of their own, in groups. Enter opens them. Those that are only on or off are always there, and Space changes them. You can also add any other option: type it while the field is closed, or in the last line, which G leads to. Enter goes on with the next one, and Ctrl+U empties a line to remove it. Several lines from another config can be pasted at once.")
+		return i18n.T("All options of ssh without a field of their own, in groups. Enter opens them. Those with a few fixed values are always there. Space goes through the values, and e edits one that can also be something else, such as a time. You can also add any other option: type it while the field is closed, or in the last line, which G leads to. Enter goes on with the next one, and Ctrl+U empties a line to remove it. Several lines from another config can be pasted at once.")
 	}
 	parts := []string{f.help}
 	if f.help == "" {

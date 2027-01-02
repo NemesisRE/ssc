@@ -88,10 +88,7 @@ func (m *model) askFiles(hosts []string, hidden int) tea.Cmd {
 
 func (m *model) askFilesOf(hosts []string, hidden int) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = t.Host
-	}
+	names := hostsOf(targets)
 	noNetwork := m.withoutNetwork(names)
 	if len(targets) > 0 && len(skipped) == 0 && hidden == 0 && len(noNetwork) == 0 {
 		return m.openFiles(targets)

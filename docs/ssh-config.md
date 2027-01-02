@@ -35,12 +35,19 @@ reads these files as well, unless the path depends on the host, as with `%h` or 
 All options of `ssh` without a field of their own share the field "Options", which says how many are set.
 `Enter` opens it. Options that belong together are below one title, such as "Forwarding" or "Login".
 
-Options that are only on or off, such as `ForwardAgent` or `BatchMode`, are always there. `Space` changes
-them from "not set" to `yes` and `no`, and the text below explains them. What is not set comes from your
-patterns or from `ssh`, and its value is in brackets. Options that your `ssh` does not know are left out.
+Options with a few fixed values, such as `ForwardAgent`, `AddKeysToAgent` or `LogLevel`, are always there.
+`Space` goes through the values, from "not set" to the last one, and the text below explains them. What is
+not set comes from your patterns or from `ssh`, and its value is in brackets. Options that your `ssh` does
+not know are left out. Some can also have another value, such as `AddKeysToAgent 1h` or a socket for
+`ForwardAgent`: `e` edits it.
 
-Any other option, such as `ServerAliveInterval 60`, has a line in its group as soon as it is set. Change it
-right there. To add one, type it while the field is closed, or go to the last line with `G`. `Enter` goes
+`UseKeychain` only exists in the `ssh` of macOS, so ssc offers it only there. If other computers use the same
+config, also set `IgnoreUnknown UseKeychain` in `Host *`, in the same block or an earlier one. Their `ssh`
+otherwise refuses the whole config. Within a block, ssc writes it in front of the other options, as `ssh`
+needs it.
+
+Any other option, such as `ServerAliveInterval 60`, has a line in its group as soon as it is set. Change its
+value right there. To add one, type it while the field is closed, or go to the last line with `G`. `Enter` goes
 on with the next option, and in an empty line it closes the field. `Ctrl+U` empties a line, and empty lines
 go away. You can paste several lines from another config at once, comments are left out. Options with
 a semicolon in them are not in the field, ssc leaves them as they are.

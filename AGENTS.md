@@ -82,11 +82,15 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
   ssc cannot end between writing and checking.
 - Whatever changes a file for the user calls `remember` in `internal/tui/undo.go`, or `noUndo`
   if it cannot be taken back. Otherwise `Ctrl+Z` silently undoes the change before it.
+- What starts something on hosts goes through `ifAnswered` in `internal/tui/silent.go`. Otherwise it
+  hangs if the open connection to a jump host is dead.
 - A new menu, question, form or key follows the section "Interface" in `CONTRIBUTING.md`.
 - Never save or replace a host key without the user's answer, and never let shared lists
   bring host keys along. Everybody decides alone which host to trust.
 - A command from a shared list is code of somebody else: show all of it before it can be used,
   with invisible characters visible, and never start one without a question that names the hosts.
+- Whatever does something on several hosts at once goes through `productionAmong` in
+  `internal/tui/production.go`, in the question that it has anyway and not in a second one.
 - Never change a file without a backup in `~/.ssh/config.backup/`.
 - An output of a command can contain secrets. It goes only to the files of `internal/results`,
   never to a log, a message or an export.

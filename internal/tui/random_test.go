@@ -36,7 +36,11 @@ var fixedNames = strings.Fields("Host HostName archive shared file Compression C
 	"Session Console " + // product name next to the logo
 	"address host jump network port source state target user favorite") // the columns for the search
 
-func init() { fixedNames = append(fixedNames, sshconfig.YesNo...) }
+func init() {
+	for _, c := range sshconfig.Choices {
+		fixedNames = append(append(fixedNames, c.Name), c.Values...)
+	}
+}
 
 var english = regexp.MustCompile(`[A-Za-z]{4,}`)
 
