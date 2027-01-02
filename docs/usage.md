@@ -24,7 +24,7 @@ ssc help list   # explain a command, the same as ssc list --help
 | `Ctrl+P` `Ctrl+N` | Up or down, also while you type in a search or form |
 | `→` in an empty field of a form | Take over the pale example, to use or change it |
 | `Enter` | Connect. In a form, open the list of a field with `▾`, or go to the next field |
-| `Ctrl+S` | Save a form. The button `Save` below the fields does the same, `↑` in the first field leads to it |
+| `Ctrl+S` | Save a form. The button `Save` below the fields does the same, `↑` in the first field leads to it. It also saves a single value in the last line, as `Enter` does |
 | `s` | [Search](#search). `Enter` leads to the list of what was found, where all keys work again. `Esc` clears the search |
 | `Tab` | Between the two [columns](#columns), such as the list and the details |
 | `1` to `5`, `0` | Hosts, jump hosts, tunnels, patterns, [snippets](snippets.md), [messages](#messages). The title of the messages is only there if there are any. Jump hosts and patterns have their hosts [beside them](#columns) |
@@ -198,6 +198,9 @@ press `-`. `Space` still adds or removes single hosts beside that:
 | `Ctrl+Space` | The same, as in k9s, on Linux and macOS. The Windows console cannot tell it from `Ctrl` alone, and macOS may use it to switch the keyboard |
 | `Shift+↑` `Shift+↓` | What you pass, also with `PgUp` `PgDn` `Home` `End`, unless your terminal scrolls with them |
 | `Alt` and a click | Everything up to there. `Shift` and a click do so, too, but most terminals keep that to select text |
+
+`-`, `Shift+↑` and `Shift+↓` do the same in menus with boxes, such as the filter or the hosts for
+a new list.
 
 All of this is the same in the import, the export, the archive, when you clean up, and for
 [files](files.md).

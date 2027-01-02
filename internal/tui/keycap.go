@@ -27,6 +27,9 @@ type hint struct {
 
 const hintGap = 2
 
+// shortAnswer is how long an answer to a question can be to stand beside Enter as well.
+const shortAnswer = 24
+
 func (h hint) width() int { return ansi.StringWidth(h.name+h.text) + 3 }
 
 func (h hint) pieces() []draw.Piece {
@@ -79,6 +82,8 @@ func (d *menu) hints() []hint {
 			enter, same = it.enter, 0
 		case it.cancel && it.label == i18n.T("Cancel"):
 			enter, same = i18n.T("cancel"), 0
+		case d.dialog && enter == i18n.T("select") && !it.choice && ansi.StringWidth(it.label) <= shortAnswer:
+			enter = it.label
 		}
 	}
 	for _, k := range d.keys { // one hint for two keys that do the same

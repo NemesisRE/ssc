@@ -104,11 +104,26 @@ func (m *model) spanTo(from, to int) {
 		m.beginSpan(rows[from], true)
 		start = from
 	}
-	s := &m.span
-	for at, i := range rows {
-		key := m.boxKey(i)
+	m.span.apply(len(rows), start, to, boxes{
+		key:    func(at int) string { return m.boxKey(rows[at]) },
+		picked: func(at int) bool { return m.hasPicked(rows[at]) },
+		toggle: func(at int) { m.togglePicked(rows[at]) },
+	})
+}
+
+// boxes are the rows of a list or a menu that can be selected, by their place.
+type boxes struct {
+	key    func(at int) string
+	picked func(at int) bool
+	toggle func(at int)
+}
+
+// apply selects what is between two of count places, as the span does.
+func (s *span) apply(count, start, to int, rows boxes) {
+	for at := range count {
+		key := rows.key(at)
 		was, inside := s.before[key]
-		want := m.hasPicked(i)
+		want := rows.picked(at)
 		switch {
 		case at >= min(start, to) && at <= max(start, to):
 			if !inside {
@@ -119,11 +134,64 @@ func (m *model) spanTo(from, to int) {
 			want = was
 			delete(s.before, key)
 		}
-		if m.hasPicked(i) != want {
-			m.togglePicked(i)
+		if rows.picked(at) != want {
+			rows.toggle(at)
 		}
 	}
-	s.end = m.boxKey(rows[to])
+	s.end = rows.key(to)
+}
+
+// boxes returns the places of the items that Space turns on and off, and a name for each
+// that stays the same when the menu is built again.
+func (d *menu) boxes() (keys []string, at []int) {
+	seen := map[string]int{}
+	for i, it := range d.items {
+		if !it.toggle {
+			continue
+		}
+		label := strings.TrimPrefix(it.label, pickMark(it.picked))
+		seen[label]++
+		keys, at = append(keys, fmt.Sprint(seen[label], " ", label)), append(at, i)
+	}
+	return keys, at
+}
+
+// spanMenu does in a menu with boxes what walkSpan does in a list, and with 0 what
+// spanHere does.
+func (m *model) spanMenu(delta int) {
+	d := m.menu
+	keys, at := d.boxes()
+	from := slices.Index(at, d.cursor)
+	if from < 0 {
+		if delta != 0 {
+			d.step(delta)
+		}
+		return
+	}
+	item := func(i int) int { // every change builds the menu again
+		_, at := m.menu.boxes()
+		return at[i]
+	}
+	rows := boxes{
+		key:    func(i int) string { return keys[i] },
+		picked: func(i int) bool { return m.menu.items[item(i)].picked },
+		toggle: func(i int) {
+			m.menu.cursor = item(i)
+			m.runItem()
+		},
+	}
+	start := slices.Index(keys, m.span.anchor)
+	nothing := !slices.ContainsFunc(d.items, func(it menuItem) bool { return it.picked })
+	if nothing && len(m.span.before) == 0 { // nothing is left to take back
+		start = -1
+	}
+	if m.span.place != d.title || delta != 0 && m.span.end != keys[from] || start < 0 || rows.picked(start) != m.span.on {
+		start = from
+		m.span = span{place: d.title, anchor: keys[from], on: true, before: map[string]bool{}}
+	}
+	to := max(0, min(from+delta, len(keys)-1))
+	m.span.apply(len(keys), start, to, rows)
+	m.menu.cursor = item(to)
 }
 
 // spanWaits reports whether a selection can go from another row to this one. Only then it is

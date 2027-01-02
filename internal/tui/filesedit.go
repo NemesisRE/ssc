@@ -373,20 +373,22 @@ func (m *model) askFileBackup() tea.Cmd {
 		return nil
 	}
 	d := &menu{title: i18n.Tf("Backups of %s, from before each change", sshconfig.Clean(r.Name)), enter: i18n.T("show changes")}
-	for _, b := range list {
-		d.items = append(d.items, menuItem{label: i18n.Exact(b.Time), run: func() tea.Cmd {
-			data, err := xdg.ReadFile(b.Path)
-			if err != nil {
-				m.say(oneLine(err.Error()), true)
-				return nil
-			}
-			if data == nil {
-				data = []byte{}
-			}
-			c := m.changeOf(name)
-			c.after = data
-			return m.readFile(c)
-		}})
+	show := func(i int) tea.Cmd {
+		data, err := xdg.ReadFile(list[i].Path)
+		if err != nil {
+			m.say(oneLine(err.Error()), true)
+			return nil
+		}
+		if data == nil {
+			data = []byte{}
+		}
+		c := m.changeOf(name)
+		c.after = data
+		return m.readFile(c)
+	}
+	d.keys = []menuKey{{key: 'V', text: i18n.T("show changes"), start: show}} // as for the SSH config
+	for i, b := range list {
+		d.items = append(d.items, menuItem{label: i18n.Exact(b.Time), run: func() tea.Cmd { return show(i) }})
 	}
 	m.openMenu(d)
 	return nil

@@ -490,7 +490,7 @@ func (m *model) askRemoveKeys() tea.Cmd {
 		m.say(i18n.T("This line is for the whole system or a rule for several keys. Please change it by hand."), true)
 		return nil
 	}
-	d := &menu{title: i18n.Tf("Really remove the host key of %s?", sshconfig.Clean(one.title())), dialog: true, items: []menuItem{cancelItem()}}
+	d := &menu{title: i18n.Tf("Really delete the host key of %s?", sshconfig.Clean(one.title())), dialog: true, items: []menuItem{cancelItem()}}
 	add := func(label string, rows []keyRow) {
 		var lines []hostkeys.Line
 		for _, r := range rows {
@@ -498,10 +498,10 @@ func (m *model) askRemoveKeys() tea.Cmd {
 		}
 		d.items = append(d.items, menuItem{label: label, enter: label, run: func() tea.Cmd {
 			m.menu = nil
-			return m.changeKeys(lines, hostKeyMsg{}, false, i18n.Tf("Host keys removed: %d", len(lines)))
+			return m.changeKeys(lines, hostKeyMsg{}, false, i18n.Tf("Host keys deleted: %d", len(lines)))
 		}})
 	}
-	add(i18n.T("Remove"), []keyRow{one})
+	add(i18n.T("Delete"), []keyRow{one})
 	if m.query != "" { // never everything at once
 		var found []keyRow
 		for _, row := range m.visible(tabKeys) {
@@ -510,7 +510,7 @@ func (m *model) askRemoveKeys() tea.Cmd {
 			}
 		}
 		if len(found) > 1 {
-			add(i18n.Tf("Remove all that the search has found (%d)", len(found)), found)
+			add(i18n.Tf("Delete all that the search has found (%d)", len(found)), found)
 		}
 	}
 	line := func(text string, look lipgloss.Style) {

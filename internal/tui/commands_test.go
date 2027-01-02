@@ -51,7 +51,7 @@ func TestCommands(t *testing.T) {
 	if !strings.Contains(m.status, "broken for web01 ended with an error") {
 		t.Errorf("status %q", m.status)
 	}
-	typed(m, "!", "D", "esc")
+	typed(m, "!", "D", "down", "enter", "esc")
 	if len(m.own.Commands) != 0 {
 		t.Error("not deleted")
 	}

@@ -504,6 +504,9 @@ func (m *model) formKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 		return nil
 	}
 	f.scroll.release()
+	if f.live { // no field of it has text, so the letters do the same as in a menu
+		name = cmp.Or(map[string]string{"k": "up", "j": "down", "h": "left", "l": "right", "q": "esc"}[name], name)
+	}
 	cur := f.fields[f.cursor]
 	switch name {
 	case "esc":
@@ -601,6 +604,12 @@ func (f *form) dropItems(field int) []string {
 	return out
 }
 
+// listKeys are the other names of keys in an open dropdown, as in a menu.
+var listKeys = map[string]string{
+	"k": "up", "j": "down", "G": "end", "q": "esc",
+	"ctrl+u": "pgup", "ctrl+b": "pgup", "ctrl+d": "pgdown", "ctrl+f": "pgdown",
+}
+
 func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	f := m.form
 	d := f.drop
@@ -610,7 +619,7 @@ func (m *model) dropKey(msg tea.KeyPressMsg, name string) tea.Cmd {
 	}
 	items := f.dropItems(d.field)
 	if !in.one { // there, letters belong to the text
-		name = cmp.Or(map[string]string{"k": "up", "j": "down", "G": "end"}[name], name)
+		name = cmp.Or(listKeys[name], name)
 	}
 	switch name {
 	case "pgup":

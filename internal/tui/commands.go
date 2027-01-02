@@ -11,6 +11,7 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/config"
 	"github.com/NemesisRE/ssc/internal/detach"
+	"github.com/NemesisRE/ssc/internal/draw"
 	"github.com/NemesisRE/ssc/internal/edit"
 	"github.com/NemesisRE/ssc/internal/i18n"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
@@ -57,12 +58,7 @@ func (m *model) askCommand() {
 	}
 	d.keys = append(d.keys,
 		menuKey{key: 'e', text: i18n.T("edit"), start: func(i int) tea.Cmd { return m.commandForm(row, &list[i]) }},
-		menuKey{key: 'D', text: i18n.T("delete"), run: func(i int) {
-			if m.saveCommand(&list[i], nil, i18n.Tf("%s deleted", list[i].Name)) {
-				m.askCommand()
-				m.menu.cursor = min(i, len(m.menu.items)-1)
-			}
-		}})
+		menuKey{key: 'D', text: i18n.T("delete"), run: func(i int) { m.askDeleteCommand(list[i], i) }})
 	for _, c := range list {
 		words, err := c.Fill(commandValues(h, s))
 		code := c.Run
@@ -81,6 +77,23 @@ func (m *model) askCommand() {
 		}})
 	}
 	m.openMenu(d)
+}
+
+// askDeleteCommand asks as for a snippet. at is its place in the menu.
+func (m *model) askDeleteCommand(c config.Command, at int) {
+	yes := i18n.T("Delete")
+	m.openMenu(&menu{title: i18n.Tf("Really delete %s?", c.Name), dialog: true, items: []menuItem{
+		cancelItem(),
+		{label: yes, enter: yes, run: func() tea.Cmd {
+			if m.saveCommand(&c, nil, i18n.Tf("%s deleted", c.Name)) {
+				m.askCommand()
+				m.menu.cursor = min(at, len(m.menu.items)-1)
+			}
+			return nil
+		}},
+		{heading: true},
+		{heading: true, pieces: append([]draw.Piece{{Text: draw.ConfigIndent}}, commandPieces(c.Run)...)},
+	}})
 }
 
 func (m *model) startCommand(c config.Command, host string, words []string) tea.Cmd {
