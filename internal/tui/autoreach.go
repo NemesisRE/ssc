@@ -113,7 +113,7 @@ func (m *model) autoReached(msg reachMsg) tea.Cmd {
 }
 
 // reasons are the errors that have a translation.
-var reasons = []error{reach.ErrNoAnswer, reach.ErrHungUp, reach.ErrForbidden, reach.ErrNotFromJump, reach.ErrProxyCommand}
+var reasons = []error{reach.ErrNoAnswer, reach.ErrHungUp, reach.ErrForbidden, reach.ErrNotFromJump, reach.ErrJumpSilent, reach.ErrProxyCommand}
 
 // readChecks takes over newer results of earlier starts and other windows.
 func (m *model) readChecks() {

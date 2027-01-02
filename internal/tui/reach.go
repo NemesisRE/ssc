@@ -267,6 +267,8 @@ func reachReason(err error) string {
 		return i18n.T("the connection was closed at once")
 	case errors.Is(err, reach.ErrForbidden):
 		return i18n.T("the jump host does not allow it")
+	case errors.Is(err, reach.ErrJumpSilent):
+		return i18n.T("the jump host no longer answers")
 	case errors.Is(err, reach.ErrNotFromJump):
 		return i18n.T("the jump host cannot connect to it")
 	case errors.Is(err, reach.ErrProxyCommand):

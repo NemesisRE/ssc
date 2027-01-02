@@ -225,6 +225,9 @@ func (r *Run) jump(ctx context.Context) {
 	case j == nil:
 		r.set(r.jumpIdx, Good, i18n.T("none, the connection is direct"), "")
 		return
+	case j.Open && j.Ask && r.Checker.Stuck(ctx, r.Settings.ProxyJump):
+		r.stuck()
+		return
 	case j.Open:
 		r.set(r.jumpIdx, Good, i18n.Tf("%s is connected", j.Name), "")
 		return
@@ -249,6 +252,11 @@ func (r *Run) jump(ctx context.Context) {
 		r.Offer = Connect
 	}
 	r.todo = nil
+}
+
+func (r *Run) stuck() {
+	r.set(r.jumpIdx, Bad, i18n.Tf("%s is connected, but no longer answers", r.Jump.Name),
+		i18n.T("The connection is dead, for example because the computer slept or changed its network. Disconnect the jump host and connect it again, both with b. With ServerAliveInterval, ssh notices this by itself."))
 }
 
 // network finds the host and opens its port.
@@ -286,6 +294,10 @@ func (r *Run) network(ctx context.Context) {
 	if result.State == reach.Up {
 		named()
 		r.set(r.portIdx, Good, i18n.Tf("%s after %d ms", result.Server, result.Took.Milliseconds()), "")
+		return
+	}
+	if errors.Is(result.Err, reach.ErrJumpSilent) {
+		r.stuck()
 		return
 	}
 	if result.State == reach.Unknown && !errors.Is(result.Err, reach.ErrForbidden) { // ssh has not even reached the jump host

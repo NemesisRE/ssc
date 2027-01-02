@@ -14,6 +14,11 @@ Host *
 A jump host that you connect in ssc stays connected until you disconnect it,
 also after you leave ssc. The same is true for tunnels.
 
+If your computer sleeps or changes its network, such a connection can be dead although `ssh` still
+keeps it, and everything through it hangs. `p` and [`W`](#why-does-it-not-connect) notice that.
+`b` disconnects the jump host, and once more connects it again. With `ServerAliveInterval 60` for
+the jump host, `ssh` ends a dead connection by itself after a few minutes.
+
 The `ssh` of Windows cannot share a connection. There, ssc logs in to the jump host
 itself, keeps the login in a background process and passes connections on, also several
 sessions on the jump host itself at the same time. Some things are different:

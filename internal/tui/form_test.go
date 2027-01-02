@@ -566,6 +566,13 @@ func TestReach(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "● a ") || !strings.Contains(s, "│   ○ gate ") || !strings.Contains(s, "Permission denied") {
 		t.Errorf("screen:\n%s", s)
 	}
+
+	// A dead connection to the jump host says nothing about the host.
+	press(m, "p")
+	m.Update(reachMsg{host: "b", target: target("b"), result: reach.Result{Err: reach.ErrJumpSilent}})
+	if !strings.Contains(m.status, "unknown") || !strings.Contains(m.status, "the jump host no longer answers") {
+		t.Errorf("status %q", m.status)
+	}
 }
 
 func TestAutoReach(t *testing.T) {
