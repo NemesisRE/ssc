@@ -61,15 +61,19 @@ func press(m *model, keys ...string) (cmd tea.Cmd) {
 	special := map[string]rune{
 		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab, "up": tea.KeyUp,
 		"down": tea.KeyDown, "backspace": tea.KeyBackspace, "end": tea.KeyEnd, "home": tea.KeyHome,
-		"left": tea.KeyLeft, "right": tea.KeyRight,
+		"left": tea.KeyLeft, "right": tea.KeyRight, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown,
 	}
 	for _, k := range keys {
 		if letter, ok := strings.CutPrefix(k, "ctrl+"); ok {
 			_, cmd = m.Update(tea.KeyPressMsg{Code: rune(letter[0]), Mod: tea.ModCtrl})
 			continue
 		}
-		if code, ok := special[k]; ok {
-			_, cmd = m.Update(tea.KeyPressMsg{Code: code})
+		if name, shift := strings.CutPrefix(k, "shift+"); special[name] != 0 {
+			msg := tea.KeyPressMsg{Code: special[name]}
+			if shift {
+				msg.Mod = tea.ModShift
+			}
+			_, cmd = m.Update(msg)
 			continue
 		}
 		for _, r := range k {

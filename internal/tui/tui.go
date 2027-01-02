@@ -524,6 +524,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delta = 0
 		}
 		switch {
+		case m.form != nil && m.form.drop == nil && m.menu == nil && m.prompt == nil:
+			m.scrollForm(delta, map[tea.MouseButton]int{tea.MouseWheelLeft: -1, tea.MouseWheelRight: 1}[msg.Button])
 		case msg.Button == tea.MouseWheelLeft && m.prompt == nil && m.form == nil:
 			m.sideways(-1)
 		case msg.Button == tea.MouseWheelRight && m.prompt == nil && m.form == nil:

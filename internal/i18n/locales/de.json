@@ -1486,7 +1486,7 @@
   "select": "wählen",
   "select a row, or scroll the details": "Zeile wählen oder Details scrollen",
   "select all or none": "alle oder keinen auswählen",
-  "select rows, or scroll the text below the left column": "Zeilen wählen oder Text unter der linken Spalte verschieben",
+  "select rows, or scroll a text or a preview": "Zeilen wählen oder einen Text oder eine Vorschau scrollen",
   "select up to here": "bis hierher auswählen",
   "selected": "ausgewählt",
   "set HostName to the full name in the Host block": "im Host-Block HostName auf den vollen Namen setzen",
