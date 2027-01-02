@@ -409,8 +409,8 @@ details of a host. You see the colons where you type or change a tag.
 
 `t` changes the tags of a host, and its form has a field for them. It shows the first tags and the
 number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use.
-The tags of a group stay together, your own values after the suggested ones, and tags without a group come last. A new
-tag takes over how its group is written already: `env::lan` becomes `ENV::lan` if you have `ENV::prod`. ssc
+The tags of a group stay together, your own values after the suggested ones, and tags without a group come last. If you
+write a group in another way than in your other tags, such as `Env::WAN` next to `ENV::LAN`, ssc points it out. It
 never sets a tag by itself.
 
 A pattern can have tags, too: `t` in the view for patterns, or the field in its form. Every host that the pattern applies to

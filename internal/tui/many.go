@@ -247,7 +247,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		tagsIn = add(i18n.T("Tags"), short.String(), same)
 		if same {
 			tagsIn.note = i18n.T("Separated by commas, e.g. ENV::prod, SVC:web.")
-			tagsIn.suggest = func() []string { return m.suggestTags(nil) }
+			tagsIn.suggest, tagsIn.advice = func() []string { return m.suggestTags(nil) }, m.tagAdvice
 		}
 	}
 	if m.networks.store != nil {
@@ -274,11 +274,7 @@ func (m *model) manyForm(rows []int, hidden int) tea.Cmd {
 		if tagsIn == nil || tagsIn.removed {
 			return nil, nil
 		}
-		var have []string
-		for _, i := range rows {
-			have = append(have, m.ownTags(i)...)
-		}
-		return m.parseTags(tagsIn.value(), have)
+		return parseTags(tagsIn.value())
 	}
 	read := func() (changes []edit.Setting, tagsChanged, networkChanged bool) {
 		for i, key := range keys {
@@ -539,9 +535,10 @@ func (m *model) manyTags(rows []int, hidden int) *menu {
 			}
 		}
 		m.prompt = newPrompt(i18n.Count(len(rows), "Tag for %d host:", "Tag for %d hosts:", len(rows)), "", m.suggestTags(all), func(text string) tea.Cmd {
-			m.tagHosts(hosts, m.spellTag(strings.TrimSpace(text), list), false)
+			m.tagHosts(hosts, strings.TrimSpace(text), false)
 			return nil
 		})
+		m.prompt.advice = m.tagAdvice
 	}
 	d.keys = []menuKey{{key: 'n', text: i18n.T("new tag"), run: func(int) { create() }}}
 	if len(list) == 0 {

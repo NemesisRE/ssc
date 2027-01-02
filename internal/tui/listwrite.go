@@ -203,19 +203,10 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 			}
 		}
 	}
-	spell := tags.Spelling(used, m.standardTags())
-	for i, t := range known {
-		known[i] = spell(t)
-	}
 	slices.SortFunc(known, m.tagOrder())
-	readTags := func() []string {
-		list := splitTags(tagsIn.value())
-		for i, t := range list {
-			if old == nil || !containsFold(old.Tags, t) {
-				list[i] = spell(m.spellTag(t, nil))
-			}
-		}
-		return list
+	tagsIn.advice = func(text string) string {
+		own, list := m.tagSpelling(), tags.Spelling(used, m.standardTags())
+		return adviseSpelling(text, func(t string) string { return list(own(t)) })
 	}
 	tagsIn.suggest = func() []string { return known }
 	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, networkIn}
@@ -224,7 +215,7 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 		c, err := m.listChange(now, old, hostlist.Host{
 			Name: strings.TrimSpace(name.value()), Address: strings.TrimSpace(address.value()),
 			Aliases: edit.SplitNames(alias.value()),
-			Jump:    readJump(jumpTo.value()), User: who(), Tags: readTags(),
+			Jump:    readJump(jumpTo.value()), User: who(), Tags: splitTags(tagsIn.value()),
 			Network: strings.TrimSpace(networkIn.value()),
 		}, strings.TrimSpace(portIn.value()))
 		change = c

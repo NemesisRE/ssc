@@ -165,15 +165,20 @@ func (m *model) tagCommand(name string) tea.Cmd {
 				return nil
 			}
 			m.prompt = nil
-			m.giveTag(m.spellTag(text, nil))
+			m.giveTag(text)
 			return nil
 		})
-		m.prompt.enter = i18n.T("choose the hosts")
+		m.prompt.enter, m.prompt.advice = i18n.T("choose the hosts"), m.tagAdvice
 	case "e":
 		m.prompt = newPrompt(i18n.Tf("Edit tag %s:", r.text), r.text, m.suggestTags([]string{r.text}), func(text string) tea.Cmd {
 			m.renameTag(r, strings.TrimSpace(text))
 			return nil
 		})
+		spell := m.tagSpelling()
+		if len(r.lists) == 0 { // The tag changes everywhere, so only the spelling of the others counts.
+			spell = m.tagSpelling(r.text)
+		}
+		m.prompt.advice = func(text string) string { return adviseSpelling(text, spell) }
 	case "D":
 		m.askDeleteTag(r)
 	case "t":
@@ -197,9 +202,6 @@ func (m *model) renameTag(r tagRow, text string) {
 	if !tags.Valid(text) {
 		m.prompt.err = i18n.T("A tag is Name, Group:Name or Group::Value, without a comma")
 		return
-	}
-	if !strings.EqualFold(tags.Parse(text).Group, tags.Parse(r.text).Group) { // otherwise its spelling is on purpose
-		text = m.spellTag(text, nil)
 	}
 	m.prompt = nil
 	if text == r.text {

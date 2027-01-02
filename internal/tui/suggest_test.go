@@ -183,22 +183,23 @@ func TestPickSuggestionWithTheMouse(t *testing.T) {
 // In a shared list, its own hosts decide how a group is written, not the user's tags.
 func TestSpellingInLists(t *testing.T) {
 	m, _ := realConfig(t, mainText, workText)
-	if err := m.tags.Set([]string{"db01"}, []string{"ENV::prod"}); err != nil {
+	if err := m.tags.Set([]string{"db01"}, []string{"ENV::prod", "SVC:web"}); err != nil {
 		t.Fatal(err)
 	}
-	old := hostlist.Host{Name: "web8.example.com", Tags: []string{"env::dev"}}
-	l := hostlist.List{Hosts: []hostlist.Host{{Name: "web7.example.com", Tags: []string{"Env::test"}}, {Name: "web9.example.com", Tags: []string{"Env::prod"}}, old}}
-	for text, want := range map[string]string{"env::dev": "env::dev", "ENV::staging": "Env::staging"} {
-		var got []string
-		m.listHostForm(sharedList{}, l, &old, old, func(c hostlist.Change) { got = c.New.Tags })
-		in := fieldAt(t, m, "Tags")
-		if all := in.suggest(); !slices.Contains(all, "Env::staging") || slices.Contains(all, "ENV::staging") {
-			t.Errorf("suggestions: %q", all)
-		}
+	l := hostlist.List{Hosts: []hostlist.Host{{Name: "web7.example.com", Tags: []string{"Env::test"}}}}
+	m.listHostForm(sharedList{}, l, nil, hostlist.Host{}, nil)
+	in := fieldAt(t, m, "Tags")
+	m.form.cursor = slices.Index(m.form.fields, in)
+	for text, want := range map[string]string{
+		"Env::dev": "", "ENV::dev": "Other tags have Env, not ENV.", "Env::dev, svc:db": "Other tags have SVC, not svc.",
+	} {
 		in.text = []rune(text)
-		m.saveForm()
-		if !slices.Equal(got, []string{want}) {
-			t.Errorf("%s becomes %q, want %s", text, got, want)
+		m.form.err = "" // about the name, which is missing
+		if got := m.form.advice(); got != want {
+			t.Errorf("%s: %q, want %q", text, got, want)
+		}
+		if s := screen(m); want != "" && !strings.Contains(s, want) {
+			t.Errorf("the form does not show it:\n%s", s)
 		}
 	}
 }

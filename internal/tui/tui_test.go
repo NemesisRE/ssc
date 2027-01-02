@@ -286,17 +286,17 @@ func TestTags(t *testing.T) {
 		t.Error("the tag changed although it should be kept")
 	}
 	press(m, "n", "env::Test", "enter", "down", "enter")
-	if m.tagsOf(0)[0] != "Env::Test" || m.menu == nil {
+	if m.tagsOf(0)[0] != "env::Test" || m.menu == nil {
 		t.Errorf("not replaced: %q", m.tagsOf(0))
 	}
 
 	// Editing keeps the place, and a tag does not conflict with itself.
 	press(m, "e")
-	if m.prompt == nil || m.prompt.value() != "Env::Test" {
+	if m.prompt == nil || m.prompt.value() != "env::Test" {
 		t.Fatal("the old text must be offered for editing")
 	}
 	press(m, "backspace", "backspace", "backspace", "backspace", "Dev", "enter")
-	if got := strings.Join(m.tagsOf(0), "|"); got != "Env::Dev|Service:Web" {
+	if got := strings.Join(m.tagsOf(0), "|"); got != "env::Dev|Service:Web" {
 		t.Errorf("after editing: %q, status %q", got, m.status)
 	}
 

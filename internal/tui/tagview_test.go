@@ -239,7 +239,7 @@ func TestNewTag(t *testing.T) {
 		t.Fatal(": is no tag")
 	}
 	typed(m, "ctrl+u", "svc:mine", "enter")
-	if m.menu == nil || m.menu.title != "Give SVC:mine to" { // as the group is written already
+	if m.menu == nil || m.menu.title != "Give svc:mine to" { // as typed
 		t.Fatalf("no menu:\n%s", screen(m))
 	}
 	if typed(m, "enter"); m.menu == nil || !strings.Contains(m.status, "Nothing is selected") {
@@ -250,7 +250,7 @@ func TestNewTag(t *testing.T) {
 		t.Errorf("the search finds something:\n%s", s)
 	}
 	typed(m, "esc", "s", "db01", "enter", " ", "enter")
-	if r, _ := m.selectedTag(); ownTags(m, "db01.example.org") != "SVC:mine" || r.text != "SVC:mine" {
+	if r, _ := m.selectedTag(); ownTags(m, "db01.example.org") != "svc:mine" || r.text != "svc:mine" {
 		t.Errorf("db01 has %q, the cursor is on %q", ownTags(m, "db01.example.org"), r.text)
 	}
 }
@@ -266,5 +266,36 @@ func TestTagsUnreadable(t *testing.T) {
 		if typed(m, key); m.status != "broken" || m.menu != nil || m.prompt != nil {
 			t.Errorf("%s: status %q", key, m.status)
 		}
+	}
+}
+
+// The view keeps the spelling of a group as typed and only points out that others differ.
+func TestTagViewSpelling(t *testing.T) {
+	m, _ := withTags(t)
+	const advice = "Other tags have ENV, not Env."
+	if typed(m, "n", "Env::new"); !strings.Contains(screen(m), advice) {
+		t.Errorf("no advice for a new tag\n%s", screen(m))
+	}
+	typed(m, "esc")
+	onTag(t, m, "ENV::dev")
+	if typed(m, "e", "ctrl+u", "Env::dev"); !strings.Contains(screen(m), advice) {
+		t.Errorf("no advice for another name\n%s", screen(m))
+	}
+	if typed(m, "enter"); ownTags(m, "web02") != "Env::dev SVC:web" {
+		t.Errorf("saved: %s", ownTags(m, "web02"))
+	}
+	// The list keeps its SVC:web, so there are still others.
+	onTag(t, m, "SVC:web")
+	if typed(m, "e", "ctrl+u", "Svc:web"); !strings.Contains(screen(m), "Other tags have SVC, not Svc.") {
+		t.Errorf("no advice next to the tag of the list\n%s", screen(m))
+	}
+	typed(m, "esc")
+	// Nobody else uses this group, so there is nothing to compare it with.
+	if err := m.tags.Set([]string{"web01"}, []string{"Team::a"}); err != nil {
+		t.Fatal(err)
+	}
+	onTag(t, m, "Team::a")
+	if typed(m, "e", "ctrl+u", "TEAM::a"); strings.Contains(screen(m), "Other tags") {
+		t.Errorf("advice without other tags\n%s", screen(m))
 	}
 }
