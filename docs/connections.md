@@ -15,9 +15,16 @@ A jump host that you connect in ssc stays connected until you disconnect it,
 also after you leave ssc. The same is true for tunnels.
 
 If your computer sleeps or changes its network, such a connection can be dead although `ssh` still
-keeps it, and everything through it hangs. `p` and [`W`](#why-does-it-not-connect) notice that.
-`b` disconnects the jump host, and once more connects it again. With `ServerAliveInterval 60` for
-the jump host, `ssh` ends a dead connection by itself after a few minutes.
+keeps it, and everything through it hangs. So ssc first asks the other side of an open connection
+before it uses it for a session, a tunnel, a snippet or files. If there is no answer within three
+seconds, it offers to connect again and then goes on. That ends what still runs through the old
+connection. `p` and [`W`](#why-does-it-not-connect) notice a dead connection as well.
+
+- A connection that works costs only the time of one way there and back. `Esc` ends the waiting.
+- On Linux and macOS, ssc asks the server for port 1 on itself, because `ssh` has no better
+  question. That can leave a line in the log of the server.
+- `ssc ssh` does not ask. With `ServerAliveInterval 60` for the jump host, `ssh` ends a dead
+  connection by itself after a few minutes.
 
 The `ssh` of Windows cannot share a connection. There, ssc logs in to the jump host
 itself, keeps the login in a background process and passes connections on, also several
@@ -197,7 +204,8 @@ login in the background that may need a code.
 If a host or one of its jump hosts needs a [network](lists.md#networks), such as a VPN or LAN, that is not connected,
 ssc skips the reachability check in the background, shows `◆` in yellow/orange, includes
 the network in the host's connection path, and asks before connecting in the interface
-(`Cancel` is selected by default). `ssc ssh` prints a warning to `stderr` and still
+(`Cancel` is selected by default). The questions for several sessions, a snippet and files
+name the hosts and the network that each of them lacks. `ssc ssh` prints a warning to `stderr` and still
 starts `ssh`. When local network interfaces change and the network is there, ssc re-checks
 the network and the affected hosts automatically. In the details, `Path` also shows the live
 state of the network and shared jump hosts and highlights only the next disconnected link

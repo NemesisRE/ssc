@@ -315,3 +315,25 @@ func TestKeepAlive(t *testing.T) {
 		}
 	})
 }
+
+// A login can be held although the jump host is gone. Only asking it tells.
+func TestSilent(t *testing.T) {
+	a, b := wires()
+	client, _, _ := jumpHost(t, a, b)
+	h := holding(t, client)
+	if Silent(t.Context(), h.name, 10*time.Second) {
+		t.Error("the jump host answers")
+	}
+	a.cut.Store(true)
+	if !Alive(t.Context(), h.name) || !Silent(t.Context(), h.name, 100*time.Millisecond) {
+		t.Error("the login is held, but the jump host does not answer")
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if Silent(stopped, h.name, time.Second) {
+		t.Error("the user has stopped the question, which says nothing")
+	}
+	if Silent(t.Context(), h.name+"x", time.Second) {
+		t.Error("there is no login")
+	}
+}

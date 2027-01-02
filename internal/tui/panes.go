@@ -53,7 +53,7 @@ func (m *model) askConnect(hosts []string, hidden int) tea.Cmd {
 		return nil
 	}
 	at := slices.IndexFunc(places, func(p panes.Place) bool { return p.Kind.ID() == m.own.SessionsIn })
-	return m.askConnectIn(places[max(0, at)], hosts, hidden)
+	return m.ifAnswered(hosts, false, func() tea.Cmd { return m.askConnectIn(places[max(0, at)], hosts, hidden) })
 }
 
 // askConnectIn asks before it opens several sessions, and if there is something to know

@@ -25,6 +25,7 @@ const (
 	requestCheck   = "check"
 	requestExit    = "exit"
 	requestRoom    = "room"
+	requestAnswer  = "answer"
 	requestSession = "session"
 	requestConnect = "connect "
 	answerOK       = "ok"
@@ -113,6 +114,12 @@ func (s *Server) answer(conn net.Conn, exit func()) {
 			return
 		}
 		_, _ = fmt.Fprintln(conn, answerOK)
+	case request == requestAnswer: // the caller decides how long to wait
+		if _, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+			_, _ = fmt.Fprintln(conn, oneLine(err))
+			return
+		}
+		_, _ = fmt.Fprintln(conn, answerOK)
 	case request == requestSession:
 		if _, err := fmt.Fprintln(conn, answerOK); err == nil {
 			s.serve(conn)
@@ -196,6 +203,18 @@ func brief(ctx context.Context, name, request string) error {
 
 // Alive reports whether a login is held under this name.
 func Alive(ctx context.Context, name string) bool { return brief(ctx, name, requestCheck) == nil }
+
+// Silent reports whether a login is held, but the jump host gives no answer in time. A process
+// of an older ssc does not know the question and is not silent.
+func Silent(ctx context.Context, name string, patience time.Duration) bool {
+	limit, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	conn, err := ask(limit, name, requestAnswer)
+	if err == nil {
+		_ = conn.Close()
+	}
+	return err != nil && limit.Err() != nil && ctx.Err() == nil
+}
 
 // Exit ends the login and every connection through it. It returns when they have ended.
 func Exit(ctx context.Context, name string) error {

@@ -26,11 +26,16 @@ import (
 
 	"github.com/NemesisRE/ssc/internal/hold"
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/reach"
 	"github.com/NemesisRE/ssc/internal/sshconfig"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
 const commandTimeout = 5 * time.Second
+
+// answerTimeout is how long the other side of an open connection has to answer. The user
+// waits for it.
+const answerTimeout = 3 * time.Second
 
 // Manager opens, checks and closes connections.
 type Manager struct {
@@ -230,6 +235,48 @@ func (m *Manager) CloseBastion(ctx context.Context, b sshconfig.Bastion) error {
 		return hold.Exit(ctx, name)
 	}
 	return m.exit(ctx, b.Dest, b.Settings.ControlPath)
+}
+
+// Kept reports whether there may be an open connection to a jump host or a host. It only looks
+// for its file, so it costs nothing.
+func (m *Manager) Kept(b sshconfig.Bastion) bool {
+	file := b.Settings.ControlPath
+	if m.Children {
+		file = m.loginFile(m.loginID(b.Dest))
+	}
+	if file == "" {
+		return false
+	}
+	_, err := os.Stat(file)
+	return err == nil
+}
+
+// Silent reports whether a connection is open, but its other side no longer answers, for
+// example after the computer slept.
+func (m *Manager) Silent(ctx context.Context, b sshconfig.Bastion) bool {
+	if m.Children {
+		name, err := m.held(b.Dest)
+		return err == nil && hold.Silent(ctx, name, answerTimeout)
+	}
+	return reach.Checker{SSH: m.SSH, Timeout: answerTimeout}.Stuck(ctx, b.Dest)
+}
+
+// Drop closes such a connection, and waits until a new one can take its place.
+func (m *Manager) Drop(ctx context.Context, b sshconfig.Bastion) error {
+	err := m.CloseBastion(ctx, b)
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	for m.Kept(b) {
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	return nil
 }
 
 // BusyPort returns the first local address of the forwards that another program

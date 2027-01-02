@@ -83,8 +83,17 @@ type (
 
 // askFiles opens the view for some hosts. It only asks if not all of them can be reached.
 func (m *model) askFiles(hosts []string, hidden int) tea.Cmd {
+	return m.ifAnswered(hosts, false, func() tea.Cmd { return m.askFilesOf(hosts, hidden) })
+}
+
+func (m *model) askFilesOf(hosts []string, hidden int) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
-	if len(targets) > 0 && len(skipped) == 0 && hidden == 0 {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Host
+	}
+	noNetwork := m.withoutNetwork(names)
+	if len(targets) > 0 && len(skipped) == 0 && hidden == 0 && len(noNetwork) == 0 {
 		return m.openFiles(targets)
 	}
 	d := &menu{title: i18n.Count(len(targets), "Show the files of %d host?", "Show the files of %d hosts?", len(targets)), dialog: true, items: []menuItem{cancelItem()}}
@@ -97,19 +106,20 @@ func (m *model) askFiles(hosts []string, hidden int) tea.Cmd {
 	default:
 		d.title = i18n.T("These hosts cannot be connected")
 	}
-	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askFiles(hosts, hidden) })...)
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askFilesOf(hosts, hidden) })...)
 	_, section := d.report(m.dialogWidth())
 	if len(targets) > 0 {
-		names := make([]string, len(targets))
-		for i, t := range targets {
-			names[i] = t.Host
-		}
 		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
+	}
+	if len(noNetwork) > 0 {
+		section(i18n.T("Without the network they need"), draw.Warn, noNetwork...)
 	}
 	if hidden > 0 {
 		skipped = append(skipped, i18n.Count(hidden, "%d selected host is hidden by search or filter.", "%d selected hosts are hidden by search or filter.", hidden))
 	}
-	section(i18n.T("Not on these hosts"), draw.Dim, skipped...)
+	if len(skipped) > 0 {
+		section(i18n.T("Not on these hosts"), draw.Dim, skipped...)
+	}
 	m.openMenu(d)
 	return nil
 }

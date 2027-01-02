@@ -4,57 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/NemesisRE/ssc/internal/reach"
+	"github.com/NemesisRE/ssc/internal/sshtest"
 )
-
-// gone lets a connection through until it is frozen, as if the computer had changed its network.
-func gone(t *testing.T, to int) (port int, frozen *atomic.Bool) {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = l.Close() })
-	frozen = new(atomic.Bool)
-	pass := func(to, from net.Conn) {
-		defer func() { _ = to.Close() }()
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := from.Read(buf)
-			if err != nil {
-				return
-			}
-			if !frozen.Load() {
-				_, _ = to.Write(buf[:n])
-			}
-		}
-	}
-	go func() {
-		for {
-			client, err := l.Accept()
-			if err != nil {
-				return
-			}
-			server, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", to)) //nolint:noctx // ends with the test
-			if err != nil {
-				return
-			}
-			go pass(server, client)
-			go pass(client, server)
-		}
-	}()
-	return l.Addr().(*net.TCPAddr).Port, frozen //nolint:forcetypeassert // tcp
-}
 
 // ssh does not notice that a shared connection is dead, and everything through it would hang.
 func TestDeadJumpHost(t *testing.T) {
@@ -68,7 +28,7 @@ func TestDeadJumpHost(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	w := gate.behind(t, fmt.Sprintf("127.0.0.1:%d", target.port), true)
-	port, frozen := gone(t, gate.port)
+	port, freeze := sshtest.Freezable(t, gate.port)
 	config, err := os.ReadFile(gate.config)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +62,7 @@ func TestDeadJumpHost(t *testing.T) {
 		t.Fatalf("%s: %+v", got, r.Steps)
 	}
 
-	frozen.Store(true)
+	freeze()
 	w.Checker.Timeout = time.Second
 	start := time.Now()
 	if got := w.Checker.Check(t.Context(), w.Settings); got.State != reach.Unknown || !errors.Is(got.Err, reach.ErrJumpSilent) {

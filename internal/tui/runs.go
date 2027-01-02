@@ -104,21 +104,24 @@ func (m *model) readyFor(hosts []string) (targets []fleet.Target, skipped []stri
 func (m *model) loginItems(login []sshconfig.Bastion, again func() tea.Cmd) (out []menuItem) {
 	for _, b := range login {
 		label := i18n.Tf("Connect %s and go on", b.Name)
-		out = append(out, menuItem{label: label, enter: label, run: func() tea.Cmd {
-			cmd := m.toggleBastion(b)
-			if cmd != nil {
-				m.why = func() tea.Cmd {
-					if m.open.bastions == nil {
-						m.open.bastions = map[string]bool{}
-					}
-					m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
-					return again()
-				}
-			}
-			return cmd
-		}})
+		out = append(out, menuItem{label: label, enter: label, run: func() tea.Cmd { return m.loginAnd(b, again) }})
 	}
 	return out
+}
+
+// loginAnd connects a jump host and then goes on with again.
+func (m *model) loginAnd(b sshconfig.Bastion, again func() tea.Cmd) tea.Cmd {
+	cmd := m.toggleBastion(b)
+	if cmd != nil {
+		m.why = func() tea.Cmd {
+			if m.open.bastions == nil {
+				m.open.bastions = map[string]bool{}
+			}
+			m.open.bastions[b.Dest] = m.control.BastionOpen(m.ctx, b)
+			return again()
+		}
+	}
+	return cmd
 }
 
 // report returns what adds lines and sections with a title below the answers of a question.
@@ -147,6 +150,10 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 		return nil
 	}
 	m.snippets.last = r.Name
+	return m.ifAnswered(hosts, false, func() tea.Cmd { return m.askRunOn(r, hosts, hidden) })
+}
+
+func (m *model) askRunOn(r snippetRow, hosts []string, hidden int) tea.Cmd {
 	targets, skipped, login := m.readyFor(hosts)
 	d := &menu{title: i18n.Count(len(targets), "Run %[2]s on %[1]d host?", "Run %[2]s on %[1]d hosts?", len(targets), r.Name), dialog: true, items: []menuItem{cancelItem()}}
 	switch len(targets) {
@@ -162,7 +169,7 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 		yes := i18n.T("Run")
 		d.items = append(d.items, menuItem{label: yes, enter: yes, run: func() tea.Cmd { return m.startRun(r, targets) }})
 	}
-	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRun(r, hosts, hidden) })...)
+	d.items = append(d.items, m.loginItems(login, func() tea.Cmd { return m.askRunOn(r, hosts, hidden) })...)
 	width := m.dialogWidth()
 	line, section := d.report(width)
 	section(i18n.T("Command"), draw.Base)
@@ -183,6 +190,9 @@ func (m *model) askRun(r snippetRow, hosts []string, hidden int) tea.Cmd {
 			names[i] = t.Host
 		}
 		section(i18n.T("Hosts"), draw.Base, strings.Join(names, ", "))
+		if noNetwork := m.withoutNetwork(names); len(noNetwork) > 0 {
+			section(i18n.T("Without the network they need"), draw.Warn, noNetwork...)
+		}
 	}
 	if hidden > 0 {
 		skipped = append(skipped, i18n.Count(hidden, "%d selected host is hidden by search or filter.", "%d selected hosts are hidden by search or filter.", hidden))

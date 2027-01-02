@@ -338,6 +338,10 @@ func (m *model) leadsBack(from *menu) {
 	if from == nil || from.passes {
 		return
 	}
+	if m.asking != nil && m.asking.back == nil && m.menu == nil {
+		m.asking.back = from
+		return
+	}
 	switch {
 	case m.menu != nil && m.menu != from:
 		m.menu.back = from

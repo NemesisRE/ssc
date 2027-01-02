@@ -152,6 +152,7 @@ type model struct {
 	sliding int  // steps that the columns of the files still have to move
 	backups transfer.Backups
 	why     func() tea.Cmd // goes on with a diagnosis after the login to a jump host
+	asking  *asking        // open connections that have to answer first
 	wizard  *listWizard    // the shared list that is being set up
 	// knownHosts and hostsFile are what the import reads.
 	knownHosts, hostsFile string
@@ -425,6 +426,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.refresh(msg.done), m.readAllKeys())
 		}
 		return m, m.refresh(msg.done)
+	case answeredMsg:
+		return m, m.answered(msg)
+	case stillAskingMsg:
+		m.stillAsking(msg)
+	case droppedMsg:
+		return m, m.dropped(msg)
 	case fleetMsg:
 		return m, m.gotResults(msg)
 	case filesReadMsg:
@@ -714,6 +721,10 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.promptKey(msg, name)
 	}
 	m.opener = name
+	if name == "esc" && m.asking != nil {
+		m.stopAsking()
+		return nil
+	}
 	switch name {
 	case "up", "ctrl+p":
 		m.walk(-1)
@@ -1459,6 +1470,10 @@ func (m *model) connect(host string) tea.Cmd {
 }
 
 func (m *model) connectNow(host string) tea.Cmd {
+	return m.ifAnswered([]string{host}, false, func() tea.Cmd { return m.startSession(host) })
+}
+
+func (m *model) startSession(host string) tea.Cmd {
 	kitten := ""
 	if m.own.KittenSSH {
 		kitten = connect.Kitten(os.Getenv)
