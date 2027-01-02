@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +91,12 @@ func TestWhy(t *testing.T) {
 	cancel()
 	if got := Why(late, p, broken); !errors.Is(got, ErrNoAnswer) {
 		t.Errorf("out of time, but the reason is %v", got)
+	}
+}
+
+func TestStuckWithoutSSH(t *testing.T) {
+	c := Checker{SSH: sshconfig.Resolver{SSH: filepath.Join(t.TempDir(), "ssh")}, Timeout: Timeout}
+	if c.Stuck(t.Context(), "gate") {
+		t.Error("an ssh that does not start says nothing about the jump host")
 	}
 }
