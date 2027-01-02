@@ -434,6 +434,8 @@ Their order is also that of the groups and values in menus and in the filter.
 `8` shows all tags that are in use, and beside the selected one its hosts. Below it stands who has
 set it: you, a pattern, or a shared list.
 
+![All tags, and beside ENV::prod its hosts](images/tags.png)
+
 - **`e` renames** the tag for all hosts, patterns and archived hosts at once. ssc asks first if the
   new name exists already, or if it excludes another tag. `suggested_tags` follow, and a new name for
   one of the `production_tags` becomes one as well.
