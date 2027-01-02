@@ -18,6 +18,8 @@ func (p Problem) Message() string {
 		return i18n.Tf("Include %s comes after %q, whose values win", p.Subject, p.Detail)
 	case IncludeTooDeep:
 		return i18n.Tf("Include %s is nested too deeply and is ignored", p.Subject)
+	case IncludeUnknown:
+		return i18n.Tf("ssc does not read Include %s: %s", p.Subject, p.Detail)
 	case Unreadable:
 		return i18n.Tf("cannot read %s: %s", p.Subject, p.Detail)
 	case BackupLoaded:
