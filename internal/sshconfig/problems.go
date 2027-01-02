@@ -28,6 +28,8 @@ const (
 	IncludeLate Kind = "include-late"
 	// IncludeTooDeep is an Include beyond OpenSSH's nesting limit.
 	IncludeTooDeep Kind = "include-too-deep"
+	// IncludeUnknown is an Include with variables that ssc or ssh cannot replace.
+	IncludeUnknown Kind = "include-unknown"
 	// Unreadable is an included file that cannot be read.
 	Unreadable Kind = "unreadable"
 	// BackupLoaded is a leftover backup file that an Include also loads.

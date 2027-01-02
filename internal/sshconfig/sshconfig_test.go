@@ -206,7 +206,7 @@ func TestClean(t *testing.T) {
 }
 
 func TestEveryKindHasText(t *testing.T) {
-	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, NameTwice, ShortNamesDiffer, JumpLoop, IncludeLate} {
+	for _, k := range []Kind{BracketPattern, IncludeInBlock, IncludeTooDeep, Unreadable, BackupLoaded, ResolveFailed, AliasDiffers, NameTwice, ShortNamesDiffer, JumpLoop, IncludeLate, IncludeUnknown, SlowExec} {
 		if (Problem{Kind: k}).Message() == string(k) {
 			t.Errorf("no text for %s", k)
 		}
