@@ -1377,8 +1377,8 @@ func TestFormNetworkDropdown(t *testing.T) {
 	if m.form.drop == nil || m.form.drop.field != networkIdx {
 		t.Fatal("expected Enter to open network dropdown")
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, "automatic ▴") || !strings.Contains(s, radioMark(true)+"automatic") || !strings.Contains(s, radioMark(false)+"corp") || strings.Contains(s, pickMark(true)+"automatic") || !strings.Contains(s, "↓") {
-		t.Fatalf("expected open scrollable network dropdown with radio marks:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, "automatic ▴") || !strings.Contains(s, pickMark(true)+"automatic") || !strings.Contains(s, pickMark(false)+"corp") || !strings.Contains(s, "↓") {
+		t.Fatalf("expected open scrollable network dropdown with boxes:\n%s", s)
 	}
 	for range 7 {
 		typed(m, "down")
@@ -1568,7 +1568,7 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 		t.Fatal("expected click on ▴ to close tag dropdown")
 	}
 
-	// Open multi-select checklist dropdown with Enter, toggle a tag on and off, and verify mixed radio/checkbox marks.
+	// Open multi-select checklist dropdown with Enter, toggle a tag on and off, and verify that all have the same boxes.
 	typed(m, "ctrl+u", "enter")
 	if m.form.drop == nil || m.form.drop.field != tagsIdx {
 		t.Fatal("expected Enter to open tag checklist dropdown")
@@ -1577,8 +1577,8 @@ func TestFormTagAutocompleteAndDropdown(t *testing.T) {
 	if !tagsIn.hasTag("ENV::prod") {
 		t.Fatalf("expected Space to add ENV::prod, got %q", tagsIn.value())
 	}
-	if s := ansi.Strip(screen(m)); !strings.Contains(s, radioMark(true)+"ENV::prod") || !strings.Contains(s, radioMark(false)+"ENV::staging") || !strings.Contains(s, pickMark(false)+"SVC:web") {
-		t.Fatalf("expected radio marks for scoped tags and checkboxes for non-scoped tags:\n%s", s)
+	if s := ansi.Strip(screen(m)); !strings.Contains(s, pickMark(true)+"ENV::prod") || !strings.Contains(s, pickMark(false)+"ENV::staging") || !strings.Contains(s, pickMark(false)+"SVC:web") {
+		t.Fatalf("expected boxes for all tags:\n%s", s)
 	}
 	typed(m, "down", " ") // select ENV::staging (replaces scoped ENV::prod)
 	if tagsIn.hasTag("ENV::prod") || !tagsIn.hasTag("ENV::staging") {

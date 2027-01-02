@@ -988,6 +988,8 @@ func (m *model) command(name string) tea.Cmd {
 		case m.survey == nil:
 		case m.tab == tabHosts:
 			return m.hostCommand(name)
+		case m.tab == tabBastions:
+			return m.bastionCommand(name)
 		case m.tab == tabPatterns && name == "t":
 			m.tagMenu()
 		case m.tab == tabFiles:
@@ -1003,6 +1005,18 @@ func (m *model) command(name string) tea.Cmd {
 		case m.tab == tabLists:
 			return m.sourceCommand(name)
 		}
+	}
+	return nil
+}
+
+func (m *model) bastionCommand(name string) tea.Cmd {
+	switch name {
+	case "p":
+		if i, ok := m.selected(); ok {
+			return m.checkReach(m.bastionTargets(i))
+		}
+	case "P":
+		return m.checkReach(m.bastionTargets(m.visible(tabBastions)...))
 	}
 	return nil
 }
@@ -1233,7 +1247,7 @@ func (t tab) hasFavorites() bool {
 }
 
 // hasFilter reports whether a view has a filter menu.
-func (t tab) hasFilter() bool { return t.marks() || t.hasFavorites() }
+func (t tab) hasFilter() bool { return t.marks() || t.hasFavorites() || t == tabPatterns }
 
 // picks reports whether a view collects hosts for the config, a list or a file.
 func (t tab) picks() bool { return t == tabImport || t == tabExport }

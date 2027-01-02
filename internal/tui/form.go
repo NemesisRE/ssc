@@ -891,19 +891,12 @@ func (m *model) formLines() (lines []string, at []int, extra []zone) {
 			for idx := f.drop.scroll; idx < end; idx++ {
 				rowY := len(lines)
 				var selected bool
-				var marker string
 				if in.choices != nil {
 					selected = idx == in.chosen
-					marker = radioMark(selected)
 				} else {
 					selected = in.hasTag(items[idx])
-					if in.one || tags.Parse(items[idx]).Scoped {
-						marker = radioMark(selected)
-					} else {
-						marker = pickMark(selected)
-					}
 				}
-				text := ansi.Truncate(marker+sshconfig.Clean(items[idx]), max(1, valueWidth-2), "…")
+				text := ansi.Truncate(pickMark(selected)+sshconfig.Clean(items[idx]), max(1, valueWidth-2), "…")
 				look := draw.Dim
 				if selected {
 					look = draw.Accent

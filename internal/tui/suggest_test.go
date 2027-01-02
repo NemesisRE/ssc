@@ -65,7 +65,7 @@ func TestJumpHostDropdown(t *testing.T) {
 	typed(m, "n", "web99.example.com")
 	jump := fieldAt(t, m, "Jump host")
 	typed(m, "enter")
-	if s := screen(m); m.form.drop == nil || !strings.Contains(s, "○ gate") || !strings.Contains(s, "○ direct") {
+	if s := screen(m); m.form.drop == nil || !strings.Contains(s, "□ gate") || !strings.Contains(s, "□ direct") {
 		t.Fatalf("no jump hosts:\n%s", s)
 	}
 	typed(m, "end", "enter")
@@ -73,7 +73,7 @@ func TestJumpHostDropdown(t *testing.T) {
 		t.Errorf("value %q", jump.value())
 	}
 	typed(m, "enter")
-	if s := screen(m); !strings.Contains(s, "◉ direct") || m.form.drop.cursor != 1 {
+	if s := screen(m); !strings.Contains(s, "■ direct") || m.form.drop.cursor != 1 {
 		t.Errorf("the current value is not selected:\n%s", s)
 	}
 	typed(m, "ctrl+u", "g") // typing narrows it down

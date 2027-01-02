@@ -494,6 +494,19 @@ func (m *model) fieldsOf(t tab) []field {
 			m.favoriteFieldFor(t),
 			{jumpField, i18n.T("Jump host"), func(i int) []string { return []string{jumpValue(m.survey.Settings[m.tunnels()[i]])} }},
 		}
+	case tabPatterns:
+		of := func(i int) []string {
+			if m.tags == nil {
+				return nil
+			}
+			return m.tags.Get([]string{m.survey.Patterns[i].Title()})
+		}
+		var all []string
+		for i := range m.survey.Patterns {
+			all = append(all, of(i)...)
+		}
+		slices.SortFunc(all, natural.Compare)
+		return append([]field{{"source", i18n.T("Source"), func(i int) []string { return []string{baseName(m.survey.Patterns[i].File)} }}}, tagFields(all, of)...)
 	case tabSnippets:
 		return []field{
 			m.favoriteFieldFor(t),

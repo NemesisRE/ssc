@@ -1087,6 +1087,21 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		}
 		field(i18n.T("Status"), draw.StateMark(open)+text, look)
 	}
+	reachable := func(t reachTarget) {
+		text, why, look := m.reachText(t)
+		switch {
+		case text == "":
+			text = i18n.T("not checked")
+		case !m.reach.waiting[t.name]:
+			mark, _ := m.reachMark(t)
+			text = mark + text
+		}
+		field(i18n.T("Reachable"), text, look)
+		field(i18n.T("Details"), strings.Join(strings.Fields(why), " "), draw.Dim)
+		if last := m.reach.answered[t.target()]; m.reach.results[t.target()].State == reach.Down && !last.IsZero() {
+			lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
+		}
+	}
 	fieldPieces := func(name string, pieces []draw.Piece) {
 		if len(pieces) > 0 {
 			var b strings.Builder
@@ -1136,20 +1151,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		if bars == noActivity {
 			field(i18n.T("Last"), lastText, lastLook)
 		}
-		text, why, look := m.reachText(m.hostTargets(i)[0])
-		switch {
-		case text == "":
-			text = i18n.T("not checked")
-		case !m.reach.waiting[h.Name]:
-			mark, _ := m.reachMark(m.hostTargets(i)[0])
-			text = mark + text
-		}
-		field(i18n.T("Reachable"), text, look)
-		field(i18n.T("Details"), why, draw.Dim)
-		target := m.hostTargets(i)[0].target()
-		if last := m.reach.answered[target]; m.reach.results[target].State == reach.Down && !last.IsZero() {
-			lines = append(lines, draw.Dim.Render(i18n.Tf("last answered %s", i18n.DateTime(last))))
-		}
+		reachable(m.hostTargets(i)[0])
 		title(draw.IconName, i18n.T("Aliases"))
 		if len(h.Aliases) > 0 {
 			for _, a := range h.Aliases {
@@ -1208,6 +1210,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		field(i18n.T("Address"), b.Settings.HostName, draw.Base)
 		field(i18n.T("User"), b.Settings.User, draw.Base)
 		field(i18n.T("Port"), b.Settings.Port, draw.Base)
+		reachable(m.bastionTargets(i)[0])
 		title(draw.IconKey, i18n.T("Host key"))
 		lines = append(lines, m.keyLines(b.Name, b.Settings)...)
 		if !m.column().side { // they are beside it otherwise
@@ -1263,16 +1266,7 @@ func (m *model) describe(bars int) (name string, lines []string) {
 		field(i18n.T("Path"), jumpLabel(r.settings), draw.Jump)
 		field(i18n.T("User"), r.settings.User, draw.Base)
 		field(i18n.T("Port"), r.settings.Port, draw.Base)
-		text, why, look := m.reachText(r.target())
-		switch {
-		case text == "":
-			text = i18n.T("not checked")
-		case !m.reach.waiting[r.Address]:
-			mark, _ := m.reachMark(r.target())
-			text = mark + text
-		}
-		field(i18n.T("Reachable"), text, look)
-		field(i18n.T("Details"), strings.Join(strings.Fields(why), " "), draw.Dim)
+		reachable(r.target())
 		switch {
 		case r.IsIP():
 			lines = append(lines, "", draw.Dim.Render(i18n.T("Only the IP address is known, so your patterns for domains do not apply.")))

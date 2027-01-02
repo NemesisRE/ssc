@@ -93,6 +93,16 @@ func (m *model) hostTargets(hosts ...int) []reachTarget {
 	return out
 }
 
+// bastionTargets returns jump hosts of the survey for checkReach.
+func (m *model) bastionTargets(rows ...int) []reachTarget {
+	out := make([]reachTarget, 0, len(rows))
+	for _, i := range rows {
+		b := m.survey.Bastions[i]
+		out = append(out, reachTarget{name: b.Name, names: b.Names(), settings: b.Settings})
+	}
+	return out
+}
+
 // checkReach checks hosts that the user has asked for.
 func (m *model) checkReach(hosts []reachTarget) tea.Cmd {
 	r := &m.reach
