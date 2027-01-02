@@ -406,7 +406,8 @@ have several tags of a group, but only one value of a scoped group. Both look th
 details of a host. You see the colons where you type or change a tag.
 
 `t` changes the tags of a host, and its form has a field for them. It shows the first tags and the
-number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use. It
+number of the others, and all of them while you are in it. ssc suggests values for `ENV::` and `SVC:`, and all tags that you already use.
+The tags of a group stay together, your own values after the suggested ones, and tags without a group come last. ssc
 never sets a tag by itself.
 
 A pattern can have tags, too: `t` in the view for patterns, or the field in its form. Every host that the pattern applies to
@@ -422,6 +423,8 @@ To have ssc suggest other tags, list them in the
 ```yaml
 suggested_tags: ["ENV::prod", "ENV::dev", "SVC:web", "important"]
 ```
+
+Their order is also that of the groups and values in menus and in the filter.
 
 ## Last connected and activity
 

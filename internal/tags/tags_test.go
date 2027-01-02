@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,16 @@ func TestTwoWindows(t *testing.T) {
 	}
 	if len(last.Get([]string{"web01"})) != 1 || len(last.Get([]string{"db01"})) != 1 {
 		t.Errorf("the second window has overwritten the tags of the first: %v", last.hosts)
+	}
+}
+
+func TestOrder(t *testing.T) {
+	list := []string{
+		"we", "web10", "SVC:mail", "SVC:api", "Customer::B", "Env::WAN", "important", "customer::a", "web2",
+		"ENV::LAN", "env::dev", "SVC:web", "ENV:prod", "ENV::test",
+	}
+	slices.SortFunc(list, Order(Standard()))
+	if got, want := strings.Join(list, " "), "ENV:prod ENV::test env::dev ENV::LAN Env::WAN SVC:web SVC:mail SVC:api customer::a Customer::B important we web2 web10"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }

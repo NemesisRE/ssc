@@ -6,6 +6,7 @@
 package tags
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/NemesisRE/ssc/internal/i18n"
+	"github.com/NemesisRE/ssc/internal/natural"
 	"github.com/NemesisRE/ssc/internal/xdg"
 )
 
@@ -61,6 +63,46 @@ func Standard() []string {
 	return []string{
 		"ENV::prod", "ENV::staging", "ENV::test", "ENV::dev",
 		"SVC:web", "SVC:db", "SVC:dns", "SVC:mail", "SVC:monitoring",
+	}
+}
+
+// Order compares tags for lists to choose from. The tags of a group stay together. Groups and
+// values that are in first come in its order, then all others by name. Tags without a group
+// are the last. "ENV:prod" and "ENV::prod" have the same place.
+func Order(first []string) func(a, b string) int {
+	groups, values := map[string]int{}, map[Tag]int{}
+	key := func(t Tag) Tag { return Tag{Group: strings.ToLower(t.Group), Value: strings.ToLower(t.Value)} }
+	for i, text := range first {
+		k := key(Parse(text))
+		if _, ok := groups[k.Group]; !ok {
+			groups[k.Group] = i
+		}
+		if _, ok := values[k]; !ok {
+			values[k] = i
+		}
+	}
+	groupAt := func(name string) int {
+		if name == "" {
+			return len(first) + 1
+		}
+		if i, ok := groups[name]; ok {
+			return i
+		}
+		return len(first)
+	}
+	valueAt := func(k Tag) int {
+		if i, ok := values[k]; ok {
+			return i
+		}
+		return len(first)
+	}
+	return func(a, b string) int {
+		x, y := key(Parse(a)), key(Parse(b))
+		return cmp.Or(
+			cmp.Compare(groupAt(x.Group), groupAt(y.Group)), natural.Compare(x.Group, y.Group),
+			cmp.Compare(valueAt(x), valueAt(y)), natural.Compare(x.Value, y.Value),
+			strings.Compare(a, b),
+		)
 	}
 }
 

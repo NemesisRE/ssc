@@ -200,6 +200,7 @@ func (m *model) listHostForm(l sharedList, now hostlist.List, old *hostlist.Host
 			}
 		}
 	}
+	slices.SortFunc(known, m.tagOrder())
 	tagsIn.suggest = func() []string { return known }
 	f.fields = []*input{name, address, alias, jumpTo, user, portIn, tagsIn, networkIn}
 	var change hostlist.Change
