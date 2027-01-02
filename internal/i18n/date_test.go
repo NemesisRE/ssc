@@ -24,7 +24,7 @@ func TestDates(t *testing.T) {
 			t.Errorf("%+v: %q", c, got)
 		}
 	}
-	for lang := range languages(t) { // a translation has to be a layout of Go
+	for _, lang := range Languages() { // a translation has to be a layout of Go
 		SetLanguage(lang)
 		UseFormats("", "")
 		if back, err := time.ParseInLocation(T("2006-01-02"), Date(at), time.Local); err != nil || back.YearDay() != at.YearDay() || back.Year() != at.Year() {

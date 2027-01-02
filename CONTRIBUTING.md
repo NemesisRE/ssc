@@ -85,13 +85,30 @@ CI always runs them.
 
 Texts are written in English in the code and wrapped in `i18n.T`. Translations are
 in `internal/i18n/locales`, one JSON file per language with the English text as the
-key. To add a language, copy `de.json` to, for example, `fr.json` and translate the
-values. Tests find missing and unused texts, errors that are not translated, and English
+key. Tests find missing and unused texts, errors that are not translated, and English
 words that are left on the screen.
+
+To add a language, create its file with all texts and translate the empty values:
+
+```bash
+go run ./internal/i18n/translate fr   # writes internal/i18n/locales/fr.json
+SSC_LANG=fr go run ./cmd/ssc          # try it, what is still empty shows up in English
+go test ./internal/i18n/...           # says what is missing or does not fit
+```
+
+The same command adds new texts to a file that exists already. It keeps every translation
+and names those whose English text is not in the code any more.
+
+- **Two texts are no normal ones:** `English` becomes the name of the language in that
+  language, such as `Deutsch`, and `2006-01-02` the order of a date, such as `02.01.2006`.
+- **Placeholders** such as `%s` stay. If the language needs another order, they get
+  numbers: `%d of %s` becomes `%[2]s … %[1]d`.
+
+For texts in the code:
 
 - **Errors** that are created once use `i18n.Error`, all others `i18n.Tf`.
 - **Numbers** that change the words around them use `i18n.Count`. A language with more
-  than two forms writes an object instead of the text, with the
+  than two forms has an object instead of the text, with the
   [categories of Unicode](https://cldr.unicode.org/index/cldr-spec/plural-rules):
   `{"one": "…", "few": "…", "many": "…", "other": "…"}`.
 - **Keys** are the same letters in every language, only names such as `Space` are texts.

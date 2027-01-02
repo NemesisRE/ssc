@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -67,10 +68,21 @@ func load(lang string) map[string]text {
 	if err != nil {
 		return nil
 	}
+	return parse(data)
+}
+
+// parse reads the file of a language. What has no translation yet is left out, so that it
+// shows up in English for somebody who works on a new language.
+func parse(data []byte) map[string]text {
 	var texts map[string]text
 	if err := json.Unmarshal(data, &texts); err != nil {
 		return nil // a test keeps the files valid
 	}
+	none := func(_, s string) bool { return s == "" }
+	maps.DeleteFunc(texts, func(_ string, t text) bool {
+		maps.DeleteFunc(t.forms, none)
+		return t.all == "" && len(t.forms) == 0
+	})
 	return texts
 }
 
@@ -145,17 +157,25 @@ func Count(n int, one, many string, args ...any) string {
 	if pseudo || texts.texts == nil {
 		texts.code = "en"
 	}
-	form := plural.Cardinal.MatchPlural(xlanguage.Make(texts.code), n, 0, 0, 0, 0)
-	if t := texts.texts[many]; t.forms != nil {
-		if s, ok := t.forms[categories[form]]; ok {
+	form := Category(texts.code, n)
+	if t := texts.texts[many]; len(t.forms) > 0 {
+		if s, ok := t.forms[form]; ok {
 			return fmt.Sprintf(s, args...)
 		}
-		return fmt.Sprintf(t.all, args...)
+		if t.all != "" {
+			return fmt.Sprintf(t.all, args...)
+		}
+		return fmt.Sprintf(many, args...) // not translated yet
 	}
-	if form == plural.One {
+	if form == "one" {
 		return Tf(one, args...)
 	}
 	return Tf(many, args...)
+}
+
+// Category returns the plural category of Unicode that a number has in a language.
+func Category(lang string, n int) string {
+	return categories[plural.Cardinal.MatchPlural(xlanguage.Make(lang), n, 0, 0, 0, 0)]
 }
 
 var categories = map[plural.Form]string{

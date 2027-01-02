@@ -53,7 +53,7 @@ The end-to-end tests need `sshd`. As root, `/run/sshd` must exist.
 | `internal/tui` | Interface (Bubble Tea v2) |
 | `internal/natural` | Order of names: web2 before web10 |
 | `internal/keyboard` | Keys on keyboards without Latin letters |
-| `internal/i18n` | Texts, English is the key, translations in `locales` |
+| `internal/i18n` | Texts, English is the key, translations in `locales`. `go run ./internal/i18n/translate fr` creates or fills one |
 | `e2e` | Tests that use ssc like a person: `sees` waits for the screen, `pick` chooses in a menu |
 | `docs` | Everything that is too long for the README, with its pictures |
 
